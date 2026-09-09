@@ -1,4 +1,5 @@
 import CoworkRecords
+import Foundation
 
 /// `RecordStoring` that notes every ending as it is written.
 ///
@@ -60,6 +61,20 @@ public actor JournalledRecords: RecordStoring {
     for id: DispatchID,
   ) async throws(RecordStoreFailure) {
     try await records.recordProcess(pid, startedAt: startedAt, for: id)
+  }
+
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    launchDeadline: Date?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
+    try await records.recordProcess(
+      pid,
+      startedAt: startedAt,
+      launchDeadline: launchDeadline,
+      for: id,
+    )
   }
 
   public func list() async throws(RecordStoreFailure) -> [Record] {

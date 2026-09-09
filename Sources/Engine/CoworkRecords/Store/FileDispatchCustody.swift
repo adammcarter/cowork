@@ -7,6 +7,7 @@ struct FileDispatchCustody: DispatchExcluding {
   let root: URL
 
   func take(_ id: DispatchID) throws(RecordStoreFailure) -> any DispatchLockHolding {
+    try LegacyRecordRoot(root: root).requireNative(for: id)
     let directory = root.appending(path: ".draining/run")
     do {
       try FileManager.default.createDirectory(

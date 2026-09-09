@@ -25,6 +25,13 @@ public protocol RecordStoring: ConversationRecording, WorkspaceLocating {
     startedAt: ProcessStartTime?,
     for id: DispatchID,
   ) async throws(RecordStoreFailure)
+  /// Atomically records identity and the absolute execution bound chosen at spawn.
+  func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    launchDeadline: Date?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure)
   /// Every record, oldest start first.
   func list() async throws(RecordStoreFailure) -> [Record]
   /// Per-record failures accompany readable records; root enumeration failures throw.
@@ -35,6 +42,18 @@ public protocol RecordStoring: ConversationRecording, WorkspaceLocating {
 }
 
 public extension RecordStoring {
+  func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    launchDeadline: Date?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
+    guard launchDeadline == nil else {
+      throw .unwritable(id, "record store cannot persist a launch deadline")
+    }
+    try await recordProcess(pid, startedAt: startedAt, for: id)
+  }
+
   var workspaceRoot: URL? {
     nil
   }
@@ -54,7 +73,7 @@ public extension RecordStoring {
 
   /// Unfinished custody and settlement, including records with an ending.
   func uncompleted() async throws(RecordStoreFailure) -> [Record] {
-    try await list().filter { $0.completion == nil }
+    try await list().filter { !$0.id.isLegacy && $0.completion == nil }
   }
 
   /// The records still running, oldest first.

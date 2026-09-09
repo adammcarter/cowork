@@ -83,14 +83,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: daemon.inheritance.the_age_sweep_runs_once_at_startup
-    title: "The startup age sweep removes only expired completed unowned dispatches"
+    title: "The startup pass ages sealed transcripts and enforces their byte ceiling"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, daemon, inheritance, retention]
     actor: "Cowork, starting on a machine that has been off for a fortnight"
-    intent: "Retain unfinished obligations and recently reconciled work while removing expired completed history."
+    intent: "Retain all history and unresolved evidence while unlinking only expired sealed transcripts."
     preconditions:
       - "A records root holding expired completions, fresh completions and uncompleted endings."
     trigger: "A daemon starts."
@@ -102,11 +102,11 @@ use_cases:
       - id: daemon.inheritance.the_age_sweep_runs_once_at_startup.edge
         kind: steps
         steps:
-          - "Old uncompleted endings are reconciled and retained for a new completion-age interval; a held claim prevents removal even after completion."
+          - "Old uncompleted endings retain unresolved evidence; a held claim prevents transcript removal even after completion."
     observable_outcomes:
       - "The sweep runs once before admission, never once per attached session."
-      - "Age is measured from the durable completion date."
-      - "Only completed dispatches whose custody can be acquired are removed; held and uncompleted work stays."
+      - "Age is measured from the output seal timestamp using retention.ttl_seconds."
+      - "Only eligible sealed outputs are unlinked; every record, held claim and unresolved evidence stays. The sealed-byte sweep runs in the same startup pass."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -418,7 +418,7 @@ use_cases:
       - id: daemon.inheritance.the_age_sweep_preserves_uncompleted_and_claimed_dispatches.golden
         kind: steps
         steps:
-          - "Sweep expired completed work; reconcile old uncompleted work and retain it for a new completion-age interval."
+          - "Sweep expired sealed output; retain records and unresolved evidence after reconciliation."
       - id: daemon.inheritance.the_age_sweep_preserves_uncompleted_and_claimed_dispatches.bad
         kind: steps
         steps:
@@ -428,7 +428,50 @@ use_cases:
         steps:
           - "A skipped uncompleted claim can be recovered later without rerunning the age sweep."
     observable_outcomes:
-      - "Age is measured from completion; no unfinished obligation is deleted for having an old ending."
+      - "Age is measured from the seal; all records and unfinished evidence survive."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.adoption_keeps_the_launch_deadline
+    title: "Adoption enforces the original absolute deadline"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, records]
+    actor: "Cowork and its successor"
+    intent: "Persist timeout at spawn and enforce only the remaining time after adoption."
+    preconditions:
+      - "An isolated records root and explicit configuration."
+    trigger: "Read history, launch, or start a successor daemon."
+    scenarios:
+      - id: daemon.inheritance.adoption_keeps_the_launch_deadline.golden
+        kind: steps
+        steps:
+          - "An adopted survivor times out at its original deadline."
+      - id: daemon.inheritance.adoption_keeps_the_launch_deadline.bad
+        kind: steps
+        steps:
+          - "An already-expired survivor is stopped immediately with timed_out."
+      - id: daemon.inheritance.adoption_keeps_the_launch_deadline.edge
+        kind: steps
+        steps:
+          - "No timeout remains unbounded; an existing ending wins; an exited worker cancels its timer."
+      - id: daemon.inheritance.adoption_keeps_the_launch_deadline.stress
+        kind: steps
+        steps:
+          - "Concurrent settlement waiters see one durable timeout."
+    observable_outcomes:
+      - "Persist timeout at spawn and enforce only the remaining time after adoption."
     host_applicability:
       - host_surface: claude.cli
         supported: true

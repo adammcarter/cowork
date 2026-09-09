@@ -85,6 +85,7 @@ public struct Launcher: Launching {
         throw error
       }
       let plan = try await plan(row, request)
+      let deadline = row.timeoutSeconds.map { Date().addingTimeInterval(Double($0)) }
       let handle: any ProcessHandle
       do {
         handle = try await spawner.spawn(plan.spec)
@@ -92,7 +93,7 @@ public struct Launcher: Launching {
       } catch {
         throw LaunchRefusal.spawn(error)
       }
-      try await recordProcess(handle, for: request.id)
+      try await recordProcess(handle, deadline: deadline, for: request.id)
       let run = Run(id: request.id, handle: handle, settler: settler, output: output)
       await run.follow(timeout: row.timeoutSeconds.map { .seconds($0) }, clock: clock)
       return run
@@ -112,10 +113,17 @@ public struct Launcher: Launching {
     throw refusal
   }
 
-  private func recordProcess(_ handle: any ProcessHandle, for id: DispatchID) async throws {
+  private func recordProcess(
+    _ handle: any ProcessHandle, deadline: Date?, for id: DispatchID,
+  ) async throws {
     do {
       let start = await identifying.startTime(of: handle.pid)
-      try await records.recordProcess(handle.pid, startedAt: start, for: id)
+      try await records.recordProcess(
+        handle.pid,
+        startedAt: start,
+        launchDeadline: deadline,
+        for: id,
+      )
     } catch {
       await handle.stop(gracePeriod: .zero)
       throw error

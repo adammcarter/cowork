@@ -63,6 +63,27 @@ public actor MemoryOutputStore: OutputStoring {
   }
 
   public func sweepSealed() -> [DispatchID] {
+    sweepSealed(eligible: Set(kept.keys))
+  }
+
+  public func sweepExpired(before: Date, eligible: Set<DispatchID>) -> [DispatchID] {
+    let expired = kept.filter {
+      eligible.contains($0.key) && ($0.value.sealedAt.map { $0 < before } ?? false)
+        && $0.value.sealedBytes > 0
+    }.sorted { ($0.value.sealedAt ?? .distantPast, $0.key.value)
+      < ($1.value.sealedAt ?? .distantPast, $1.key.value)
+    }
+    for (id, entry) in expired {
+      var empty = entry
+      empty.bytes = [:]
+      empty.dropped = [:]
+      empty.sealedBytes = 0
+      kept[id] = empty
+    }
+    return expired.map(\.key)
+  }
+
+  public func sweepSealed(eligible: Set<DispatchID>) -> [DispatchID] {
     guard let ceiling = ceilings.sealedBytesTotal else { return [] }
     var sealed = kept.filter { $0.value.sealedAt != nil && $0.value.sealedBytes > 0 }
       .sorted { ($0.value.sealedAt ?? .distantPast, $0.key.value) < (
@@ -70,6 +91,7 @@ public actor MemoryOutputStore: OutputStoring {
         $1.key.value,
       ) }
     var total = sealed.reduce(0) { $0 + $1.value.sealedBytes }
+    sealed = sealed.filter { eligible.contains($0.key) }
     var removed: [DispatchID] = []
     while total > ceiling, !sealed.isEmpty {
       let (id, entry) = sealed.removeFirst()

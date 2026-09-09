@@ -26,6 +26,7 @@ struct FileDispatchExclusion: DispatchExcluding {
   }
 
   func take(_ id: DispatchID) async throws(RecordStoreFailure) -> any DispatchLockHolding {
+    try LegacyRecordRoot(root: root).requireNative(for: id)
     let clock = clock
     return try await take(id, on: clock)
   }

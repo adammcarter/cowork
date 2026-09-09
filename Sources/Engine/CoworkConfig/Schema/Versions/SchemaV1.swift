@@ -211,6 +211,12 @@ public struct SchemaV1: SchemaDescribing {
 
   private static let retention = Table("retention", keys: [
     Key(
+      "ttl_seconds",
+      .integer,
+      meaning: "Best-effort sealed transcript age; history and unresolved evidence remain. "
+        + "Defaults to fourteen days.",
+    ),
+    Key(
       "live_bytes_per_source", .integer,
       meaning: "Ceiling on one running worker's captured output.",
     ),
