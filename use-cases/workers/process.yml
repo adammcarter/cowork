@@ -254,8 +254,13 @@ use_cases:
         kind: steps
         steps:
           - "Capture output emitted before the leader exit; the ending is last and both read handles close within a 250 ms post-exit drain window."
+          - "Delay reader startup until settlement: each pipe preserves its final available chunk, including empty and binary output, without waiting for another write. Hold a small send and preserve a second chunk within the same per-pipe allowance."
+      - id: workers.process.descendant_pipes_have_a_drain_bound.stress
+        kind: steps
+        steps:
+          - "Repeat real worker capture under CPU load; exact stdout and stderr precede the ending."
     observable_outcomes:
-      - "Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once."
+      - "Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -288,7 +293,7 @@ use_cases:
       - id: workers.process.stopping_ends_the_process_group.edge
         kind: steps
         steps:
-          - "Stop after the leader has exited; a surviving descendant ignoring TERM receives KILL after the grace period."
+          - "Hold the leader on stdin until both readiness records and actual group membership are observed, then release it and stop after its exit; a surviving descendant ignoring TERM receives KILL after the grace period."
     observable_outcomes:
       - "Each real launch has its own process group; stop targets the entire group even when the leader has exited."
     host_applicability:
