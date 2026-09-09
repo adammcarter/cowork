@@ -7,6 +7,10 @@ import Foundation
 /// reader never sees half a record and a crash mid-write leaves the old one.
 /// Every mutation takes a per-dispatch OS lock across its complete transaction.
 public actor FileRecordStore: RecordStoring {
+  public nonisolated var workspaceRoot: URL? {
+    root.appending(path: "workspaces")
+  }
+
   public let root: URL
   private let encoder: JSONEncoder
   private let decoder: JSONDecoder

@@ -1,0 +1,138 @@
+schema_version: 1
+feature:
+  id: workers.workspace
+  name: "workspace"
+  summary: "Private provisioned workspaces and declared teardown"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: workers.workspace.provisioning_creates_private_workspaces
+    title: "Provisioning creates private workspaces"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Provisioning creates private workspaces"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: workers.workspace.provisioning_creates_private_workspaces.golden
+        kind: steps
+        steps:
+          - "Protocol-backed provisioning creates unique per-dispatch directories under records root or an injected root; mode 0700 and no ACL."
+      - id: workers.workspace.provisioning_creates_private_workspaces.bad
+        kind: steps
+        steps:
+          - "Occupied names, symlinks and provisioning faults refuse without spawning or adopting existing directories."
+      - id: workers.workspace.provisioning_creates_private_workspaces.edge
+        kind: steps
+        steps:
+          - "Explicit caller directories are never provisioned or reclaimed; rollback on pre-spawn failure."
+      - id: workers.workspace.provisioning_creates_private_workspaces.stress
+        kind: steps
+        steps:
+          - "Concurrent dispatches receive separate directories."
+    observable_outcomes:
+      - "Protocol-backed provisioning creates unique per-dispatch directories under records root or an injected root; mode 0700 and no ACL."
+      - "Occupied names, symlinks and provisioning faults refuse without spawning or adopting existing directories."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.workspace.teardown_declarations_are_validated
+    title: "Teardown declarations are validated"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Teardown declarations are validated"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: workers.workspace.teardown_declarations_are_validated.golden
+        kind: steps
+        steps:
+          - "A provisioned workspace accepts absolute cleanup argv and defaults to succeeded."
+      - id: workers.workspace.teardown_declarations_are_validated.bad
+        kind: steps
+        steps:
+          - "Refuse non-provisioned teardown, empty argv, relative executable, NUL, entangled workspace token, unknown/nonterminal/duplicate endings and omission of succeeded."
+      - id: workers.workspace.teardown_declarations_are_validated.edge
+        kind: steps
+        steps:
+          - "Whole-element workspace substitution; terminal vocabulary matches legacy, including blocked and needs_input."
+      - id: workers.workspace.teardown_declarations_are_validated.stress
+        kind: steps
+        steps:
+          - "Validation remains pure under repeated hostile inputs."
+    observable_outcomes:
+      - "A provisioned workspace accepts absolute cleanup argv and defaults to succeeded."
+      - "Refuse non-provisioned teardown, empty argv, relative executable, NUL, entangled workspace token, unknown/nonterminal/duplicate endings and omission of succeeded."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.workspace.completion_obeys_teardown_policy
+    title: "Completion obeys teardown policy"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Completion obeys teardown policy"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: workers.workspace.completion_obeys_teardown_policy.golden
+        kind: steps
+        steps:
+          - "Settler runs the declared hook and reclaims owned workspace before completion when the ending is selected."
+      - id: workers.workspace.completion_obeys_teardown_policy.bad
+        kind: steps
+        steps:
+          - "A failed or timed-out hook does not prevent reclaim; reclaim faults prevent false completion."
+      - id: workers.workspace.completion_obeys_teardown_policy.edge
+        kind: steps
+        steps:
+          - "No declaration or unmatched ending retains workspace; replaced workspace identities are not deleted."
+      - id: workers.workspace.completion_obeys_teardown_policy.stress
+        kind: steps
+        steps:
+          - "Competing endings trigger cleanup once."
+    observable_outcomes:
+      - "Settler runs the declared hook and reclaims owned workspace before completion when the ending is selected."
+      - "A failed or timed-out hook does not prevent reclaim; reclaim faults prevent false completion."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

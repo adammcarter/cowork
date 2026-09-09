@@ -12,12 +12,24 @@ struct SessionStamp {
       id: request.id,
       intent: request.intent,
       origin: hello.origin,
-      invocation: placed(request.invocation),
+      invocation: request.provisionWorkspace == true ? request
+        .invocation : placed(request.invocation),
       provider: request.provider,
       toolServers: request.toolServers,
       standingText: request.standingText,
       workspaceProvisioned: request.workspaceProvisioned,
       conversation: request.conversation,
+      tags: request.tags,
+      workers: request.workers,
+      teardown: request.teardown,
+      provisionWorkspace: request.provisionWorkspace,
+      acknowledgeChangedBackend: request.acknowledgeChangedBackend,
+      inheritedStandingPresence: request.inheritedStandingPresence,
+      toolServersSpecified: request.toolServersSpecified,
+      inheritedWorkspace: request.inheritedWorkspace,
+      workspaceSpecified: request.workspaceSpecified,
+      requireProvenInheritance: request.requireProvenInheritance,
+      predecessorInheritanceProven: request.predecessorInheritanceProven,
     )
   }
 

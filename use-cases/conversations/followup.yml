@@ -50,3 +50,132 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: conversations.followup.followup_inherits_launch_choices
+    title: "Followup inherits launch choices"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Followup inherits launch choices"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: conversations.followup.followup_inherits_launch_choices.golden
+        kind: steps
+        steps:
+          - "Follow-up inherits model, effort, workspace identity, provider, named servers and attachment unless explicitly overridden."
+      - id: conversations.followup.followup_inherits_launch_choices.bad
+        kind: steps
+        steps:
+          - "Refuse predecessors whose teardown policy has claimed their workspace."
+      - id: conversations.followup.followup_inherits_launch_choices.edge
+        kind: steps
+        steps:
+          - "Standing presence remains evidence, never invented prose; new text is supplied anew. Explicit empty tool servers clears inherited servers. Tags and intent belong to the new request."
+      - id: conversations.followup.followup_inherits_launch_choices.stress
+        kind: steps
+        steps:
+          - "Repeated followups do not mutate predecessor facts."
+    observable_outcomes:
+      - "Follow-up inherits model, effort, workspace identity, provider, named servers and attachment unless explicitly overridden."
+      - "Refuse predecessors whose teardown policy has claimed their workspace."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.followup.changed_backend_requires_exact_acknowledgement
+    title: "Changed backend requires exact acknowledgement"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Changed backend requires exact acknowledgement"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: conversations.followup.changed_backend_requires_exact_acknowledgement.golden
+        kind: steps
+        steps:
+          - "Fingerprint the launch snapshot and compare the current backend snapshot before sending a continuation."
+      - id: conversations.followup.changed_backend_requires_exact_acknowledgement.bad
+        kind: steps
+        steps:
+          - "Refuse changed configuration unless predecessor, predecessor_fingerprint and current_fingerprint all match; stale and cross-predecessor acknowledgements refuse."
+      - id: conversations.followup.changed_backend_requires_exact_acknowledgement.edge
+        kind: steps
+        steps:
+          - "Stable fingerprints ignore dictionary insertion order and include isolation/session configuration; only digests are exposed."
+      - id: conversations.followup.changed_backend_requires_exact_acknowledgement.stress
+        kind: steps
+        steps:
+          - "Concurrent requests independently validate the transition."
+    observable_outcomes:
+      - "Fingerprint the launch snapshot and compare the current backend snapshot before sending a continuation."
+      - "Refuse changed configuration unless predecessor, predecessor_fingerprint and current_fingerprint all match; stale and cross-predecessor acknowledgements refuse."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.followup.historical_launch_facts_are_unproven
+    title: "Historical launch facts are unproven"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Historical launch facts are unproven"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: conversations.followup.historical_launch_facts_are_unproven.golden
+        kind: steps
+        steps:
+          - "Old records decode with absent launch facts and remain explicitly unproven."
+      - id: conversations.followup.historical_launch_facts_are_unproven.bad
+        kind: steps
+        steps:
+          - "New MCP follow-up refuses unproven inheritance; historical raw-wire follow-up retains explicit unproven provenance instead of inventing prior launch defaults."
+      - id: conversations.followup.historical_launch_facts_are_unproven.edge
+        kind: steps
+        steps:
+          - "Old launch requests decode without newly added fields."
+      - id: conversations.followup.historical_launch_facts_are_unproven.stress
+        kind: steps
+        steps:
+          - "Historical decoding remains independent of current backend defaults."
+    observable_outcomes:
+      - "Old records decode with absent launch facts and remain explicitly unproven."
+      - "New MCP follow-up refuses unproven inheritance; historical raw-wire follow-up retains explicit unproven provenance instead of inventing prior launch defaults."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

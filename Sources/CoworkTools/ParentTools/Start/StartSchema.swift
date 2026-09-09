@@ -9,12 +9,20 @@ enum StartSchema {
         ["type": "string"],
       ]],
       "intent": ["type": "string"],
-      "tags": ["type": "array"],
+      "tags": ["type": "array", "items": ["type": "string", "maxLength": 80]],
       "interactive": ["type": "boolean"],
       "effort": ["type": "string"],
       "tool_servers": ["type": "array"],
       "standing": ["type": "string"],
-      "teardown": ["type": "object"],
+      "teardown": [
+        "type": "object",
+        "properties": [
+          "command": ["type": "array", "items": ["type": "string"]],
+          "on": ["type": "array", "items": ["type": "string"]],
+        ],
+        "required": ["command"],
+        "additionalProperties": false,
+      ],
       "workers": [
         "type": "string",
         "enum": [

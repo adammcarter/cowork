@@ -652,3 +652,132 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: workers.launch.tags_preserve_exact_spelling
+    title: "Tags preserve exact spelling"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Tags preserve exact spelling"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: workers.launch.tags_preserve_exact_spelling.golden
+        kind: steps
+        steps:
+          - "Valid labels reach Record.tags without normalization."
+      - id: workers.launch.tags_preserve_exact_spelling.bad
+        kind: steps
+        steps:
+          - "Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn."
+      - id: workers.launch.tags_preserve_exact_spelling.edge
+        kind: steps
+        steps:
+          - "Empty list and canonically equivalent but byte-distinct Unicode labels remain valid."
+      - id: workers.launch.tags_preserve_exact_spelling.stress
+        kind: steps
+        steps:
+          - "Concurrent launches retain their own labels."
+    observable_outcomes:
+      - "Valid labels reach Record.tags without normalization."
+      - "Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.attachment_uses_the_most_specific_choice
+    title: "Attachment uses the most specific choice"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Attachment uses the most specific choice"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: workers.launch.attachment_uses_the_most_specific_choice.golden
+        kind: steps
+        steps:
+          - "Explicit workers overrides row then general attachment; retain the effective choice."
+      - id: workers.launch.attachment_uses_the_most_specific_choice.bad
+        kind: steps
+        steps:
+          - "Refuse detached interactive conversations before provisioning or spawn."
+      - id: workers.launch.attachment_uses_the_most_specific_choice.edge
+        kind: steps
+        steps:
+          - "Omitted workers is distinct from attached; credentials do not prohibit detached."
+      - id: workers.launch.attachment_uses_the_most_specific_choice.stress
+        kind: steps
+        steps:
+          - "Concurrent mixed choices do not leak across launches."
+    observable_outcomes:
+      - "Explicit workers overrides row then general attachment; retain the effective choice."
+      - "Refuse detached interactive conversations before provisioning or spawn."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.launch_facts_are_frozen
+    title: "Launch facts are frozen"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, launch-choices]
+    actor: "A dispatch caller"
+    intent: "Launch facts are frozen"
+    preconditions:
+      - "A loaded configuration and protocol-backed launch services."
+    trigger: "Start or follow up a dispatch."
+    scenarios:
+      - id: workers.launch.launch_facts_are_frozen.golden
+        kind: steps
+        steps:
+          - "Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint."
+      - id: workers.launch.launch_facts_are_frozen.bad
+        kind: steps
+        steps:
+          - "Standing text and resolved credentials never enter launch facts."
+      - id: workers.launch.launch_facts_are_frozen.edge
+        kind: steps
+        steps:
+          - "Absent optional choices remain proven absences; serialized facts round trip."
+      - id: workers.launch.launch_facts_are_frozen.stress
+        kind: steps
+        steps:
+          - "Independent launches keep independent facts."
+    observable_outcomes:
+      - "Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint."
+      - "Standing text and resolved credentials never enter launch facts."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

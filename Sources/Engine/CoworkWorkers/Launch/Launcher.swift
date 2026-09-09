@@ -18,6 +18,8 @@ public struct Launcher: Launching {
   private let credentials: any Credentials
   private let coworkExecutable: String
   private let files: any LaunchFileWriting
+  private let workspaces: (any WorkspaceProvisioning)?
+  private let fingerprints: any BackendFingerprinting
   private let clock: any Clock<Duration>
   /// Told when a launch settles, so anything holding waiters on it is fed by
   /// this path rather than keeping an account of endings of its own.
@@ -34,7 +36,11 @@ public struct Launcher: Launching {
     clock: any Clock<Duration> = ContinuousClock(),
     watching: (any SettlementWatching)? = nil,
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    workspaces: (any WorkspaceProvisioning)? = nil,
+    fingerprints: any BackendFingerprinting = backendFingerprinter(),
   ) {
+    self.workspaces = workspaces ?? records.workspaceRoot.map { workspaceProvisioner(root: $0) }
+    self.fingerprints = fingerprints
     self.configuration = configuration
     self.records = records
     self.output = output
@@ -52,17 +58,20 @@ public struct Launcher: Launching {
     as rowID: String,
   ) async throws(LaunchRefusal) -> any LaunchHandle {
     guard let row = configuration.clis[rowID] else { throw .noSuchRow(rowID) }
-    do {
-      try await records.create(record(request, backend: rowID))
-    } catch {
-      throw .unwritable(path: "record \(request.id)", reason: "\(error)")
-    }
+    try request.validateChoices(in: configuration, row: rowID)
+    let request = try await provision(request)
+    try await createRecord(request, backend: rowID)
     let settler = Settler(
       id: request.id,
       records: records,
       output: output,
       files: files,
       watching: watching,
+      workspaceCleanup: workspaces.map { WorkspaceCleanup(
+        records: records,
+        workspaces: $0,
+        spawner: spawner,
+      ) },
     )
     let refusal: LaunchRefusal
     var outputFault: OutputStoreFailure?
@@ -110,7 +119,7 @@ public struct Launcher: Launching {
     }
   }
 
-  private func record(_ request: LaunchRequest, backend: String) -> Record {
+  private func record(_ request: LaunchRequest, backend: String) throws -> Record {
     var record = Record(
       id: request.id,
       backend: backend,
@@ -118,6 +127,23 @@ public struct Launcher: Launching {
       origin: request.origin,
       startedAt: Date(),
       launchFiles: [],
+    )
+    record.predecessorInheritanceProven = request.predecessorInheritanceProven
+    record.tags = request.tags ?? []
+    record.launchFacts = try LaunchFacts(
+      model: request.invocation.model,
+      effort: request.invocation.effort,
+      workspace: request.invocation.workspace,
+      toolServers: request.toolServers.map { StoredToolServer(
+        name: $0.name,
+        environment: $0.environment,
+      ) },
+      standingPresent: request.standingText != nil || request.inheritedStandingPresence == true,
+      backendFingerprint: fingerprints.fingerprint(backend, in: configuration),
+      workers: request.attachment(in: configuration, row: backend).rawValue,
+      provider: request.provider,
+      provisionedWorkspace: request.inheritedWorkspace,
+      teardown: request.teardown,
     )
     if request.conversation == .streamJSON {
       var journal = ConversationJournal()
@@ -225,5 +251,28 @@ public struct Launcher: Launching {
       path: path,
       reason: "\(error)",
     ) }
+  }
+}
+
+private extension Launcher {
+  func createRecord(_ request: LaunchRequest, backend: String) async throws(LaunchRefusal) {
+    do {
+      try await records.create(record(request, backend: backend))
+    } catch {
+      if request.provisionWorkspace == true, let workspace = request.inheritedWorkspace {
+        do { try await workspaces?.reclaim(workspace) } catch {
+          throw .unwritable(path: workspace.path, reason: "workspace rollback: \(error)")
+        }
+      }
+      throw .unwritable(path: "record \(request.id)", reason: "\(error)")
+    }
+  }
+
+  func provision(_ request: LaunchRequest) async throws(LaunchRefusal) -> LaunchRequest {
+    guard request.provisionWorkspace == true else { return request }
+    guard let workspaces else { throw .invalidChoice("workspace provisioning is unavailable") }
+    do { return try await request.placed(in: workspaces.provision(for: request.id)) } catch {
+      throw .unwritable(path: "provisioned workspace", reason: "\(error)")
+    }
   }
 }

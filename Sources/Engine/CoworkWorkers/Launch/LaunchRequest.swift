@@ -1,3 +1,6 @@
+// Missing wire fields mean unrecorded choices; false is an explicit choice.
+// swiftlint:disable discouraged_optional_boolean
+import CoworkConfig
 import CoworkRecords
 
 /// Everything one launch needs beyond the row: who is asking, what for, and
@@ -6,6 +9,19 @@ import CoworkRecords
 /// is one line of JSON. Nothing here is derived from the process that decodes
 /// it: what the session said is what the daemon acts on.
 public struct LaunchRequest: Sendable, Codable {
+  /// New MCP callers require evidence; absent on the historical raw-wire contract.
+  public let requireProvenInheritance: Bool?
+  /// Nil for fresh launches, false for explicitly unproven historical inheritance.
+  public let predecessorInheritanceProven: Bool?
+  public let workspaceSpecified: Bool?
+  public let tags: [String]?
+  public let workers: Attachment?
+  public let teardown: TeardownPolicy?
+  public let provisionWorkspace: Bool?
+  public let acknowledgeChangedBackend: BackendTransition?
+  public let inheritedStandingPresence: Bool?
+  public let toolServersSpecified: Bool?
+  public let inheritedWorkspace: WorkspaceLease?
   public let conversation: ConversationMode?
   public let id: DispatchID
   public let intent: String
@@ -29,7 +45,30 @@ public struct LaunchRequest: Sendable, Codable {
     standingText: String? = nil,
     workspaceProvisioned: Bool = false,
     conversation: ConversationMode? = nil,
+    tags: [String]? = nil,
+    workers: Attachment? = nil,
+    teardown: TeardownPolicy? = nil,
+    provisionWorkspace: Bool? = nil,
+    acknowledgeChangedBackend: BackendTransition? = nil,
+    inheritedStandingPresence: Bool? = nil,
+    toolServersSpecified: Bool? = nil,
+    inheritedWorkspace: WorkspaceLease? = nil,
+    workspaceSpecified: Bool? = nil,
+    requireProvenInheritance: Bool? = nil,
+    predecessorInheritanceProven: Bool? = nil,
+
   ) {
+    self.requireProvenInheritance = requireProvenInheritance
+    self.predecessorInheritanceProven = predecessorInheritanceProven
+    self.workspaceSpecified = workspaceSpecified
+    self.tags = tags
+    self.workers = workers
+    self.teardown = teardown
+    self.provisionWorkspace = provisionWorkspace
+    self.acknowledgeChangedBackend = acknowledgeChangedBackend
+    self.inheritedStandingPresence = inheritedStandingPresence
+    self.toolServersSpecified = toolServersSpecified
+    self.inheritedWorkspace = inheritedWorkspace
     self.conversation = conversation
     self.id = id
     self.intent = intent
@@ -41,3 +80,39 @@ public struct LaunchRequest: Sendable, Codable {
     self.workspaceProvisioned = workspaceProvisioned
   }
 }
+
+extension LaunchRequest {
+  func placed(in workspace: WorkspaceLease) -> LaunchRequest {
+    LaunchRequest(
+      id: id,
+      intent: intent,
+      origin: origin,
+      invocation: InvocationRequest(
+        task: invocation.task,
+        model: invocation.model,
+        effort: invocation.effort,
+        workspace: workspace.path,
+        resume: invocation.resume,
+        hasStandingText: invocation.hasStandingText,
+      ),
+      provider: provider,
+      toolServers: toolServers,
+      standingText: standingText,
+      workspaceProvisioned: true,
+      conversation: conversation,
+      tags: tags,
+      workers: workers,
+      teardown: teardown,
+      provisionWorkspace: provisionWorkspace,
+      acknowledgeChangedBackend: acknowledgeChangedBackend,
+      inheritedStandingPresence: inheritedStandingPresence,
+      toolServersSpecified: toolServersSpecified,
+      inheritedWorkspace: workspace,
+      workspaceSpecified: workspaceSpecified,
+      requireProvenInheritance: requireProvenInheritance,
+      predecessorInheritanceProven: predecessorInheritanceProven,
+    )
+  }
+}
+
+// swiftlint:enable discouraged_optional_boolean

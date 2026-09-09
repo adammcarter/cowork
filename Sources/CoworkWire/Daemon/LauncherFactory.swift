@@ -11,6 +11,7 @@ public struct LauncherFactory: LauncherMaking {
   private let output: any OutputStoring
   private let spawner: any ProcessSpawning
   private let coworkExecutable: String
+  private let workspaces: (any WorkspaceProvisioning)?
   private let identifying: any ProcessIdentifying
 
   public init(
@@ -19,7 +20,9 @@ public struct LauncherFactory: LauncherMaking {
     spawner: any ProcessSpawning,
     coworkExecutable: String,
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    workspaces: (any WorkspaceProvisioning)? = nil,
   ) {
+    self.workspaces = workspaces
     self.records = records
     self.output = output
     self.spawner = spawner
@@ -38,6 +41,7 @@ public struct LauncherFactory: LauncherMaking {
       credentials: credentials,
       coworkExecutable: coworkExecutable,
       identifying: identifying,
+      workspaces: workspaces,
     )
   }
 }
