@@ -84,7 +84,7 @@ private extension ADeadDaemonsLockIsTakenOverTests {
           withIntermediateDirectories: true,
           attributes: [.posixPermissions: 0o700],
         )
-        let descriptor = open(paths.lock, O_CREAT | O_RDWR, 0o600)
+        let descriptor = open(paths.lock, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         _ = flock(descriptor, LOCK_EX | LOCK_NB)
         // The holder dies: its descriptors close, and the kernel lets go.
         close(descriptor)
