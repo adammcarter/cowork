@@ -23,10 +23,19 @@ enum RoleSchema {
     // the drawing came with has to be replaced rather than inherited.
     schema["icons"] = [ToolFamily.role.icon.entry]
     schema["description"] = .string(ToolDescription.make(
-      role.description + " Returns cowork-next/2 dispatch status including id, next-for and next.",
+      role.description + provenance(role)
+        + " Returns cowork-next/2 dispatch status including id, next-for and next.",
       properties: .object(properties),
       required: .array(required),
     ))
     return .object(schema)
+  }
+
+  /// Where the template came from and which bytes it is, so a reader can tell
+  /// a role their user installed from one that arrived with a repository.
+  /// Silent when the template came from no file: an absence, never a guess.
+  private static func provenance(_ role: RoleTemplate) -> String {
+    guard let origin = role.origin, let digest = role.digest else { return "" }
+    return " Template read from " + origin + " (" + digest + ")."
   }
 }

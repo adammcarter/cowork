@@ -46,6 +46,7 @@ public extension LaunchRequest {
       backendSnapshot: snapshot,
       continuationAttempt: request.continuationAttempt,
       continuationWitness: request.inheritedContinuationWitness ?? .proven,
+      role: request.role,
     )
     if request.conversation == .streamJSON {
       var journal = ConversationJournal()

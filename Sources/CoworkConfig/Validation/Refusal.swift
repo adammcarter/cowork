@@ -13,6 +13,11 @@ public enum Refusal: Equatable, Sendable {
   case wrongType(at: String, wanted: ValueType, found: String)
   case notOneOf(at: String, found: String, allowed: [String])
   case notARelativePath(at: String, found: String)
+  /// An executable is a pathname, decided once. A bare name would be resolved
+  /// by a search path cowork does not own, and a relative one by whatever
+  /// directory the worker happens to start in — either of which lets something
+  /// other than the row choose which program runs.
+  case notAnAbsolutePath(at: String, found: String)
   case notAStandingFileTemplate(at: String)
   case notAURL(at: String, found: String)
   case notACredentialReference(at: String, length: Int)
@@ -48,7 +53,8 @@ public enum Refusal: Equatable, Sendable {
     case let .unknownTable(name): name
     case let .unknownKey(at: path), let .missingKey(at: path): path
     case let .wrongType(at: path, _, _), let .notOneOf(at: path, _, _),
-         let .notARelativePath(at: path, _), let .notAStandingFileTemplate(at: path),
+         let .notARelativePath(at: path, _), let .notAnAbsolutePath(at: path, _),
+         let .notAStandingFileTemplate(at: path),
          let .notAURL(at: path, _),
          let .notACredentialReference(at: path, _), let .unknownIdentifier(at: path, _, _),
          let .tokenMissing(at: path, _), let .taskNotAWholeArgument(at: path),
@@ -82,6 +88,10 @@ public enum Refusal: Equatable, Sendable {
     case let .notARelativePath(at: path, found):
       "`\(path)` must be a relative path of exactly one directory and one file, like "
         + "`.grok/config.toml`; it is `\(found)`."
+    case let .notAnAbsolutePath(at: path, found):
+      "`\(path)` must be an absolute pathname, or a `~/` one this account can expand; "
+        + "a bare name has no reviewed search path and a relative one has no stable base. "
+        + "It is `\(found)`."
     case let .notAStandingFileTemplate(at: path):
       "`\(path)` must be {workspace}/ followed by a relative path without empty, . or .. segments."
     case let .notAURL(at: path, found):

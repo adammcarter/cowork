@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.parity
+  name: parity
+  summary: "Legacy configuration and route parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.parity.a_role_that_is_not_served_is_named_on_the_way_up
+    title: "A role that will not be served is named, with cowork's own word for why"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, parity, roles, diagnostics]
+    actor: "A user who has just written a role and cannot find its tool"
+    intent: "Learn that the file was read and refused, and why, without reading the source."
+    preconditions:
+      - "An invalid role file sits in the role directory beside a valid one."
+    trigger: "A session attaches and samples its diagnostics."
+    scenarios:
+      - id: tools.parity.a_role_that_is_not_served_is_named_on_the_way_up.golden
+        kind: steps
+        steps:
+          - "Attach a session with one refused role file and one good one, and read the session's diagnostics."
+      - id: tools.parity.a_role_that_is_not_served_is_named_on_the_way_up.edge
+        kind: steps
+        steps:
+          - "Sample the diagnostics again: the refusal is stated once for the session, not once per tick."
+      - id: tools.parity.a_role_that_is_not_served_is_named_on_the_way_up.bad
+        kind: steps
+        steps:
+          - "Sample with no refused file at all, and with the daemon refusing the roles ask."
+    observable_outcomes:
+      - "One diagnostic per refused file: it names the FILE, and carries cowork's own closed word for the fault rather than a system error."
+      - "The file's name is stated inside a framed value, never as the diagnostic's own event word, because it is text cowork found on disk."
+      - "The other roles are still served — one bad template costs no backend and no tool."
+      - "It is said once for the session, so a caller reading a stream of diagnostics is not told the same thing every tick."
+      - "Nothing is said when every file was read, and a roles ask that faults costs the diagnostic rather than the sample."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

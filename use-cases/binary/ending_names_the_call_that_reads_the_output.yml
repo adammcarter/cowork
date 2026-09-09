@@ -1,0 +1,50 @@
+schema_version: 1
+feature:
+  id: binary.monitor
+  name: "monitor"
+  summary: "Watching a dispatch from the command line, to its ending"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.monitor.the_ending_names_the_call_that_reads_the_output
+    title: "The ending names the call that reads the transcript, and the monitor names no shell command this build has not got"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, parity, monitor, security]
+    actor: "An agent reading the monitor's stdout as instruction"
+    intent: "Act on what the monitor told it to do next, and have that work."
+    preconditions:
+      - "A dispatch has ended and the monitor is writing its terminal block."
+    trigger: "The caller reads the last lines of the stream."
+    scenarios:
+      - id: binary.monitor.the_ending_names_the_call_that_reads_the_output.golden
+        kind: steps
+        steps:
+          - "Run a dispatch to its ending under the watch and read the ending and everything after it."
+      - id: binary.monitor.the_ending_names_the_call_that_reads_the_output.bad
+        kind: steps
+        steps:
+          - "For every tool this build serves, check that `cowork <tool>` appears nowhere in what the monitor said."
+      - id: binary.monitor.the_ending_names_the_call_that_reads_the_output.edge
+        kind: steps
+        steps:
+          - "Read the same stream in both renderings, and with each progress selection."
+    observable_outcomes:
+      - "The ending names the call that reads the output, so the absence below is a statement about a stream that said something rather than about silence."
+      - "That call is the MCP `dispatch_output` tool with its required arguments, in the same single-line JSON grammar the status contract mints."
+      - "`cowork <tool>` appears for no served tool — not output, not reply, not any of the others; the only shell command the monitor ever mints is its own `monitor`."
+      - "The directive is carried in a framed value of the ending's own line, in both renderings, so it cannot be forged by anything a worker wrote."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

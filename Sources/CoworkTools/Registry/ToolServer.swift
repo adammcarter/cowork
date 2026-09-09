@@ -11,6 +11,7 @@ public func toolServer(
   handlers: [any ToolHandling]? = nil,
   acknowledgingRenderedMessages: Bool = false,
   hangUp: (any HangUpNoticing)? = nil,
+  namingWaitingWorkers: Bool = false,
 ) -> any ToolServing {
   mcpServer(
     input: input,
@@ -19,6 +20,7 @@ public func toolServer(
       daemon: daemon,
       hello: hello,
       acknowledgingRenderedMessages: acknowledgingRenderedMessages,
+      namingWaitingWorkers: namingWaitingWorkers,
     ),
     handlers: handlers ?? readTools(daemon: daemon, session: hello.origin.session),
     hangUp: hangUp,

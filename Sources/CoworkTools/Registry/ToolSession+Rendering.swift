@@ -5,11 +5,32 @@ import CoworkToolKit
 import Foundation
 
 extension ToolSession {
+  func withDirectives(_ result: ToolResult, tool: String) async -> JSON {
+    await naming(whoIsWaiting: statusDirectives(result, tool: tool))
+  }
+
+  /// The counts and ids of the workers waiting, on the FIRST line of the reply,
+  /// because a model reads the top of a tool result and skims the rest — and in
+  /// the structured content beside it, so a client never parses prose to branch
+  /// on it. The caller's own answer is untouched underneath.
+  private func naming(whoIsWaiting answered: JSON) async -> JSON {
+    guard let waiting, let banner = await waiting.banner(),
+          var result = answered.object,
+          var content = result["content"]?.array else { return answered }
+    content.insert(["type": "text", "text": .string(banner.text)], at: 0)
+    result["content"] = .array(content)
+    if var fields = result["structuredContent"]?.object {
+      fields["waiting-on-you"] = banner.fields
+      result["structuredContent"] = .object(fields)
+    }
+    return .object(result)
+  }
+
   /// Composed from the answer's RAW fields, never from its rendered structured
   /// content: reading back what a renderer wrote and rebuilding an answer out of
   /// it renders every string a second time, and the renderer's own bidi frame
   /// arrives as `\u{2068}`.
-  func withDirectives(_ result: ToolResult, tool: String) async -> JSON {
+  private func statusDirectives(_ result: ToolResult, tool: String) async -> JSON {
     guard var fields = result.fields.object,
           fields["next-for"] != nil, let spelling = fields["id"]?.string,
           let id = DispatchID(spelling) else { return result.value }

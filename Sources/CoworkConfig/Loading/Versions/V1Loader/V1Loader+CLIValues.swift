@@ -1,7 +1,11 @@
+import CoworkFiles
+
 extension V1Loader {
   static func cli(from row: [String: ConfigValue]) -> CLI {
     var cli = CLI(
-      executable: row["executable"]?.string ?? "",
+      // Expanded before it is admitted, so the snapshot holds one absolute
+      // pathname and nothing downstream expands the same spelling a second time.
+      executable: ExecutableImage.expandingHome(row["executable"]?.string ?? ""),
       args: row["args"]?.strings ?? [],
       taskDelivery: TaskDelivery(rawValue: row["task_delivery"]?.string ?? "") ?? .argv,
       output: OutputMode(rawValue: row["output"]?.string ?? "") ?? .raw,

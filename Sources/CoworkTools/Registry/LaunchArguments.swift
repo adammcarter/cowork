@@ -9,12 +9,13 @@ enum LaunchArguments {
     _ arguments: ReadArguments,
     context: WriteContext,
     resume: Bool,
+    role: RoleProvenance? = nil,
   ) throws -> LaunchRequest {
     let task = try WriteArguments.text(arguments, "task")
     let intent = try WriteArguments.text(arguments, "intent", maximum: 120)
     let standing = try arguments.string("standing")
-    if standing != nil {
-      _ = try WriteArguments.text(arguments, "standing")
+    if let standing {
+      try Self.demandUsableStanding(standing)
     }
     var generator = SystemRandomNumberGenerator()
     let id = DispatchID(minting: &generator, at: UInt64(Date().timeIntervalSince1970 * 1000))
@@ -50,9 +51,34 @@ enum LaunchArguments {
       toolServersSpecified: arguments.values["tool_servers"] != nil,
       workspaceSpecified: arguments.values["workspace"] != nil,
       requireProvenInheritance: resume,
+      role: role,
     )
     try request.validateTags()
     return request
+  }
+
+  /// Standing prose, judged before a launch request is even built.
+  ///
+  /// Two refusals, each with its own name, because a caller branches on them
+  /// differently: prose that instructs nothing is a mistake to correct, and
+  /// prose over the ceiling is a size to cut to. Partial delivery is forbidden,
+  /// so what is over the bound is refused rather than trimmed — a truncated
+  /// rule is worse than an absent one. Both come BEFORE any worker exists,
+  /// because for a backend carrying its task in argv the spawn is itself the
+  /// disclosure.
+  static let standingCeiling = 65536
+  static func demandUsableStanding(_ text: String) throws {
+    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          !text.contains("\u{0}")
+    else { throw ToolFailure(
+      message: "standing.empty: standing must be text that instructs something, without a NUL",
+    ) }
+    guard text.utf8.count <= standingCeiling else {
+      throw ToolFailure(
+        message: "standing.too-large: standing takes at most \(standingCeiling) UTF-8 bytes; "
+          + "this is \(text.utf8.count)",
+      )
+    }
   }
 
   private static func workspace(_ arguments: ReadArguments, required: Bool) throws -> String? {

@@ -1,6 +1,16 @@
+import CoworkFiles
+
 extension V1Loader {
   static func cliRefusals(_ row: [String: ConfigValue], at path: String) -> [Refusal] {
     var found: [Refusal] = []
+    // The program is decided HERE, once, and frozen absolute into the snapshot.
+    // Validating a name and searching again at launch is not the same rule:
+    // directory contents change between the two searches, so what was inspected
+    // and what is launched can be different files.
+    let executable = row["executable"]?.string ?? ""
+    if !ExecutableImage.expandingHome(executable).hasPrefix("/") {
+      found.append(.notAnAbsolutePath(at: "\(path).executable", found: executable))
+    }
     if row["task_delivery"]?.string == "argv", !(row["args"]?.strings ?? []).contains("{task}") {
       found.append(.taskNotAWholeArgument(at: "\(path).args"))
     }

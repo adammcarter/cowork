@@ -33,7 +33,10 @@ enum ListSchema {
         ],
         "workspace": [
           "type": ["string", "null"],
-          "description": "Exact UTF-8 workspace path; null means established absence.",
+          "description": """
+          Exact UTF-8 workspace path; null means established absence. \
+          `provisioned` is a dispatch selection rather than a stored path, and is refused here.
+          """,
         ],
         "tag": ["type": "string", "description": "Exact UTF-8 tag spelling."],
       ],

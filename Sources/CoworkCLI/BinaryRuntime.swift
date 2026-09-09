@@ -46,6 +46,7 @@ public enum BinaryRuntime {
       ),
       acknowledgingRenderedMessages: true,
       hangUp: hangUp,
+      namingWaitingWorkers: identity == nil,
     ).run()
   }
 

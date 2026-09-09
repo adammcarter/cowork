@@ -1,0 +1,50 @@
+schema_version: 1
+feature:
+  id: tools.parity
+  name: parity
+  summary: "Legacy configuration and route parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.parity.an_unfilled_optional_slot_renders_as_nothing
+    title: "An optional slot nobody filled renders as nothing, and the dispatch still runs"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, parity, roles]
+    actor: "A caller who has nothing for one of a role's slots"
+    intent: "Use the role anyway, without inventing a value."
+    preconditions:
+      - "A role declaring one required slot and one optional slot is served."
+    trigger: "The caller invokes the role with only the required slot filled."
+    scenarios:
+      - id: tools.parity.an_unfilled_optional_slot_renders_as_nothing.golden
+        kind: steps
+        steps:
+          - "Invoke the role with the required slot filled and the optional one omitted, and read the task the daemon was asked to launch."
+      - id: tools.parity.an_unfilled_optional_slot_renders_as_nothing.bad
+        kind: steps
+        steps:
+          - "Invoke the role with the REQUIRED slot omitted, and with it present but empty."
+      - id: tools.parity.an_unfilled_optional_slot_renders_as_nothing.edge
+        kind: steps
+        steps:
+          - "Invoke the role with the optional slot present and empty, and with both slots filled."
+    observable_outcomes:
+      - "The dispatch is accepted and one launch reaches the daemon."
+      - "The task carries the template with NOTHING where the optional value would have been — no placeholder, no braces, no invented text."
+      - "A required slot omitted, or present and empty, is refused instead, so 'renders as nothing' is a statement about optional slots only."
+      - "The role's standing prose, where it has one, renders under the same rule."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

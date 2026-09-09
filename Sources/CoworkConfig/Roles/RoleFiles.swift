@@ -64,6 +64,9 @@ public struct RoleFiles: RoleReading {
     let bytes = try handle.read(upToCount: 81921) ?? Data()
     guard bytes.count <= 81920,
           let text = String(data: bytes, encoding: .utf8) else { throw RoleFailure.unreadable }
+    // Over the bytes that were READ, so the digest describes the template that
+    // was parsed rather than whatever is at the path a moment later.
     return try RoleTemplate.parse(text, project: project)
+      .read(from: path, digest: ContentDigest.of(bytes))
   }
 }

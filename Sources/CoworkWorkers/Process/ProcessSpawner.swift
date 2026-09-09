@@ -21,6 +21,10 @@ public struct ProcessSpawner: ProcessSpawning {
   }
 
   public func spawn(_ spec: ProcessSpec) async throws(SpawnFailure) -> any ProcessHandle {
+    // Before the working directory is so much as looked at: a bare or relative
+    // image resolves against a directory the caller supplied, and a repository
+    // carrying a file named after the configured agent would become the worker.
+    guard spec.executable.hasPrefix("/") else { throw .imageNotAbsolute(spec.executable) }
     guard FileManager.default.isExecutableFile(atPath: spec.executable) else {
       throw .noSuchExecutable(spec.executable)
     }

@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.parity
+  name: parity
+  summary: "Legacy configuration and route parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.parity.a_role_description_names_its_origin_and_digest
+    title: "A role tool says where its template came from and which bytes it is, and the settled record names the same two"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, roles, provenance]
+    actor: "An orchestrating model reading a tool list that may hold templates from a cloned repository"
+    intent: "Tell a template the user installed from one that arrived with a repository, before invoking it."
+    preconditions:
+      - "A role file is served out of a role directory."
+    trigger: "A client lists tools and reads the role's description; a caller then invokes it."
+    scenarios:
+      - id: tools.parity.a_role_description_names_its_origin_and_digest.golden
+        kind: steps
+        steps:
+          - "Read the served role tool's description, then invoke the role and read the launch the daemon was asked for and the status the record answers with."
+      - id: tools.parity.a_role_description_names_its_origin_and_digest.edge
+        kind: steps
+        steps:
+          - "Change one byte of the role file, read it again, and compare the digest."
+      - id: tools.parity.a_role_description_names_its_origin_and_digest.bad
+        kind: steps
+        steps:
+          - "Parse a template from text that came from no file at all, and read its description."
+    observable_outcomes:
+      - "The author's own description is carried verbatim, ahead of anything cowork adds."
+      - "The origin is disclosed: the path of the file the template was read from."
+      - "The role's digest is disclosed, over the bytes that were read, so two files with the same words have the same digest and one changed byte does not."
+      - "The launch cowork is asked for carries the role's name, origin and digest, and the settled record answers with the same three — the reply is not the only place the provenance exists."
+      - "A template that came from no file discloses no origin and no digest rather than an invented one, and is still served."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -6,13 +6,24 @@ struct ToolSession: SessionHosting {
   let daemon: any DaemonCalling
   let hello: SessionHello
   let acknowledgingRenderedMessages: Bool
+  /// Only a session that STARTED workers can have any waiting on it: a worker's
+  /// own session is not a caller, and telling it about its siblings would be a
+  /// claim about work it cannot act on.
+  let waiting: WaitingWorkers?
   let resources: TranscriptResources
   let diagnostics: SessionDiagnostics
 
-  init(daemon: any DaemonCalling, hello: SessionHello, acknowledgingRenderedMessages: Bool) {
+  init(
+    daemon: any DaemonCalling,
+    hello: SessionHello,
+    acknowledgingRenderedMessages: Bool,
+    namingWaitingWorkers: Bool = false,
+  ) {
     self.daemon = daemon
     self.hello = hello
     self.acknowledgingRenderedMessages = acknowledgingRenderedMessages
+    waiting = namingWaitingWorkers
+      ? WaitingWorkers(daemon: daemon, session: hello.origin.session) : nil
     resources = TranscriptResources(daemon: daemon, session: hello.origin.session)
     diagnostics = SessionDiagnostics(daemon: daemon, session: hello.origin.session)
   }

@@ -9,6 +9,11 @@ enum SessionDiagnostic: DiagnosticReporting {
   case workerReaped(DispatchID, DispatchState)
   case boundExpired(DispatchID)
   case settlementFaulted(DispatchID)
+  /// A role file cowork read and would not serve. The note is cowork's own
+  /// closed vocabulary — a file name and a reason cowork chose — carried inside
+  /// a framed value rather than as the event word, because the file name is
+  /// text found on disk and never cowork speaking.
+  case roleRefused(kind: String, note: String)
 
   var level: DiagnosticLevel {
     if case .boundExpired = self {
@@ -16,6 +21,9 @@ enum SessionDiagnostic: DiagnosticReporting {
     }
     if case .settlementFaulted = self {
       return .error
+    }
+    if case .roleRefused = self {
+      return .warning
     }
     return .info
   }
@@ -32,6 +40,8 @@ enum SessionDiagnostic: DiagnosticReporting {
       ["event": "bound.expired", "dispatch": .string(id.value)]
     case let .settlementFaulted(id):
       ["event": "settlement.faulted", "dispatch": .string(id.value)]
+    case let .roleRefused(kind, note):
+      ["event": "role.refused", "kind": .string(kind), "note": .string(note)]
     }
   }
 }

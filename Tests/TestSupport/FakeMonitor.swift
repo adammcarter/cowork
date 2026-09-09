@@ -3,12 +3,14 @@ import CoworkRecords
 import Foundation
 
 public actor FakeMonitor: MonitorReading, MonitorWriting {
+  public nonisolated let recordsRoot: String
   public private(set) var lines: [String] = []
   var snapshots: [[Record]]
   var sizes: [WorkerStream: Int] = [:]
   var unreadable: Set<WorkerStream> = []
-  public init(_ snapshots: [[Record]]) {
+  public init(_ snapshots: [[Record]], recordsRoot: String = "/fake/records") {
     self.snapshots = snapshots
+    self.recordsRoot = recordsRoot
   }
 
   /// How much this channel has received, as the monitor will read it.

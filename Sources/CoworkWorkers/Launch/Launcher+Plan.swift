@@ -10,6 +10,7 @@ extension Launcher {
     _ row: any CLIDescribing,
     _ request: LaunchRequest,
   ) async throws(LaunchRefusal) -> LaunchPlan {
+    try demandAnAbsoluteImage(row)
     try demandTheAdmittedImage(row)
     // The carrier's directory is cowork's own, decided once and carried on the
     // request, so every later turn of a session resolves the same path.
@@ -59,6 +60,23 @@ extension Launcher {
       extraArguments: extraArguments,
       request: request,
     )
+  }
+
+  /// The row's executable is a PATHNAME, before anything is provisioned or
+  /// written — never a name a search path or a working directory resolves.
+  ///
+  /// A workspace is caller-selected and says nothing about what may run in it,
+  /// so a repository carrying an ordinary executable file named after the
+  /// configured agent must never become the worker. The loader refuses such a
+  /// row already; this is the second of the two guards, because the launcher
+  /// takes any row description and not only a loaded one, and because the
+  /// refusal has to be the caller's CONFIGURATION to fix rather than a kernel
+  /// error from a spawn that was allowed to proceed.
+  func demandAnAbsoluteImage(_ row: any CLIDescribing) throws(LaunchRefusal) {
+    let path = ExecutableImage.expandingHome(row.executable)
+    guard path.hasPrefix("/") else {
+      throw .invalidChoice("executable.not_absolute: " + row.executable)
+    }
   }
 
   /// The bytes at the row's executable, against the bytes the snapshot admitted
