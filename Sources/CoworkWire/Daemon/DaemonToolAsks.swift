@@ -146,10 +146,7 @@ extension Daemon {
           available: backendAvailability(row).available,
           availabilityEvidence: backendAvailability(row).evidence,
           declaredServers: source.servers.keys.sorted(),
-          warnings: [
-            row.isolation != nil ? "isolate.unsupported" : nil,
-            row.session != nil ? "session.runtime_not_implemented" : nil,
-          ].compactMap(\.self),
+          warnings: sessionWarnings(row),
         )
       }
     let providers = source.providers.keys.filter { source.lists($0) }.sorted()

@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkRecords
 import Foundation
 
 public extension LaunchRequest {
@@ -11,6 +12,14 @@ public extension LaunchRequest {
     cli: (any CLIDescribing)?,
   ) -> Attachment {
     workers ?? cli?.attachment ?? configuration.general.attachment
+  }
+
+  func provenance(
+    in configuration: any ConfigurationDescribing,
+    row: String,
+  ) -> AttachmentProvenance {
+    attachmentProvenance ?? (workers != nil || configuration.clis[row]?.attachment != nil
+      ? .explicit : .resolvedDefault)
   }
 
   func validateTags() throws(LaunchRefusal) {
@@ -36,8 +45,8 @@ public extension LaunchRequest {
     // The two detached refusals guard an EXPLICIT request for a worker that
     // outlives its session; the resolved default (a hang-up leaves work
     // running, the daemon holds it) is not that request.
-    let explicitlyDetached = workers == .detached
-      || (workers == nil && configuration.clis[row]?.attachment == .detached)
+    let explicitlyDetached = attachment(in: configuration, row: row) == .detached
+      && provenance(in: configuration, row: row) == .explicit
     if explicitlyDetached, conversation != nil {
       throw .invalidChoice("detachedConversation")
     }

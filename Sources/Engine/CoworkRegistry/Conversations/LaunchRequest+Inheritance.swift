@@ -32,6 +32,7 @@ extension LaunchRequest {
       conversation: conversation,
       tags: tags ?? [],
       workers: workers ?? facts.flatMap { Attachment(rawValue: $0.workers) },
+      attachmentProvenance: workers != nil ? .explicit : facts?.attachmentProvenance,
       teardown: teardown ?? (lease != nil ? facts?.teardown : nil),
       provisionWorkspace: provisionWorkspace,
       acknowledgeChangedBackend: acknowledgeChangedBackend,

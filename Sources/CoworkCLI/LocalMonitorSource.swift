@@ -32,6 +32,12 @@ struct LocalMonitorSource: MonitorReading {
   }
 
   func bytes(_ id: DispatchID) async throws -> Int {
+    if id.isLegacy {
+      let output: any LegacyOutputReading = FileLegacyOutputReader(root: root)
+      let stdout = try await output.read(.stdout, of: id)
+      let stderr = try await output.read(.stderr, of: id)
+      return stdout.count + stderr.count
+    }
     let output = FileOutputStore(root: root)
     let stdout = try await output.read(.stdout, of: id)
     let stderr = try await output.read(.stderr, of: id)

@@ -34,7 +34,9 @@ extension MCPServer {
     guard var result = value.object, var fields = value["structuredContent"].object,
           fields["next-for"] != nil, let spelling = fields["id"]?.string,
           let id = DispatchID(spelling) else { return value }
-    if tool == "dispatch_start" || tool == "dispatch_resume" {
+    if tool == "dispatch_start" || tool == "dispatch_resume" || tool.hasPrefix("role_")
+      || tool.hasPrefix("project_role_")
+    {
       if let reply = try? await daemon.call(.status(request: UUID().uuidString, id: id.value)),
          case let .status(record) = reply
       {

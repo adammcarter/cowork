@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: config.surface2.global_role_trust
+  name: "Global role descriptors enforce configuration trust"
+  summary: "Global role descriptors enforce configuration trust"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: config.surface2.global_role_trust
+    title: "Global role descriptors enforce configuration trust"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A cowork caller"
+    intent: "Global role descriptors enforce configuration trust"
+    preconditions:
+      - "Isolated synthetic files and execution boundaries"
+    trigger: "Read or invoke the public surface"
+    scenarios:
+      - id: config.surface2.global_role_trust.golden
+        kind: steps
+        steps:
+          - "Owner-controlled 0644 role is served"
+      - id: config.surface2.global_role_trust.bad
+        kind: steps
+        steps:
+          - "Foreign uid, group and world write permissions refuse by name and file"
+      - id: config.surface2.global_role_trust.edge
+        kind: steps
+        steps:
+          - "Project roles retain their separate trust rule; symlinks and nonregular files refuse"
+      - id: config.surface2.global_role_trust.stress
+        kind: steps
+        steps:
+          - "Multiple independent files preserve good neighbors"
+    observable_outcomes:
+      - "Global role descriptors enforce configuration trust"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

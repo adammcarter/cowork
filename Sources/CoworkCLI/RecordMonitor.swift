@@ -38,7 +38,10 @@ public struct RecordMonitor: Sendable {
         if try await observations.observe(record, events: events), bound != nil {
           return 76
         }
-        if record.completion != nil, let ending = record.ending {
+        if record.completion != nil || record.id.isLegacy, let ending = record.ending {
+          if record.id.isLegacy {
+            try await progress(record, include: include, events: events)
+          }
           try await state(record, ending: true, events: events)
           finished.insert(record.id)
           failed = failed || ending.state != .succeeded
@@ -83,15 +86,27 @@ public struct RecordMonitor: Sendable {
       try await state(record, ending: false, events: events)
     }
     if facts.contains("output") {
-      let count = try await source.bytes(record.id)
-      try await events.emit(
-        ["event": "output", "id": .string(record.id.value), "bytes": .integer(Int64(count))],
-      )
+      try await observeOutput(record, events: events)
     }
     if facts.contains("mirror") {
       try await events.emit(
         ["event": "mirror", "id": .string(record.id.value), "state": "durable-store"],
       )
+    }
+  }
+
+  private func observeOutput(_ record: Record, events: MonitorEvents) async throws {
+    do {
+      let count = try await source.bytes(record.id)
+      try await events.emit([
+        "event": "output", "id": .string(record.id.value), "bytes": .integer(Int64(count)),
+      ])
+    } catch {
+      guard record.id.isLegacy else { throw error }
+      try await events.emit([
+        "event": "output", "id": .string(record.id.value), "available": false,
+        "reason": .string("\(error)"),
+      ])
     }
   }
 
@@ -101,6 +116,9 @@ public struct RecordMonitor: Sendable {
       "id": .string(record.id.value),
       "state": .string(record.state.rawValue),
       "completed": .bool(record.completion != nil),
+      "evidence": .string(record.id.isLegacy
+        ? (record.ending == nil ? "legacy live, not supervised by next"
+          : "legacy terminal, unproven by next") : "native record"),
     ])
   }
 

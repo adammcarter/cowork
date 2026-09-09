@@ -23,7 +23,7 @@ use_cases:
       - id: backends.parity.discovery_evidence.golden
         kind: steps
         steps:
-          - "Availability, declared server names and inert warnings are returned"
+          - "Availability, declared server names and admission-derived warnings are returned"
       - id: backends.parity.discovery_evidence.bad
         kind: steps
         steps:

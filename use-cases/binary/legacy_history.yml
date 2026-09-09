@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: binary.surface2.legacy_history
+  name: "Legacy terminal history is readable without supervision"
+  summary: "Legacy terminal history is readable without supervision"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.surface2.legacy_history
+    title: "Legacy terminal history is readable without supervision"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A cowork caller"
+    intent: "Legacy terminal history is readable without supervision"
+    preconditions:
+      - "Isolated synthetic files and execution boundaries"
+    trigger: "Read or invoke the public surface"
+    scenarios:
+      - id: binary.surface2.legacy_history.golden
+        kind: steps
+        steps:
+          - "History lists old records; monitor ends on a legacy terminal state without Completion"
+      - id: binary.surface2.legacy_history.bad
+        kind: steps
+        steps:
+          - "Live legacy monitor expires; malformed generation refuses without writes"
+      - id: binary.surface2.legacy_history.edge
+        kind: steps
+        steps:
+          - "Sealed legacy stdout and stderr are read from their actual generation layout"
+      - id: binary.surface2.legacy_history.stress
+        kind: steps
+        steps:
+          - "Repeated listing and monitoring leave every legacy byte unchanged"
+    observable_outcomes:
+      - "Legacy terminal history is readable without supervision"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -11,6 +11,7 @@ public struct BinaryCommand: AsyncParsableCommand {
       ServeCommand.self,
       WorkerCommand.self,
       MonitorCommand.self,
+      HistoryCommand.self,
       DaemonCommand.self,
       StopCommand.self,
       StatusCommand.self,
