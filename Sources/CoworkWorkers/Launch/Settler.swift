@@ -7,7 +7,7 @@ actor Settler: Settling {
   private let id: DispatchID
   private let records: any RecordStoring
   private let output: any OutputStoring
-  private let workspaceCleanup: (any WorkspaceCleaning)?
+  private var workspaceCleanup: (any WorkspaceCleaning)?
   private let homes: (any IsolatedHomeProviding)?
   private let files: any LaunchFileWriting
   /// Whoever else is holding waiters. Marks persistence before it starts and
@@ -35,6 +35,10 @@ actor Settler: Settling {
     self.output = output
     self.files = files
     self.watching = watching
+  }
+
+  func cleanup(using cleanup: any WorkspaceCleaning) {
+    workspaceCleanup = cleanup
   }
 
   /// Claim the stop cause before issuing the operation that provokes an exit.
@@ -139,8 +143,9 @@ actor Settler: Settling {
     }
     do {
       try await records.end(id, with: ending)
-      durable = ending
-      return ending
+      let chosen = try await records.read(id)?.ending ?? ending
+      durable = chosen
+      return chosen
     } catch RecordStoreFailure.alreadyEnded {
       // The daemon may have claimed its own ending before signalling. Its
       // durable ending wins over the worker's induced event.

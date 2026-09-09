@@ -108,12 +108,31 @@ public actor FileRecordStore: RecordStoring {
     }
   }
 
+  public func recordTeardown(
+    _ id: DispatchID,
+    stdout: Data,
+    stderr: Data,
+  ) async throws(RecordStoreFailure) {
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard let record = try snapshot(id) else { throw .notFound(id) }
+    guard record.completion == nil else { throw .alreadyCompleted(id) }
+    guard stdout.count <= 65536, stderr.count <= 65536 else { throw .unwritable(
+      id,
+      "teardown output exceeds bound",
+    ) }
+    do {
+      try AtomicRecordFile(url: directory(id).appending(path: "teardown.stdout.log")).write(stdout)
+      try AtomicRecordFile(url: directory(id).appending(path: "teardown.stderr.log")).write(stderr)
+    } catch { throw .unwritable(id, "teardown output write failed") }
+  }
+
   public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
     let held = try await exclusion.take(id)
     defer { held.release() }
     guard var record = try snapshot(id) else { throw .notFound(id) }
     guard record.ending == nil else { throw .alreadyEnded(id) }
-    record.ending = ending
+    record.ending = record.declaredEnding(ending)
     try write(record)
   }
 

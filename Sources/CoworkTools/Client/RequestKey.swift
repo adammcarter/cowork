@@ -4,6 +4,7 @@ import CoworkTransport
 enum RequestKey {
   static func of(_ ask: SessionAsk) -> String? {
     switch ask {
+    case let .declare(request, _, _): request
     case let .status(request, _), let .wait(request, _, _), let .list(request, _, _, _, _),
          let .tags(request, _), let .conversation(request, _, _), let .conversationStatus(
            request,

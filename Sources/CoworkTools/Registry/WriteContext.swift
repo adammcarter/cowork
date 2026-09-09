@@ -5,12 +5,19 @@ import CoworkTransport
 import Foundation
 
 struct WriteContext: Sendable {
+  let clock: any Clock<Duration>
   let daemon: any DaemonCalling
   let session: String
   let worker: String?
   let outputCursors = OutputCursors()
   let questions = ChildQuestions()
-  init(daemon: any DaemonCalling, session: String, worker: String? = nil) {
+  init(
+    daemon: any DaemonCalling,
+    session: String,
+    worker: String? = nil,
+    clock: any Clock<Duration> = ContinuousClock(),
+  ) {
+    self.clock = clock
     self.daemon = daemon
     self.session = session
     self.worker = worker

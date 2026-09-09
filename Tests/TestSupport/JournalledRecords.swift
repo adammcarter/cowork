@@ -30,6 +30,14 @@ public actor JournalledRecords: RecordStoring {
     await records.read(id)
   }
 
+  public func recordTeardown(
+    _ id: DispatchID,
+    stdout: Data,
+    stderr: Data,
+  ) async throws(RecordStoreFailure) {
+    try await records.recordTeardown(id, stdout: stdout, stderr: stderr)
+  }
+
   public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
     await journal.note("end \(id.value)")
     try await records.end(id, with: ending)

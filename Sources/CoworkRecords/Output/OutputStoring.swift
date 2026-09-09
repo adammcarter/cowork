@@ -3,6 +3,8 @@ import Foundation
 /// Where what a worker writes is kept. Beside its record; live while it runs,
 /// sealed at the ending, swept when the sealed total passes its ceiling.
 public protocol OutputStoring: Sendable {
+  func readSource(_ source: OutputSource, of id: DispatchID) async throws(OutputStoreFailure)
+    -> CapturedOutput
   /// Claims an empty output ledger before a worker can touch its directory.
   func create(_ id: DispatchID) async throws(OutputStoreFailure)
   /// Appends bytes to one stream of a running dispatch, trimming the oldest
@@ -31,6 +33,17 @@ public protocol OutputStoring: Sendable {
 }
 
 public extension OutputStoring {
+  func readSource(
+    _ source: OutputSource,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) -> CapturedOutput {
+    guard let stream = WorkerStream(rawValue: source.rawValue) else { throw .unreadable(
+      id,
+      "teardown output unavailable",
+    ) }
+    return try await read(stream, of: id)
+  }
+
   func sweepExpired(before: Date, eligible: Set<DispatchID>) async throws(OutputStoreFailure)
     -> [DispatchID]
   {

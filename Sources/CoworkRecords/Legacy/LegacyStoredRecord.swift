@@ -32,7 +32,8 @@ struct LegacyStoredRecord: Decodable {
     // remains the unknown sentinel, never a timestamp derived from file metadata.
     let started = workerStartedSeconds.map(Date.init(timeIntervalSince1970:)) ?? .distantPast
     let ending: Ending? = live ? nil : Ending(
-      state: DispatchState(rawValue: state) ?? .failed,
+      state: ["needs_input", "blocked"]
+        .contains(state) ? .failed : DispatchState(rawValue: state) ?? .failed,
       at: .distantPast,
       reason: "legacy state: \(state); ending time unrecorded. "
         + (verdictDiagnostics ?? []).joined(separator: "; "),

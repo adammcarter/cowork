@@ -1,4 +1,5 @@
 public enum ConversationFailure: Error, Codable, Equatable, Sendable {
+  case declarationConflict
   case unknown
   case ended(DispatchState)
   case storage(RecordStoreFailure)

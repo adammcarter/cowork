@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: workers.outcomes
+  name: "Outcomes parity"
+  summary: "Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: workers.outcomes.declaration_controls_settlement
+    title: "Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A dispatch participant"
+    intent: "Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states"
+    preconditions:
+      - "An admitted native dispatch exists."
+    trigger: "The participant reports or waits for work."
+    scenarios:
+      - id: workers.outcomes.declaration_controls_settlement.golden
+        kind: steps
+        steps:
+          - "Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states"
+      - id: workers.outcomes.declaration_controls_settlement.bad
+        kind: steps
+        steps:
+          - "Unknown or ended dispatches, conflicting declarations, invalid reports and unrelated pending question text refuse by name."
+      - id: workers.outcomes.declaration_controls_settlement.edge
+        kind: steps
+        steps:
+          - "Preserve Unicode and empty content; enforce 64 KiB stream/report bounds; retain contradictory exit evidence."
+      - id: workers.outcomes.declaration_controls_settlement.stress
+        kind: steps
+        steps:
+          - "Concurrent retries and recreated stores preserve a single durable identity without cross-dispatch answers."
+    observable_outcomes:
+      - "Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

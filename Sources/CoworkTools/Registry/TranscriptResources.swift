@@ -80,7 +80,7 @@ actor TranscriptResources: ResourceServing {
       let result = try await daemon.call(.output(
         request: UUID().uuidString,
         id: address.id,
-        stream: address.stream,
+        stream: address.stream == .stdout ? .stdout : .stderr,
         offset: nil,
         limit: 65536,
       ))

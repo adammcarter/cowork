@@ -24,6 +24,14 @@ enum StatusProjection {
       fields["workspace-semantics"] = .string(facts.workspace == nil ? "unconfined" : "granted")
       fields["current-fingerprint"] = .string(facts.backendFingerprint)
     }
+    if let report = record.declaredOutcome {
+      fields["declared-outcome"] = .string(report.outcome.rawValue)
+      fields["declared-summary"] = .string(report.summary)
+      fields["deliverables"] = .array(report.deliverables.map { [
+        "name": .string($0.name),
+        "detail": .string($0.detail),
+      ] })
+    }
     if let ending = record.ending {
       fields["verdict"] = .string(ending.state.rawValue)
       fields["verdict-source"] = "record.ending"

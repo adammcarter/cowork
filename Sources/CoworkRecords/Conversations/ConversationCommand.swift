@@ -1,4 +1,5 @@
 public enum ConversationCommand: Codable, Equatable, Sendable {
+  case declare(DeclaredOutcome)
   case ask(String)
   case answer(number: Int, text: String)
   case message(String)
@@ -15,6 +16,7 @@ public enum ConversationCommand: Codable, Equatable, Sendable {
       try Self.number(number)
       try Self.text(text)
     case let .awaitTurn(number), let .finish(number): try Self.number(number)
+    case let .declare(report): try report.validate()
     case .begin, .inputFailed: break
     }
   }

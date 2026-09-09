@@ -2,20 +2,20 @@ schema_version: 1
 feature:
   id: tools.child
   name: "child"
-  summary: "Child finish records outcome and deliverables without settling the process"
+  summary: "Child finish declares outcome and deliverables without inventing process completion"
 metadata:
   owner: cowork
   lifecycle: active
 use_cases:
   - id: tools.child.child_finish_records_report
-    title: "Child finish records outcome and deliverables without settling the process"
+    title: "Child finish declares outcome and deliverables without inventing process completion"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, tools, child]
     actor: "An attached MCP client"
-    intent: "Child finish records outcome and deliverables without settling the process"
+    intent: "Child finish declares outcome and deliverables without inventing process completion"
     preconditions:
       - "One tool registry and daemon connection."
     trigger: "The client invokes the tool."
@@ -23,11 +23,11 @@ use_cases:
       - id: tools.child.child_finish_records_report.golden
         kind: steps
         steps:
-          - "Journal the validated report and finish a running interactive turn through awaitTurn"
+          - "Persist the validated declaration and finish a running interactive turn through awaitTurn"
       - id: tools.child.child_finish_records_report.bad
         kind: steps
         steps:
-          - "needs_input, malformed deliverables and missing identity refuse"
+          - "Invalid outcomes, malformed deliverables and missing identity refuse; needs_input is accepted"
       - id: tools.child.child_finish_records_report.edge
         kind: steps
         steps:
@@ -37,7 +37,7 @@ use_cases:
         steps:
           - "Concurrent calls retain their own identities and cannot cross answers"
     observable_outcomes:
-      - "Child finish records outcome and deliverables without settling the process"
+      - "Child finish declares outcome and deliverables without inventing process completion"
     host_applicability:
       - host_surface: claude.cli
         supported: true

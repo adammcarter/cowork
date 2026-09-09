@@ -1,3 +1,4 @@
+import CoworkFiles
 import Foundation
 
 /// Output as files beside the record: `stdout.log`, `stderr.log`, and
@@ -114,6 +115,29 @@ public actor FileOutputStore: OutputStoring {
     let id: DispatchID
     let stream: WorkerStream
     let size: Int
+  }
+
+  public func readSource(
+    _ source: OutputSource,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) -> CapturedOutput {
+    if source == .teardown {
+      do {
+        var bytes = Data()
+        for name in ["teardown.stdout.log", "teardown.stderr.log"] {
+          try bytes.append(TrustedRecordFile(
+            url: directory(id).appending(path: name),
+            inspecting: KernelFileStatus(),
+          ).read(maximumBytes: 65536) ?? Data())
+        }
+        return try await CapturedOutput(
+          bytes: bytes,
+          droppedBytes: 0,
+          sealed: FileRecordStore(root: root).read(id)?.completion != nil,
+        )
+      } catch { throw .unreadable(id, "teardown output read failed") }
+    }
+    return try await read(source == .stdout ? .stdout : .stderr, of: id)
   }
 
   // MARK: Reading

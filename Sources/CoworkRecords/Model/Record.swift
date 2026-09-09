@@ -20,6 +20,8 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public var pid: Int32?
   public var processStartTime: ProcessStartTime?
   public var continuation: String?
+  public var declaredOutcome: DeclaredOutcome?
+  public var verdictRule: String?
   public var ending: Ending?
   public var completion: Completion?
   public var launchFiles: [LaunchFile]?

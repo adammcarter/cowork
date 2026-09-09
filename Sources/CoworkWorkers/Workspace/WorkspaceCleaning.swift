@@ -9,7 +9,14 @@ public func workspaceCleanup(
   records: any RecordStoring,
   workspaces: any WorkspaceReclaiming,
   spawner: any ProcessSpawning,
+  secrets: Set<String> = [],
   deadline: Duration = .seconds(60),
 ) -> any WorkspaceCleaning {
-  WorkspaceCleanup(records: records, workspaces: workspaces, spawner: spawner, deadline: deadline)
+  WorkspaceCleanup(
+    records: records,
+    workspaces: workspaces,
+    spawner: spawner,
+    secrets: secrets,
+    deadline: deadline,
+  )
 }

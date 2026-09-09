@@ -209,7 +209,7 @@ use_cases:
       - id: registry.ledger.summary_separates_outcome_from_completion.edge
         kind: steps
         steps:
-          - "Zero, one and many; ended-but-uncompleted contributes to ended and uncompleted; completed lost stays lost."
+          - "Zero, one and many; ended-but-uncompleted contributes to ended and uncompleted; completed lost stays lost; needs_input and blocked each count as distinct terminal states."
       - id: registry.ledger.summary_separates_outcome_from_completion.stress
         kind: steps
         steps:

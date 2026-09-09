@@ -96,13 +96,13 @@ extension Daemon {
   }
 
   private func outputResult(
-    id: DispatchID, stream: WorkerStream, offset: Int?, limit: Int,
+    id: DispatchID, stream: OutputSource, offset: Int?, limit: Int,
   ) async -> RegistryResult {
     do {
       guard try await records.read(id) != nil else { return .refused(.notFound(id)) }
     } catch { return .refused(.storage(error)) }
     do {
-      let retained = try await output.read(stream, of: id)
+      let retained = try await output.readSource(stream, of: id)
       let start = offset ?? retained.droppedBytes
       guard start >= retained.droppedBytes
       else { return .unavailable("cursorInvalid: output was trimmed") }
