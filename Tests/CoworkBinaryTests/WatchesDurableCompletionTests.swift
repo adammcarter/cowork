@@ -1,0 +1,47 @@
+//: @use-case:binary.monitor.watches_durable_completion
+import CoworkConfig
+import CoworkRecords
+import CoworkTools
+import CoworkWire
+import CoworkWorkers
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkCLI
+
+@Suite("binary.monitor.watches_durable_completion")
+struct WatchesDurableCompletionTests {
+  @Test func durable() async throws {
+    try await Self.prove()
+  }
+}
+
+private extension WatchesDurableCompletionTests {
+  static func prove() async throws {
+    var record = ToolsRig.record
+    record.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
+    let pending = record
+    record.completion = Completion(at: Date(), processObserved: true)
+    let source = FakeMonitor([[pending], [record]])
+    let result = try await RecordMonitor(source: source, output: source).run(
+      tokens: [record.id.value],
+      session: nil,
+      bound: 2,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: true),
+    )
+    #expect(result == 0)
+    #expect(await source.lines.count == 2)
+    let held = FakeMonitor([[pending]])
+    #expect(try await RecordMonitor(source: held, output: held).run(
+      tokens: [record.id.value],
+      session: nil,
+      bound: 0,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: false),
+    ) == 124)
+    #expect(await held.lines.count == 1)
+  }
+}
+
+//: @use-case:end binary.monitor.watches_durable_completion

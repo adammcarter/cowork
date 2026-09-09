@@ -1,0 +1,47 @@
+schema_version: 1
+feature:
+  id: binary.session.acknowledges_after_rendering
+  name: "acknowledges after rendering"
+  summary: "A successfully written status response acknowledges its observed messages; failed writes never acknowledge."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.session.acknowledges_after_rendering
+    title: "A successfully written status response acknowledges its observed messages; failed writes never acknowledge."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, binary]
+    actor: "A caller of the cowork executable"
+    intent: "A successfully written status response acknowledges its observed messages; failed writes never acknowledge."
+    preconditions:
+      - "An isolated config and records root, or protocol fakes."
+    trigger: "Invoke the command or its protocol boundary."
+    scenarios:
+      - id: binary.session.acknowledges_after_rendering.golden
+        kind: steps
+        steps:
+          - "A rendered response acknowledges the exact observed-message count."
+      - id: binary.session.acknowledges_after_rendering.bad
+        kind: steps
+        steps:
+          - "A failed stdout write never acknowledges."
+      - id: binary.session.acknowledges_after_rendering.edge
+        kind: steps
+        steps:
+          - "While stdout has no room, the acknowledgement count stays zero."
+    observable_outcomes:
+      - "A successfully written status response acknowledges its observed messages; failed writes never acknowledge."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

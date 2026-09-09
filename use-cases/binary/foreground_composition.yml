@@ -1,0 +1,47 @@
+schema_version: 1
+feature:
+  id: binary.daemon.foreground_composition
+  name: "foreground composition"
+  summary: "Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.daemon.foreground_composition
+    title: "Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, binary]
+    actor: "A caller of the cowork executable"
+    intent: "Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes."
+    preconditions:
+      - "An isolated config and records root, or protocol fakes."
+    trigger: "Invoke the command or its protocol boundary."
+    scenarios:
+      - id: binary.daemon.foreground_composition.golden
+        kind: steps
+        steps:
+          - "Departure stopped and alreadyServed map to success; the real journey also runs foreground serve."
+      - id: binary.daemon.foreground_composition.bad
+        kind: steps
+        steps:
+          - "Storage refusal message and 74 survive translation; invalid real configuration exits 78."
+      - id: binary.daemon.foreground_composition.edge
+        kind: steps
+        steps:
+          - "Automatic startup detaches; explicit foreground serving retains its session."
+    observable_outcomes:
+      - "Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

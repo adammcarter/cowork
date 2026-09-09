@@ -12,13 +12,42 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 let package = Package(
   name: "cowork",
   platforms: [.macOS(.v15)],
+  products: [.executable(name: "cowork", targets: ["Cowork"])],
   dependencies: [
+    .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.0"),
     // The one TOML reader, behind DocumentReading; nothing else imports it.
     .package(url: "https://github.com/mattt/swift-toml.git", from: "2.0.0"),
   ],
   targets: [
-    .target(name: "Cowork", swiftSettings: strict),
-    .testTarget(name: "CoworkTests", dependencies: ["Cowork"], swiftSettings: strict),
+    .executableTarget(
+      name: "Cowork",
+      dependencies: [
+        "CoworkCLI",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+      ],
+      swiftSettings: strict,
+    ),
+    .target(
+      name: "CoworkCLI",
+      dependencies: [
+        "CoworkTools",
+        "CoworkWire",
+        "CoworkFiles",
+        "CoworkRecords",
+        "CoworkRegistry",
+        "CoworkWorkers",
+        "CoworkConfig",
+        "CoworkBackends",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+      ],
+      swiftSettings: strict,
+    ),
+    .testTarget(
+      name: "CoworkBinaryTests",
+      dependencies: ["CoworkCLI", "TestSupport"],
+      exclude: ["journey.py"],
+      swiftSettings: strict,
+    ),
 
     .target(name: "CoworkFiles", path: "Sources/Engine/CoworkFiles", swiftSettings: strict),
 
@@ -152,14 +181,6 @@ let package = Package(
       swiftSettings: strict,
     ),
 
-    // SCRATCH: a hand-run proof against the owner's real config. Not product.
-    .executableTarget(
-      name: "Prove",
-      dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
-      path: "Sources/Prove",
-      swiftSettings: strict,
-    ),
-
     .executableTarget(
       name: "RegistryProbe",
       dependencies: ["CoworkWire", "CoworkRecords"],
@@ -171,6 +192,7 @@ let package = Package(
     .target(
       name: "TestSupport",
       dependencies: [
+        "CoworkCLI",
         "CoworkFiles",
         "CoworkConfig",
         "CoworkRecords",

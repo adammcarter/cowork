@@ -1,0 +1,47 @@
+schema_version: 1
+feature:
+  id: binary.paths.configuration_precedence
+  name: "configuration precedence"
+  summary: "Resolve explicit config before environment before home; normalize relative paths without following the final config symlink."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.paths.configuration_precedence
+    title: "Resolve explicit config before environment before home; normalize relative paths without following the final config symlink."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, binary]
+    actor: "A caller of the cowork executable"
+    intent: "Resolve explicit config before environment before home; normalize relative paths without following the final config symlink."
+    preconditions:
+      - "An isolated config and records root, or protocol fakes."
+    trigger: "Invoke the command or its protocol boundary."
+    scenarios:
+      - id: binary.paths.configuration_precedence.golden
+        kind: steps
+        steps:
+          - "Explicit relative config overrides environment; environment records overrides home default."
+      - id: binary.paths.configuration_precedence.bad
+        kind: steps
+        steps:
+          - "Empty explicit paths are refused instead of falling back."
+      - id: binary.paths.configuration_precedence.edge
+        kind: steps
+        steps:
+          - "No overrides gives the two legacy home paths; spaces remain path data."
+    observable_outcomes:
+      - "Resolve explicit config before environment before home; normalize relative paths without following the final config symlink."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

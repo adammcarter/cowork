@@ -1,7 +1,9 @@
+import CoworkRecords
 import CoworkWire
 import Foundation
 
 actor MCPServer: ToolServing {
+  private let acknowledgingRenderedMessages: Bool
   private let input: any ByteChannel
   private let output: any ByteChannel
   private let wire: ConnectionWire
@@ -21,7 +23,9 @@ actor MCPServer: ToolServing {
     daemon: any DaemonCalling,
     hello: SessionHello,
     handlers: [any ToolHandling]?,
+    acknowledgingRenderedMessages: Bool,
   ) {
+    self.acknowledgingRenderedMessages = acknowledgingRenderedMessages
     self.input = input
     self.output = output
     wire = ConnectionWire(over: output)
@@ -222,11 +226,27 @@ actor MCPServer: ToolServing {
           .send(RPCReply.error(-32603, "Answer exceeds frame ceiling", id: value["id"]).bytes())
       } else {
         try await wire.send(bytes)
+        await acknowledge(value)
       }
     } catch {
       closed = true
       await input.letGo()
     }
+  }
+
+  private func acknowledge(_ value: JSON) async {
+    guard acknowledgingRenderedMessages else { return }
+    if let batch = value.array {
+      for item in batch {
+        await acknowledge(item)
+      }
+      return
+    }
+    let fields = value["result"]["structuredContent"]
+    guard let spelling = fields["id"].string, let id = DispatchID(spelling),
+          let count = fields["conversation"]["observed-messages"].integer,
+          let observed = Int(exactly: count), observed >= 0 else { return }
+    _ = try? await daemon.call(.showed(request: UUID().uuidString, id: id, count: observed))
   }
 
   private func stop() async {
