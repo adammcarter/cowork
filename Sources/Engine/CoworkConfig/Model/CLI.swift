@@ -6,6 +6,7 @@ public struct CLI: CLIDescribing {
   public var effortArgs: [String]?
   public var workspaceArgs: [String]?
   public var resumeArgs: [String]?
+  public var credentialEnvironment: String?
   public var credential: CredentialReference?
   public var providers: [String] = []
   public var timeoutSeconds: Int?

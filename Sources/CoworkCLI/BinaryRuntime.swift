@@ -22,13 +22,19 @@ public enum BinaryRuntime {
         FileHandle.standardError.write(Data((note + "\n").utf8))
       }
     }
+    let roles = worker ? [] : try BinaryRoles.read(hello)
     _ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
     await toolServer(
       input: DescriptorChannel(descriptor: 0),
       output: DescriptorChannel(descriptor: 1),
       daemon: client,
       hello: hello,
-      handlers: binaryTools(daemon: client, session: hello.origin.session, worker: identity),
+      handlers: binaryTools(
+        daemon: client,
+        session: hello.origin.session,
+        worker: identity,
+        roles: roles,
+      ),
       acknowledgingRenderedMessages: true,
     ).run()
   }

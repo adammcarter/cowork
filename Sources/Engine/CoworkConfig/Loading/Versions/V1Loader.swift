@@ -60,6 +60,24 @@ public struct V1Loader: ConfigurationLoading {
     if row["task_delivery"]?.string == "argv", !(row["args"]?.strings ?? []).contains("{task}") {
       found.append(.taskNotAWholeArgument(at: "\(path).args"))
     }
+    if let destination = row["credential_destination"]?.string {
+      if !EnvironmentVariableName.isValid(destination) {
+        found.append(.invalidEnvironmentVariable(at: "\(path).credential_destination"))
+      } else if ProtectedVariables.isProtected(destination) {
+        found.append(.protectedVariable(at: "\(path).credential_destination"))
+      }
+      if row["credential"] == nil, (row["providers"]?.strings ?? []).isEmpty {
+        found.append(.requires(
+          at: "\(path).credential_destination",
+          other: "credential or providers",
+        ))
+      }
+    }
+    if let session = row["session"]?.table, session["driver"] == nil,
+       session["protocol"] == nil
+    {
+      found.append(.missingKey(at: "\(path).session.driver"))
+    }
     found += credentialRefusals(row, at: path)
     found += tokenRefusals(row, at: path)
     found += companionRefusals(row, at: path)
@@ -184,6 +202,7 @@ public struct V1Loader: ConfigurationLoading {
     cli.effortArgs = row["effort_args"]?.strings
     cli.workspaceArgs = row["workspace_args"]?.strings
     cli.resumeArgs = row["resume_args"]?.strings
+    cli.credentialEnvironment = row["credential_destination"]?.string
     cli.credential = row["credential"]?.string.flatMap(CredentialReference.init(reference:))
     cli.providers = row["providers"]?.strings ?? []
     cli.timeoutSeconds = row["timeout_seconds"]?.integer

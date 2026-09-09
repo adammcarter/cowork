@@ -76,6 +76,11 @@ public struct SchemaV1: SchemaDescribing {
         meaning: "Placed in the worker's environment under the variable the reference names.",
       ),
       Key(
+        "credential_destination",
+        .string,
+        meaning: "Destination variable, independent of credential source.",
+      ),
+      Key(
         "providers", .identifiers(in: "provider"),
         meaning: "Endpoints this row fronts: a dispatch <id>/<provider>/<model> hands the worker "
           + "that provider's credential and nothing else.",
@@ -167,10 +172,10 @@ public struct SchemaV1: SchemaDescribing {
       ]),
       Table("session", keys: [
         Key(
-          "protocol", .oneOf(["stream_json", "mcp", "acp"]), .required,
+          "protocol", .oneOf(["stream_json", "mcp", "acp"]),
           meaning: "How turns are exchanged with a long-lived worker.",
         ),
-        Key("args", .stringList, .required, meaning: "Launch arguments for the session form."),
+        Key("args", .stringList, meaning: "Launch arguments for the session form."),
         Key("resume_args", .stringList, meaning: "Re-attach arguments. Must carry {resume}."),
         Key("driver", .string, meaning: "The turn strategy, e.g. resume-per-turn."),
         Key("turn_seconds", .integer, meaning: "Bound on one turn. No default."),

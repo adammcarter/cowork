@@ -22,17 +22,27 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
       guard !ProtectedVariables.isProtected(name) else { throw .protectedVariable(variable: name) }
       variables[name] = value
     }
-    if let reference = row.credential {
-      variables[reference.variable] = try resolve(reference)
+    try validateDestination(row.credentialEnvironment)
+    try validateDestination(row.credential?.variable)
+    if provider == nil, let reference = row.credential {
+      variables[row.credentialEnvironment ?? reference.variable] = try resolve(reference)
     }
     if let provider {
       guard let endpoint = providers[provider] else { throw .unknownProvider(provider) }
       guard row.providers.contains(provider) else { throw .providerNotFronted(provider) }
       if let reference = endpoint.credential {
-        variables[reference.variable] = try resolve(reference)
+        variables[row.credentialEnvironment ?? reference.variable] = try resolve(reference)
       }
     }
     return WorkerEnvironment(variables)
+  }
+
+  private func validateDestination(_ destination: String?) throws(EnvironmentRefusal) {
+    guard let destination else { return }
+    guard EnvironmentVariableName.isValid(destination)
+    else { throw .invalidVariable(variable: destination) }
+    guard !ProtectedVariables.isProtected(destination)
+    else { throw .protectedVariable(variable: destination) }
   }
 
   private func resolve(_ reference: CredentialReference) throws(EnvironmentRefusal) -> String {

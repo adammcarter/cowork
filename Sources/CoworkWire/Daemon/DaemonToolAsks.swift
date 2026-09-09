@@ -4,6 +4,19 @@ import CoworkRecords
 import CoworkWorkers
 
 extension Daemon {
+  func sessionConfiguration(
+    _ source: any ConfigurationDescribing,
+    hello: SessionHello,
+    on connection: any SessionConnection,
+  ) async -> (any ConfigurationDescribing)? {
+    do { return try ProjectConfiguration.read(root: hello.workingDirectory, configuration: source)
+    } catch {
+      await connection.say(.refused(message: "cowork: project.invalid_selection", status: 78))
+      await connection.close()
+      return nil
+    }
+  }
+
   func answerToolAsk(
     _ ask: SessionAsk,
     from hello: SessionHello,
@@ -107,31 +120,48 @@ extension Daemon {
   private func backendResult(
     _ source: any ConfigurationDescribing, backend: String?,
   ) -> RegistryResult {
-    if let backend, source.clis[backend] == nil, source.providers[backend] == nil {
-      return .unavailable("backend.unknown: " + ClientExcerpt.of(backend))
+    let selected: String?
+    if let backend {
+      guard let row = try? RouteResolver().discoveryRow(backend, in: source)
+      else { return .unavailable("backend.unavailable") }
+      selected = row
+    } else {
+      selected = nil
     }
-    let clis = source.clis.keys.sorted().compactMap { id -> BackendDescription? in
-      guard backend == nil || backend == id, let row = source.clis[id] else { return nil }
-      return BackendDescription(
-        id: id,
-        kind: "cli",
-        model: row.modelArgs == nil ? "not_declared" : "optional",
-        effort: row.effortArgs != nil,
-        toolServers: row.mcpArgs != nil || row.mcpServerArgs != nil,
-        modelListing: row.models != nil,
-      )
-    }
-    let providers = source.providers.keys.sorted().compactMap { id -> BackendDescription? in
-      guard backend == nil || backend == id else { return nil }
-      return BackendDescription(
-        id: id,
-        kind: "provider",
-        model: "required",
-        effort: false,
-        toolServers: false,
-        modelListing: source.providers[id]?.modelsPath != nil,
-      )
-    }
+    let clis = source.clis.keys.filter { source.lists($0) }.sorted()
+      .compactMap { id -> BackendDescription? in
+        guard selected == nil || selected == id, let row = source.clis[id] else { return nil }
+        return BackendDescription(
+          id: id,
+          kind: "cli",
+          model: row.modelArgs == nil ? "not_declared" : "optional",
+          effort: row.effortArgs != nil,
+          toolServers: row.supportsToolServers,
+          modelListing: row.models != nil,
+          available: backendAvailability(row).available,
+          availabilityEvidence: backendAvailability(row).evidence,
+          declaredServers: source.servers.keys.sorted(),
+          warnings: [
+            row.isolation != nil ? "isolate.unsupported" : nil,
+            row.session != nil ? "session.runtime_not_implemented" : nil,
+          ].compactMap(\.self),
+        )
+      }
+    let providers = source.providers.keys.filter { source.lists($0) }.sorted()
+      .compactMap { id -> BackendDescription? in
+        guard selected == nil || selected == id else { return nil }
+        return BackendDescription(
+          id: id,
+          kind: "provider",
+          model: "required",
+          effort: false,
+          toolServers: false,
+          modelListing: source.providers[id]?.modelsPath != nil,
+          availabilityEvidence: "endpoint_not_probed",
+          declaredServers: source.servers.keys.sorted(),
+          warnings: [],
+        )
+      }
     return .backends(clis + providers)
   }
 }

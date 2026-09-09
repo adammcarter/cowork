@@ -12,7 +12,10 @@ extension BackendServices {
     guard configuration.clis[name] != nil || configuration.providers[name] != nil
     else { throw BackendFailure.unknownBackend }
     guard let row = configuration.clis[name] else { throw BackendFailure.proofUnavailable }
-    let model = parts.count == 2 ? String(parts[1]) : nil
+    guard let route = try? RouteResolver().resolve(backend, in: configuration) else {
+      throw BackendFailure.proofUnavailable
+    }
+    let model = route.model
     guard model?.isEmpty != true else { throw BackendFailure.proofUnavailable }
     // Validate all declared launch choices before making a workspace.
     _ = try secrets.environment(row, configuration: configuration, model: model, workspace: nil)

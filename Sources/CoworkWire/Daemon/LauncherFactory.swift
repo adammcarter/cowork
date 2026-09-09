@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkConfig
 import CoworkRecords
 import CoworkWorkers
@@ -36,7 +37,7 @@ public struct LauncherFactory: LauncherMaking {
   public func launcher(
     for configuration: any ConfigurationDescribing, credentials: any Credentials,
   ) -> any Launching {
-    Launcher(
+    let cli = Launcher(
       configuration: configuration,
       records: records,
       output: output,
@@ -46,6 +47,16 @@ public struct LauncherFactory: LauncherMaking {
       workerRouting: workerRouting,
       identifying: identifying,
       workspaces: workspaces,
+    )
+    return routedLauncher(
+      configuration: configuration,
+      cli: cli,
+      provider: providerLauncher(
+        configuration: configuration,
+        relay: providerRelay(credentials: credentials),
+        records: records,
+        output: output,
+      ),
     )
   }
 }

@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: config.parity
+  name: parity
+  summary: "Legacy configuration and route parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: config.parity.project_selection
+    title: "Project selections narrow discovery and admission"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A session caller"
+    intent: "Project selections narrow discovery and admission"
+    preconditions:
+      - "A configuration snapshot and injectable execution boundaries"
+    trigger: "The session loads, discovers or dispatches"
+    scenarios:
+      - id: config.parity.project_selection.golden
+        kind: steps
+        steps:
+          - "Selected profile unions its granted rows and models"
+      - id: config.parity.project_selection.bad
+        kind: steps
+        steps:
+          - "Malformed, duplicate, unknown selections fail closed"
+      - id: config.parity.project_selection.edge
+        kind: steps
+        steps:
+          - "Absent file grants all; empty selection grants none; masked names never escape"
+      - id: config.parity.project_selection.stress
+        kind: steps
+        steps:
+          - "Independent project snapshots do not cross"
+    observable_outcomes:
+      - "Project selections narrow discovery and admission"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
