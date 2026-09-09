@@ -1,13 +1,72 @@
 //: @use-case:workers.parity.configured_output_is_extracted
 import CoworkConfig
 import CoworkRecords
-import CoworkWorkers
 import Foundation
 import Testing
 import TestSupport
+@testable import CoworkWorkers
 
 @Suite("workers.parity.configured_output_is_extracted")
 struct ConfiguredOutputIsExtractedTests {
+  @Test func `codex transcript survives every byte split`() {
+    let bytes = Data(codexTranscript(noise: true).utf8)
+    for split in 0 ... bytes.count {
+      var parser: any StreamParsing = StreamParser(mode: .streamJSONResult, field: "thread_id")
+      parser.consume(bytes.prefix(split))
+      parser.consume(bytes.dropFirst(split))
+      parser.finish()
+      #expect(parser.answer == "PONG")
+      #expect(parser.diagnostics.isEmpty)
+      #expect(parser.continuation == "01a0850f-f3d5-7ce1-bc21-d000b870ebbc")
+    }
+  }
+
+  @Test func `incomplete codex turn retains fallback`() async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = .streamJSONResult
+    let text = #"{"type":"item.completed","item":{"type":"agent_message","text":"pending"}}"#
+    let stage = try ParityStage(row: row, events: [
+      .output(.stdout, Data(text.utf8)),
+      .exited(0),
+    ])
+    #expect(try await stage.run().reason?.contains("stream.result.absent") == true)
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(text.utf8))
+  }
+
+  @Test(arguments: [
+    false,
+    true,
+  ])
+  func `codex transcript extracts final text and continuation`(noise: Bool) async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = .streamJSONResult
+    row.continuationField = "thread_id"
+    let text = codexTranscript(noise: noise)
+    let stage = try ParityStage(row: row, events: [
+      .output(.stdout, Data(text.utf8)),
+      .exited(0),
+    ])
+    let ending = try await stage.run()
+    #expect(ending.state == .succeeded)
+    #expect(ending.reason == nil)
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data("PONG".utf8))
+    #expect(await stage.records.read(stage.id)?.continuation ==
+      "01a0850f-f3d5-7ce1-bc21-d000b870ebbc")
+  }
+
+  @Test func `codex failed turn extracts the error`() async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = .streamJSONResult
+    let stage = try ParityStage(row: row, events: [
+      .output(.stdout, Data(
+        #"{"type":"turn.failed","error":{"message":"rate limited"}}"#.utf8,
+      )),
+      .exited(0),
+    ])
+    #expect(try await stage.run().state == .succeeded)
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data("rate limited".utf8))
+  }
+
   @Test(arguments: [OutputMode.streamJSONResult, .jsonField])
   func `answer replaces protocol frames`(mode: OutputMode) async throws {
     var row = LaunchStage.minimalRow()
@@ -133,6 +192,27 @@ struct ConfiguredOutputIsExtractedTests {
       .stdout,
       of: stage.id,
     ).bytes == Data("{malformed protocol".utf8))
+  }
+}
+
+private extension ConfiguredOutputIsExtractedTests {
+  func codexTranscript(noise: Bool) -> String {
+    let prefix = """
+    {"type":"thread.started","thread_id":"01a0850f-f3d5-7ce1-bc21-d000b870ebbc"}
+    {"type":"turn.started"}
+    """
+    let extra = """
+    {"type":"item.completed","item":{"type":"agent_message","text":"earlier"}}
+    {"type":"item.completed","item":{"type":"reasoning","text":"private reasoning"}}
+    {"type":"item.completed","item":{"type":"command_execution","text":"tool noise"}}
+    """
+    let final = """
+    {"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"PONG"}}
+    """
+      + "\n" + #"{"type":"turn.completed","usage":{"input_tokens":15432,"#
+      + #""cached_input_tokens":12160,"#
+      + #""cache_write_input_tokens":0,"output_tokens":6,"reasoning_output_tokens":0}}"#
+    return prefix + "\n" + (noise ? extra + "\n" : "") + final + "\n"
   }
 }
 

@@ -6,6 +6,11 @@ struct StreamResult: Sendable {
   let isError: Bool
   let answer: String
 
+  init(isError: Bool, answer: String) {
+    self.isError = isError
+    self.answer = answer
+  }
+
   init?(_ object: [String: Any]) {
     guard object["type"] as? String == "result",
           object["subtype"] is String,

@@ -8,6 +8,30 @@ import TestSupport
 
 @Suite("conversations.drivers.retained_output_ends_the_turn")
 struct RetainedOutputEndsTheTurnTests {
+  @Test func `codex completion commits the last message at every split`() {
+    let message = #"{"type":"item.completed","item":{"type":"agent_message","text":"雪"}}"# + "\n"
+    let end = Data("{\"type\":\"turn.completed\"}\n".utf8)
+    for split in 0 ... end.count {
+      var capture = WorkerCapture(mode: .streamJSONResult, sessionProtocol: .streamJSON)
+      _ = capture.consume(Data(message.utf8), stream: .stdout)
+      #expect(capture.boundaries == 0)
+      #expect(capture.turnOutput().isEmpty)
+      _ = capture.consume(end.prefix(split), stream: .stdout)
+      _ = capture.consume(end.dropFirst(split), stream: .stdout)
+      #expect(capture.boundaries == 1)
+      #expect(capture.turnOutput() == Data("雪".utf8))
+      _ = capture.consume(
+        Data(message.replacingOccurrences(of: "雪", with: "late").utf8),
+        stream: .stdout,
+      )
+      #expect(capture.finish()[.stdout]?.isEmpty == true)
+      capture.beginTurn()
+      #expect(capture.boundaries == 0)
+      _ = capture.consume(end, stream: .stdout)
+      #expect(capture.turnOutput().isEmpty)
+    }
+  }
+
   @Test func `parsed boundary`() async throws {
     var row = LaunchStage.minimalRow()
     row.session = Session(protocolName: .streamJSON, args: ["--session"])
@@ -26,14 +50,18 @@ struct RetainedOutputEndsTheTurnTests {
     await handle.cancel()
   }
 
-  @Test func `real pipe takes two turns`() async throws {
+  @Test(arguments: [
+    #"{"type":"result","subtype":"success","is_error":false,"result":"answer"}"#,
+    #"{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}"#
+      + "' '" + #"{"type":"turn.completed"}"#,
+  ])
+  func `real pipe takes two turns`(frames: String) async throws {
     var row = LaunchStage.minimalRow()
     row.executable = "/bin/sh"
     row.output = .streamJSONResult
     row.session = Session(protocolName: .streamJSON, args: [
       "-c",
-      #"while IFS= read -r line; do printf '%s\n' '"#
-        + #"{"type":"result","subtype":"success","is_error":false,"result":"answer"}'; done"#,
+      #"while IFS= read -r line; do printf '%s\n' '"# + frames + "'; done",
     ])
     let rig = SessionDriverRig(row: row, spawner: ProcessSpawner())
     let handle = try await rig.launch()
