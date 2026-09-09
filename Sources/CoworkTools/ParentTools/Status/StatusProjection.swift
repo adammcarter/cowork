@@ -59,6 +59,25 @@ enum StatusProjection {
       fields["predecessor-inheritance-proven"] = .bool(proven)
       fields["continuation-handle-sent"] = "present"
     }
+    fields.merge(continuation(record)) { _, new in new }
+    return fields
+  }
+
+  /// What was attempted and what was established, as two separate facts.
+  ///
+  /// Neither handle is ever published. The one cowork sent and the one that came
+  /// back are both capabilities against a conversation the caller never asked
+  /// for; presence, absence and the comparison of the two are what a reader
+  /// needs, and all a reader gets.
+  private static func continuation(_ record: Record) -> [String: JSON] {
+    guard let attempt = record.launchFacts?.continuationAttempt else { return [:] }
+    var fields: [String: JSON] = [
+      "continuation-handle-sent": "present",
+      "continuation-handle-returned": .string(record.continuation == nil ? "absent" : "present"),
+      "continuation-verdict": .string((record.continuationVerdict ?? .unwitnessed).rawValue),
+    ]
+    fields["acknowledged-change"] = attempt.acknowledged
+      .map { .string(String(describing: $0)) } ?? .null
     return fields
   }
 

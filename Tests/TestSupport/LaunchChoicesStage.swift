@@ -93,7 +93,9 @@ public struct LaunchChoicesStage: Sendable {
     ), as: "c")
   }
 
-  public func predecessor(tornDown: Bool = false) async throws -> Record {
+  public func predecessor(tornDown: Bool = false, handle: String = "handle")
+    async throws -> Record
+  {
     var record = Record(
       id: WaitStage.mint(seed: 1),
       backend: "c",
@@ -101,9 +103,11 @@ public struct LaunchChoicesStage: Sendable {
       origin: Origin(session: "s"),
       startedAt: Date(),
       tags: ["Old"],
-      continuation: "handle",
+      continuation: handle,
       ending: Ending(state: .succeeded, at: Date()),
     )
+    let fingerprints = backendFingerprinter()
+    let snapshot = try fingerprints.snapshot("c", in: configuration)
     record.launchFacts = try LaunchFacts(
       model: "m",
       effort: "deep",
@@ -113,10 +117,7 @@ public struct LaunchChoicesStage: Sendable {
         environment: ["A": "B"],
       )],
       standingPresent: true,
-      backendFingerprint: backendFingerprinter().fingerprint(
-        "c",
-        in: configuration,
-      ),
+      backendFingerprint: fingerprints.fingerprint("c", in: configuration),
       workers: "attached",
       provisionedWorkspace: tornDown ? WorkspaceLease(
         path: "/prior",
@@ -125,6 +126,7 @@ public struct LaunchChoicesStage: Sendable {
       ) : nil,
       teardown: tornDown ? TeardownPolicy(command: ["/bin/true"]) :
         nil,
+      backendSnapshot: snapshot,
     )
     try await records.create(record)
     return record

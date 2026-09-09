@@ -39,6 +39,18 @@ enum AskAnswer {
           "question-id": .integer(Int64(number)),
         ])
       }
+      // Nobody is listening any more. The question stays outstanding in the
+      // journal — it was asked, and a person may still answer it — but holding
+      // this process open for a reader that has gone would turn a hang-up into
+      // a hang.
+      if await context.hangUp?.readerHasGone == true {
+        return ToolResult(fields: [
+          "answer": .null,
+          "question-id": .integer(Int64(number)),
+          "waiting": false,
+          "reason": "the caller hung up; the question is still outstanding",
+        ])
+      }
       if clock.now >= heartbeat {
         _ = try await context.conversation(
           .message("Still waiting for answer to question \(number)"),

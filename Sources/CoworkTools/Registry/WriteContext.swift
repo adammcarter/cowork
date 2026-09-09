@@ -9,6 +9,8 @@ struct WriteContext: Sendable {
   let daemon: any DaemonCalling
   let session: String
   let worker: String?
+  /// Told when the client that would read this call's answer has gone.
+  let hangUp: (any HangUpNoticing)?
   let outputCursors = OutputCursors()
   let questions = ChildQuestions()
   init(
@@ -16,7 +18,9 @@ struct WriteContext: Sendable {
     session: String,
     worker: String? = nil,
     clock: any Clock<Duration> = ContinuousClock(),
+    hangUp: (any HangUpNoticing)? = nil,
   ) {
+    self.hangUp = hangUp
     self.clock = clock
     self.daemon = daemon
     self.session = session

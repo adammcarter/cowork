@@ -1,6 +1,7 @@
 import CoworkConfig
 import CoworkDaemon
 import CoworkRecords
+import CoworkToolKit
 import CoworkTools
 import CoworkTransport
 import Darwin
@@ -26,6 +27,11 @@ public enum BinaryRuntime {
     }
     let roles = worker ? [] : try await BinaryRoles.read(from: client)
     _ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
+    // Only the WORKER surface answers after its harness hangs up. `finish` is
+    // the call a harness is most likely to interrupt, and a lost report makes
+    // the exit code decide an outcome the worker had already declared. An
+    // ordinary session keeps cancelling its in-flight calls on end of input.
+    let hangUp = identity == nil ? nil : HangUp()
     await toolServer(
       input: DescriptorChannel(descriptor: 0),
       output: DescriptorChannel(descriptor: 1),
@@ -36,8 +42,10 @@ public enum BinaryRuntime {
         session: hello.origin.session,
         worker: identity,
         roles: roles,
+        hangUp: hangUp,
       ),
       acknowledgingRenderedMessages: true,
+      hangUp: hangUp,
     ).run()
   }
 

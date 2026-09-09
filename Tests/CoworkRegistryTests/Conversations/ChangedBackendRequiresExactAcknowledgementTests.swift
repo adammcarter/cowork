@@ -27,13 +27,13 @@ struct ChangedBackendRequiresExactAcknowledgementTests {
       predecessorFingerprint: before,
       currentFingerprint: now,
     )
-    await #expect(throws: ConversationFailure.backendChanged(transition)) {
+    await #expect {
       try await stage.records.followUp(
         record.id,
         request: stage.request(seed: 2),
         configuration: current,
       )
-    }
+    } throws: { Self.refusing(transition, $0) }
     let next = try await stage.records.followUp(
       record.id,
       request: stage.request(seed: 2, acknowledgement: transition),
@@ -45,13 +45,13 @@ struct ChangedBackendRequiresExactAcknowledgementTests {
       predecessorFingerprint: before,
       currentFingerprint: "stale",
     )
-    await #expect(throws: ConversationFailure.backendChanged(transition)) {
+    await #expect {
       try await stage.records.followUp(
         record.id,
         request: stage.request(seed: 3, acknowledgement: stale),
         configuration: current,
       )
-    }
+    } throws: { Self.refusing(transition, $0) }
   }
 
   @Test func `canonical and complete`() throws {
@@ -81,14 +81,14 @@ struct ChangedBackendRequiresExactAcknowledgementTests {
       predecessorFingerprint: before,
       currentFingerprint: "new",
     )
-    await #expect(throws: ConversationFailure.backendChanged(exact)) {
+    await #expect {
       try await stage.records.followUp(
         record.id,
         request: stage.request(seed: 2, acknowledgement: other),
         configuration: stage.configuration,
         fingerprints: StatedBackendFingerprint("new"),
       )
-    }
+    } throws: { Self.refusing(exact, $0) }
   }
 
   @Test func `resume tool passes exact acknowledgement`() async throws {
@@ -123,6 +123,16 @@ struct ChangedBackendRequiresExactAcknowledgementTests {
     #expect(request.invocation.model == "new")
     #expect(request.toolServersSpecified == true)
     #expect(request.workspaceSpecified == true)
+  }
+}
+
+private extension ChangedBackendRequiresExactAcknowledgementTests {
+  /// The transition an acknowledgement must name, whatever diff rides beside it
+  /// — the diff is `conversations.followup.a_refusal_carries_the_field_by_field_diff`'s
+  /// to prove.
+  static func refusing(_ transition: BackendTransition, _ error: any Error) -> Bool {
+    guard case let .backendChanged(seen, _) = error as? ConversationFailure else { return false }
+    return seen == transition
   }
 }
 

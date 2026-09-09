@@ -44,7 +44,7 @@ public extension RecordStoring {
     guard let handle = record.continuation, !handle.isEmpty,
           !handle.contains("\u{0}") else { throw .noContinuation }
     try await checkIsolatedHome(record, for: request.id)
-    try record.checkInheritance(
+    let acknowledged = try record.checkInheritance(
       configuration: configuration,
       fingerprints: fingerprints,
       acknowledgement: request.acknowledgeChangedBackend,
@@ -56,6 +56,7 @@ public extension RecordStoring {
         record,
         handle: handle,
         proven: record.launchFacts != nil && configuration != nil,
+        acknowledged: acknowledged,
       ),
       inheritanceProven: record.launchFacts != nil && configuration != nil,
     )

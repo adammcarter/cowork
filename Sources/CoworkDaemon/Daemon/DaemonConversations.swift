@@ -63,6 +63,7 @@ extension Daemon {
         predecessor,
         request: launch,
         configuration: source,
+        fingerprints: fingerprinter(for: hello),
         allowUnproven: launch.requireProvenInheritance != true,
       )
       let launchReply = LaunchReplyConnection()

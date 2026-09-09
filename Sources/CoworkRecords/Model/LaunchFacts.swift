@@ -1,3 +1,5 @@
+import CoworkFiles
+
 /// Present only when the complete launch snapshot was recorded. Nil fields here
 /// are proven absences, except attachmentProvenance: nil predates provenance recording.
 /// A missing LaunchFacts on an old record is unproven.
@@ -14,6 +16,18 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
   public let provider: String?
   public let provisionedWorkspace: WorkspaceLease?
   public let teardown: TeardownPolicy?
+  /// The fields the fingerprint was taken over, so a refusal can say which one
+  /// moved. Absent on a record sealed before snapshots were kept; such a record
+  /// still refuses a changed backend, with both fingerprints and no diff rather
+  /// than an invented one.
+  public var backendSnapshot: BackendSnapshot?
+  /// What this dispatch was launched to continue, if anything. Frozen here for
+  /// the reason the fingerprint is: a later process holding nothing but the
+  /// file has to be able to read what was attempted.
+  public let continuationAttempt: ContinuationAttempt?
+  /// Whether a handle issued HERE may ever be witnessed. Absent on a record
+  /// sealed before the witness existed, which reads as `proven`.
+  public let continuationWitness: ContinuationWitness?
   public init(
     isolatedHome: IsolatedHomeLease? = nil,
     model: String? = nil,
@@ -27,7 +41,13 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
     provider: String? = nil,
     provisionedWorkspace: WorkspaceLease? = nil,
     teardown: TeardownPolicy? = nil,
+    backendSnapshot: BackendSnapshot? = nil,
+    continuationAttempt: ContinuationAttempt? = nil,
+    continuationWitness: ContinuationWitness? = nil,
   ) {
+    self.backendSnapshot = backendSnapshot
+    self.continuationAttempt = continuationAttempt
+    self.continuationWitness = continuationWitness
     self.isolatedHome = isolatedHome
     self.model = model
     self.effort = effort

@@ -66,14 +66,25 @@ struct RouteResolutionTests {
       backendFingerprint: "frozen",
       workers: "attached",
     )
-    let inherited = original.inheriting(record, handle: "new-handle", proven: false)
+    let inherited = original.inheriting(
+      record,
+      handle: "new-handle",
+      proven: false,
+      acknowledged: nil,
+    )
     #expect(inherited.invocation.resume == "new-handle")
     #expect(inherited.inheritedStandingPresence == false)
     #expect(inherited.predecessorInheritanceProven == false)
     try Self.sameFields(
       original,
       inherited,
-      except: ["invocation", "inheritedStandingPresence", "predecessorInheritanceProven"],
+      except: [
+        "invocation",
+        "inheritedStandingPresence",
+        "predecessorInheritanceProven",
+        "continuationAttempt",
+        "inheritedContinuationWitness",
+      ],
     )
     try Self.sameFields(original.invocation, inherited.invocation, except: ["resume"])
   }
@@ -285,6 +296,11 @@ private extension RouteResolutionTests {
       workspaceSpecified: true,
       requireProvenInheritance: true,
       predecessorInheritanceProven: true,
+      continuationAttempt: ContinuationAttempt(
+        predecessor: DaemonStage.id(502),
+        handleSent: "sent",
+      ),
+      inheritedContinuationWitness: .proven,
     )
   }
 }

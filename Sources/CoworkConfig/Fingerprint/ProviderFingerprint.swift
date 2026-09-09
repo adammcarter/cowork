@@ -1,4 +1,4 @@
-import CryptoKit
+import CoworkFiles
 import Foundation
 
 public func providerFingerprinter() -> any BackendFingerprinting {
@@ -7,19 +7,20 @@ public func providerFingerprinter() -> any BackendFingerprinting {
 
 /// Endpoint facts are independent of a CLI that happens to have the same name.
 struct ProviderFingerprint: BackendFingerprinting {
-  func fingerprint(_ name: String, in configuration: any ConfigurationDescribing) throws -> String {
+  func snapshot(
+    _ name: String,
+    in configuration: any ConfigurationDescribing,
+  ) throws -> BackendSnapshot {
     guard let provider = configuration.providers[name]
     else { throw CocoaError(.coderValueNotFound) }
-    let values = [
-      "name": name,
-      "kind": provider.kind.rawValue,
-      "baseURL": provider.baseURL,
-      "chatPath": provider.chatPath ?? "",
-      "modelsPath": provider.modelsPath ?? "",
-      "credential": provider.credential?.variable ?? "",
-      "attachment": configuration.general.attachment.rawValue,
-    ]
-    let data = try JSONSerialization.data(withJSONObject: values, options: [.sortedKeys])
-    return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    return BackendSnapshot(fields: [
+      BackendField(name: "name", value: name),
+      BackendField(name: "kind", value: provider.kind.rawValue),
+      BackendField(name: "base_url", value: provider.baseURL),
+      BackendField(name: "chat_path", value: provider.chatPath ?? "absent"),
+      BackendField(name: "models_path", value: provider.modelsPath ?? "absent"),
+      BackendField(name: "credential", value: provider.credential?.variable ?? "absent"),
+      BackendField(name: "attachment", value: configuration.general.attachment.rawValue),
+    ])
   }
 }

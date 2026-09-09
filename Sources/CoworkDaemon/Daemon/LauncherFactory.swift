@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFiles
 import CoworkRecords
 import CoworkTransport
 import CoworkWorkers
@@ -20,18 +21,25 @@ public struct LauncherFactory: LauncherMaking {
   /// retention is the DAEMON's, so it is held here rather than arriving per
   /// call; a caller composing a launcher of its own has none and sweeps nothing.
   private let sealObserver: (any OutputSealObserving)?
+  /// The key configured secrets are committed to in a launch fingerprint. Held
+  /// here so every launcher this factory makes measures the way the daemon's
+  /// follow-up path does; the two disagreeing would refuse every follow-up.
+  private let commitment: any ValueCommitting
 
   public init(
     records: any RecordStoring,
     output: any OutputStoring,
     spawner: any ProcessSpawning,
     coworkExecutable: String,
+    commitment: (any ValueCommitting)? = nil,
     workerRouting: [String: String] = [:],
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     workspaces: (any WorkspaceProvisioning)? = nil,
     sealObserver: (any OutputSealObserving)? = nil,
   ) {
     self.sealObserver = sealObserver
+    self.commitment = commitment
+      ?? RecordsRootCommitment(root: records.workspaceRoot?.deletingLastPathComponent())
     self.workerRouting = workerRouting
     self.workspaces = workspaces
     self.records = records
@@ -54,6 +62,7 @@ public struct LauncherFactory: LauncherMaking {
       workerRouting: workerRouting,
       identifying: identifying,
       workspaces: workspaces,
+      fingerprints: backendFingerprinter(resolving: credentials, committing: commitment),
       sealObserver: sealObserver,
     )
     return routedLauncher(

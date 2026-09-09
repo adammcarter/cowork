@@ -20,6 +20,12 @@ public struct LaunchRequest: RequestCopying, Sendable, Codable {
   public var teardown: TeardownPolicy?
   public var provisionWorkspace: Bool?
   public var acknowledgeChangedBackend: BackendTransition?
+  /// What this launch is attempting to continue, and the handle it was sent
+  /// with. Set by inheritance; a caller cannot state it.
+  public var continuationAttempt: ContinuationAttempt?
+  /// Whether a handle this launch issues may ever be witnessed. Set by
+  /// inheritance; `nil` is a launch that begins a chain, which is proven.
+  public var inheritedContinuationWitness: ContinuationWitness?
   public var inheritedStandingPresence: Bool?
   public var toolServersSpecified: Bool?
   public var inheritedIsolatedHome: IsolatedHomeLease?
@@ -60,8 +66,11 @@ public struct LaunchRequest: RequestCopying, Sendable, Codable {
     workspaceSpecified: Bool? = nil,
     requireProvenInheritance: Bool? = nil,
     predecessorInheritanceProven: Bool? = nil,
-
+    continuationAttempt: ContinuationAttempt? = nil,
+    inheritedContinuationWitness: ContinuationWitness? = nil,
   ) {
+    self.continuationAttempt = continuationAttempt
+    self.inheritedContinuationWitness = inheritedContinuationWitness
     self.requireProvenInheritance = requireProvenInheritance
     self.predecessorInheritanceProven = predecessorInheritanceProven
     self.workspaceSpecified = workspaceSpecified
