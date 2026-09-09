@@ -27,18 +27,18 @@ use_cases:
       - id: workers.isolation.isolated_home_is_private_and_removed.bad
         kind: steps
         steps:
-          - "Launch failure and completion, including successor cleanup, remove the isolated home"
+          - "Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it"
       - id: workers.isolation.isolated_home_is_private_and_removed.edge
         kind: steps
         steps:
-          - "Seed remains unchanged and never shares its inode"
+          - "Seed remains unchanged and never shares its inode; startup TTL removes expired chain homes but preserves recent, live, claimed, legacy and foreign homes"
       - id: workers.isolation.isolated_home_is_private_and_removed.stress
         kind: steps
         steps:
           - "Concurrent independent dispatches retain independent state and cleanup."
     observable_outcomes:
       - "Fresh private isolated home under records gets copied seed and environment variable"
-      - "Launch failure and completion, including successor cleanup, remove the isolated home"
+      - "Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it"
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -70,7 +70,7 @@ use_cases:
       - id: workers.isolation.isolation_refuses_untrusted_seeds.bad
         kind: steps
         steps:
-          - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn"
+          - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace"
       - id: workers.isolation.isolation_refuses_untrusted_seeds.edge
         kind: steps
         steps:
@@ -81,7 +81,7 @@ use_cases:
           - "Concurrent independent dispatches retain independent state and cleanup."
     observable_outcomes:
       - "Trusted regular owner-only seed is accepted"
-      - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn"
+      - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace"
     host_applicability:
       - host_surface: claude.cli
         supported: true

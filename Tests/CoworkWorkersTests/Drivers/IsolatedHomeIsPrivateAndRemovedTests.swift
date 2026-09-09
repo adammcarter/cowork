@@ -8,6 +8,42 @@ import TestSupport
 
 @Suite("workers.isolation.isolated_home_is_private_and_removed")
 struct IsolatedHomeIsPrivateAndRemovedTests {
+  @Test func `cleanup waits for another live home claimant`() async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    let configuration = ScriptedConfiguration.oneRow(LaunchStage.minimalRow())
+    let first = LaunchStage().request()
+    let next = LaunchRequest(
+      id: WaitStage.mint(seed: 2),
+      intent: "successor",
+      origin: Origin(session: "s"),
+      invocation: InvocationRequest(task: "next"),
+    )
+    for request in [
+      first,
+      next,
+    ] {
+      try await records.create(request.admittedRecord(backend: "c", configuration: configuration))
+    }
+    let homes = isolatedHomes(root: root.url)
+    _ = try await homes.prepare(Isolation(variable: "TEST_HOME", seed: ""), for: first.id)
+    let home = try #require(await homes.lease(for: first.id))
+    for id in [
+      first.id,
+      next.id,
+    ] {
+      try await records.recordIsolatedHome(home, for: id)
+    }
+    let files = LaunchFileWriter(records: records)
+    try await records.end(first.id, with: Ending(state: .succeeded, at: Date(), exitStatus: 0))
+    _ = try await files.removeAll(for: first.id)
+    #expect(home.isPresent)
+    try await records.complete(first.id, with: Completion(at: Date(), processObserved: true))
+    try await records.end(next.id, with: Ending(state: .succeeded, at: Date(), exitStatus: 0))
+    _ = try await files.removeAll(for: next.id)
+    #expect(!home.isPresent)
+  }
+
   @Test func `creates and cleans`() async throws {
     let root = try TemporaryRoot()
     let seed = root.url.appending(path: "auth.json")

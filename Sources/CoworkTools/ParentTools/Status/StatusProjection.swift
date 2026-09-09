@@ -8,6 +8,9 @@ import Foundation
 enum StatusProjection {
   static func fields(_ record: Record, fullTask: Bool) -> [String: JSON] {
     var fields = directives(record.id, active: record.ending == nil)
+    fields["isolated-home"] = .string(record.launchFacts?.isolatedHome.map {
+      $0.isPresent ? "retained" : "removed"
+    } ?? "absent")
     fields["contract-version"] = "cowork-next/2"
     fields["task-info"] = .string(call("dispatch_status", arguments: [
       "id": .string(record.id.value),

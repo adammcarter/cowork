@@ -76,6 +76,9 @@ extension Launcher {
     arguments: [String],
     request: LaunchRequest,
   ) async throws(LaunchRefusal) -> LaunchPlan {
+    guard request.inheritedIsolatedHome == nil || row.isolation != nil else {
+      throw .invalidChoice("isolation.configuration_removed")
+    }
     var variables = environment.variables.merging(childEnvironment(request.id)) { _, new in new }
     if let isolation = row.isolation {
       guard EnvironmentVariableName.isValid(isolation.variable),
@@ -83,7 +86,16 @@ extension Launcher {
       else {
         throw .invalidChoice("isolation.invalid_variable")
       }
-      do { variables[isolation.variable] = try await homes.prepare(isolation, for: request.id)
+      do {
+        if let home = request.inheritedIsolatedHome {
+          variables[isolation.variable] = try await homes.inherit(home, for: request.id)
+        } else {
+          variables[isolation.variable] = try await homes.prepare(isolation, for: request.id)
+        }
+        guard let home = await homes.lease(for: request.id) else {
+          throw LaunchRefusal.invalidChoice("isolation.identity_unavailable")
+        }
+        try await records.recordIsolatedHome(home, for: request.id)
       } catch let refusal as LaunchRefusal { throw refusal } catch {
         throw .invalidChoice("isolation.prepare_failed: \(error)")
       }

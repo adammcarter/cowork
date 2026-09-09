@@ -22,6 +22,7 @@ public struct LaunchRequest: Sendable, Codable {
   public let acknowledgeChangedBackend: BackendTransition?
   public let inheritedStandingPresence: Bool?
   public let toolServersSpecified: Bool?
+  public let inheritedIsolatedHome: IsolatedHomeLease?
   public let inheritedWorkspace: WorkspaceLease?
   public let conversation: ConversationMode?
   public let id: DispatchID
@@ -54,6 +55,7 @@ public struct LaunchRequest: Sendable, Codable {
     acknowledgeChangedBackend: BackendTransition? = nil,
     inheritedStandingPresence: Bool? = nil,
     toolServersSpecified: Bool? = nil,
+    inheritedIsolatedHome: IsolatedHomeLease? = nil,
     inheritedWorkspace: WorkspaceLease? = nil,
     workspaceSpecified: Bool? = nil,
     requireProvenInheritance: Bool? = nil,
@@ -71,6 +73,7 @@ public struct LaunchRequest: Sendable, Codable {
     self.acknowledgeChangedBackend = acknowledgeChangedBackend
     self.inheritedStandingPresence = inheritedStandingPresence
     self.toolServersSpecified = toolServersSpecified
+    self.inheritedIsolatedHome = inheritedIsolatedHome
     self.inheritedWorkspace = inheritedWorkspace
     self.conversation = conversation
     self.id = id
@@ -111,6 +114,7 @@ extension LaunchRequest {
       acknowledgeChangedBackend: acknowledgeChangedBackend,
       inheritedStandingPresence: inheritedStandingPresence,
       toolServersSpecified: toolServersSpecified,
+      inheritedIsolatedHome: inheritedIsolatedHome,
       inheritedWorkspace: workspace,
       workspaceSpecified: workspaceSpecified,
       requireProvenInheritance: requireProvenInheritance,

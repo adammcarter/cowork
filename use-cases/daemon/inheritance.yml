@@ -90,7 +90,7 @@ use_cases:
     usage_frequency: common
     tags: [decided, daemon, inheritance, retention]
     actor: "Cowork, starting on a machine that has been off for a fortnight"
-    intent: "Retain all history and unresolved evidence while unlinking only expired sealed transcripts."
+    intent: "Retain history and unresolved evidence while aging sealed transcripts and continuation homes."
     preconditions:
       - "A records root holding expired completions, fresh completions and uncompleted endings."
     trigger: "A daemon starts."
@@ -105,7 +105,8 @@ use_cases:
           - "Old uncompleted endings retain unresolved evidence; a held claim prevents transcript removal even after completion."
     observable_outcomes:
       - "The sweep runs once before admission, never once per attached session."
-      - "Age is measured from the output seal timestamp using retention.ttl_seconds."
+      - "Transcript age uses the output seal timestamp and retention.ttl_seconds; retained home age uses the newest chain completion."
+      - "Retained homes survive recent or live successors, held custody, unreadable records, legacy roots and foreign or replaced identities."
       - "Only eligible sealed outputs are unlinked; every record, held claim and unresolved evidence stays. The sealed-byte sweep runs in the same startup pass."
     host_applicability:
       - host_surface: claude.cli

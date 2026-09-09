@@ -1,5 +1,6 @@
 //: @use-case:workers.isolation.isolation_refuses_untrusted_seeds
 import CoworkConfig
+import CoworkFiles
 import CoworkRecords
 import Foundation
 import Testing
@@ -8,6 +9,38 @@ import TestSupport
 
 @Suite("workers.isolation.isolation_refuses_untrusted_seeds")
 struct IsolationRefusesUntrustedSeedsTests {
+  @Test(arguments: [
+    "missing",
+    "replaced",
+    "symlink",
+    "device",
+    "outside",
+    "mode",
+    "acl",
+    "foreign",
+  ])
+  func `inherited homes require their original private identity`(_ kind: String) async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    let stage = LaunchStage()
+    try await records.create(stage.request().admittedRecord(
+      backend: "c", configuration: ScriptedConfiguration.oneRow(LaunchStage.minimalRow()),
+    ))
+    let homes = FileIsolatedHomes(root: root.url)
+    _ = try await homes.prepare(Isolation(variable: "TEST_HOME", seed: ""), for: stage.id)
+    let home = try #require(await homes.lease(for: stage.id))
+    let inherited = try damaged(home, kind: kind, root: root.url)
+    let recovering = try FileIsolatedHomes(
+      root: root.url,
+      inspecting: kind == "foreign"
+        ? ForeignFileStatus(at: home.path) : KernelFileStatus(),
+    )
+    await #expect(throws: (any Error).self) {
+      try await recovering.inherit(inherited, for: WaitStage.mint(seed: 2))
+    }
+    await #expect(throws: (any Error).self) { try await recovering.reclaim(inherited) }
+  }
+
   @Test(arguments: ["symlink", "directory", "mode"])
   func refuses(_ kind: String) async throws {
     let root = try TemporaryRoot()
@@ -50,6 +83,45 @@ struct IsolationRefusesUntrustedSeedsTests {
     #expect(throws: LaunchRefusal.invalidChoice("isolation.seed_untrusted")) {
       try IsolationSeed(seed.path)
     }
+  }
+}
+
+private extension IsolationRefusesUntrustedSeedsTests {
+  func damaged(_ home: IsolatedHomeLease, kind: String, root: URL) throws -> IsolatedHomeLease {
+    var inherited = home
+    switch kind {
+    case "missing": try FileManager.default.removeItem(atPath: home.path)
+    case "replaced", "symlink":
+      try FileManager.default.moveItem(atPath: home.path, toPath: home.path + "-original")
+      if kind == "replaced" {
+        try FileManager.default.createDirectory(
+          atPath: home.path,
+          withIntermediateDirectories: false,
+        )
+      } else {
+        try FileManager.default.createSymbolicLink(
+          atPath: home.path,
+          withDestinationPath: home.path + "-original",
+        )
+      }
+    case "device": inherited = IsolatedHomeLease(
+        path: home.path,
+        device: home.device + 1,
+        inode: home.inode,
+      )
+    case "outside": inherited = IsolatedHomeLease(
+        path: root.path,
+        device: home.device,
+        inode: home.inode,
+      )
+    case "mode": try FileManager.default.setAttributes(
+        [.posixPermissions: 0o755],
+        ofItemAtPath: home.path,
+      )
+    case "acl": try FileACL.grantEveryone(home.path)
+    default: break
+    }
+    return inherited
   }
 }
 

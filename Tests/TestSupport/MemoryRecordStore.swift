@@ -81,6 +81,16 @@ public actor MemoryRecordStore: RecordStoring, LedgerReading {
     records[id] = record
   }
 
+  public func recordIsolatedHome(_ home: IsolatedHomeLease, for id: DispatchID)
+    throws(RecordStoreFailure)
+  {
+    guard var record = records[id] else { throw .notFound(id) }
+    guard record.ending == nil else { throw .alreadyEnded(id) }
+    guard record.launchFacts != nil else { throw .unwritable(id, "launch facts unavailable") }
+    record.launchFacts?.isolatedHome = home
+    records[id] = record
+  }
+
   public func continueWith(_ continuation: String, for id: DispatchID) throws(RecordStoreFailure) {
     guard var record = records[id] else { throw .notFound(id) }
     record.continuation = continuation

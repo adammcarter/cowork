@@ -43,6 +43,7 @@ public extension RecordStoring {
     guard record.ending != nil else { throw .predecessorRunning }
     guard let handle = record.continuation, !handle.isEmpty,
           !handle.contains("\u{0}") else { throw .noContinuation }
+    try await checkIsolatedHome(record, for: request.id)
     try record.checkInheritance(
       configuration: configuration,
       fingerprints: fingerprints,
@@ -58,5 +59,16 @@ public extension RecordStoring {
       ),
       inheritanceProven: record.launchFacts != nil && configuration != nil,
     )
+  }
+}
+
+private extension RecordStoring {
+  func checkIsolatedHome(_ record: Record, for id: DispatchID) async throws(ConversationFailure) {
+    guard let home = record.launchFacts?.isolatedHome else { return }
+    guard record.completion != nil else { throw .predecessorRunning }
+    do {
+      _ = try await isolatedHomes(root: workspaceRoot?.deletingLastPathComponent())
+        .inherit(home, for: id)
+    } catch { throw .launchRefused }
   }
 }
