@@ -1,0 +1,52 @@
+extension V1Loader {
+  static func cli(from row: [String: ConfigValue]) -> CLI {
+    var cli = CLI(
+      executable: row["executable"]?.string ?? "",
+      args: row["args"]?.strings ?? [],
+      taskDelivery: TaskDelivery(rawValue: row["task_delivery"]?.string ?? "") ?? .argv,
+      output: OutputMode(rawValue: row["output"]?.string ?? "") ?? .raw,
+      verdict: VerdictRule(rawValue: row["verdict"]?.string ?? "") ?? .exitCode,
+    )
+    cli.modelArgs = row["model_args"]?.strings
+    cli.effortArgs = row["effort_args"]?.strings
+    cli.workspaceArgs = row["workspace_args"]?.strings
+    cli.resumeArgs = row["resume_args"]?.strings
+    cli.credentialEnvironment = row["credential_destination"]?.string
+    cli.credential = row["credential"]?.string.flatMap(CredentialReference.init(reference:))
+    cli.providers = row["providers"]?.strings ?? []
+    cli.timeoutSeconds = row["timeout_seconds"]?.integer
+    cli.attachment = row["workers"]?.string.flatMap(Attachment.init(rawValue:))
+    cli.standingFile = row["standing_file"]?.string
+    cli.standingArgs = row["standing_args"]?.strings
+    cli.continuationField = row["continuation_field"]?.string
+    cli.mcpArgs = row["mcp_args"]?.strings
+    cli.mcpServerArgs = row["mcp_server_args"]?.strings
+    cli.mcpEnvArgs = row["mcp_env_args"]?.strings
+    cli.mcpFile = row["mcp_file"]?.string
+    cli.mcpFileFormat = row["mcp_file_format"]?.string.flatMap(ToolServerFileFormat.init(rawValue:))
+    cli.environment = row["env"]?.stringTable ?? [:]
+    if let models = row["models"]?.table {
+      cli.models = ModelListing(
+        source: ModelListSource(rawValue: models["source"]?.string ?? "") ?? .commandOutput,
+        args: models["args"]?.strings ?? [],
+      )
+    }
+    if let isolate = row["isolate"]?.table {
+      cli.isolation = Isolation(
+        variable: isolate["var"]?.string ?? "", seed: isolate["seed"]?.string ?? "",
+      )
+    }
+    if let session = row["session"]?.table {
+      cli.session = Session(
+        protocolName: SessionProtocol(rawValue: session["protocol"]?.string ?? "") ?? .streamJSON,
+        args: session["args"]?.strings ?? [],
+        resumeArgs: session["resume_args"]?.strings,
+        driver: session["driver"]?.string,
+        turnSeconds: session["turn_seconds"]?.integer,
+        inputWaitSeconds: session["input_wait_seconds"]?.integer,
+        totalSeconds: session["total_seconds"]?.integer,
+      )
+    }
+    return cli
+  }
+}

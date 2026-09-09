@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Foundation
 
 /// A foreground server holds the same serving lease and pid note, but keeps its terminal session.

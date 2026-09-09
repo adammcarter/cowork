@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Darwin
 
 public actor ScriptedAccept: SocketAccepting {

@@ -1,6 +1,8 @@
+import CoworkDaemon
+
 //: @use-case:binary.paths.configuration_precedence
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

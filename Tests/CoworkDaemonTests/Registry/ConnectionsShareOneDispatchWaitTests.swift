@@ -1,0 +1,88 @@
+//: @use-case:registry.cross_process.connections_share_one_dispatch_wait
+import CoworkRecords
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkDaemon
+@testable import CoworkTransport
+
+@Suite("registry.cross_process.connections_share_one_dispatch_wait")
+struct ConnectionsShareOneDispatchWaitTests {
+  @Test func `shared settlement`() async throws {
+    try await prove(connections: 3, each: 2)
+  }
+
+  @Test(.soak) func `thousand waiters`() async throws {
+    try await prove(connections: 50, each: 20)
+  }
+}
+
+private extension ConnectionsShareOneDispatchWaitTests {
+  func prove(connections: Int, each: Int) async throws {
+    let stage = try DaemonStage()
+    let rig = DaemonRig(stage: stage)
+    let (task, _) = rig.start()
+    var sessions: [MemorySession] = []
+    for _ in 0 ..< connections {
+      await sessions.append(rig.attach())
+    }
+    let first = try #require(sessions.first)
+    #expect(await eventually { await first.greeting != nil })
+    let id = DaemonStage.id(1)
+    try await stage.records.create(WaitStage.record(id))
+    let before = ThreadCount.current
+    for session in sessions {
+      for index in 0 ..< each {
+        await session.ask(.wait(request: "\(index)", id: id.value, milliseconds: 60000))
+      }
+    }
+    #expect(await eventually { await rig.daemon.waits.parkedCount == connections * each })
+    let parked = ThreadCount.current
+    #expect(parked - before < 128)
+    let unrelated = DaemonStage.id(2)
+    let ending = Ending(state: .succeeded, at: Date())
+    try await stage.records.create(WaitStage.record(unrelated))
+    try await stage.records.end(unrelated, with: ending)
+    try await stage.records.complete(unrelated, with: Completion(at: Date(), processObserved: true))
+    await rig.daemon.waits.settled(unrelated, with: ending)
+    #expect(await rig.daemon.waits.parkedCount == connections * each)
+    try await stage.records.end(id, with: ending)
+    try await stage.records.complete(id, with: Completion(at: Date(), processObserved: true))
+    await rig.daemon.waits.settled(id, with: ending)
+    await assertReplies(sessions, each: each, ending: ending)
+    #expect(await rig.daemon.waits.parkedCount == 0)
+    for session in sessions {
+      #expect(await eventually { await session.closes == 1 })
+    }
+    let reconnect = await rig.attach()
+    await reconnect.ask(.wait(request: "reconnect", id: id.value, milliseconds: 0))
+    if case let .waited(.ended(actual)) = await reconnect.answer(for: "reconnect")?.result {
+      #expect(actual == ending)
+    } else {
+      Issue.record("Reconnect did not see completion")
+    }
+    let after = ThreadCount.current
+    print(
+      "registry wait threads: before=\(before) parked=\(parked) after=\(after)"
+        + " waits=\(connections * each)",
+    )
+    await rig.stop(task)
+  }
+
+  func assertReplies(_ sessions: [MemorySession], each: Int, ending: Ending) async {
+    for session in sessions {
+      #expect(await eventually { await session.answers.count == each })
+      #expect(await Set(session.answers.map(\.request)).count == each)
+      for answer in await session.answers {
+        if case let .waited(.ended(actual)) = answer.result {
+          #expect(actual == ending)
+        } else {
+          Issue.record("Settlement was not shared")
+        }
+      }
+      await session.hangUp()
+    }
+  }
+}
+
+//: @use-case:end registry.cross_process.connections_share_one_dispatch_wait

@@ -1,6 +1,8 @@
+import CoworkDaemon
+
 //: @use-case:binary.connection.starts_once_and_retries
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

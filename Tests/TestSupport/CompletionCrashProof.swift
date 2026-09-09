@@ -1,6 +1,7 @@
+import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
-import CoworkWire
+import CoworkTransport
 import CoworkWorkers
 import Foundation
 import Testing

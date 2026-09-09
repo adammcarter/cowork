@@ -1,8 +1,9 @@
 //: @use-case:binary.worker.identity_and_handover
 import CoworkConfig
+import CoworkDaemon
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import CoworkWorkers
 import Foundation
 import Testing

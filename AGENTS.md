@@ -41,36 +41,46 @@ What that means in practice, to be expanded as the code grows:
 
 ## Shape
 
-One module per responsibility, dependencies pointing one way, downward:
+Every module is a direct target under Sources, with its tests under Tests.
+Cowork is the executable entry point; CoworkCLI owns the verbs and composes
+CoworkTools with the daemon and engine capabilities those verbs need.
 
-```
-Sources/
-├── cowork/          the executable and its verbs
-├── CoworkWire/      transport: stdio, the socket, the daemon and the shim
-├── CoworkTools/     the MCP surface: ParentTools · ChildTools · UtilityTools · Shared
-└── Engine/          what the tools, the monitor verb and the daemon all use
-    ├── CoworkConfig/     config.toml → typed rows, a versioned schema
-    ├── CoworkRecords/    what is on disk about every dispatch
-    ├── CoworkWorkers/    running one: render the command, spawn, watch, settle
-    └── CoworkRegistry/   holding many: what one cowork owes an answer about
-```
+CoworkTransport owns byte channels, framing, sockets, readiness and process
+identity. It depends only on CoworkFiles. CoworkDaemon owns configuration
+reloads, attachment, admission, dispatch service and shutdown. Its Protocol
+folder keeps SessionAsk and RegistryResult as single enums; Launch, Registry,
+Backends and Output group wire-owned payloads, validation and diagnostics.
+Conversation payloads remain with their existing engine owners.
 
-`cowork → CoworkWire → CoworkTools → CoworkRegistry → CoworkWorkers →
-CoworkConfig`, with `CoworkRecords` read by Tools, Registry and Workers. Engine
-is a folder, not a module: the four inside it are separate targets so the
-compiler holds the boundary, and the folder says they sit beneath the tools
-rather than beside them.
+CoworkMCP owns the generic Session machinery: JSON-RPC ids, batches,
+cancellation, progress, the MCP handshake, resource routing and logging
+delivery. Small protocols supply the host capabilities; MCP imports neither
+CoworkDaemon nor CoworkRecords. CoworkToolKit owns JSON, ToolHandling,
+ToolResult and ToolFailure, schemas, argument validation, excerpts and cursors.
+Its typed filters and cursors use CoworkRecords and CoworkRegistry, with no
+daemon dependency.
 
-Workers RUNS one dispatch and Registry HOLDS them: waiting, and later the
-ledger, adoption and conversations. Registry is fed by the settlement path
-Workers already has rather than keeping an account of endings of its own.
+CoworkTools composes those lower surfaces. Client talks to the daemon;
+ParentTools act on a worker the caller started; ChildTools act for the worker;
+UtilityTools describe the installation; RoleTools render role invocations.
+Registry composes the read, write, child and role sets and supplies MCP's
+daemon attachment, transcript resources, diagnostics and result rendering.
+Each tool keeps its schema, handler and answer together. There is no Shared
+folder.
 
-Inside `CoworkTools`, one folder per tool, each holding exactly `Schema`,
-`Handler` and `Answer`. Three groups: `ParentTools` act on a worker the caller
-started, `ChildTools` are called by a worker about itself, `UtilityTools`
-describe the installation and own nothing.
+CoworkFiles owns shared file operations. CoworkConfig loads typed configuration;
+V1Loader and its section extensions sit together under Loading/Versions.
+CoworkRecords owns durable records and output. CoworkWorkers runs one dispatch;
+CoworkRegistry holds many and is fed by Workers' settlement path. CoworkBackends
+probes and describes configured backend capabilities. Dependencies point from
+composition toward these engine modules, and from them toward configuration
+and file operations, never back toward MCP or tools.
 
-`use-cases/` mirrors `Sources/`: a row, its tests and its code share a name.
+Test targets follow module ownership. CoworkRegistryWireTests keeps the heavy
+registry acceptance suites in a separate process. TestSupport supplies shared
+fakes and fixtures, with MCPProbe and RegistryProbe as executable fixtures.
+The use-cases matrix remains the behavioural specification; its verifier
+registry resolves suite types independently of their target directories.
 
 ## Use cases first
 

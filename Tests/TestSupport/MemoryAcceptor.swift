@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// `Accepting` with no socket: the test hands connections in.
 ///

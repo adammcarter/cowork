@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum ProveSchema {
   static let value = WriteSchema.make(
     name: "backend_prove",

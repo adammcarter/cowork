@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// `Locking` in memory, with the same rules as the file lock.
 ///

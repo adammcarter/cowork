@@ -1,6 +1,8 @@
+import CoworkDaemon
+
 //: @use-case:binary.monitor.validates_watch_options
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

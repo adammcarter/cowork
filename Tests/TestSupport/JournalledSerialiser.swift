@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// A `Serialising` that says where each piece of work began and ended.
 ///

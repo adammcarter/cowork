@@ -1,0 +1,87 @@
+//: @use-case:daemon.drivers.last_attachment_cancels_attached_workers
+import CoworkConfig
+import CoworkDaemon
+import CoworkRecords
+import CoworkTransport
+import CoworkWorkers
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("daemon.drivers.last_attachment_cancels_attached_workers")
+struct LastAttachmentCancelsAttachedWorkersTests {
+  @Test func `final hangup cancels`() async throws {
+    let attachments = Attachments()
+    let stage = LaunchStage(script: .init(lingers: .seconds(60)))
+    let handle = try await stage.launch()
+    await attachments.take(HeldDispatch(
+      id: stage.id,
+      session: "session",
+      handle: handle,
+      attached: true,
+    ))
+    await attachments.detach("session")
+    #expect(await eventually { await stage.records.read(stage.id)?.ending != nil })
+    #expect(await stage.records.read(stage.id)?.ending?.reason == "session detached")
+    await handle.cancel()
+  }
+
+  @Test func `only final connection ends only attached work`() async throws {
+    let attachments = Attachments()
+    let fixture = try DaemonStage()
+    let hello = fixture.hello(session: "session")
+    await attachments.attach(hello)
+    await attachments.attach(hello)
+    let attached = ControlledLaunch(id: DaemonStage.id(1))
+    let detached = ControlledLaunch(id: DaemonStage.id(2))
+    let foreign = ControlledLaunch(id: DaemonStage.id(3))
+    await attachments.take(HeldDispatch(
+      id: attached.id,
+      session: "session",
+      handle: attached,
+      attached: true,
+    ))
+    await attachments.take(HeldDispatch(
+      id: detached.id,
+      session: "session",
+      handle: detached,
+      attached: false,
+    ))
+    await attachments.take(HeldDispatch(id: foreign.id, session: "other", handle: foreign))
+    await attachments.detach("session")
+    #expect(await !attached.cancelled)
+    await attachments.detach("session")
+    #expect(await attached.cancelled)
+    #expect(await !detached.cancelled)
+    #expect(await !foreign.cancelled)
+  }
+
+  @Test func `pending launch cannot escape by reconnecting`() async throws {
+    let attachments = Attachments()
+    let fixture = try DaemonStage()
+    let hello = fixture.hello(session: "session")
+    await attachments.attach(hello)
+    let handle = ControlledLaunch(id: DaemonStage.id(4))
+    #expect(await attachments.reserve(handle.id, session: "session") == nil)
+    await attachments.detach("session")
+    await attachments.attach(hello)
+    await attachments.launched(HeldDispatch(
+      id: handle.id,
+      session: "session",
+      handle: handle,
+      attached: true,
+    ))
+    #expect(await handle.cancelled)
+  }
+
+  @Test(.soak) func `independent hangups`() async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for _ in 0 ..< 40 {
+        group.addTask { try await `only final connection ends only attached work`() }
+      }
+      try await group.waitForAll()
+    }
+  }
+}
+
+//: @use-case:end daemon.drivers.last_attachment_cancels_attached_workers

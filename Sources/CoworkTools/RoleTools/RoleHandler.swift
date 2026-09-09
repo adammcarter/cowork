@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkToolKit
 
 struct RoleHandler: ToolHandling {
   let role: RoleTemplate

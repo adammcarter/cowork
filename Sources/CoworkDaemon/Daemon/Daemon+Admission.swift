@@ -1,0 +1,160 @@
+import CoworkBackends
+import CoworkConfig
+import CoworkRecords
+import CoworkRegistry
+import CoworkTransport
+import CoworkWorkers
+import Foundation
+
+extension Daemon {
+  func serve() async -> Departure {
+    await DaemonService(
+      attachments: attachments,
+      lease: lease,
+      signals: signals,
+      accepting: accepting,
+      clock: clock,
+      watchingEvery: watchingEvery,
+      drain: { await drain(because: $0) },
+      tick: { try await retryInheritance()
+        await reapCompleted()
+      },
+      attend: { await serve($0) },
+    ).run()
+  }
+
+  /// ONE SESSION, for as long as it is attached.
+  private func serve(_ connection: any SessionConnection) async {
+    guard let hello = try? await connection.hello() else {
+      await connection.close()
+      return
+    }
+    /// RETIRING IS ASKED FIRST, before this session's build is even looked at.
+    /// A daemon that went on serving same-build sessions while draining would
+    /// extend its own drain indefinitely — every new session's work is another
+    /// dispatch the new build has to wait for — and the whole point of
+    /// retiring is that it ends.
+    if let reason = await attachments.retiring {
+      await connection.say(.retiring(reason: reason))
+      await connection.close()
+      return
+    }
+    guard hello.configurationPath == configurationPath else {
+      await connection.say(.refused(
+        message: "cowork is serving configuration \(configurationPath) and this session expects "
+          + "\(ClientExcerpt.of(hello.configurationPath)) — one cowork is one configuration file.",
+        status: 78,
+      ))
+      await connection.close()
+      return
+    }
+    /// One daemon is one records root. A session expecting a different one is
+    /// refused BY NAME rather than having its work filed somewhere it will
+    /// never look for it.
+    guard hello.recordsPath == recordsPath else {
+      await connection.say(.refused(
+        message: "cowork is serving \(recordsPath) and this session expects "
+          + "\(ClientExcerpt.of(hello.recordsPath)) — one cowork is one records root.",
+        status: 78,
+      ))
+      await connection.close()
+      return
+    }
+    guard hello.build == build else {
+      await meetADifferentBuild(hello, on: connection)
+      return
+    }
+    await attend(hello, on: connection)
+  }
+
+  /// Admitted. From here the session is served under today's configuration —
+  /// or under the last one that loaded, said plainly.
+  private func attend(_ hello: SessionHello, on connection: any SessionConnection) async {
+    var notes = await attachments.inheritanceRefusals
+    if let refusal = await accepting.connectionRefusal {
+      notes.append(refusal.description)
+    }
+    var source: any ConfigurationDescribing
+    switch await lastGood.reread() {
+    case let .loaded(fresh):
+      source = fresh
+    case let .keptLastGood(held, because: reason):
+      guard let held else {
+        await connection.say(.refused(message: "cowork: \(reason)", status: 78))
+        await connection.close()
+        return
+      }
+      source = held
+      /// SAID, on this connection, by name. A session running under a snapshot
+      /// that is not what the file says is a fact it is entitled to, and the
+      /// silent version of this is somebody editing a file and wondering why
+      /// nothing changed.
+      notes.append("cowork: \(reason) — serving the last configuration that loaded.")
+    }
+
+    guard let selected = await sessionConfiguration(source, hello: hello, on: connection)
+    else { return }
+    source = selected
+
+    await attachments.attach(hello)
+    let session = hello.origin.session
+    await connection.say(.serving(
+      notes: notes, resuming: attachments.live(for: session),
+    ))
+
+    let making = launchers ?? LauncherFactory(
+      records: records,
+      output: output,
+      spawner: ProcessSpawner(),
+      coworkExecutable: executablePath,
+      workerRouting: ["COWORK_CONFIG": configurationPath, "COWORK_RECORDS": recordsPath],
+      identifying: identifying,
+    )
+    let launcher = await making.launcher(for: source, credentials: credentials(for: hello))
+    await serveRequests(connection, hello: hello, launcher: launcher, source: source)
+    await attachments.detach(session)
+    await connection.close()
+  }
+
+  /// **A DIFFERENT BUILD MEANS THIS DAEMON IS THE OLD ONE** — but only one
+  /// different build is a new install: the one now sitting at this daemon's own
+  /// path. Any other is a stray, and is refused by name rather than allowed to
+  /// retire the daemon every other session on the machine is using. Measured
+  /// 2026-09-03: two such strays retired the installed daemon under three
+  /// hour-long workers.
+  private func meetADifferentBuild(
+    _ hello: SessionHello, on connection: any SessionConnection,
+  ) async {
+    guard isInstalled(hello) else {
+      let supplied = hello.executablePath == executablePath
+        ? "the claimed install" : hello.executablePath ?? "an unknown path"
+      await connection.say(.refused(
+        message: "cowork: this session is a different build "
+          + "(\(ClientExcerpt.of(supplied))) from the cowork serving this "
+          + "machine. Install it, or run it against a configuration "
+          + "of its own.",
+        status: 78,
+      ))
+      await connection.close()
+      return
+    }
+    await attachments.retire(because: "a newer cowork is installed")
+    /// LET GO NOW, not when the last worker finishes. Whoever just connected
+    /// starts the new build the moment the way in is free, and this daemon
+    /// drains off to one side. Before this, a retiring daemon held the way in
+    /// for as long as its longest worker and refused everybody meanwhile.
+    await lease.surrender(accepting)
+    let live = await attachments.liveCount
+    await connection.say(.retiring(reason: live == 0
+        ? "a newer cowork is installed and this one has nothing left to finish"
+        : "a newer cowork is installed; this one is finishing \(live) dispatch"
+        + (live == 1 ? "" : "es") + " before it goes"))
+    await connection.close()
+  }
+
+  private func isInstalled(_ hello: SessionHello) -> Bool {
+    guard hello.executablePath == executablePath else { return false }
+    let installed = naming.build(of: executablePath)
+    return installed != ExecutableDigest.unknown && installed != build && installed == hello.build
+  }
+}

@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum WaitSchema {
   static var value: JSON {
     ReadSchema.make(

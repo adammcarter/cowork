@@ -1,5 +1,6 @@
 import CoworkConfig
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Foundation
 
 enum BinaryRoles {

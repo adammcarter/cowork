@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 public struct BinaryFailure: Error, Equatable, CustomStringConvertible, Sendable {
   public let message: String

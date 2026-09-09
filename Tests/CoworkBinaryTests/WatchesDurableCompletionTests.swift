@@ -1,8 +1,9 @@
 //: @use-case:binary.monitor.watches_durable_completion
 import CoworkConfig
+import CoworkDaemon
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import CoworkWorkers
 import Foundation
 import Testing

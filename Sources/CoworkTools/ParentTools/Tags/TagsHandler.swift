@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 struct TagsHandler: ToolHandling {
   let context: ReadContext
   var name: String {

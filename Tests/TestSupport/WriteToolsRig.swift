@@ -1,5 +1,6 @@
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 /// Tool handlers use the production daemon client over a real socket pair.
 public struct WriteToolsRig: Sendable {

@@ -1,9 +1,11 @@
+import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
+import CoworkToolKit
 
 //: @use-case:tools.discovery.advertises_only_registered_read_tools
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Testing
 import TestSupport
 

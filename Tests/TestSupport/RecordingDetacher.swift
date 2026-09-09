@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Foundation
 
 /// `Detaching` that detaches nothing.

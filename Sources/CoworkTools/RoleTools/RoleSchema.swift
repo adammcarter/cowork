@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkToolKit
 
 enum RoleSchema {
   static func make(_ role: RoleTemplate) -> JSON {

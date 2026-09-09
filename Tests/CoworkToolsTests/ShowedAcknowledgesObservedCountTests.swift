@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.showed.showed_acknowledges_observed_count
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

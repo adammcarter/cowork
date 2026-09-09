@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Foundation
 
 /// `Listening` with no socket: the test hands channels in.

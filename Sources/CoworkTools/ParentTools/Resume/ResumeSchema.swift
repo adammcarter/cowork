@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum ResumeSchema {
   static let value = WriteSchema.make(
     name: "dispatch_resume",

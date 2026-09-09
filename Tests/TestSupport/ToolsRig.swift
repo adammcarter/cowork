@@ -1,6 +1,8 @@
+import CoworkDaemon
 import CoworkRecords
+import CoworkToolKit
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 
 public struct ToolsRig: Sendable {

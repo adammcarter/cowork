@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.backends.backends_describe_loaded_configuration
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

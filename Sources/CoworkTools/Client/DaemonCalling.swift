@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// One connection, introduced once, with independently cancellable client reads.
 public protocol DaemonCalling: Sendable {

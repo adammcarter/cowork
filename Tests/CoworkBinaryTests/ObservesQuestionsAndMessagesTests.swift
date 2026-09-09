@@ -1,7 +1,10 @@
+import CoworkDaemon
+import CoworkToolKit
+
 //: @use-case:binary.monitor.observes_questions_and_messages
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

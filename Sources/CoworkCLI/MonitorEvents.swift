@@ -1,3 +1,4 @@
+import CoworkToolKit
 import CoworkTools
 
 struct MonitorEvents: Sendable {

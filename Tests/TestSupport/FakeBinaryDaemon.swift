@@ -1,5 +1,6 @@
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 public actor FakeBinaryDaemon: DaemonCalling {
   public private(set) var hellos: [SessionHello] = []

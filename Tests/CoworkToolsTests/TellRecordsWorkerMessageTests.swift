@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.child.tell_records_worker_message
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

@@ -1,9 +1,10 @@
+import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
 
 //: @use-case:tools.wire.daemon_client_correlates_answers
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Testing
 import TestSupport
 

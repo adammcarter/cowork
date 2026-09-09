@@ -1,5 +1,6 @@
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 public protocol BinaryConnecting: Sendable {
   func open(_ hello: SessionHello) async throws -> (any DaemonCalling)?
