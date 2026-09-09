@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: binary.monitor.the_header_is_a_closed_set
+  name: "the header is a closed set"
+  summary: "The monitor's header names the dispatch, the backend read off the record, and whether a bound is in force — and those three are the whole of it."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.monitor.the_header_is_a_closed_set
+    title: "The header names the dispatch, the backend and the bound, and is a closed set so nothing else can creep in"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, monitor]
+    actor: "An agent that has just attached to a running dispatch"
+    intent: "Know what this stream is about before reading any of it."
+    preconditions:
+      - "The monitor has resolved a dispatch and opened its record."
+    trigger: "The monitor sees that dispatch for the first time."
+    scenarios:
+      - id: binary.monitor.the_header_is_a_closed_set.golden
+        kind: steps
+        steps:
+          - "Watch a dispatch and read every line emitted before any state is reported."
+      - id: binary.monitor.the_header_is_a_closed_set.edge
+        kind: steps
+        steps:
+          - "Watch with a bound and without one; the header states which, in both directions."
+      - id: binary.monitor.the_header_is_a_closed_set.bad
+        kind: steps
+        steps:
+          - "Watch several dispatches at once; each is headed exactly once, however many polls it takes to end."
+    observable_outcomes:
+      - "The dispatch identifier is stated."
+      - "The backend is stated, read off the record rather than invented."
+      - "Whether a bound is in force is stated, in both directions."
+      - "Those three keys are the WHOLE header — a build that added a fourth is caught, whatever the fourth said, because the monitor has read nothing that would entitle it to a claim about how this backend behaves."
+      - "The header is emitted once per dispatch, not once per poll."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

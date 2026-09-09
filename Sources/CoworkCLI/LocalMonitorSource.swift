@@ -40,17 +40,16 @@ struct LocalMonitorSource: MonitorReading {
     return found
   }
 
-  func bytes(_ id: DispatchID) async throws -> Int {
+  func size(_ stream: WorkerStream, of id: DispatchID) async throws -> Int {
     if id.isLegacy {
       let output: any LegacyOutputReading = FileLegacyOutputReader(root: root)
-      let stdout = try await output.read(.stdout, of: id)
-      let stderr = try await output.read(.stderr, of: id)
-      return stdout.count + stderr.count
+      return try await output.read(stream, of: id).count
     }
-    let output = FileOutputStore(root: root)
-    let stdout = try await output.read(.stdout, of: id)
-    let stderr = try await output.read(.stderr, of: id)
-    return stdout.bytes.count + stderr.bytes.count
+    // What the channel received, not what is still held: bytes a ceiling took
+    // arrived all the same, and a count that fell back would read as an arrival
+    // the next time one landed.
+    let captured = try await FileOutputStore(root: root).read(stream, of: id)
+    return captured.droppedBytes + captured.bytes.count
   }
 }
 

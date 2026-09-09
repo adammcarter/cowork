@@ -32,7 +32,8 @@ private extension WatchesDurableCompletionTests {
       rendering: MonitorRendering(include: "none", json: true),
     )
     #expect(result == 0)
-    #expect(await source.lines.count == 2)
+    // The boundary notice, this dispatch's header, then the one ending.
+    #expect(await source.lines.count == 3)
     let held = FakeMonitor([[pending]])
     #expect(try await RecordMonitor(source: held, output: held).run(
       tokens: [record.id.value],
@@ -41,7 +42,7 @@ private extension WatchesDurableCompletionTests {
       every: 1,
       rendering: MonitorRendering(include: "none", json: false),
     ) == 75)
-    #expect(await held.lines.count == 1)
+    #expect(await held.lines.count == 2)
   }
 }
 
