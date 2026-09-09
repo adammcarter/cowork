@@ -44,9 +44,10 @@ struct SessionStamp {
       task: invocation.task,
       model: invocation.model,
       effort: invocation.effort,
-      workspace: hello.workingDirectory,
+      workspace: nil,
       resume: invocation.resume,
       hasStandingText: invocation.hasStandingText,
+      fallbackWorkingDirectory: hello.workingDirectory,
     )
   }
 }

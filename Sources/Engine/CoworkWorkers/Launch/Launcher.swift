@@ -61,11 +61,62 @@ public struct Launcher: Launching {
     as rowID: String,
   ) async throws(LaunchRefusal) -> any LaunchHandle {
     guard let row = configuration.clis[rowID] else { throw .noSuchRow(rowID) }
+    try preflight(row, request)
     try request.validateChoices(in: configuration, row: rowID)
     let request = try await provision(request)
     try await createRecord(request, backend: rowID)
-    let settler = Settler(
-      id: request.id,
+    let settler = settlement(for: request.id)
+    let refusal: LaunchRefusal
+    var outputFault: OutputStoreFailure?
+    var processLaunched = false
+    var carrierNotes: [String] = []
+    do {
+      do { try await output.create(request.id) } catch {
+        outputFault = error
+        throw error
+      }
+      let plan = try await plan(row, request)
+      carrierNotes = plan.carrierNotes
+      let handle: any ProcessHandle
+      do {
+        handle = try await spawner.spawn(plan.spec)
+        processLaunched = true
+      } catch {
+        throw LaunchRefusal.spawn(error)
+      }
+      try await recordProcess(handle, for: request.id)
+      return await follow(
+        handle,
+        plan: plan,
+        row: row,
+        request: request,
+        settler: settler,
+      )
+    } catch let known as LaunchRefusal {
+      refusal = known
+    } catch {
+      refusal = .unwritable(
+        path: "launch \(request.id)",
+        reason: "\(error)",
+      )
+    }
+    // A refusal after the record exists ends it as failed, so nothing is left
+    // running on paper. The refusal itself is what the caller gets.
+    await refuse(
+      refusal,
+      settler: settler,
+      outputFault: outputFault,
+      processLaunched: processLaunched,
+      carrierNotes: carrierNotes,
+    )
+    throw refusal
+  }
+}
+
+private extension Launcher {
+  func settlement(for id: DispatchID) -> Settler {
+    Settler(
+      id: id,
       records: records,
       output: output,
       files: files,
@@ -76,59 +127,91 @@ public struct Launcher: Launching {
         spawner: spawner,
       ) },
     )
-    let refusal: LaunchRefusal
-    var outputFault: OutputStoreFailure?
-    var processLaunched = false
-    do {
-      do { try await output.create(request.id) } catch {
-        outputFault = error
-        throw error
-      }
-      let plan = try await plan(row, request)
-      let handle: any ProcessHandle
-      do {
-        handle = try await spawner.spawn(plan.spec)
-        processLaunched = true
-      } catch {
-        throw LaunchRefusal.spawn(error)
-      }
-      try await recordProcess(handle, for: request.id)
-      let run = Run(id: request.id, handle: handle, settler: settler, output: output)
-      await run.follow(timeout: row.timeoutSeconds.map { .seconds($0) }, clock: clock)
-      return run
-    } catch let known as LaunchRefusal {
-      refusal = known
-    } catch {
-      refusal = .unwritable(path: "launch \(request.id)", reason: "\(error)")
-    }
-    // A refusal after the record exists ends it as failed, so nothing is left
-    // running on paper. The refusal itself is what the caller gets.
+  }
+
+  func refuse(
+    _ refusal: LaunchRefusal,
+    settler: Settler,
+    outputFault: OutputStoreFailure?,
+    processLaunched: Bool,
+    carrierNotes: [String],
+  ) async {
     await settler.settle(
       Ending(state: .failed, at: Date(), reason: "\(refusal)"),
       outputFault: outputFault,
       processObserved: processLaunched,
-      notes: processLaunched ? [] : ["no process was launched"],
+      notes: carrierNotes + (processLaunched ? [] : ["no process was launched"]),
     )
-    throw refusal
+  }
+
+  private func preflight(_ row: any CLIDescribing, _ request: LaunchRequest) throws(LaunchRefusal) {
+    do {
+      try InvocationBuilder.validateStanding(
+        row,
+        requested: request.standingText != nil || request.invocation.hasStandingText,
+      )
+    } catch { throw .invocation(error) }
+    if row.verdict == .stopReason {
+      throw .invalidChoice("unsupported verdict rule: stop_reason")
+    }
+    if request.invocation.hasStandingText, request.standingText == nil {
+      throw .invalidChoice("standing text is missing")
+    }
+  }
+
+  private func follow(
+    _ handle: any ProcessHandle,
+    plan: LaunchPlan,
+    row: any CLIDescribing,
+    request: LaunchRequest,
+    settler: Settler,
+  ) async -> any LaunchHandle {
+    let run = Run(
+      id: request.id,
+      handle: handle,
+      settler: settler,
+      output: output,
+      records: records,
+      capture: WorkerCapture(
+        mode: row.output,
+        verdict: row.verdict,
+        field: row.continuationField,
+        secrets: plan.resolvedSecrets,
+      ),
+      notes: plan.carrierNotes,
+    )
+    await run.follow(
+      timeout: row.timeoutSeconds.map { .seconds($0) },
+      clock: clock,
+    )
+    return run
   }
 
   private func recordProcess(_ handle: any ProcessHandle, for id: DispatchID) async throws {
     do {
       let start = await identifying.startTime(of: handle.pid)
-      try await records.recordProcess(handle.pid, startedAt: start, for: id)
+      try await records.recordProcess(
+        handle.pid,
+        startedAt: start,
+        for: id,
+      )
     } catch {
       await handle.stop(gracePeriod: .zero)
       throw error
     }
   }
 
-  private func record(_ request: LaunchRequest, backend: String) throws -> Record {
+  private func record(
+    _ request: LaunchRequest,
+    backend: String,
+  ) throws -> Record {
     var record = Record(
       id: request.id,
       backend: backend,
       intent: request.intent,
       origin: request.origin,
       startedAt: Date(),
+      task: request.invocation.task,
       launchFiles: [],
     )
     record.predecessorInheritanceProven = request.predecessorInheritanceProven
@@ -142,8 +225,14 @@ public struct Launcher: Launching {
         environment: $0.environment,
       ) },
       standingPresent: request.standingText != nil || request.inheritedStandingPresence == true,
-      backendFingerprint: fingerprints.fingerprint(backend, in: configuration),
-      workers: request.attachment(in: configuration, row: backend).rawValue,
+      backendFingerprint: fingerprints.fingerprint(
+        backend,
+        in: configuration,
+      ),
+      workers: request.attachment(
+        in: configuration,
+        row: backend,
+      ).rawValue,
       provider: request.provider,
       provisionedWorkspace: request.inheritedWorkspace,
       teardown: request.teardown,
@@ -157,16 +246,12 @@ public struct Launcher: Launching {
     return record
   }
 
-  private struct Plan {
-    let spec: ProcessSpec
-  }
-
   /// The pure pieces, in order, and the files they call for. Throws the piece's
   /// own refusal, wrapped.
   private func plan(
     _ row: any CLIDescribing,
     _ request: LaunchRequest,
-  ) async throws(LaunchRefusal) -> Plan {
+  ) async throws(LaunchRefusal) -> LaunchPlan {
     var values = TokenValues()
     values[.model] = request.invocation.model
     values[.effort] = request.invocation.effort
@@ -194,29 +279,65 @@ public struct Launcher: Launching {
       workspace: request.invocation.workspace,
       resume: request.invocation.resume,
       hasStandingText: request.standingText != nil,
+      fallbackWorkingDirectory: request.invocation.fallbackWorkingDirectory,
     )
-    do { invocation = try InvocationBuilder().build(row, for: asked) } catch {
+    do { invocation = try InvocationBuilder().build(
+      row,
+      for: asked,
+    ) } catch {
       throw .invocation(error)
     }
     let environment: WorkerEnvironment
     do {
       environment = try EnvironmentBuilder(credentials: credentials).build(
-        for: row, providers: configuration.providers, fronting: request.provider, values: values,
+        for: row,
+        providers: configuration.providers,
+        fronting: request.provider,
+        values: values,
       )
     } catch { throw .environment(error) }
 
-    let arguments = try await invocation.arguments + serverArguments(servers, request)
-    if let standing = invocation.standingFile, let text = request.standingText {
-      try await write(text, to: standing, for: request.id)
-    }
-    return try Plan(spec: ProcessSpec(
+    return try await materialize(
+      invocation,
+      environment,
+      row: row,
+      arguments: invocation.arguments + serverArguments(servers, request),
+      request: request,
+    )
+  }
+
+  private func materialize(
+    _ invocation: Invocation,
+    _ environment: WorkerEnvironment,
+    row: any CLIDescribing,
+    arguments: [String],
+    request: LaunchRequest,
+  ) async throws(LaunchRefusal) -> LaunchPlan {
+    let spec = try ProcessSpec(
       executable: invocation.executable,
       arguments: arguments,
       environment: environment.variables.merging(childEnvironment(request.id)) { _, new in new },
       workingDirectory: invocation.workingDirectory,
-      stdin: LaunchInput.shape(request, row: row),
+      stdin: LaunchInput.shape(
+        request,
+        row: row,
+      ),
       keepInputOpen: request.conversation == .streamJSON,
-    ))
+    )
+    var carrierNotes: [String] = []
+    if let standing = invocation.standingFile, let text = request.standingText {
+      try await write(
+        text,
+        to: standing,
+        for: request.id,
+      )
+      carrierNotes = ["standing carrier created"]
+    }
+    return LaunchPlan(
+      spec: spec,
+      resolvedSecrets: environment.resolvedSecrets,
+      carrierNotes: carrierNotes,
+    )
   }
 
   /// Routing is supplied by the binary daemon. Standalone engine callers keep
@@ -246,13 +367,19 @@ public struct Launcher: Launching {
     let configPath = files.toolServerConfigPath(for: request.id)
     if servers.arguments.contains(where: { $0.contains(Token.mcpConfig.rawValue) }) {
       try await write(
-        ToolServerDocument.render(servers.servers, as: .mcpServersJSON),
+        ToolServerDocument.render(
+          servers.servers,
+          as: .mcpServersJSON,
+        ),
         to: configPath,
         for: request.id,
       )
     }
     perLaunch[.mcpConfig] = configPath
-    return Substitution().fill(servers.arguments, with: perLaunch)
+    return Substitution().fill(
+      servers.arguments,
+      with: perLaunch,
+    )
   }
 
   private func write(
@@ -260,7 +387,11 @@ public struct Launcher: Launching {
     to path: String,
     for id: DispatchID,
   ) async throws(LaunchRefusal) {
-    do { try await files.write(contents, to: path, for: id) } catch { throw .unwritable(
+    do { try await files.write(
+      contents,
+      to: path,
+      for: id,
+    ) } catch { throw .unwritable(
       path: path,
       reason: "\(error)",
     ) }
@@ -268,16 +399,28 @@ public struct Launcher: Launching {
 }
 
 private extension Launcher {
-  func createRecord(_ request: LaunchRequest, backend: String) async throws(LaunchRefusal) {
+  func createRecord(
+    _ request: LaunchRequest,
+    backend: String,
+  ) async throws(LaunchRefusal) {
     do {
-      try await records.create(record(request, backend: backend))
+      try await records.create(record(
+        request,
+        backend: backend,
+      ))
     } catch {
       if request.provisionWorkspace == true, let workspace = request.inheritedWorkspace {
         do { try await workspaces?.reclaim(workspace) } catch {
-          throw .unwritable(path: workspace.path, reason: "workspace rollback: \(error)")
+          throw .unwritable(
+            path: workspace.path,
+            reason: "workspace rollback: \(error)",
+          )
         }
       }
-      throw .unwritable(path: "record \(request.id)", reason: "\(error)")
+      throw .unwritable(
+        path: "record \(request.id)",
+        reason: "\(error)",
+      )
     }
   }
 
@@ -285,7 +428,10 @@ private extension Launcher {
     guard request.provisionWorkspace == true else { return request }
     guard let workspaces else { throw .invalidChoice("workspace provisioning is unavailable") }
     do { return try await request.placed(in: workspaces.provision(for: request.id)) } catch {
-      throw .unwritable(path: "provisioned workspace", reason: "\(error)")
+      throw .unwritable(
+        path: "provisioned workspace",
+        reason: "\(error)",
+      )
     }
   }
 }

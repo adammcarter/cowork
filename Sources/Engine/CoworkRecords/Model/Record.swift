@@ -5,6 +5,8 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public let id: DispatchID
   public let backend: String
   public let intent: String
+  /// Exact private brief; nil means unavailable on a historical record.
+  public var task: String?
   public let origin: Origin
   public let startedAt: Date
   public var conversation: ConversationJournal?
@@ -27,6 +29,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
     intent: String,
     origin: Origin,
     startedAt: Date,
+    task: String? = nil,
     tags: [String]? = nil,
     pid: Int32? = nil,
     processStartTime: ProcessStartTime? = nil,
@@ -39,6 +42,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
     self.id = id
     self.backend = backend
     self.intent = intent
+    self.task = task
     self.origin = origin
     self.startedAt = startedAt
     self.tags = tags

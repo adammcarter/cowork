@@ -8,6 +8,8 @@ public protocol RecordDescribing: Sendable {
   var backend: String { get }
   /// The title written for a person watching a panel.
   var intent: String { get }
+  /// Exact private brief. Callers must opt in before projecting this field.
+  var task: String? { get }
   var origin: Origin { get }
   var startedAt: Date { get }
   /// The handle the worker's own program uses to continue this work, once known.
@@ -20,6 +22,10 @@ public protocol RecordDescribing: Sendable {
 }
 
 public extension RecordDescribing {
+  var task: String? {
+    nil
+  }
+
   var state: DispatchState {
     ending?.state ?? .running
   }

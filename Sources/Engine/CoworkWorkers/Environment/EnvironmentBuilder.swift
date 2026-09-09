@@ -17,22 +17,27 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
     values: TokenValues,
   ) throws(EnvironmentRefusal) -> WorkerEnvironment {
     var variables = WorkerEnvironment.base
+    var secrets: Set<String> = []
     for (name, value) in filler.fill(row.environment, with: values) {
       guard EnvironmentVariableName.isValid(name) else { throw .invalidVariable(variable: name) }
       guard !ProtectedVariables.isProtected(name) else { throw .protectedVariable(variable: name) }
       variables[name] = value
     }
     if let reference = row.credential {
-      variables[reference.variable] = try resolve(reference)
+      let value = try resolve(reference)
+      secrets.insert(value)
+      variables[reference.variable] = value
     }
     if let provider {
       guard let endpoint = providers[provider] else { throw .unknownProvider(provider) }
       guard row.providers.contains(provider) else { throw .providerNotFronted(provider) }
       if let reference = endpoint.credential {
-        variables[reference.variable] = try resolve(reference)
+        let value = try resolve(reference)
+        secrets.insert(value)
+        variables[reference.variable] = value
       }
     }
-    return WorkerEnvironment(variables)
+    return WorkerEnvironment(variables, resolvedSecrets: secrets)
   }
 
   private func resolve(_ reference: CredentialReference) throws(EnvironmentRefusal) -> String {

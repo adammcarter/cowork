@@ -41,7 +41,8 @@ public struct LaunchChoicesStage: Sendable {
     row.modelArgs = ["--model", "{model}"]
     row.effortArgs = ["--effort", "{effort}"]
     row.resumeArgs = ["--resume", "{resume}", "{task}"]
-    row.standingArgs = ["--standing", "{standing}"]
+    row.standingFile = "{workspace}/.cowork-standing.md"
+    row.standingArgs = ["--standing", "{standing_file}"]
     row.continuationField = "session"
     return row
   }

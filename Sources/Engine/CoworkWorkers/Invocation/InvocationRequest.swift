@@ -6,6 +6,8 @@ public struct InvocationRequest: Equatable, Sendable, Codable {
   /// The directory the worker works in, already granted and spelled the way
   /// the kernel spells it. Nil when the worker stays where cowork is.
   public let workspace: String?
+  /// Process cwd fallback, never a workspace grant or a template value.
+  public let fallbackWorkingDirectory: String?
   /// The handle from an earlier dispatch, for a follow-up.
   public let resume: String?
   /// Whether the dispatch supplies standing text. A row's standing file and its
@@ -20,11 +22,13 @@ public struct InvocationRequest: Equatable, Sendable, Codable {
     workspace: String? = nil,
     resume: String? = nil,
     hasStandingText: Bool = false,
+    fallbackWorkingDirectory: String? = nil,
   ) {
     self.task = task
     self.model = model
     self.effort = effort
     self.workspace = workspace
+    self.fallbackWorkingDirectory = fallbackWorkingDirectory
     self.resume = resume
     self.hasStandingText = hasStandingText
   }
