@@ -82,7 +82,9 @@ actor Settler: Settling {
       }
       var cleanupNotes: [String]
       do {
-        try await homes?.remove(for: id)
+        if try await records.shouldRemoveIsolatedHome(for: id) {
+          try await homes?.remove(for: id)
+        }
         cleanupNotes = try await files.removeAll(for: id)
       } catch {
         throw SettlementFault.cleanup("\(error)")

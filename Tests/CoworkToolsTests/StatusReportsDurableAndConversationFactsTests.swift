@@ -1,16 +1,44 @@
+//: @use-case:tools.status.status_reports_durable_and_conversation_facts
+import CoworkConfig
 import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
-
-//: @use-case:tools.status.status_reports_durable_and_conversation_facts
 import CoworkTools
 import CoworkTransport
+import CoworkWorkers
+import Foundation
 import Testing
 import TestSupport
 
 @Suite("tools.status.status_reports_durable_and_conversation_facts")
 struct StatusReportsDurableAndConversationFactsTests {
+  @Test func `status distinguishes retained removed and absent homes`() async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    var record = ToolsRig.record
+    record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "detached")
+    try await records.create(record)
+    let homes = isolatedHomes(root: root.url)
+    _ = try await homes.prepare(Isolation(variable: "HOME_FOR_TEST", seed: ""), for: record.id)
+    let home = try #require(await homes.lease(for: record.id))
+    let rig = ToolsRig()
+    for expected in [
+      "absent",
+      "retained",
+      "removed",
+    ] {
+      record.launchFacts?.isolatedHome = expected == "absent" ? nil : home
+      if expected == "removed" {
+        try await homes.reclaim(home)
+      }
+      await rig.daemon.setResult(.status(record))
+      let result = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
+      #expect(result["result"]["structuredContent"]["isolated-home"] == .string(expected))
+    }
+    await rig.close()
+  }
+
   @Test func `record and conversation are read without showed`() async {
     let rig = ToolsRig()
     let result = await rig.call("dispatch_status", arguments: ["id": JSON.string(ToolsRig.id)])

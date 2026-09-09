@@ -1,6 +1,7 @@
 //: @use-case:daemon.inheritance.the_age_sweep_runs_once_at_startup
 import CoworkConfig
 import CoworkRecords
+import CoworkWorkers
 import Foundation
 import Testing
 import TestSupport
@@ -13,6 +14,67 @@ import TestSupport
 /// running beside somebody's live launches.
 @Suite("daemon.inheritance.the_age_sweep_runs_once_at_startup")
 struct TheAgeSweepRunsOnceAtStartupTests {
+  @Test(arguments: [
+    "expired",
+    "recent",
+    "live",
+    "claimed",
+    "foreign",
+    "replaced",
+    "legacy",
+    "unreadable",
+  ])
+  func `isolated home TTL follows the newest claimant`(_ scenario: String) async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    let output = FileOutputStore(root: root.url)
+    let old = Date().addingTimeInterval(-120)
+    let cutoff = Date().addingTimeInterval(-60)
+    let first = DaemonStage.id(1)
+    let next = DaemonStage.id(2)
+    try await createMembers(
+      records,
+      ids: [
+        first,
+        next,
+      ],
+      at: old,
+    )
+    let homes = isolatedHomes(root: root.url)
+    _ = try await homes.prepare(Isolation(variable: "CODEX_HOME", seed: ""), for: first)
+    let home = try #require(await homes.lease(for: first))
+    var claimed = home
+    if scenario == "foreign" {
+      claimed = IsolatedHomeLease(path: root.url.path, device: home.device, inode: home.inode)
+    }
+    for id in [
+      first,
+      next,
+    ] {
+      try await records.recordIsolatedHome(claimed, for: id)
+      try await records.continueWith("thread", for: id)
+      if scenario == "live", id == next {
+        continue
+      }
+      try await records.end(id, with: Ending(state: .succeeded, at: old, exitStatus: 0))
+      try await records.complete(id, with: Completion(
+        at: scenario == "recent" && id == next ? Date() : old, processObserved: true,
+      ))
+    }
+    try alterHome(home, root: root.url, next: next, scenario: scenario)
+    let lock = scenario == "claimed" ? try await FileLock().takeOwnership(
+      at: root.url.appending(path: ".draining/\(next.value)").path,
+    ) : nil
+    await StartupOutputRetention(records: records, output: output).sweep(before: cutoff)
+    #expect(FileManager.default.fileExists(atPath: home.path) == (scenario != "expired"))
+    #expect(try await records.inventory().records.contains { $0.id == first })
+    if scenario == "legacy" {
+      #expect(try await records.inventory().refusals.isEmpty)
+      #expect(!FileManager.default.fileExists(atPath: root.url.appending(path: ".draining").path))
+    }
+    await lock?.release()
+  }
+
   @Test func `startup retains unresolved and claimed evidence under both retention rules`(
   ) async throws {
     let fixture = try RetentionFixture(ceiling: 0)
@@ -129,6 +191,43 @@ struct TheAgeSweepRunsOnceAtStartupTests {
 
     #expect(try await stage.records.list().isEmpty)
     await stage.stop(running)
+  }
+}
+
+private extension TheAgeSweepRunsOnceAtStartupTests {
+  func createMembers(_ records: any RecordStoring, ids: [DispatchID], at old: Date) async throws {
+    for id in ids {
+      var record = Record(
+        id: id,
+        backend: "c",
+        intent: "home TTL",
+        origin: Origin(session: "s"),
+        startedAt: old,
+        launchFiles: [],
+      )
+      record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "detached")
+      try await records.create(record)
+    }
+  }
+
+  func alterHome(_ home: IsolatedHomeLease, root: URL, next: DispatchID, scenario: String) throws {
+    if scenario == "replaced" {
+      try FileManager.default.moveItem(atPath: home.path, toPath: home.path + "-original")
+      try FileManager.default.createDirectory(atPath: home.path, withIntermediateDirectories: false)
+    }
+    if scenario == "legacy" {
+      let directory = root.appending(path: "d_00000000-0000-4000-8000-000000000001")
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+      try JSONSerialization.data(withJSONObject: [
+        "id": directory.lastPathComponent,
+        "backend": "c",
+        "state": "succeeded",
+      ]).write(to: directory.appending(path: "record.json"))
+    }
+    if scenario == "unreadable" {
+      try Data("broken".utf8)
+        .write(to: root.appending(path: "dispatches/\(next.value)/record.json"))
+    }
   }
 }
 

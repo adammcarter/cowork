@@ -15,5 +15,6 @@ struct StartupOutputRetention {
     }.map(\.id))
     _ = try? await output.sweepExpired(before: cutoff, eligible: eligible)
     _ = try? await output.sweepSealed(eligible: eligible)
+    await sweepHomes(before: cutoff)
   }
 }

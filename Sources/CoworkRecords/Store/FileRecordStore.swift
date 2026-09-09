@@ -148,6 +148,18 @@ public actor FileRecordStore: RecordStoring {
     try write(record)
   }
 
+  public func recordIsolatedHome(_ home: IsolatedHomeLease, for id: DispatchID)
+    async throws(RecordStoreFailure)
+  {
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
+    guard record.ending == nil else { throw .alreadyEnded(id) }
+    guard record.launchFacts != nil else { throw .unwritable(id, "launch facts unavailable") }
+    record.launchFacts?.isolatedHome = home
+    try write(record)
+  }
+
   public func continueWith(
     _ continuation: String,
     for id: DispatchID,

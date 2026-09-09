@@ -23,7 +23,7 @@ use_cases:
       - id: tools.status.status_reports_durable_and_conversation_facts.golden
         kind: steps
         steps:
-          - "Render id, state, ending, turn and pending question"
+          - "Render id, state, ending, turn, pending question and isolated-home: retained|removed|absent"
       - id: tools.status.status_reports_durable_and_conversation_facts.bad
         kind: steps
         steps:
@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Repeated conversation status leaves journal and showed unchanged"
     observable_outcomes:
+      - "Isolated-home discovery compares recorded directory identity with current existence."
       - "Status reads record and conversation view without marking messages shown"
     host_applicability:
       - host_surface: claude.cli

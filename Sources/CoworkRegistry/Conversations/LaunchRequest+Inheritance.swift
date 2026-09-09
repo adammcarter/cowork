@@ -38,6 +38,7 @@ extension LaunchRequest {
       acknowledgeChangedBackend: acknowledgeChangedBackend,
       inheritedStandingPresence: facts?.standingPresent,
       toolServersSpecified: true,
+      inheritedIsolatedHome: facts?.isolatedHome,
       inheritedWorkspace: lease,
       workspaceSpecified: workspaceSpecified,
       requireProvenInheritance: requireProvenInheritance,

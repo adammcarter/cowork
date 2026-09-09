@@ -17,6 +17,10 @@ public protocol RecordStoring: ConversationRecording, WorkspaceLocating {
   func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure)
   /// Retains a settlement fault across owner loss. Completion clears it.
   func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure)
+  func recordIsolatedHome(
+    _ home: IsolatedHomeLease,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure)
   /// Sets the continuation handle once the worker has said what it is.
   func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure)
   /// Persists the spawned worker identity before the launch is handed to its caller.
@@ -42,6 +46,13 @@ public protocol RecordStoring: ConversationRecording, WorkspaceLocating {
 }
 
 public extension RecordStoring {
+  func recordIsolatedHome(
+    _ home: IsolatedHomeLease,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
+    throw .unwritable(id, "record store cannot persist an isolated home")
+  }
+
   func recordProcess(
     _ pid: Int32,
     startedAt: ProcessStartTime?,

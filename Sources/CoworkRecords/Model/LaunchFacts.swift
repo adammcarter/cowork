@@ -2,6 +2,7 @@
 /// are proven absences, except attachmentProvenance: nil predates provenance recording.
 /// A missing LaunchFacts on an old record is unproven.
 public struct LaunchFacts: Sendable, Codable, Equatable {
+  public var isolatedHome: IsolatedHomeLease?
   public let model: String?
   public let effort: String?
   public let workspace: String?
@@ -14,6 +15,7 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
   public let provisionedWorkspace: WorkspaceLease?
   public let teardown: TeardownPolicy?
   public init(
+    isolatedHome: IsolatedHomeLease? = nil,
     model: String? = nil,
     effort: String? = nil,
     workspace: String? = nil,
@@ -26,6 +28,7 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
     provisionedWorkspace: WorkspaceLease? = nil,
     teardown: TeardownPolicy? = nil,
   ) {
+    self.isolatedHome = isolatedHome
     self.model = model
     self.effort = effort
     self.workspace = workspace
