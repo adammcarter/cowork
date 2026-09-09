@@ -1,0 +1,155 @@
+//: @use-case:conversations.drivers.process_per_turn_resumes_the_handle
+import CoworkConfig
+import CoworkRecords
+import CoworkRegistry
+import CoworkWorkers
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("conversations.drivers.process_per_turn_resumes_the_handle")
+struct ProcessPerTurnResumesTheHandleTests {
+  @Test func `resumes after exit`() async throws {
+    var row = LaunchStage.minimalRow()
+    row.continuationField = "session_id"
+    row.session = Session(
+      protocolName: .streamJSON,
+      args: ["first", "{task}"],
+      resumeArgs: ["again", "{resume}", "{task}"],
+      driver: "resume-per-turn",
+    )
+    let stage = LaunchStage(
+      row: row,
+      script: .init(stdout: Data("{\"session_id\":\"handle-1\"}\n".utf8)),
+    )
+    let handle = try await stage.launch(interactive(stage))
+    let awaited = await eventually {
+      await stage.records.read(stage.id)?.conversation?.phase == .awaiting
+    }
+    #expect(awaited)
+    if awaited {
+      #expect(await stage.records.read(stage.id)?.ending == nil)
+      _ = try await stage.records.converse(stage.id, .reply(expected: 1, text: "雪\nnext"))
+      try await (handle as? any ConversationInput)?.send(ConversationFrame(
+        turn: 2,
+        message: "雪\nnext",
+      ))
+      #expect(await eventually { await stage.spawner.specs.count == 2 })
+      #expect(await stage.spawner.specs.last?.arguments == ["again", "handle-1", "雪\nnext"])
+      await (handle as? any ConversationInput)?.closeInput()
+    } else {
+      await handle.cancel()
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func `terminal turn cannot remain awaiting`(_ failed: Bool) async throws {
+    var row = LaunchStage.minimalRow()
+    row.continuationField = "session_id"
+    row.session = Session(
+      protocolName: .streamJSON,
+      args: [],
+      resumeArgs: ["{resume}", "{task}"],
+      driver: "resume-per-turn",
+    )
+    let spawner = FakeSpawner(fallback: .init(
+      stdout: failed ? Data("{\"session_id\":\"handle\"}\n".utf8) : Data(),
+      ending: .exited(failed ? 1 : 0),
+    ))
+    let rig = SessionDriverRig(row: row, spawner: spawner)
+    let handle = try await rig.launch()
+    let ending = try await handle.settled()
+    #expect(ending.state == .failed)
+    if !failed {
+      #expect(ending.reason == "session.continuation_absent")
+    }
+    #expect(await spawner.specs.count == 1)
+  }
+
+  @Test(.soak) func `many sessions`() async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for _ in 0 ..< 40 {
+        group.addTask { try await `resumes after exit`() }
+      }
+      try await group.waitForAll()
+    }
+  }
+
+  @Test func `real processes resume through conversation service`() async throws {
+    var row = LaunchStage.minimalRow()
+    row.executable = "/bin/sh"
+    row.continuationField = "session_id"
+    row.session = Session(
+      protocolName: .streamJSON,
+      args: ["-c", #"printf '%s\n' '{"session_id":"resume-proof"}'"#],
+      resumeArgs: [
+        "-c",
+        #"test "$0" = resume-proof && test "$1" = '雪 reply' && "#
+          + #"printf '%s\n' '{"session_id":"resume-proof"}'"#,
+        "{resume}",
+        "{task}",
+      ],
+      driver: "resume-per-turn",
+    )
+    let rig = SessionDriverRig(row: row, spawner: ProcessSpawner())
+    let handle = try await rig.launch()
+    let service = conversations(records: rig.records)
+    let input = try #require(handle as? any ConversationInput)
+    await service.attach(input, to: rig.id)
+    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    _ = try await service.perform(.reply(expected: 1, text: "雪 reply"), for: rig.id)
+    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    #expect(await rig.records.read(rig.id)?.conversation?.turn == 2)
+    _ = try await service.perform(.finish(expected: 2), for: rig.id)
+    #expect(try await handle.settled().state == .succeeded)
+    #expect(await rig.records.read(rig.id)?.completion != nil)
+    await service.detach(rig.id)
+  }
+
+  @Test(arguments: [false, true])
+  func `persistence failure cannot leave an awaiting session`(_ turn: Bool) async throws {
+    var row = LaunchStage.minimalRow()
+    row.continuationField = "session_id"
+    row.session = Session(
+      protocolName: .streamJSON,
+      args: [],
+      resumeArgs: ["{resume}"],
+      driver: "resume-per-turn",
+    )
+    let memory = MemoryRecordStore()
+    let records = ConversationFaultRecords(memory, turn: turn)
+    let output = MemoryOutputStore(records: memory)
+    let watching = SettlementProbe()
+    let spawner = FakeSpawner(fallback: .init(stdout: Data("{\"session_id\":\"handle\"}\n".utf8)))
+    let launcher = Launcher(
+      configuration: ScriptedConfiguration.oneRow(row),
+      records: records,
+      output: output,
+      spawner: spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/unused",
+      files: MemoryLaunchFiles(),
+      watching: watching,
+    )
+    let stage = LaunchStage()
+    let handle = try await launcher.launch(interactive(stage), as: "c")
+    #expect(await eventually { await !watching.faults.isEmpty })
+    #expect(await watching.endings.isEmpty)
+    #expect(await memory.read(stage.id)?.completion == nil)
+    await handle.cancel()
+  }
+}
+
+private extension ProcessPerTurnResumesTheHandleTests {
+  func interactive(_ stage: LaunchStage) -> LaunchRequest {
+    LaunchRequest(
+      id: stage.id,
+      intent: "drivers",
+      origin: Origin(session: "session"),
+      invocation: InvocationRequest(task: "first"),
+      conversation: .streamJSON,
+    )
+  }
+}
+
+//: @use-case:end conversations.drivers.process_per_turn_resumes_the_handle

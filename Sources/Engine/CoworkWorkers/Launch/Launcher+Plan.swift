@@ -1,0 +1,175 @@
+import CoworkConfig
+import CoworkRecords
+import Foundation
+
+extension Launcher {
+  /// The pure pieces, in order, and the files they call for. Throws the piece's
+  /// own refusal, wrapped.
+  func plan(
+    _ row: any CLIDescribing,
+    _ request: LaunchRequest,
+  ) async throws(LaunchRefusal) -> LaunchPlan {
+    let values = tokens(request)
+
+    let servers: ToolServerHandover
+    do {
+      servers = try ToolServerResolver(
+        coworkExecutable: coworkExecutable,
+        builtInEnvironment: childEnvironment(request.id),
+      ).resolve(
+        request.toolServers,
+        for: row,
+        declared: configuration.servers,
+        values: values,
+        workspaceProvisioned: request.workspaceProvisioned,
+      )
+    } catch { throw .toolServers(error) }
+    let invocation: Invocation
+    let asked = InvocationRequest(
+      task: request.invocation.task,
+      model: request.invocation.model,
+      effort: request.invocation.effort,
+      workspace: request.invocation.workspace,
+      resume: request.invocation.resume,
+      hasStandingText: request.standingText != nil,
+      fallbackWorkingDirectory: request.invocation.fallbackWorkingDirectory,
+    )
+    do { invocation = try InvocationBuilder().build(
+      row,
+      for: asked,
+      session: request.conversation != nil ? row.session : nil,
+    ) } catch {
+      throw .invocation(error)
+    }
+    let environment: WorkerEnvironment
+    do {
+      environment = try EnvironmentBuilder(credentials: credentials).build(
+        for: row,
+        providers: configuration.providers,
+        fronting: request.provider,
+        values: values,
+      )
+    } catch { throw .environment(error) }
+
+    return try await materialize(
+      invocation,
+      environment,
+      row: row,
+      arguments: invocation.arguments + serverArguments(servers, request),
+      request: request,
+    )
+  }
+
+  func tokens(_ request: LaunchRequest) -> TokenValues {
+    var values = TokenValues()
+    values[.model] = request.invocation.model
+    values[.effort] = request.invocation.effort
+    values[.workspace] = request.invocation.workspace
+    values[.resume] = request.invocation.resume
+    return values
+  }
+
+  func materialize(
+    _ invocation: Invocation,
+    _ environment: WorkerEnvironment,
+    row: any CLIDescribing,
+    arguments: [String],
+    request: LaunchRequest,
+  ) async throws(LaunchRefusal) -> LaunchPlan {
+    var variables = environment.variables.merging(childEnvironment(request.id)) { _, new in new }
+    if let isolation = row.isolation {
+      guard EnvironmentVariableName.isValid(isolation.variable),
+            !ProtectedVariables.isProtected(isolation.variable)
+      else {
+        throw .invalidChoice("isolation.invalid_variable")
+      }
+      do { variables[isolation.variable] = try await homes.prepare(isolation, for: request.id)
+      } catch let refusal as LaunchRefusal { throw refusal } catch {
+        throw .invalidChoice("isolation.prepare_failed: \(error)")
+      }
+    }
+    let spec = try ProcessSpec(
+      executable: invocation.executable,
+      arguments: arguments,
+      environment: variables,
+      workingDirectory: invocation.workingDirectory,
+      stdin: LaunchInput.shape(
+        request,
+        row: row,
+      ),
+      keepInputOpen: request.conversation != nil && row.session?.driver != "resume-per-turn",
+    )
+    var carrierNotes: [String] = []
+    if let standing = invocation.standingFile, let text = request.standingText {
+      try await write(
+        text,
+        to: standing,
+        for: request.id,
+      )
+      carrierNotes = ["standing carrier created"]
+    }
+    return LaunchPlan(
+      spec: spec,
+      resolvedSecrets: environment.resolvedSecrets,
+      carrierNotes: carrierNotes,
+      extraArguments: Array(arguments.dropFirst(invocation.arguments.count)),
+    )
+  }
+
+  /// Routing is supplied by the binary daemon. Standalone engine callers keep
+  /// their existing closed environment and do not pretend a child server exists.
+  func childEnvironment(_ id: DispatchID) -> [String: String] {
+    guard !workerRouting.isEmpty else { return [:] }
+    return workerRouting.merging(["COWORK_DISPATCH_ID": id.value]) { _, new in new }
+  }
+
+  /// The servers file a file row needs in its workspace, or the flags a flag
+  /// row needs with {mcp_config} filled by a file written beside the record.
+  func serverArguments(
+    _ servers: ToolServerHandover, _ request: LaunchRequest,
+  ) async throws(LaunchRefusal) -> [String] {
+    if let file = servers.file, let workspace = request.invocation.workspace {
+      try await write(
+        file.contents,
+        to: URL(filePath: workspace).appending(path: file.relativePath).path,
+        for: request.id,
+      )
+      return []
+    }
+    guard !servers.arguments.isEmpty else { return [] }
+    // Resolver output is data. Only the file path is still a template token;
+    // rescanning with dispatch values could change an immutable server command.
+    var perLaunch = TokenValues()
+    let configPath = files.toolServerConfigPath(for: request.id)
+    if servers.arguments.contains(where: { $0.contains(Token.mcpConfig.rawValue) }) {
+      try await write(
+        ToolServerDocument.render(
+          servers.servers,
+          as: .mcpServersJSON,
+        ),
+        to: configPath,
+        for: request.id,
+      )
+    }
+    perLaunch[.mcpConfig] = configPath
+    return Substitution().fill(
+      servers.arguments,
+      with: perLaunch,
+    )
+  }
+
+  func write(
+    _ contents: String,
+    to path: String,
+    for id: DispatchID,
+  ) async throws(LaunchRefusal) {
+    do { try await files.write(
+      contents,
+      to: path,
+      for: id,
+    ) } catch { throw .unwritable(
+      path: path,
+      reason: "\(error)",
+    ) }
+  }
+}

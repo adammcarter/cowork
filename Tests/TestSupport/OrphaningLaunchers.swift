@@ -38,7 +38,7 @@ public actor OrphaningLaunchers: LauncherMaking, Launching, ProcessSpawning {
     )
     let configuration = Configuration(
       schemaVersion: 1,
-      general: General(attachment: .attached),
+      general: General(attachment: .detached),
       clis: [row: cli],
     )
     let launcher = Launcher(

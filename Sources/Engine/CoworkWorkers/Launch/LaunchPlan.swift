@@ -3,4 +3,5 @@ struct LaunchPlan: Sendable {
   let spec: ProcessSpec
   let resolvedSecrets: Set<String>
   let carrierNotes: [String]
+  let extraArguments: [String]
 }

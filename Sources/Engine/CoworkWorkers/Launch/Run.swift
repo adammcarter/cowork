@@ -1,23 +1,33 @@
+import CoworkConfig
 import CoworkRecords
 import Foundation
 
 /// One launched worker. Settlement follows consumption of the stream and any
 /// process-group stop; no producer completion can seal ahead of the follower.
 actor Run: LaunchHandle, ConversationInput {
+  nonisolated let attachment: Attachment?
   nonisolated let id: DispatchID
-  private let handle: any ProcessHandle
-  private let settler: Settler
-  private let output: any OutputStoring
-  private let records: (any RecordStoring)?
-  private let notes: [String]
-  private var capture: WorkerCapture
-  private var savedContinuation: String?
-  private var continuationFault: RecordStoreFailure?
-  private var follower: Task<Void, Never>?
-  private var timer: Task<Void, Never>?
-  private var stopping: Task<Void, Never>?
-  private var outputFault: OutputStoreFailure?
-  private var stopFailed = false
+  var handle: any ProcessHandle
+  let settler: Settler
+  let output: any OutputStoring
+  let records: (any RecordStoring)?
+  let notes: [String]
+  let driver: (any SessionDriving)?
+  let session: (any SessionDescribing)?
+  let freshCapture: WorkerCapture
+  var sessionTimers: SessionTimers?
+  var turn = 1
+  var awaitingTurn = false
+  var processEnded = false
+  var advancing: Task<(any ProcessHandle)?, any Error>?
+  var capture: WorkerCapture
+  var savedContinuation: String?
+  var continuationFault: RecordStoreFailure?
+  var follower: Task<Void, Never>?
+  var timer: Task<Void, Never>?
+  var stopping: Task<Void, Never>?
+  var outputFault: OutputStoreFailure?
+  var stopFailed = false
 
   init(
     id: DispatchID,
@@ -27,7 +37,14 @@ actor Run: LaunchHandle, ConversationInput {
     records: (any RecordStoring)? = nil,
     capture: WorkerCapture = WorkerCapture(),
     notes: [String] = [],
+    driver: (any SessionDriving)? = nil,
+    session: (any SessionDescribing)? = nil,
+    attachment: Attachment? = nil,
   ) {
+    self.attachment = attachment
+    self.driver = driver
+    self.session = session
+    freshCapture = capture
     self.records = records
     self.capture = capture
     self.notes = notes
@@ -42,6 +59,10 @@ actor Run: LaunchHandle, ConversationInput {
     clock: any Clock<Duration>,
   ) {
     guard follower == nil else { return }
+    if let session {
+      sessionTimers = SessionTimers(selection: session, clock: clock)
+      sessionTimers?.start { [weak self] reason in await self?.expire(reason) }
+    }
     follower = Task { await consume() }
     if let timeout {
       timer = Task {
@@ -56,7 +77,7 @@ actor Run: LaunchHandle, ConversationInput {
     }
   }
 
-  private func consume() async {
+  func consume() async {
     var ending: Ending?
     for await event in handle.events {
       switch event {
@@ -69,24 +90,34 @@ actor Run: LaunchHandle, ConversationInput {
           to: stream,
         )
         await saveContinuation()
+        if driver?.processPerTurn == false, capture.boundaries > 0 {
+          await reachedTurnBoundary()
+        }
       case .exited, .signalled:
         if ending == nil {
-          let finalBytes = capture.finish()
-          ending = Self.ending(event).map { capture.judge($0) }
-          if let ending {
-            _ = await settler.reserve(ending)
-          }
-          for stream in WorkerStream.allCases {
-            await append(
-              finalBytes[stream] ?? Data(),
-              to: stream,
-            )
-          }
-          await saveContinuation()
+          ending = await processExit(event)
         }
         timer?.cancel()
       }
     }
+    await finishProcess(ending)
+  }
+
+  func processExit(_ event: ProcessEvent) async -> Ending? {
+    let bytes = capture.finish()
+    let ending = Self.ending(event).map { capture.judge($0) }
+    if let ending, driver?.processPerTurn != true || ending.state != .succeeded {
+      _ = await settler.reserve(ending)
+    }
+    for (stream, data) in bytes {
+      await append(data, to: stream)
+    }
+    await saveContinuation()
+    return ending
+  }
+
+  func finishProcess(_ proposed: Ending?) async {
+    var ending = proposed
     for (stream, bytes) in capture.finish() {
       await append(
         bytes,
@@ -94,6 +125,18 @@ actor Run: LaunchHandle, ConversationInput {
       )
     }
     await saveContinuation()
+    processEnded = true
+    if driver?.processPerTurn == true, stopping == nil, ending?.state == .succeeded {
+      if capture.continuation == nil {
+        ending = Ending(state: .failed, at: Date(), reason: "session.continuation_absent")
+      } else if continuationFault == nil, outputFault == nil {
+        await reachedTurnBoundary()
+        if continuationFault == nil {
+          return
+        }
+      }
+    }
+    sessionTimers?.cancel()
     await stopping?.value
     if let continuationFault {
       await settler.fail(.completion(continuationFault))
@@ -106,7 +149,7 @@ actor Run: LaunchHandle, ConversationInput {
     }
   }
 
-  private func append(_ data: Data, to stream: WorkerStream) async {
+  func append(_ data: Data, to stream: WorkerStream) async {
     guard !data.isEmpty else { return }
     do { try await output.append(
       data,
@@ -119,7 +162,7 @@ actor Run: LaunchHandle, ConversationInput {
     }
   }
 
-  private func saveContinuation() async {
+  func saveContinuation() async {
     guard let value = capture.continuation, value != savedContinuation, let records else { return }
     do {
       try await records.continueWith(
@@ -130,7 +173,7 @@ actor Run: LaunchHandle, ConversationInput {
     } catch { continuationFault = error }
   }
 
-  private static func ending(_ event: ProcessEvent) -> Ending? {
+  static func ending(_ event: ProcessEvent) -> Ending? {
     switch event {
     case let .exited(status):
       Ending(
@@ -150,17 +193,9 @@ actor Run: LaunchHandle, ConversationInput {
     }
   }
 
-  func send(_ frame: ConversationFrame) async throws(InputFailure) {
-    guard let input = handle as? any ConversationInput else { throw .closed }
-    try await input.send(frame)
-  }
-
-  func closeInput() async {
-    await (handle as? any ConversationInput)?.closeInput()
-  }
-
   func cancel() async {
     timer?.cancel()
+    sessionTimers?.cancel()
     await stop(with: Ending(
       state: .cancelled,
       at: Date(),
@@ -168,7 +203,7 @@ actor Run: LaunchHandle, ConversationInput {
     ))
   }
 
-  private func stop(with ending: Ending) async {
+  func stop(with ending: Ending) async {
     if let stopping {
       await stopping.value
     } else {
@@ -176,7 +211,14 @@ actor Run: LaunchHandle, ConversationInput {
       let stopping = Task {
         do throws(SettlementFault) {
           guard try await settler.decide(ending) else { return }
-          await handle.stop(gracePeriod: .seconds(2))
+          if let advancing {
+            if let next = try? await advancing.value {
+              install(next)
+            }
+          }
+          if !processEnded {
+            await handle.stop(gracePeriod: .seconds(2))
+          }
         } catch {
           stopFailed = true
           await settler.fail(error)

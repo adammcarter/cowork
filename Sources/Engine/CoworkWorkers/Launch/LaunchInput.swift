@@ -6,7 +6,7 @@ enum LaunchInput {
   static func shape(_ request: LaunchRequest, row: any CLIDescribing)
     throws(LaunchRefusal) -> Data?
   {
-    guard request.conversation == .streamJSON else {
+    guard request.conversation == .streamJSON, row.session?.driver != "resume-per-turn" else {
       return StdinShaper().shape(request.invocation.task, as: row.taskDelivery)
     }
     do { return try ConversationFrame(turn: 1, message: request.invocation.task).bytes() } catch {

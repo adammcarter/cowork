@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkRecords
 import CoworkWorkers
 
@@ -12,6 +13,10 @@ public struct JournalledHandle: LaunchHandle {
     self.journal = journal
   }
 
+  public var attachment: Attachment? {
+    handle.attachment
+  }
+
   public var id: DispatchID {
     handle.id
   }
@@ -19,6 +24,11 @@ public struct JournalledHandle: LaunchHandle {
   public func cancel() async {
     await journal.note("signal \(handle.id.value)")
     await handle.cancel()
+  }
+
+  public func sessionDetached() async {
+    await journal.note("signal \(handle.id.value)")
+    await handle.sessionDetached()
   }
 
   public func settled() async throws(SettlementFault) -> Ending {

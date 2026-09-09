@@ -1,3 +1,5 @@
+import CoworkConfig
+
 //: @use-case:conversations.stdin.live_input_transfers_frames_and_finish_sends_eof
 import CoworkRecords
 import CoworkRegistry
@@ -35,7 +37,9 @@ struct LiveInputTransfersFramesAndFinishSendsEofTests {
   }
 
   @Test func `launch keeps input and frames first turn`() async throws {
-    let stage = LaunchStage()
+    var row = LaunchStage.minimalRow()
+    row.session = Session(protocolName: .streamJSON, args: [])
+    let stage = LaunchStage(row: row)
     let handle = try await stage.launch(LaunchRequest(
       id: stage.id,
       intent: "conversation",

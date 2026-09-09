@@ -3,7 +3,14 @@ import Foundation
 
 public extension LaunchRequest {
   func attachment(in configuration: any ConfigurationDescribing, row: String) -> Attachment {
-    workers ?? configuration.clis[row]?.attachment ?? configuration.general.attachment
+    attachment(in: configuration, cli: configuration.clis[row])
+  }
+
+  func attachment(
+    in configuration: any ConfigurationDescribing,
+    cli: (any CLIDescribing)?,
+  ) -> Attachment {
+    workers ?? cli?.attachment ?? configuration.general.attachment
   }
 
   func validateTags() throws(LaunchRefusal) {
@@ -26,8 +33,20 @@ public extension LaunchRequest {
     throws(LaunchRefusal)
   {
     try validateTags()
-    if attachment(in: configuration, row: row) == .detached, conversation != nil {
+    // The two detached refusals guard an EXPLICIT request for a worker that
+    // outlives its session; the resolved default (a hang-up leaves work
+    // running, the daemon holds it) is not that request.
+    let explicitlyDetached = workers == .detached
+      || (workers == nil && configuration.clis[row]?.attachment == .detached)
+    if explicitlyDetached, conversation != nil {
       throw .invalidChoice("detachedConversation")
+    }
+    if explicitlyDetached {
+      let credential = provider.flatMap { configuration.providers[$0]?.credential }
+        ?? (provider == nil ? configuration.clis[row]?.credential : nil)
+      if credential != nil {
+        throw .invalidChoice("detached.credentials")
+      }
     }
     try teardown?.validate(provisioned: provisionWorkspace == true || inheritedWorkspace != nil)
   }

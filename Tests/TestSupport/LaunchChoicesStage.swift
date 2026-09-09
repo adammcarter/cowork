@@ -23,7 +23,7 @@ public struct LaunchChoicesStage: Sendable {
 
   public init(
     row: CLI = LaunchChoicesStage.row(),
-    general: Attachment = .attached,
+    general: Attachment = .detached,
     script: FakeSpawner.Script = .init(),
   ) {
     configuration = Configuration(

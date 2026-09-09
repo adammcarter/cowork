@@ -43,7 +43,7 @@ public struct LaunchStage: Sendable {
     id = DispatchID(minting: &random, at: 1)
     let configuration = Configuration(
       schemaVersion: 1,
-      general: General(attachment: .attached),
+      general: General(attachment: .detached),
       providers: providers,
       clis: ["c": row],
       servers: servers,

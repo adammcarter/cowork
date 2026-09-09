@@ -25,6 +25,8 @@ public actor LaunchFileWriter: LaunchFileWriting {
 
   public func removeAll(for id: DispatchID) async throws -> [String] {
     guard let record = try await records.read(id) else { throw RecordStoreFailure.notFound(id) }
+    try await FileIsolatedHomes(root: records.workspaceRoot?.deletingLastPathComponent())
+      .remove(for: id)
     guard let manifest = record.launchFiles else {
       return ["launch-file manifest unavailable; historical cleanup unproven"]
     }

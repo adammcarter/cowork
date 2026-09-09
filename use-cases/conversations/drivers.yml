@@ -1,0 +1,138 @@
+schema_version: 1
+feature:
+  id: conversations.drivers
+  name: "drivers"
+  summary: "Engine session and launch parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.drivers.retained_output_ends_the_turn
+    title: "Parsed result marks the current turn awaiting without process exit"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Parsed result marks the current turn awaiting without process exit"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: conversations.drivers.retained_output_ends_the_turn.golden
+        kind: steps
+        steps:
+          - "Parsed result marks the current turn awaiting without process exit"
+      - id: conversations.drivers.retained_output_ends_the_turn.bad
+        kind: steps
+        steps:
+          - "Malformed and stderr frames cannot end a turn"
+      - id: conversations.drivers.retained_output_ends_the_turn.edge
+        kind: steps
+        steps:
+          - "Split frames and repeated results yield one boundary"
+      - id: conversations.drivers.retained_output_ends_the_turn.stress
+        kind: steps
+        steps:
+          - "Concurrent independent dispatches retain independent state and cleanup."
+    observable_outcomes:
+      - "Parsed result marks the current turn awaiting without process exit"
+      - "Malformed and stderr frames cannot end a turn"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.drivers.process_per_turn_resumes_the_handle
+    title: "Each reply spawns with session resume arguments and captured continuation"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Each reply spawns with session resume arguments and captured continuation"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: conversations.drivers.process_per_turn_resumes_the_handle.golden
+        kind: steps
+        steps:
+          - "Each reply spawns with session resume arguments and captured continuation"
+      - id: conversations.drivers.process_per_turn_resumes_the_handle.bad
+        kind: steps
+        steps:
+          - "Missing continuation or failed turn ends the session; persistence failure faults settlement"
+      - id: conversations.drivers.process_per_turn_resumes_the_handle.edge
+        kind: steps
+        steps:
+          - "Unicode tasks and choices survive subsequent turns"
+      - id: conversations.drivers.process_per_turn_resumes_the_handle.stress
+        kind: steps
+        steps:
+          - "Concurrent independent dispatches retain independent state and cleanup."
+    observable_outcomes:
+      - "Each reply spawns with session resume arguments and captured continuation"
+      - "Missing continuation or failed turn ends the session; persistence failure faults settlement"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.drivers.session_deadlines_bound_each_phase
+    title: "Injected clock enforces turn, input wait and total deadlines"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Injected clock enforces turn, input wait and total deadlines"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: conversations.drivers.session_deadlines_bound_each_phase.golden
+        kind: steps
+        steps:
+          - "Injected clock enforces turn, input wait and total deadlines"
+      - id: conversations.drivers.session_deadlines_bound_each_phase.bad
+        kind: steps
+        steps:
+          - "Only the active phase deadline can end the session"
+      - id: conversations.drivers.session_deadlines_bound_each_phase.edge
+        kind: steps
+        steps:
+          - "A reply resets turn budget but never total budget"
+      - id: conversations.drivers.session_deadlines_bound_each_phase.stress
+        kind: steps
+        steps:
+          - "Concurrent independent dispatches retain independent state and cleanup."
+    observable_outcomes:
+      - "Injected clock enforces turn, input wait and total deadlines"
+      - "Only the active phase deadline can end the session"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

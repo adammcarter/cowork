@@ -1,0 +1,95 @@
+schema_version: 1
+feature:
+  id: workers.isolation
+  name: "isolation"
+  summary: "Engine session and launch parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: workers.isolation.isolated_home_is_private_and_removed
+    title: "Fresh private isolated home under records gets copied seed and environment variable"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Fresh private isolated home under records gets copied seed and environment variable"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: workers.isolation.isolated_home_is_private_and_removed.golden
+        kind: steps
+        steps:
+          - "Fresh private isolated home under records gets copied seed and environment variable"
+      - id: workers.isolation.isolated_home_is_private_and_removed.bad
+        kind: steps
+        steps:
+          - "Launch failure and completion, including successor cleanup, remove the isolated home"
+      - id: workers.isolation.isolated_home_is_private_and_removed.edge
+        kind: steps
+        steps:
+          - "Seed remains unchanged and never shares its inode"
+      - id: workers.isolation.isolated_home_is_private_and_removed.stress
+        kind: steps
+        steps:
+          - "Concurrent independent dispatches retain independent state and cleanup."
+    observable_outcomes:
+      - "Fresh private isolated home under records gets copied seed and environment variable"
+      - "Launch failure and completion, including successor cleanup, remove the isolated home"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.isolation.isolation_refuses_untrusted_seeds
+    title: "Trusted regular owner-only seed is accepted"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Trusted regular owner-only seed is accepted"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: workers.isolation.isolation_refuses_untrusted_seeds.golden
+        kind: steps
+        steps:
+          - "Trusted regular owner-only seed is accepted"
+      - id: workers.isolation.isolation_refuses_untrusted_seeds.bad
+        kind: steps
+        steps:
+          - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn"
+      - id: workers.isolation.isolation_refuses_untrusted_seeds.edge
+        kind: steps
+        steps:
+          - "Empty seed makes an empty isolated home"
+      - id: workers.isolation.isolation_refuses_untrusted_seeds.stress
+        kind: steps
+        steps:
+          - "Concurrent independent dispatches retain independent state and cleanup."
+    observable_outcomes:
+      - "Trusted regular owner-only seed is accepted"
+      - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

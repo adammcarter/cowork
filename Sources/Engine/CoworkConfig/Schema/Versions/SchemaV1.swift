@@ -22,7 +22,7 @@ public struct SchemaV1: SchemaDescribing {
 
   private static let general = Table("general", keys: [
     Key(
-      "workers.attachment", .oneOf(["attached", "detached"]), .optional(default: "attached"),
+      "workers.attachment", .oneOf(["attached", "detached"]), .optional(default: "detached"),
       meaning: "Whether a worker dies with the session that started it, or survives to be "
         + "adopted by the next cowork.",
     ),

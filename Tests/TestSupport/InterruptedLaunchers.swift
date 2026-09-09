@@ -48,7 +48,7 @@ public actor InterruptedLaunchers: LauncherMaking, Launching, ProcessSpawning {
     let launcher = Launcher(
       configuration: Configuration(
         schemaVersion: 1,
-        general: General(attachment: .attached),
+        general: General(attachment: .detached),
         clis: [row: cli],
         servers: ["proof": ToolServer(command: "/unused")],
       ),

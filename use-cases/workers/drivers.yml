@@ -1,0 +1,95 @@
+schema_version: 1
+feature:
+  id: workers.drivers
+  name: "drivers"
+  summary: "Engine session and launch parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: workers.drivers.interactive_requires_a_selected_driver
+    title: "Configured interactive driver selects session arguments"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Configured interactive driver selects session arguments"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: workers.drivers.interactive_requires_a_selected_driver.golden
+        kind: steps
+        steps:
+          - "Configured interactive driver selects session arguments"
+      - id: workers.drivers.interactive_requires_a_selected_driver.bad
+        kind: steps
+        steps:
+          - "Missing and unknown drivers refused before spawn"
+      - id: workers.drivers.interactive_requires_a_selected_driver.edge
+        kind: steps
+        steps:
+          - "One-shot dispatch ignores session args"
+      - id: workers.drivers.interactive_requires_a_selected_driver.stress
+        kind: steps
+        steps:
+          - "Concurrent independent dispatches retain independent state and cleanup."
+    observable_outcomes:
+      - "Configured interactive driver selects session arguments"
+      - "Missing and unknown drivers refused before spawn"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.drivers.detached_refuses_resolved_credentials
+    title: "Detached rows without credentials launch"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Detached rows without credentials launch"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: workers.drivers.detached_refuses_resolved_credentials.golden
+        kind: steps
+        steps:
+          - "Detached rows without credentials launch"
+      - id: workers.drivers.detached_refuses_resolved_credentials.bad
+        kind: steps
+        steps:
+          - "Detached interactive and CLI or provider credential delivery refused by name"
+      - id: workers.drivers.detached_refuses_resolved_credentials.edge
+        kind: steps
+        steps:
+          - "Attached credential delivery remains supported"
+      - id: workers.drivers.detached_refuses_resolved_credentials.stress
+        kind: steps
+        steps:
+          - "Concurrent independent dispatches retain independent state and cleanup."
+    observable_outcomes:
+      - "Detached rows without credentials launch"
+      - "Detached interactive and CLI or provider credential delivery refused by name"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

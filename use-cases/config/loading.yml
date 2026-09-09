@@ -29,7 +29,7 @@ use_cases:
       - id: config.loading.every_key_lands_in_its_value.edge
         kind: steps
         steps:
-          - "An absent optional key is nil, not a default, except workers.attachment which defaults to attached."
+          - "An absent optional key is nil, not a default, except workers.attachment which defaults to detached: work outlives the session that started it unless a row or request says attached."
     observable_outcomes:
       - "Every key lands in its value: args, model_args, credential as a reference, providers, timeout, workers, standing file, mcp keys, env, models, isolate, session."
       - "Nothing is invented for an absent optional key."

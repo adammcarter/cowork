@@ -89,7 +89,12 @@ extension Daemon {
       if request.conversation == .streamJSON, let input = handle as? any ConversationInput {
         await conversationService.attach(input, to: request.id)
       }
-      await attachments.launched(HeldDispatch(id: request.id, session: session, handle: handle))
+      await attachments.launched(HeldDispatch(
+        id: request.id,
+        session: session,
+        handle: handle,
+        attached: handle.attachment == .attached,
+      ))
       Task { await finish(handle) }
       return true
     } catch {

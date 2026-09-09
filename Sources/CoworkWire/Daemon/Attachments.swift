@@ -3,15 +3,12 @@ import CoworkWorkers
 
 /// EVERYTHING THIS DAEMON OWES AN ENDING TO, and whether it is on its way out.
 ///
-/// Held by the process rather than by whichever connection happened to start
-/// it. A session that hangs up keeps its work; one that reconnects finds it
-/// again; a daemon asked to retire waits for it. Three lanes lost forty-five
-/// minutes of work on 2026-09-03 to the version where a hang-up shut the
-/// session's work down, which had always been what a cowork server dying with
-/// its session meant — and stopped being true the moment the daemon landed.
+/// Detached work belongs to the daemon. Attached work belongs to the last live
+/// connection of its originating session, including launches still in flight.
 public actor Attachments {
   private var held: [DispatchID: HeldDispatch] = [:]
   private var stated: [String: SessionHello] = [:]
+  private var abandoned: Set<DispatchID> = []
   private var connections: [String: Int] = [:]
   public private(set) var inheritanceRefusals: [String] = []
 
@@ -47,14 +44,21 @@ public actor Attachments {
       return "cowork is retiring: \(retiring)"
     }
     guard held[id] == nil else { return "cowork already holds dispatch \(id.value)" }
-    held[id] = HeldDispatch(id: id, session: session)
+    // A pending launch is tracked as attached until the launch says otherwise:
+    // detach marks it abandoned, and `launched` honours that only for a worker
+    // that really is attached.
+    held[id] = HeldDispatch(id: id, session: session, attached: true)
     pending.insert(id)
     return nil
   }
 
-  public func launched(_ dispatch: HeldDispatch) {
+  public func launched(_ dispatch: HeldDispatch) async {
     held[dispatch.id] = dispatch
     resolved(dispatch.id)
+    let left = abandoned.remove(dispatch.id) != nil
+    if dispatch.attached, left {
+      await dispatch.handle?.sessionDetached()
+    }
   }
 
   /// Adoption may continue during retirement, but never cross a stop's snapshot.
@@ -66,6 +70,7 @@ public actor Attachments {
   }
 
   public func launchRefused(_ id: DispatchID) {
+    abandoned.remove(id)
     let session = held.removeValue(forKey: id)?.session
     resolved(id)
     if let session {
@@ -151,9 +156,19 @@ public actor Attachments {
     connections[hello.origin.session, default: 0] += 1
   }
 
-  public func detach(_ session: String) {
+  public func detach(_ session: String) async {
     let remaining = (connections[session] ?? 0) - 1
     connections[session] = remaining > 0 ? remaining : nil
+    guard remaining <= 0 else { return }
+    // The daemon stop owns durable decision-before-signal ordering for its snapshot.
+    guard !stopping else { return }
+    let workers = held.values.filter { $0.session == session && $0.attached }
+    abandoned.formUnion(workers.filter { pending.contains($0.id) }.map(\.id))
+    await withTaskGroup(of: Void.self) { group in
+      for worker in workers {
+        group.addTask { await worker.handle?.sessionDetached() }
+      }
+    }
     forgetIfUnused(session)
   }
 
