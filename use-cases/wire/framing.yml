@@ -236,3 +236,89 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: wire.framing.raw_bytes_pause_at_the_water_marks
+    title: "Raw bytes pause at the water marks"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, backpressure]
+    actor: "A socket peer"
+    intent: "Make progress within bounded transport memory."
+    preconditions:
+      - "A connected transport with configured queue limits."
+    trigger: "The consumer stalls while a peer floods."
+    scenarios:
+      - id: wire.framing.raw_bytes_pause_at_the_water_marks.golden
+        kind: steps
+        steps:
+          - "A stalled consumer fills N exactly; consumption drains and restarts the reader without loss."
+      - id: wire.framing.raw_bytes_pause_at_the_water_marks.bad
+        kind: steps
+        steps:
+          - "Close and cancellation wake a reader parked on capacity or readiness."
+      - id: wire.framing.raw_bytes_pause_at_the_water_marks.edge
+        kind: steps
+        steps:
+          - "N=0, 1, many; N-1, N, N+1 input bytes; EOF drains accepted bytes."
+      - id: wire.framing.raw_bytes_pause_at_the_water_marks.stress
+        kind: steps
+        steps:
+          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
+    observable_outcomes:
+      - "Receive queues retain at most N bytes (default 1048576); reads stop at the high water mark and resume when consumption reaches N/2, through Readiness. Zero normalizes to one byte."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.framing.framed_asks_wait_for_consumption
+    title: "Framed asks wait for consumption"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, backpressure]
+    actor: "A socket peer"
+    intent: "Make progress within bounded transport memory."
+    preconditions:
+      - "A connected transport with configured queue limits."
+    trigger: "The consumer stalls while a peer floods."
+    scenarios:
+      - id: wire.framing.framed_asks_wait_for_consumption.golden
+        kind: steps
+        steps:
+          - "Drain a pipelined sequence in order after a stalled consumer resumes."
+      - id: wire.framing.framed_asks_wait_for_consumption.bad
+        kind: steps
+        steps:
+          - "Malformed and oversized lines retain bounded refusal descriptions; close wakes a full queue."
+      - id: wire.framing.framed_asks_wait_for_consumption.edge
+        kind: steps
+        steps:
+          - "M=0, 1, many; M-1, M, M+1; empty lines, Unicode, 4 MiB ceiling."
+      - id: wire.framing.framed_asks_wait_for_consumption.stress
+        kind: steps
+        steps:
+          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
+    observable_outcomes:
+      - "At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

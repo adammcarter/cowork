@@ -120,3 +120,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: wire.stress.stalled_socket_consumers_bound_retained_bytes
+    title: "Stalled socket consumers bound retained bytes"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, backpressure]
+    actor: "A socket peer"
+    intent: "Make progress within bounded transport memory."
+    preconditions:
+      - "A connected transport with configured queue limits."
+    trigger: "The consumer stalls while a peer floods."
+    scenarios:
+      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.golden
+        kind: steps
+        steps:
+          - "Repeated stalls and drains preserve complete messages."
+      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.bad
+        kind: steps
+        steps:
+          - "Never-reading and flooding peers cannot grow transport payload queues without bound."
+      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.edge
+        kind: steps
+        steps:
+          - "Measure exact retained byte high water and stalled peer send across small and default budgets."
+      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.stress
+        kind: steps
+        steps:
+          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
+    observable_outcomes:
+      - "A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

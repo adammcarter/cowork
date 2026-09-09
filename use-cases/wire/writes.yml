@@ -237,3 +237,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: wire.writes.senders_encode_only_in_their_turn
+    title: "Senders encode only in their turn"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, backpressure]
+    actor: "A socket peer"
+    intent: "Make progress within bounded transport memory."
+    preconditions:
+      - "A connected transport with configured queue limits."
+    trigger: "The consumer stalls while a peer floods."
+    scenarios:
+      - id: wire.writes.senders_encode_only_in_their_turn.golden
+        kind: steps
+        steps:
+          - "Concurrent lazy senders serialize encoding and whole writes; a separate newline avoids a full-frame copy."
+      - id: wire.writes.senders_encode_only_in_their_turn.bad
+        kind: steps
+        steps:
+          - "A never-reading peer reaches the existing session write deadline; cancellation before a turn does not encode."
+      - id: wire.writes.senders_encode_only_in_their_turn.edge
+        kind: steps
+        steps:
+          - "Empty, one-byte and many-byte writes; budget-1, budget, budget+1 payloads."
+      - id: wire.writes.senders_encode_only_in_their_turn.stress
+        kind: steps
+        steps:
+          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
+    observable_outcomes:
+      - "Waiting senders allocate no encoded or newline-appended frames; one active encoded payload uses at most the outbound budget (default 4194304). An individual lazy-encoded payload larger than the configured budget is refused by name. Caller-owned byte arrays are borrowed and written in budget-sized slices without a frame copy."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

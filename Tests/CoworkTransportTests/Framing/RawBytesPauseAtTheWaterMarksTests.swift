@@ -1,0 +1,107 @@
+//: @use-case:wire.framing.raw_bytes_pause_at_the_water_marks
+import Darwin
+import Testing
+import TestSupport
+@testable import CoworkTransport
+
+@Suite("wire.framing.raw_bytes_pause_at_the_water_marks")
+struct RawBytesPauseAtTheWaterMarksTests {
+  @Test(arguments: [
+    0,
+    1,
+    17,
+    65536,
+  ])
+  func `capacity pauses and drainage preserves bytes`(_ configured: Int) async {
+    let limit = max(1, configured)
+    let pair = SocketPair()
+    let channel = DescriptorChannel(descriptor: pair.mine, inboundBudget: configured)
+    let stream = await channel.bytes()
+    let sent = Array(repeating: UInt8(65), count: limit + 1)
+    let writer = Task {
+      await pair.theySay(sent)
+      _ = shutdown(pair.theirs, SHUT_WR)
+    }
+    #expect(await eventually { await channel.queuedByteCount == limit })
+    #expect(await channel.peakQueuedByteCount == limit)
+    var received: [UInt8] = []
+    for await chunk in stream {
+      received += chunk
+    }
+    #expect(received == sent)
+    await writer.value
+    await channel.letGo()
+    #expect(await channel.readerHasStopped)
+  }
+
+  @Test func `close wakes a capacity wait`() async {
+    let pair = SocketPair()
+    let channel = DescriptorChannel(descriptor: pair.mine, inboundBudget: 1)
+    _ = await channel.bytes()
+    await pair.theySay([
+      1,
+      2,
+    ])
+    #expect(await eventually { await channel.queuedByteCount == 1 })
+    await channel.letGo()
+    #expect(await channel.readerHasStopped)
+  }
+
+  @Test func `reader stays paused above low water then resumes through readiness`() async {
+    let pair = SocketPair()
+    let channel = DescriptorChannel(descriptor: pair.mine, inboundBudget: 8)
+    let stream = await channel.bytes()
+    for count in 1 ... 8 {
+      await pair.theySay([
+        65,
+      ])
+      #expect(await eventually { await channel.queuedByteCount == count })
+    }
+    await pair.theySay([
+      66,
+    ])
+    var iterator = stream.makeAsyncIterator()
+    for _ in 0 ..< 3 {
+      _ = await iterator.next()
+    }
+    try? await Task.sleep(for: .milliseconds(20))
+    #expect(await channel.queuedByteCount == 5)
+    _ = await iterator.next()
+    #expect(await eventually { await channel.queuedByteCount == 5 })
+    _ = shutdown(pair.theirs, SHUT_WR)
+    var tail: [UInt8] = []
+    while let bytes = await iterator.next() {
+      tail += bytes
+    }
+    #expect(tail == [
+      65,
+      65,
+      65,
+      65,
+      66,
+    ])
+    await channel.letGo()
+  }
+
+  @Test(arguments: [
+    -1,
+    0,
+    1,
+  ])
+  func `EOF at the byte boundary is lossless`(_ delta: Int) async {
+    let pair = SocketPair()
+    let channel = DescriptorChannel(descriptor: pair.mine, inboundBudget: 8)
+    let stream = await channel.bytes()
+    await pair.theySay(Array(repeating: 65, count: 8 + delta))
+    _ = shutdown(pair.theirs, SHUT_WR)
+    var count = 0
+    for await bytes in stream {
+      count += bytes.count
+    }
+    #expect(count == 8 + delta)
+    #expect(await channel.peakQueuedByteCount <= 8)
+    await channel.letGo()
+  }
+}
+
+//: @use-case:end wire.framing.raw_bytes_pause_at_the_water_marks

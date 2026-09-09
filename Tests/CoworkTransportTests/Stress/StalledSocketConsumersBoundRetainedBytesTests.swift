@@ -1,0 +1,52 @@
+//: @use-case:wire.stress.stalled_socket_consumers_bound_retained_bytes
+import Darwin
+import Testing
+import TestSupport
+@testable import CoworkTransport
+
+@Suite("wire.stress.stalled_socket_consumers_bound_retained_bytes")
+struct StalledSocketConsumersBoundRetainedBytesTests {
+  @Test(.soak, arguments: [
+    4096,
+    1_048_576,
+  ])
+  func `kernel send stops while retained bytes plateau`(_ limit: Int) async {
+    let pair = SocketPair()
+    let channel = DescriptorChannel(descriptor: pair.mine, inboundBudget: limit)
+    let stream = await channel.bytes()
+    let chunk = Array(repeating: UInt8(65), count: 4096)
+    // Readiness drives the finite prefix to completion; an attempt-count loop
+    // can run out before the reader is scheduled under the full stress suite.
+    await pair.theySay(Array(repeating: 65, count: limit))
+    var sent = limit
+    #expect(await eventually { await channel.queuedByteCount == limit })
+    // The read that reaches the high water mark may free kernel room after
+    // the flood's last EAGAIN. Fill that final room after observing the bound.
+    while true {
+      let count = chunk.withUnsafeBytes { Darwin.write(pair.theirs, $0.baseAddress, $0.count) }
+      guard count > 0 else { break }
+      sent += count
+    }
+    let plateau = sent
+    for _ in 0 ..< 50 {
+      let count = chunk.withUnsafeBytes { Darwin.write(pair.theirs, $0.baseAddress, $0.count) }
+      #expect(count == -1)
+      #expect(errno == EAGAIN || errno == EWOULDBLOCK)
+      #expect(await channel.queuedByteCount == limit)
+      try? await Task.sleep(for: .milliseconds(2))
+    }
+    _ = shutdown(pair.theirs, SHUT_WR)
+    var received = 0
+    for await chunk in stream {
+      received += chunk.count
+    }
+    #expect(received == plateau)
+    #expect(await channel.peakQueuedByteCount == limit)
+    let peak = await channel.peakQueuedByteCount
+    print("transport-measurement budget=\(limit) peak=\(peak)"
+      + " sent-before-block=\(sent) drained=\(received)")
+    await channel.letGo()
+  }
+}
+
+//: @use-case:end wire.stress.stalled_socket_consumers_bound_retained_bytes

@@ -11,6 +11,7 @@ public enum WireFault: Error, Equatable, CustomStringConvertible {
   case theWireHasBeenLetGo
   /// The kernel refused, in its own words.
   case theKernelRefused(String)
+  case outboundBudgetExceeded(bytes: Int, limit: Int)
 
   public var description: String {
     switch self {
@@ -18,6 +19,8 @@ public enum WireFault: Error, Equatable, CustomStringConvertible {
       "the session on the other end of this connection has gone"
     case .theWireHasBeenLetGo:
       "this connection has been let go and carries nothing more"
+    case let .outboundBudgetExceeded(bytes, limit):
+      "outboundBudgetExceeded: \(bytes) payload bytes exceed the \(limit) byte budget"
     case let .theKernelRefused(reason):
       "cowork could not write to this connection: \(reason)"
     }

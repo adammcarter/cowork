@@ -14,6 +14,7 @@ public enum SocketRefusal: Error, Equatable, CustomStringConvertible {
   case couldNotMakeTheDirectory(String, reason: String)
   case couldNotTakeTheAddress(String, reason: String)
   case couldNotAccept(reason: String)
+  case theAdmissionQueueIsFull(limit: Int, count: Int)
   case connectionRefused(reason: String, count: Int)
 
   public var description: String {
@@ -31,6 +32,8 @@ public enum SocketRefusal: Error, Equatable, CustomStringConvertible {
       "cowork could not take its socket at \(path): \(reason)"
     case let .connectionRefused(reason, count):
       "cowork refused \(count) connection(s): \(reason)"
+    case let .theAdmissionQueueIsFull(limit, count):
+      "cowork refused \(count) connection(s): theAdmissionQueueIsFull (limit \(limit))"
     case let .couldNotAccept(reason):
       "cowork could not accept a connection: \(reason)"
     }

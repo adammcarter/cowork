@@ -22,4 +22,10 @@ public protocol ByteChannel: Sendable {
   /// caller handed in stays the caller's. Nothing of this channel is still
   /// reading the descriptor when this returns.
   func letGo() async
+  /// Release the listener's pending-admission slot once the daemon admits the session.
+  func admissionComplete() async
+}
+
+public extension ByteChannel {
+  func admissionComplete() async {}
 }
