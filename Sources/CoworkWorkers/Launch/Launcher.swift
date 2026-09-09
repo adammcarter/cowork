@@ -79,7 +79,7 @@ public struct Launcher: Launching {
         outputFault = error
         throw error
       }
-      let plan = try await plan(row, request)
+      let plan = try await detachedPlan(row, request, rowID: rowID)
       carrierNotes = plan.carrierNotes
       let bound = request.conversation == nil ? row.timeoutSeconds : row.session?.totalSeconds
       let deadline = bound.map { Date().addingTimeInterval(Double($0)) }

@@ -1,0 +1,94 @@
+schema_version: 1
+feature:
+  id: workers.detached
+  name: "Detached process durability"
+  summary: "Kernel-owned streams survive daemon death."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: workers.detached.owns_session_and_streams
+    title: "Detached workers own a session and kernel stream files"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, detached, parity]
+    actor: "Cowork and its successor"
+    intent: "Detached workers own a session and kernel stream files"
+    preconditions:
+      - "Isolated native records and shell fixtures."
+    trigger: "Launch explicit detached work and end its owner."
+    scenarios:
+      - id: workers.detached.owns_session_and_streams.golden
+        kind: steps
+        steps:
+          - "Launch a real shell with stdin bytes and separate stdout and stderr; verify session and group equal its pid."
+      - id: workers.detached.owns_session_and_streams.bad
+        kind: steps
+        steps:
+          - "Refuse missing executables, directories and unsafe stream leaves; explicit conversations and cowork-resolved credentials remain refused."
+      - id: workers.detached.owns_session_and_streams.edge
+        kind: steps
+        steps:
+          - "Empty stdin reaches EOF; unicode and hostile task bytes are data; output survives closure of the launching process."
+      - id: workers.detached.owns_session_and_streams.stress
+        kind: steps
+        steps:
+          - "Repeat independent launches concurrently."
+    observable_outcomes:
+      - "Only explicit detached launches use setsid and kernel redirection to private no-follow stream files; stdin reads the task file."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.detached.seals_kernel_streams
+    title: "Kernel-written streams stay live until bounded redaction and retention at seal"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, detached, parity]
+    actor: "Cowork and its successor"
+    intent: "Kernel-written streams stay live until bounded redaction and retention at seal"
+    preconditions:
+      - "Isolated native records and shell fixtures."
+    trigger: "Launch explicit detached work and end its owner."
+    scenarios:
+      - id: workers.detached.seals_kernel_streams.golden
+        kind: steps
+        steps:
+          - "Write directly through the kernel stream descriptor, read live output, then finalize through a successor store."
+      - id: workers.detached.seals_kernel_streams.bad
+        kind: steps
+        steps:
+          - "Symlinks, FIFOs, foreign ownership and multiply linked stream files refuse; sealed streams refuse append."
+      - id: workers.detached.seals_kernel_streams.edge
+        kind: steps
+        steps:
+          - "Ceilings apply on seal, never per append for kernel-written streams; another live append cannot replace their inode. Redaction uses the same Redacting algorithm in bounded chunks, including secrets crossing chunk boundaries."
+      - id: workers.detached.seals_kernel_streams.stress
+        kind: steps
+        steps:
+          - "Seal large streams with bounded buffers and enforce retained-byte accounting."
+    observable_outcomes:
+      - "Detached live output is private but unredacted and disk use is unbounded until seal because no process sits in the byte path. Explicit detached credential resolution remains refused."
+      - "Seal redacts the whole stream before tail retention and permissions; a successor performs the same finalization."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

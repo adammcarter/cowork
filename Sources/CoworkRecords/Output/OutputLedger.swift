@@ -5,6 +5,7 @@ import Foundation
 struct OutputLedger: Codable, Equatable {
   static let maximumCount = (1 << 53) - 1
   var dropped: [String: Int] = [:]
+  var writer: OutputWriter?
   var sealedAt: Date?
   var sealedBytes: Int?
 

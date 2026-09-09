@@ -6,7 +6,7 @@ import Foundation
 /// An actor, so appends from several tasks take turns and a trim never races a
 /// write. A live ceiling is kept by rewriting the file's tail; a ceiling is a
 /// promise about disk, and a rewrite is the price of keeping it exactly.
-public actor FileOutputStore: OutputStoring {
+public actor FileOutputStore: KernelOutputStoring {
   public let root: URL
   public let ceilings: OutputCeilings
   private var owned: Set<DispatchID> = []
@@ -20,11 +20,11 @@ public actor FileOutputStore: OutputStoring {
     root.appendingPathComponent("dispatches", isDirectory: true)
   }
 
-  private func directory(_ id: DispatchID) -> URL {
+  func directory(_ id: DispatchID) -> URL {
     dispatches.appendingPathComponent(id.value, isDirectory: true)
   }
 
-  private func file(_ stream: WorkerStream, _ id: DispatchID) -> URL {
+  func file(_ stream: WorkerStream, _ id: DispatchID) -> URL {
     directory(id).appendingPathComponent("\(stream.rawValue).log")
   }
 
@@ -59,7 +59,7 @@ public actor FileOutputStore: OutputStoring {
     } catch {
       throw .unwritable(id, "\(error)")
     }
-    if let ceiling = ceilings.liveBytesPerSource {
+    if ledger.writer != .kernel, let ceiling = ceilings.liveBytesPerSource {
       try ledger.drop(trim(target, to: ceiling, id), from: stream, of: id)
     }
     try writeLedger(ledger, id)
@@ -67,7 +67,7 @@ public actor FileOutputStore: OutputStoring {
   }
 
   /// Keeps the tail of a file within `ceiling` bytes; answers how many went.
-  private func trim(
+  func trim(
     _ target: URL,
     to ceiling: Int,
     _ id: DispatchID,
@@ -86,11 +86,11 @@ public actor FileOutputStore: OutputStoring {
     while true {
       var largest: LiveStream?
       var total = 0
-      for id in owned.sorted(by: { $0.value < $1.value })
-        where try readLedger(id).sealedAt == nil
-      {
+      for id in owned.sorted(by: { $0.value < $1.value }) {
+        let ledger = try readLedger(id)
+        guard ledger.sealedAt == nil, ledger.writer != .kernel else { continue }
         for stream in WorkerStream.allCases {
-          let size = self.size(file(stream, id))
+          let size = size(file(stream, id))
           total = try OutputLedger.add(total, size, of: id)
           if size > (largest?.size ?? 0) {
             largest = LiveStream(id: id, stream: stream, size: size)
@@ -146,6 +146,9 @@ public actor FileOutputStore: OutputStoring {
     else { throw .noSuchDispatch(id) }
     var ledger = try readLedger(id)
     guard ledger.sealedAt == nil else { throw .alreadySealed(id) }
+    if ledger.writer == .kernel {
+      try retainKernelStreams(id, ledger: &ledger)
+    }
     ledger.sealedAt = Date()
     var bytes = 0
     for stream in WorkerStream.allCases {
@@ -216,11 +219,11 @@ public actor FileOutputStore: OutputStoring {
       .compactMap(DispatchID.init).sorted { $0.value < $1.value }
   }
 
-  private func size(_ url: URL) -> Int {
+  func size(_ url: URL) -> Int {
     (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
   }
 
-  private func readLedger(_ id: DispatchID) throws(OutputStoreFailure) -> OutputLedger {
+  func readLedger(_ id: DispatchID) throws(OutputStoreFailure) -> OutputLedger {
     let target = ledgerFile(id)
     guard FileManager.default.fileExists(atPath: target.path) else { return OutputLedger() }
     do {
@@ -234,7 +237,7 @@ public actor FileOutputStore: OutputStoring {
     }
   }
 
-  private func writeLedger(
+  func writeLedger(
     _ ledger: OutputLedger,
     _ id: DispatchID,
   ) throws(OutputStoreFailure) {
@@ -267,7 +270,7 @@ public actor FileOutputStore: OutputStoring {
   }
 }
 
-private extension FileOutputStore {
+extension FileOutputStore {
   func requireNative(_ id: DispatchID) throws(OutputStoreFailure) {
     do { try LegacyRecordRoot(root: root).requireNative(for: id) } catch { throw .unwritable(
       id,

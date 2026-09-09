@@ -14,6 +14,10 @@ struct AtomicRecordFile {
   }
 
   func write(_ data: Data, exclusively: Bool = false) throws {
+    try write(exclusively: exclusively) { try $0.write(contentsOf: data) }
+  }
+
+  func write(exclusively: Bool = false, producing: (FileHandle) throws -> Void) throws {
     let parent = open(
       url.deletingLastPathComponent().path,
       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
@@ -35,7 +39,7 @@ struct AtomicRecordFile {
     }
     guard fchmod(descriptor, 0o600) == 0 else { throw Self.failure() }
     try FilePermissions.stripACL(descriptor)
-    try handle.write(contentsOf: data)
+    try producing(handle)
     try publishing.publish(
       temporary,
       in: parent,

@@ -4,7 +4,7 @@ import Foundation
 /// `OutputStoring` in memory, with the same ceilings and the same refusals as
 /// the file store. It knows which dispatches exist through the record store it
 /// is given, as the file store knows through the directories.
-public actor MemoryOutputStore: OutputStoring {
+public actor MemoryOutputStore: KernelOutputStoring {
   private struct Kept {
     var bytes: [WorkerStream: Data] = [:]
     var dropped: [WorkerStream: Int] = [:]
@@ -136,5 +136,11 @@ public actor MemoryOutputStore: OutputStoring {
     let dropped = bytes.count - ceiling
     bytes = Data(bytes.suffix(ceiling))
     return dropped
+  }
+}
+
+public extension MemoryOutputStore {
+  func kernelStreams(_ id: DispatchID, input: Data) -> KernelStreams {
+    KernelStreams(input: .nullDevice, output: .nullDevice, errors: .nullDevice)
   }
 }

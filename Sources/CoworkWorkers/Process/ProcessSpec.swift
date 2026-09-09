@@ -1,8 +1,10 @@
+import CoworkRecords
 import Foundation
 
 /// Everything needed to start one process. The launcher assembles this from an
 /// invocation, an environment and shaped stdin; nothing here knows about rows.
 public struct ProcessSpec: Equatable, Sendable {
+  public var kernelStreams: KernelStreams?
   public let executable: String
   public let arguments: [String]
   public let environment: [String: String]

@@ -484,3 +484,47 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: daemon.inheritance.detached_transcripts_survive_owner_death
+    title: "Detached transcripts and completion survive daemon death"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, detached, parity]
+    actor: "Cowork and its successor"
+    intent: "Detached transcripts and completion survive daemon death"
+    preconditions:
+      - "Isolated native records and shell fixtures."
+    trigger: "Launch explicit detached work and end its owner."
+    scenarios:
+      - id: daemon.inheritance.detached_transcripts_survive_owner_death.golden
+        kind: steps
+        steps:
+          - "Launch a detached shell which sleeps then prints; SIGKILL its real launching daemon, start a successor before exit and prove output plus completion."
+      - id: daemon.inheritance.detached_transcripts_survive_owner_death.bad
+        kind: steps
+        steps:
+          - "Successor pid and birth validation remains mandatory; explicit cancel still stops detached workers."
+      - id: daemon.inheritance.detached_transcripts_survive_owner_death.edge
+        kind: steps
+        steps:
+          - "Daemon stop leaves explicit detached workers running and announces this; omitted workers retain existing session survivability and attached workers still cancel on hang-up."
+      - id: daemon.inheritance.detached_transcripts_survive_owner_death.stress
+        kind: steps
+        steps:
+          - "Repeat crash and takeover with independent records roots."
+    observable_outcomes:
+      - "A detached worker writes its transcript after daemon death without pipes; successor observation seals and completes it through the ordinary settlement path."
+      - "Daemon stop does not write cancellation for explicit detached launches."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -76,7 +76,11 @@ actor Settler: Settling {
         throw .output(outputFault)
       }
       do {
-        try await output.finalize(id)
+        if let kernel = output as? any KernelOutputStoring {
+          try await kernel.finalize(id, transforming: { DetachedRedactor() })
+        } else {
+          try await output.finalize(id)
+        }
       } catch {
         throw SettlementFault.output(error)
       }
