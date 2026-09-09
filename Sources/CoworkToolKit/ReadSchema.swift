@@ -1,8 +1,17 @@
 package enum ReadSchema {
-  package static func make(name: String, properties: JSON, required: JSON) -> JSON {
+  package static func make(
+    name: String,
+    description: String,
+    properties: JSON,
+    required: JSON,
+  ) -> JSON {
     [
       "name": .string(name),
-      "description": .string("Read cowork dispatch facts through " + name + "."),
+      "description": .string(ToolDescription.make(
+        description,
+        properties: properties,
+        required: required,
+      )),
       "inputSchema": [
         "type": "object",
         "properties": properties,

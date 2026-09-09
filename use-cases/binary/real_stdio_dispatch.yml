@@ -33,6 +33,7 @@ use_cases:
         steps:
           - "Daemon session equals its pid; it survives parent EOF, serves child tools, then stops; foreground daemon also stops without detaching."
     observable_outcomes:
+      - "The real stdio caller decodes byte output from legacy content and rejects a duplicate bytes alias."
       - "Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised."
     host_applicability:
       - host_surface: claude.cli

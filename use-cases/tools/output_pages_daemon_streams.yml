@@ -23,7 +23,7 @@ use_cases:
       - id: tools.output.output_pages_daemon_streams.golden
         kind: steps
         steps:
-          - "stdout and stderr pages carry exact bytes, offsets and retention facts"
+          - "stdout and stderr pages carry exact bytes in the single legacy content payload (no bytes alias), offsets and retention facts; text view uses text"
       - id: tools.output.output_pages_daemon_streams.bad
         kind: steps
         steps:

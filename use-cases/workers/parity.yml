@@ -79,6 +79,7 @@ use_cases:
         steps:
           - "Repeat boundary cases with bounded memory and independent streams."
     observable_outcomes:
+      - "Evidence-backed Claude, Codex, Cursor and Grok transcripts extract answers, boundaries and continuation; OpenCode raw events preserve continuation without inventing a terminal result. Starting another unfinished turn invalidates the prior answer."
       - "Raw output remains exact; stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object."
     host_applicability:
       - host_surface: claude.cli

@@ -44,6 +44,32 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
     #expect(!home.isPresent)
   }
 
+  @Test func `failed unspawned successor preserves retained predecessor home`() async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    let configuration = ScriptedConfiguration.oneRow(LaunchStage.minimalRow())
+    let first = LaunchStage().request()
+    let next = LaunchRequest(
+      id: WaitStage.mint(seed: 20),
+      intent: "successor",
+      origin: Origin(session: "s"),
+      invocation: InvocationRequest(task: "next"),
+    )
+    try await records.create(first.admittedRecord(backend: "c", configuration: configuration))
+    let homes = isolatedHomes(root: root.url)
+    _ = try await homes.prepare(Isolation(variable: "TEST_HOME", seed: ""), for: first.id)
+    let home = try #require(await homes.lease(for: first.id))
+    try await records.recordIsolatedHome(home, for: first.id)
+    try await records.continueWith("retained", for: first.id)
+    try await records.end(first.id, with: Ending(state: .succeeded, at: Date()))
+    try await records.complete(first.id, with: Completion(at: Date(), processObserved: true))
+    try await records.create(next.admittedRecord(backend: "c", configuration: configuration))
+    try await records.recordIsolatedHome(home, for: next.id)
+    try await records.end(next.id, with: Ending(state: .failed, at: Date()))
+    _ = try await LaunchFileWriter(records: records).removeAll(for: next.id)
+    #expect(home.isPresent)
+  }
+
   @Test func `creates and cleans`() async throws {
     let root = try TemporaryRoot()
     let seed = root.url.appending(path: "auth.json")

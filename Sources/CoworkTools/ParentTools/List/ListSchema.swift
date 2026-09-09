@@ -4,6 +4,10 @@ enum ListSchema {
   static var value: JSON {
     ReadSchema.make(
       name: "dispatch_list",
+      description: """
+      List dispatches by scope and exact filters. Returns dispatches containing status facts,
+      optional cursor and refusals. A cursor belongs to this session and exact query.
+      """,
       properties: [
         "scope": [
           "type": "string",
@@ -23,11 +27,11 @@ enum ListSchema {
         "backend": ["type": "string", "description": "Exact stored backend name."],
         "task": [
           "type": "string",
-          "description": "Legacy task filter; refused because task metadata is absent.",
+          "description": "Legacy task filter; currently unsupported.",
         ],
         "workspace": [
           "type": ["string", "null"],
-          "description": "Legacy workspace filter; refused because workspace metadata is absent.",
+          "description": "Legacy workspace filter; currently unsupported.",
         ],
         "tag": ["type": "string", "description": "Exact UTF-8 tag spelling."],
       ],

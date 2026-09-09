@@ -81,7 +81,8 @@ verdict = "exit_code"
         waited = call(parent, 'dispatch_wait', dict(id=identifier, timeout_seconds=10), 4)
         assert waited['completed'] is True, waited
         output = call(parent, 'dispatch_output', dict(id=identifier, source='stdout'), 5)
-        assert base64.b64decode(output['bytes']) == b'binary-echo-proof\n', output
+        assert 'bytes' not in output, output
+        assert base64.b64decode(output['content']) == b'binary-echo-proof\n', output
         status = call(parent, 'dispatch_status', dict(id=identifier), 6)
         assert status['state'] == 'succeeded' and status['completed'], status
         parent.stdin.close()

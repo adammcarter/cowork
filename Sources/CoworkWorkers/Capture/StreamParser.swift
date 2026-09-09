@@ -2,6 +2,8 @@ import CoworkConfig
 import Foundation
 
 /// One bounded frame at a time; oversize drops the entire frame, including its later tail.
+/// Unknown event grammars retain raw fallback with stream.result.absent in structured mode.
+/// A step ending is not a proven turn ending; raw mode still captures the configured handle.
 struct StreamParser: StreamParsing {
   static let frameBound = 64 * 1024
   static let continuationBound = 4096
@@ -87,6 +89,13 @@ struct StreamParser: StreamParsing {
 
   private mutating func judge(_ bytes: Data) {
     guard let object = object(bytes) else { return }
+    // A new turn invalidates prior result evidence, even if the process exits mid-turn.
+    if object["type"] as? String == "turn.started"
+      || (object["type"] as? String == "system" && object["subtype"] as? String == "init")
+    {
+      result = nil
+      itemTurn = StreamItemTurn()
+    }
     rememberContinuation(object)
     if let sessionProtocol, StreamTurnBoundary.matches(object, protocolName: sessionProtocol) {
       boundaries += 1

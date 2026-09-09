@@ -12,6 +12,10 @@ struct WorkspaceCleanup: WorkspaceCleaning {
           let workspace = facts.provisionedWorkspace else { return [] }
     guard processObserved else {
       guard record.pid == nil else { return ["workspace retained: process exit unproven"] }
+      // Provisioners name a new lease for its dispatch; a predecessor keeps its own name.
+      guard workspace.path.hasSuffix("/" + id.value) else {
+        return ["inherited workspace retained after pre-spawn failure"]
+      }
       try await workspaces.reclaim(workspace)
       return ["provisioned workspace rolled back before spawn"]
     }

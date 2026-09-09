@@ -187,6 +187,7 @@ use_cases:
         steps:
           - "Build codex and claude row shapes with a resume handle, model, effort, workspace and standing text; preserve argv and stdin task delivery."
     observable_outcomes:
+      - "The five sanitized owner shapes execute through real fake shells with exact fresh and follow-up argv, stdin, workspace and supported standing/MCP carriers; unsupported choices refuse and undeclared sessions are not fabricated."
       - "argv is effective base args, then model, effort, workspace, standing and MCP server args, then continuation resume_args with {resume} filled. Session args replace the base under the existing driver rule; an empty resume-per-turn session args list keeps the row base. Task delivery is unchanged."
     host_applicability:
       - host_surface: claude.cli

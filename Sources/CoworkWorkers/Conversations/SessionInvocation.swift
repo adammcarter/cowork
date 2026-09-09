@@ -7,18 +7,17 @@ struct SessionInvocation: Sendable {
   let spec: ProcessSpec
   let extraArguments: [String]
 
+  func requestForTurn(_ frame: ConversationFrame, continuation: String) -> InvocationRequest {
+    request.updating {
+      $0.task = frame.message
+      $0.resume = continuation
+    }
+  }
+
   func next(_ frame: ConversationFrame, continuation: String) throws -> ProcessSpec {
     let invocation = try InvocationBuilder().build(
       row,
-      for: InvocationRequest(
-        task: frame.message,
-        model: request.model,
-        effort: request.effort,
-        workspace: request.workspace,
-        resume: continuation,
-        hasStandingText: request.hasStandingText,
-        fallbackWorkingDirectory: request.fallbackWorkingDirectory,
-      ),
+      for: requestForTurn(frame, continuation: continuation),
       session: row.session,
     )
     return ProcessSpec(

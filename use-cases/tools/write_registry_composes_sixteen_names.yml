@@ -23,7 +23,7 @@ use_cases:
       - id: tools.discovery.write_registry_composes_sixteen_names.golden
         kind: steps
         steps:
-          - "Nine parent/utility additions and three child tools expose closed schemas"
+          - "All sixteen static tools expose closed schemas whose descriptions enumerate exact argument names and describe result keys"
       - id: tools.discovery.write_registry_composes_sixteen_names.bad
         kind: steps
         steps:

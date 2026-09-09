@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Concurrent independent dispatches retain independent state and cleanup."
     observable_outcomes:
+      - "A successor that never spawned cannot delete a retained predecessor home during rollback or recovery."
       - "Fresh private isolated home under records gets copied seed and environment variable"
       - "Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it"
     host_applicability:

@@ -20,9 +20,6 @@ public struct ToolResult: Sendable {
     }
     if let payloadKey, let payload, var object = bounded.object {
       object[payloadKey] = .string(payload)
-      if payloadKey == "bytes" {
-        object["content"] = .string(payload)
-      }
       bounded = .object(object)
     }
     let candidate: JSON = [

@@ -4,6 +4,10 @@ enum TagsSchema {
   static var value: JSON {
     ReadSchema.make(
       name: "dispatch_tags",
+      description: """
+      List tags by scope. Returns tags entries with tag, tag-display and workers counts,
+      optional cursor and refusals.
+      """,
       properties: [
         "scope": [
           "type": "string",

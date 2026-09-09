@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Repeated resolution is pure"
     observable_outcomes:
+      - "Reflection checks all stored launch and invocation fields through routing, session stamping, workspace placement, follow-up inheritance, launch/session preparation and per-turn replacement. Only named changes may differ."
       - "One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider"
     host_applicability:
       - host_surface: claude.cli
