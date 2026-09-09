@@ -28,24 +28,7 @@ enum StatusProjection {
     ]))
     fields.merge(taskFields(record.task, exact: fullTask, preview: preview)) { _, new in new }
     if let facts = record.launchFacts {
-      fields["model"] = facts.model.map(JSON.string) ?? .null
-      fields["effort"] = facts.effort.map(JSON.string) ?? .null
-      fields["workspace"] = facts.workspace.map(JSON.string) ?? .null
-      if let workspace = facts.workspace {
-        let rendered = RenderedField(workspace, within: StatusAnswer.shortFieldBytes)
-        fields["workspace-display"] = rendered.display
-        fields["workspace-truncated"] = .bool(rendered.truncated)
-      } else {
-        fields["workspace-display"] = .null
-        fields["workspace-truncated"] = .bool(false)
-      }
-      fields["workspace-semantics"] = .string(facts.workspace == nil ? "unconfined" : "granted")
-      fields["current-fingerprint"] = .string(facts.backendFingerprint)
-      if let role = facts.role {
-        fields["role"] = .string(role.name)
-        fields["role-origin"] = role.origin.map(JSON.string) ?? .null
-        fields["role-digest"] = role.digest.map(JSON.string) ?? .null
-      }
+      fields.merge(launchFacts(facts)) { _, new in new }
     }
     if let report = record.declaredOutcome {
       fields["declared-outcome"] = .string(report.outcome.rawValue)
@@ -65,6 +48,37 @@ enum StatusProjection {
       fields["continuation-handle-sent"] = "present"
     }
     fields.merge(continuation(record)) { _, new in new }
+    return fields
+  }
+
+  /// The frozen launch choices, and what the workspace grant bought.
+  private static func launchFacts(_ facts: LaunchFacts) -> [String: JSON] {
+    var fields: [String: JSON] = [:]
+    fields["model"] = facts.model.map(JSON.string) ?? .null
+    fields["effort"] = facts.effort.map(JSON.string) ?? .null
+    fields["workspace"] = facts.workspace.map(JSON.string) ?? .null
+    if let workspace = facts.workspace {
+      let rendered = RenderedField(workspace, within: StatusAnswer.shortFieldBytes)
+      fields["workspace-display"] = rendered.display
+      fields["workspace-truncated"] = .bool(rendered.truncated)
+    } else {
+      fields["workspace-display"] = .null
+      fields["workspace-truncated"] = .bool(false)
+    }
+    // What the grant BOUGHT, read off the recorded route and never off the
+    // presence of a model or the shape of a backend name. A CLI grant buys
+    // the place the worker started, which is not a sandbox. A dispatch
+    // holding no grant — an endpoint holds none — is given no word for one:
+    // a guessed boundary is worse than an absent one.
+    if facts.workspace != nil, facts.provider == nil {
+      fields["workspace-semantics"] = "cwd_only"
+    }
+    fields["current-fingerprint"] = .string(facts.backendFingerprint)
+    if let role = facts.role {
+      fields["role"] = .string(role.name)
+      fields["role-origin"] = role.origin.map(JSON.string) ?? .null
+      fields["role-digest"] = role.digest.map(JSON.string) ?? .null
+    }
     return fields
   }
 

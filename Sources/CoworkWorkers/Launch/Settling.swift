@@ -16,6 +16,10 @@ package protocol Settling: Sendable {
     notes: [String],
   ) async
   func settled() async throws(SettlementFault) -> Ending
+  /// The ending that already STANDS for this dispatch, if one has been
+  /// claimed. Whoever is still producing evidence reads it to write beneath
+  /// that ending rather than over it.
+  func claimed() async -> Ending?
 }
 
 package extension Settling {

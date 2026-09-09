@@ -27,9 +27,16 @@ struct ProviderLauncher: Launching {
     else { throw .invalidChoice("backend.model_required") }
     guard request.toolServers.isEmpty, request.conversation == nil,
           request.invocation.resume == nil,
-          request.invocation.effort == nil, request.provisionWorkspace != true,
+          request.invocation.effort == nil,
           request.teardown == nil
     else { throw .invalidChoice("provider.unsupported_launch_choice") }
+    // A workspace is the directory a worker is STARTED IN, and a model
+    // dispatch starts none — so a caller-granted path is refused exactly as
+    // `provisioned` is, and before anything exists to clean up. Narrowing this
+    // to `provisioned` alone would admit a directory a model can do nothing
+    // with and then have to describe it.
+    guard request.provisionWorkspace != true, request.invocation.workspace == nil
+    else { throw .invalidChoice("provider.workspace_refused") }
     let settlement = Settlements.recording(request.id, records: records, output: output)
     do {
       try await records.create(request.admittedRecord(
@@ -67,26 +74,13 @@ struct ProviderLauncher: Launching {
     Task {
       do {
         try Task.checkCancellation()
-        let bytes = try await relay.perform(
+        let outcome = try await relay.perform(
           provider,
           model: model,
           task: request.invocation.task,
           standing: request.standingText,
         )
-        do throws(OutputStoreFailure) { try await output.append(bytes, to: .stdout, of: request.id)
-        } catch {
-          await settlement.settle(
-            Ending(state: .failed, at: Date(), reason: "provider.output_failed"),
-            outputFault: error,
-            processObserved: false,
-            // An endpoint dispatch has no local process group to search, so
-            // there is nothing to survey and nothing to claim.
-            containment: .unchecked,
-            notes: [],
-          )
-          return
-        }
-        await settlement.settle(Ending(state: .succeeded, at: Date()), processObserved: false)
+        await write(outcome, of: request.id, settlement: settlement)
       } catch {
         let failure = error as? BackendFailure ?? (Task.isCancelled ? .cancelled : .noAnswer)
         let state: DispatchState = failure == .cancelled ? .cancelled :
@@ -94,8 +88,61 @@ struct ProviderLauncher: Launching {
         await settlement.settle(
           Ending(state: state, at: Date(), reason: failure.rawValue),
           processObserved: false,
+          notes: claims(under: settlement, retained: false),
         )
       }
     }
+  }
+
+  /// Write what the response produced, then settle beneath whatever ending
+  /// already stands.
+  private func write(
+    _ outcome: EndpointOutcome,
+    of id: DispatchID,
+    settlement: any Settling,
+  ) async {
+    do throws(OutputStoreFailure) {
+      if !outcome.answer.isEmpty {
+        try await output.append(outcome.answer, to: .stdout, of: id)
+      }
+      if !outcome.refusal.isEmpty {
+        try await output.append(outcome.refusal, to: .stderr, of: id)
+      }
+    } catch {
+      await settlement.settle(
+        Ending(state: .failed, at: Date(), reason: "provider.output_failed"),
+        outputFault: error,
+        processObserved: false,
+        // An endpoint dispatch has no local process group to search, so
+        // there is nothing to survey and nothing to claim.
+        containment: .unchecked,
+        notes: [],
+      )
+      return
+    }
+    let retained = !outcome.answer.isEmpty || !outcome.refusal.isEmpty
+    let ending = outcome.succeeded
+      ? Ending(state: .succeeded, at: Date())
+      : Ending(state: .failed, at: Date(), reason: outcome.reason)
+    await settlement.settle(
+      ending,
+      processObserved: false,
+      notes: outcome.notes + claims(under: settlement, retained: retained),
+    )
+  }
+
+  /// What an ending cowork already claimed adds to the record.
+  ///
+  /// A cancellation or a deadline says cowork stopped waiting and NOTHING
+  /// about the provider: an HTTP request that may already have left the
+  /// machine cannot be retracted by cancelling its client-side handle. Where a
+  /// response landed anyway it is retained beneath that ending, and says so,
+  /// so a reader can tell a transcript that arrived after the ending from one
+  /// that arrived before it.
+  private func claims(under settlement: any Settling, retained: Bool) async -> [String] {
+    guard let stood = await settlement.claimed(),
+          stood.state == .cancelled || stood.state == .timedOut else { return [] }
+    return ["endpoint.remote_outcome=unknown"] +
+      (retained ? ["endpoint.late_response_retained"] : [])
   }
 }

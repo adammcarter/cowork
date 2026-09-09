@@ -27,12 +27,14 @@ struct ProviderDispatchTests {
       chatPath: "/custom",
       credential: CredentialReference(reference: "env:SOURCE_TOKEN"),
     )
-    let output = try await relay.perform(
+    let outcome = try await relay.perform(
       provider,
       model: "model",
       task: "question",
       standing: "rules",
     )
+    let output = outcome.answer
+    #expect(outcome.succeeded)
     #expect(!String(decoding: output, as: UTF8.self).contains("secret-value"))
     #expect(String(decoding: output, as: UTF8.self).contains("answer"))
     let requests = await http.requests
@@ -46,26 +48,26 @@ struct ProviderDispatchTests {
     #expect(String(decoding: body, as: UTF8.self).contains("rules"))
   }
 
-  @Test(arguments: [401, 500, 200]) func `refuses invalid replies`(_ status: Int) async {
+  @Test(arguments: [401, 500, 200]) func `refuses invalid replies`(_ status: Int) async throws {
     let relay = providerRelay(
       http: FakeCatalogueHTTP { _ in
         CatalogueHTTPReply(status: status, body: Data("invalid".utf8))
       },
       credentials: EnvironmentCredentials([:]),
     )
-    await #expect(throws: (any Error).self) {
-      try await relay.perform(
-        Provider(kind: .openAICompatible, baseURL: "https://example.invalid"),
-        model: "m",
-        task: "q",
-        standing: nil,
-      )
-    }
+    let outcome = try await relay.perform(
+      Provider(kind: .openAICompatible, baseURL: "https://example.invalid"),
+      model: "m",
+      task: "q",
+      standing: nil,
+    )
+    #expect(!outcome.succeeded)
+    #expect(outcome.reason != nil)
   }
 
   @Test(arguments: [
     CoworkConfig.Attachment.attached,
-    .detached
+    .detached,
   ]) func `durable provider launch`(_ attachment: CoworkConfig.Attachment) async throws {
     let records = MemoryRecordStore()
     let output = MemoryOutputStore(records: records)
@@ -132,7 +134,7 @@ struct ProviderDispatchTests {
       task: "q",
       standing: nil,
     )
-    #expect(result == Data("late answer".utf8))
+    #expect(result.answer == Data("late answer".utf8))
   }
 
   @Test func `observation expiry leaves provider running`() async throws {
@@ -199,7 +201,7 @@ struct ProviderDispatchTests {
       body: Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8),
     ) }
     let relay = providerRelay(http: http, credentials: EnvironmentCredentials([:]))
-    try await withThrowingTaskGroup(of: Data.self) { group in
+    try await withThrowingTaskGroup(of: EndpointOutcome.self) { group in
       for _ in 0 ..< 32 {
         group.addTask { try await relay.perform(
           Provider(kind: .openAICompatible, baseURL: "https://example.invalid"),
@@ -208,8 +210,8 @@ struct ProviderDispatchTests {
           standing: nil,
         ) }
       }
-      for try await output in group {
-        #expect(output == Data("ok".utf8))
+      for try await outcome in group {
+        #expect(outcome.answer == Data("ok".utf8))
       }
     }
     #expect(await http.requests.count == 32)
