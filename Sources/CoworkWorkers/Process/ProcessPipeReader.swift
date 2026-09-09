@@ -10,6 +10,7 @@ actor ProcessPipeReader {
   private let readiness: Readiness
   private let waiter = Waiter()
   private var closed = false
+  private var sendingBytes = 0
   private var reading: Task<Void, Never>?
   private var closing: Task<Void, Never>?
 
@@ -36,6 +37,17 @@ actor ProcessPipeReader {
     }
   }
 
+  /// Stop further reads and preserve a final bounded chunk even if the reader
+  /// task has not been scheduled since the worker wrote. Subtract any send
+  /// still in flight so this pipe retains at most one 64 KiB allowance.
+  func finishReading() async -> Data? {
+    guard !closed else { return nil }
+    closed = true
+    let bytes = readAvailable(maximum: 64 * 1024 - sendingBytes)
+    await close()
+    return bytes
+  }
+
   func close() async {
     if let closing {
       await closing.value
@@ -54,6 +66,23 @@ actor ProcessPipeReader {
     await reading?.value
   }
 
+  private func readAvailable(maximum: Int) -> Data? {
+    guard maximum > 0 else { return nil }
+    var buffer = [UInt8](repeating: 0, count: maximum)
+    while true {
+      let count = buffer.withUnsafeMutableBytes {
+        Darwin.read(handle.fileDescriptor, $0.baseAddress, $0.count)
+      }
+      if count > 0 {
+        return Data(buffer[..<count])
+      }
+      if count < 0, errno == EINTR {
+        continue
+      }
+      return nil
+    }
+  }
+
   private func read(into output: any ProcessOutputSending, as stream: WorkerStream) async {
     var buffer = [UInt8](repeating: 0, count: 64 * 1024)
     while !closed {
@@ -61,7 +90,10 @@ actor ProcessPipeReader {
         Darwin.read(handle.fileDescriptor, $0.baseAddress, $0.count)
       }
       if count > 0 {
-        guard await output.send(Data(buffer[..<count]), from: stream) else { break }
+        sendingBytes = count
+        let accepted = await output.send(Data(buffer[..<count]), from: stream)
+        sendingBytes = 0
+        guard accepted else { break }
       } else if count == 0 {
         break
       } else if errno == EINTR {

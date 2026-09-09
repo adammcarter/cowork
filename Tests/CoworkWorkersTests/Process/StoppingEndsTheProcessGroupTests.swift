@@ -8,17 +8,12 @@ import TestSupport
 
 @Suite("workers.process.stopping_ends_the_process_group")
 struct StoppingEndsTheProcessGroupTests {
-  @Test(arguments: [false, true])
+  @Test(arguments: [
+    false,
+    true,
+  ])
   func `stop kills descendants even after their leader exits`(leaderExits: Bool) async throws {
-    let suffix = leaderExits ? "exit 0" : "wait"
-    // The descendant ignores TERM, so group KILL must still happen after the leader is gone.
-    let script = "(trap '' TERM; echo ready; exec /bin/sleep 60) & child=$!; echo $child; " + suffix
-    let spawner: any ProcessSpawning = ProcessSpawner()
-    let process = try await spawner.spawn(ProcessSpec(
-      executable: "/bin/sh",
-      arguments: ["-c", script],
-      environment: [:],
-    ))
+    let process = try await spawn(leaderExits: leaderExits)
     let output = Observed<Data>()
     let consuming = Task {
       var bytes = Data()
@@ -40,6 +35,8 @@ struct StoppingEndsTheProcessGroupTests {
     }
     #expect(getpgid(child) == process.pid, "Foundation launches an isolated process group")
     if leaderExits {
+      let input = try #require(process as? any ProcessInputWriting)
+      await input.closeInput()
       #expect(await eventually { kill(process.pid, 0) != 0 })
     }
     let stopped = Observed<Bool>()
@@ -63,6 +60,24 @@ struct StoppingEndsTheProcessGroupTests {
 }
 
 private extension StoppingEndsTheProcessGroupTests {
+  func spawn(leaderExits: Bool) async throws -> any ProcessHandle {
+    let suffix = leaderExits ? "exit 0" : "wait"
+    // The descendant ignores TERM, so group KILL must still happen after the leader is gone.
+    let script =
+      "(trap '' TERM; echo ready; exec /bin/sleep 60) & child=$!; echo $child; read release; " +
+      suffix
+    let spawner: any ProcessSpawning = ProcessSpawner()
+    return try await spawner.spawn(ProcessSpec(
+      executable: "/bin/sh",
+      arguments: [
+        "-c",
+        script,
+      ],
+      environment: [:],
+      keepInputOpen: true,
+    ))
+  }
+
   static func hasReadyProcess(_ bytes: Data) -> Bool {
     let lines = String(decoding: bytes, as: UTF8.self)
       .split(separator: "\n", omittingEmptySubsequences: false).dropLast()
