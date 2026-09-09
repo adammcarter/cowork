@@ -2,6 +2,7 @@ import CoworkWire
 import Foundation
 
 actor DaemonClient: DaemonCalling {
+  private let preservingGreeting: Bool
   private let channel: any ByteChannel
   private let wire: ConnectionWire
   private var reader: Task<Void, Never>?
@@ -10,7 +11,8 @@ actor DaemonClient: DaemonCalling {
   private var attached = false
   private var closed = false
 
-  init(channel: any ByteChannel) {
+  init(channel: any ByteChannel, preservingGreeting: Bool) {
+    self.preservingGreeting = preservingGreeting
     self.channel = channel
     wire = ConnectionWire(over: channel)
   }
@@ -87,11 +89,12 @@ actor DaemonClient: DaemonCalling {
     if let greeting {
       let answer = try WireCoder().decode(Greeting.self, from: line)
       self.greeting = nil
-      guard case .serving = answer else {
+      if case .serving = answer {
+        attached = true
+      } else if !preservingGreeting {
         greeting.resume(throwing: ToolFailure(message: Excerpt.of(answer.plainWords)))
         return
       }
-      attached = true
       greeting.resume(returning: answer)
     } else {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)

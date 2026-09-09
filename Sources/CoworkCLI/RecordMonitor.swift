@@ -1,0 +1,107 @@
+import CoworkRecords
+import CoworkTools
+import Foundation
+
+public struct RecordMonitor: Sendable {
+  let source: any MonitorReading
+  let output: any MonitorWriting
+  public init(source: any MonitorReading, output: any MonitorWriting) {
+    self.source = source
+    self.output = output
+  }
+
+  public func run(
+    tokens: [String],
+    session: String?,
+    bound: Double?,
+    every: Double,
+    rendering: MonitorRendering,
+  ) async throws -> Int32 {
+    let include = rendering.include
+    let json = rendering.json
+    var ids: [DispatchID] = []
+    for token in tokens {
+      guard let id = try await source.resolve(token) else {
+        try await output
+          .line(
+            "monitor: no dispatch is indexed under this token — "
+              + "it names nothing to watch: \(escaped(token))",
+          )
+        return 66
+      }
+      ids.append(id)
+    }
+    try await output.line(
+      json ? "{\"kind\":\"header\",\"message\":\"Watch to the ending; do not filter this stream.\"}"
+        : "monitor: watch to the ending; do not filter this stream.",
+    )
+    let clock = ContinuousClock()
+    let start = clock.now
+    var next = start
+    var finished: Set<DispatchID> = []
+    var failed = false
+    while true {
+      try Task.checkCancellation()
+      let records = try await source.records(session: session, ids: ids)
+      for record in records where !finished.contains(record.id) {
+        if record.completion != nil, let ending = record.ending {
+          try await state(record, ending: true, json: json)
+          finished.insert(record.id)
+          failed = failed || ending.state != .succeeded
+        } else if clock.now >= next {
+          try await progress(record, include: include, json: json)
+        }
+      }
+      if !records.isEmpty,
+         records.allSatisfy({ finished.contains($0.id) })
+      {
+        return failed ? 1 : 0
+      }
+      if let bound, start.duration(to: clock.now) >= .seconds(bound) {
+        return 124
+      }
+      if clock.now >= next {
+        next = clock.now.advanced(by: .seconds(every))
+      }
+      try await clock.sleep(for: .milliseconds(100))
+    }
+  }
+
+  private func progress(_ record: Record, include: String, json: Bool) async throws {
+    let facts = include.split(separator: ",")
+    if facts.contains("state") {
+      try await state(record, ending: false, json: json)
+    }
+    if facts.contains("output") {
+      let count = try await source.bytes(record.id)
+      try await emit(
+        ["kind": "output", "id": .string(record.id.value), "bytes": .integer(Int64(count))],
+        json: json,
+      )
+    }
+    if facts.contains("mirror") {
+      try await emit(
+        ["kind": "mirror", "id": .string(record.id.value), "state": "durable-store"],
+        json: json,
+      )
+    }
+  }
+
+  private func state(_ record: Record, ending: Bool, json: Bool) async throws {
+    try await emit([
+      "kind": .string(ending ? "ending" : "state"),
+      "id": .string(record.id.value),
+      "state": .string(record.state.rawValue),
+      "completed": .bool(record.completion != nil),
+    ], json: json)
+  }
+
+  private func emit(_ fields: JSON, json: Bool) async throws {
+    let bytes = try fields.bytes()
+    try await output.line((json ? "" : "monitor: ") + String(decoding: bytes, as: UTF8.self))
+  }
+
+  private func escaped(_ value: String) -> String {
+    String(decoding: (try? JSON.string(value).bytes()) ?? [], as: UTF8.self)
+  }
+}

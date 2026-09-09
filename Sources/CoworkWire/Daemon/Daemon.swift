@@ -423,6 +423,7 @@ extension Daemon {
       output: output,
       spawner: ProcessSpawner(),
       coworkExecutable: executablePath,
+      workerRouting: ["COWORK_CONFIG": configurationPath, "COWORK_RECORDS": recordsPath],
       identifying: identifying,
     )
     let launcher = await making.launcher(

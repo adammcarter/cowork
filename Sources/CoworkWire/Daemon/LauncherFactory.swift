@@ -10,6 +10,7 @@ public struct LauncherFactory: LauncherMaking {
   private let records: any RecordStoring
   private let output: any OutputStoring
   private let spawner: any ProcessSpawning
+  private let workerRouting: [String: String]
   private let coworkExecutable: String
   private let workspaces: (any WorkspaceProvisioning)?
   private let identifying: any ProcessIdentifying
@@ -19,9 +20,11 @@ public struct LauncherFactory: LauncherMaking {
     output: any OutputStoring,
     spawner: any ProcessSpawning,
     coworkExecutable: String,
+    workerRouting: [String: String] = [:],
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     workspaces: (any WorkspaceProvisioning)? = nil,
   ) {
+    self.workerRouting = workerRouting
     self.workspaces = workspaces
     self.records = records
     self.output = output
@@ -40,6 +43,7 @@ public struct LauncherFactory: LauncherMaking {
       spawner: spawner,
       credentials: credentials,
       coworkExecutable: coworkExecutable,
+      workerRouting: workerRouting,
       identifying: identifying,
       workspaces: workspaces,
     )

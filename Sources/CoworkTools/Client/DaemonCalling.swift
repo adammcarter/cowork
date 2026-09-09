@@ -7,6 +7,9 @@ public protocol DaemonCalling: Sendable {
   func close() async
 }
 
-public func daemonClient(over channel: any ByteChannel) -> any DaemonCalling {
-  DaemonClient(channel: channel)
+public func daemonClient(
+  over channel: any ByteChannel,
+  preservingGreeting: Bool = false,
+) -> any DaemonCalling {
+  DaemonClient(channel: channel, preservingGreeting: preservingGreeting)
 }

@@ -1,0 +1,47 @@
+schema_version: 1
+feature:
+  id: binary.journey.real_stdio_dispatch
+  name: "real stdio dispatch"
+  summary: "Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.journey.real_stdio_dispatch
+    title: "Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, binary]
+    actor: "A caller of the cowork executable"
+    intent: "Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised."
+    preconditions:
+      - "An isolated config and records root, or protocol fakes."
+    trigger: "Invoke the command or its protocol boundary."
+    scenarios:
+      - id: binary.journey.real_stdio_dispatch.golden
+        kind: steps
+        steps:
+          - "Initialize, list, start echo, wait, output and status traverse the real binary and its automatically started daemon."
+      - id: binary.journey.real_stdio_dispatch.bad
+        kind: steps
+        steps:
+          - "Missing worker identity exits 78; unknown verb exits 64; invalid foreground config exits 78."
+      - id: binary.journey.real_stdio_dispatch.edge
+        kind: steps
+        steps:
+          - "Daemon session equals its pid; it survives parent EOF, serves child tools, then stops; foreground daemon also stops without detaching."
+    observable_outcomes:
+      - "Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

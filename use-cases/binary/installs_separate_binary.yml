@@ -1,0 +1,47 @@
+schema_version: 1
+feature:
+  id: binary.install.installs_separate_binary
+  name: "installs separate binary"
+  summary: "Release installer writes cowork-next, carries runtime, signs and proves version from a temporary prefix without touching legacy."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.install.installs_separate_binary
+    title: "Release installer writes cowork-next, carries runtime, signs and proves version from a temporary prefix without touching legacy."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, binary]
+    actor: "A caller of the cowork executable"
+    intent: "Release installer writes cowork-next, carries runtime, signs and proves version from a temporary prefix without touching legacy."
+    preconditions:
+      - "An isolated config and records root, or protocol fakes."
+    trigger: "Invoke the command or its protocol boundary."
+    scenarios:
+      - id: binary.install.installs_separate_binary.golden
+        kind: steps
+        steps:
+          - "The installer declares cowork-next as destination; release installation is exercised separately under a temporary prefix."
+      - id: binary.install.installs_separate_binary.bad
+        kind: steps
+        steps:
+          - "The installer never renames the incoming file over cowork."
+      - id: binary.install.installs_separate_binary.edge
+        kind: steps
+        steps:
+          - "The installed signed release answers --version without config or daemon startup."
+    observable_outcomes:
+      - "Release installer writes cowork-next, carries runtime, signs and proves version from a temporary prefix without touching legacy."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

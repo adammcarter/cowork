@@ -1,0 +1,47 @@
+schema_version: 1
+feature:
+  id: binary.session.full_parent_registry
+  name: "full parent registry"
+  summary: "Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.session.full_parent_registry
+    title: "Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, binary]
+    actor: "A caller of the cowork executable"
+    intent: "Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish."
+    preconditions:
+      - "An isolated config and records root, or protocol fakes."
+    trigger: "Invoke the command or its protocol boundary."
+    scenarios:
+      - id: binary.session.full_parent_registry.golden
+        kind: steps
+        steps:
+          - "The parent registry has all thirteen distinct read/write names."
+      - id: binary.session.full_parent_registry.bad
+        kind: steps
+        steps:
+          - "No parent tools appear in the child registry."
+      - id: binary.session.full_parent_registry.edge
+        kind: steps
+        steps:
+          - "Child registry contains exactly tell_parent, ask_parent and finish."
+    observable_outcomes:
+      - "Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

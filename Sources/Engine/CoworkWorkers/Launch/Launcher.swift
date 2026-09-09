@@ -16,6 +16,7 @@ public struct Launcher: Launching {
   private let spawner: any ProcessSpawning
   private let identifying: any ProcessIdentifying
   private let credentials: any Credentials
+  private let workerRouting: [String: String]
   private let coworkExecutable: String
   private let files: any LaunchFileWriting
   private let workspaces: (any WorkspaceProvisioning)?
@@ -32,6 +33,7 @@ public struct Launcher: Launching {
     spawner: any ProcessSpawning,
     credentials: any Credentials,
     coworkExecutable: String,
+    workerRouting: [String: String] = [:],
     files: (any LaunchFileWriting)? = nil,
     clock: any Clock<Duration> = ContinuousClock(),
     watching: (any SettlementWatching)? = nil,
@@ -47,6 +49,7 @@ public struct Launcher: Launching {
     self.spawner = spawner
     self.identifying = identifying
     self.credentials = credentials
+    self.workerRouting = workerRouting
     self.coworkExecutable = coworkExecutable
     self.files = files ?? LaunchFileWriter(records: records)
     self.clock = clock
@@ -172,7 +175,10 @@ public struct Launcher: Launching {
 
     let servers: ToolServerHandover
     do {
-      servers = try ToolServerResolver(coworkExecutable: coworkExecutable).resolve(
+      servers = try ToolServerResolver(
+        coworkExecutable: coworkExecutable,
+        builtInEnvironment: childEnvironment(request.id),
+      ).resolve(
         request.toolServers,
         for: row,
         declared: configuration.servers,
@@ -206,11 +212,18 @@ public struct Launcher: Launching {
     return try Plan(spec: ProcessSpec(
       executable: invocation.executable,
       arguments: arguments,
-      environment: environment.variables,
+      environment: environment.variables.merging(childEnvironment(request.id)) { _, new in new },
       workingDirectory: invocation.workingDirectory,
       stdin: LaunchInput.shape(request, row: row),
       keepInputOpen: request.conversation == .streamJSON,
     ))
+  }
+
+  /// Routing is supplied by the binary daemon. Standalone engine callers keep
+  /// their existing closed environment and do not pretend a child server exists.
+  private func childEnvironment(_ id: DispatchID) -> [String: String] {
+    guard !workerRouting.isEmpty else { return [:] }
+    return workerRouting.merging(["COWORK_DISPATCH_ID": id.value]) { _, new in new }
   }
 
   /// The servers file a file row needs in its workspace, or the flags a flag

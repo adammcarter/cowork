@@ -1,0 +1,70 @@
+import CoworkConfig
+import CoworkRecords
+import CoworkTools
+import CoworkWire
+import Darwin
+import Foundation
+
+public enum BinaryRuntime {
+  static func session(_ options: BinaryOptions, worker: Bool) async throws {
+    let hello = try options.hello()
+    let identity = worker ? hello.environment["COWORK_DISPATCH_ID"] : nil
+    if worker, identity.flatMap(DispatchID.init) == nil {
+      throw BinaryFailure(
+        message: "cowork: worker.identity_missing: COWORK_DISPATCH_ID",
+        status: 78,
+      )
+    }
+    let client = try await SessionConnector(host: LocalConnection()).connect(hello)
+    let greeting = try await client.attach(hello)
+    if case let .serving(notes, _) = greeting {
+      for note in notes {
+        FileHandle.standardError.write(Data((note + "\n").utf8))
+      }
+    }
+    _ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
+    await toolServer(
+      input: DescriptorChannel(descriptor: 0),
+      output: DescriptorChannel(descriptor: 1),
+      daemon: client,
+      hello: hello,
+      handlers: binaryTools(daemon: client, session: hello.origin.session, worker: identity),
+      acknowledgingRenderedMessages: true,
+    ).run()
+  }
+
+  static func serve(_ options: BinaryOptions, detached: Bool = false) async throws {
+    let hello = try options.hello()
+    let daemon = try Daemon(
+      configurationPath: hello.configurationPath,
+      recordsPath: hello.recordsPath,
+      build: hello.build,
+      executablePath: hello.executablePath ?? "",
+      locking: FileLock(),
+      detaching: detached ? Detacher() : ForegroundDetacher(),
+      signals: SignalWatcher(),
+      accepting: SocketAcceptor(
+        at: SocketAddress(forConfigurationAt: hello.configurationPath),
+        over: UnixListener(),
+      ),
+      configuration: ConfigurationFile(at: hello.configurationPath),
+      records: FileRecordStore(root: URL(filePath: hello.recordsPath)),
+      credentialFile: CredentialFile(besides: hello.configurationPath),
+    )
+    if let failure = await BinaryFailure.departure(daemon.run()) {
+      throw failure
+    }
+  }
+
+  static func status(_ options: BinaryOptions) async throws {
+    try await print(daemonStatus(
+      using: LocalDaemonControl(),
+      socket: options.hello().configurationPath,
+    ))
+  }
+
+  static func stop(_ options: BinaryOptions) async throws {
+    try await stopDaemon(using: LocalDaemonControl(), socket: options.hello().configurationPath)
+    print("cowork: stopped")
+  }
+}

@@ -9,10 +9,16 @@ import Foundation
 /// always reach its parent.
 public struct ToolServerResolver: ToolServerResolving {
   private let filler: any TokenFilling
+  private let builtInEnvironment: [String: String]
   private let coworkExecutable: String
 
   /// - Parameter coworkExecutable: the path of this cowork, for the built-in server.
-  public init(coworkExecutable: String, filler: any TokenFilling = Substitution()) {
+  public init(
+    coworkExecutable: String,
+    builtInEnvironment: [String: String] = [:],
+    filler: any TokenFilling = Substitution(),
+  ) {
+    self.builtInEnvironment = builtInEnvironment
     self.coworkExecutable = coworkExecutable
     self.filler = filler
   }
@@ -32,7 +38,10 @@ public struct ToolServerResolver: ToolServerResolving {
     }
 
     var servers = [ResolvedToolServer(
-      name: ResolvedToolServer.builtInName, command: coworkExecutable, args: ["worker"],
+      name: ResolvedToolServer.builtInName,
+      command: coworkExecutable,
+      args: ["worker"],
+      environment: builtInEnvironment,
     )]
     var seen: Set<String> = [ResolvedToolServer.builtInName]
     for request in requests {

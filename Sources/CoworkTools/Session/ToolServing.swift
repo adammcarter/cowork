@@ -11,6 +11,14 @@ public func toolServer(
   daemon: any DaemonCalling,
   hello: SessionHello,
   handlers: [any ToolHandling]? = nil,
+  acknowledgingRenderedMessages: Bool = false,
 ) -> any ToolServing {
-  MCPServer(input: input, output: output, daemon: daemon, hello: hello, handlers: handlers)
+  MCPServer(
+    input: input,
+    output: output,
+    daemon: daemon,
+    hello: hello,
+    handlers: handlers,
+    acknowledgingRenderedMessages: acknowledgingRenderedMessages,
+  )
 }
