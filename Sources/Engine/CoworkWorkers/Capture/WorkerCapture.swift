@@ -1,0 +1,98 @@
+import CoworkConfig
+import CoworkRecords
+import Foundation
+
+/// Owned by Run. Raw evidence stays private; every published path passes a redactor.
+struct WorkerCapture: Sendable {
+  private let mode: OutputMode
+  private let verdict: VerdictRule
+  private let secrets: Set<String>
+  private var stdout: any Redacting
+  private var stderr: any Redacting
+  private var parser: (any StreamParsing)?
+  private var finished = false
+
+  init(
+    mode: OutputMode = .raw,
+    verdict: VerdictRule = .exitCode,
+    field: String? = nil,
+    secrets: Set<String> = [],
+    redactor: (any Redacting)? = nil,
+  ) {
+    self.mode = mode
+    self.verdict = verdict
+    self.secrets = secrets
+    stdout = redactor ?? credentialRedactor(secrets: secrets)
+    stderr = redactor ?? credentialRedactor(secrets: secrets)
+    if mode != .raw || verdict == .declaredResult || field != nil {
+      parser = StreamParser(
+        mode: mode,
+        field: field,
+      )
+    }
+  }
+
+  var continuation: String? {
+    guard let value = parser?.continuation else { return nil }
+    // A credential echoed as a continuation is not a usable public handle.
+    guard !secrets.contains(where: { $0.utf8.count >= 12 && value.contains($0) }) else {
+      return nil
+    }
+    return value
+  }
+
+  mutating func consume(
+    _ data: Data,
+    stream: WorkerStream,
+  ) -> Data {
+    switch stream {
+    case .stdout:
+      parser?.consume(data)
+      return mode == .raw ? stdout.consume(data) : Data()
+    case .stderr:
+      return stderr.consume(data)
+    }
+  }
+
+  mutating func finish() -> [WorkerStream: Data] {
+    guard !finished else { return [:] }
+    finished = true
+    parser?.finish()
+    var out = Data()
+    if mode != .raw, let answer = parser?.answer {
+      // JSON escapes may hide exact bytes on the wire; redact the decoded answer too.
+      out = stdout.consume(Data(answer.utf8))
+    }
+    out.append(stdout.finish())
+    return [.stdout: out, .stderr: stderr.finish()]
+  }
+
+  func judge(_ ending: Ending) -> Ending {
+    var reasons = parser?.diagnostics ?? []
+    var state = ending.state
+    if verdict == .declaredResult {
+      if let result = parser?.result {
+        if result.isError {
+          state = .failed
+        }
+        if !result.isError, ending.state != .succeeded {
+          reasons.append("stream.result.contradiction")
+        }
+      } else if !reasons.contains("stream.result.absent") {
+        reasons.append("stream.result.absent")
+      }
+    }
+    if let reason = ending.reason {
+      reasons.insert(
+        reason,
+        at: 0,
+      )
+    }
+    return Ending(
+      state: state,
+      at: ending.at,
+      exitStatus: ending.exitStatus,
+      reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "),
+    )
+  }
+}

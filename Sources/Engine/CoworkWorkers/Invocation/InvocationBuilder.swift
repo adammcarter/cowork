@@ -18,6 +18,7 @@ public struct InvocationBuilder: InvocationBuilding {
     _ row: any CLIDescribing, for request: InvocationRequest,
   ) throws(InvocationRefusal) -> Invocation {
     guard !request.task.isEmpty else { throw .emptyTask }
+    try Self.validateStanding(row, requested: request.hasStandingText)
     var values = TokenValues()
     values[.model] = request.model
     values[.effort] = request.effort
@@ -26,7 +27,8 @@ public struct InvocationBuilder: InvocationBuilding {
 
     var arguments = try base(row, request) + choices(row, request)
     // A granted workspace the row cannot name in args is where the process starts.
-    let workingDirectory = row.workspaceArgs == nil ? request.workspace : nil
+    let workingDirectory = (row.workspaceArgs == nil ? request.workspace : nil)
+      ?? request.fallbackWorkingDirectory
     let standingFile = request.hasStandingText ? standing(row, &values, &arguments) : nil
     arguments = filler.fill(arguments, with: values)
 
@@ -45,6 +47,15 @@ public struct InvocationBuilder: InvocationBuilding {
       stdinTask: stdinTask,
       standingFile: standingFile,
     )
+  }
+
+  /// Shared preflight: run before the launcher provisions or records anything.
+  static func validateStanding(
+    _ row: any CLIDescribing, requested: Bool,
+  ) throws(InvocationRefusal) {
+    guard requested else { return }
+    guard let file = row.standingFile, !file.isEmpty,
+          let args = row.standingArgs, !args.isEmpty else { throw .rowTakesNoStanding }
   }
 
   /// `args`, or `resume_args` for a follow-up.

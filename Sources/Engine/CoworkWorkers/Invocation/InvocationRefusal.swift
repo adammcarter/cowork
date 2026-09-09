@@ -3,6 +3,8 @@
 public enum InvocationRefusal: Error, Equatable, Sendable {
   /// The dispatch named a model and the row has no `model_args` to carry it.
   case rowTakesNoModel
+  /// Standing is required but no file/argument carrier is configured.
+  case rowTakesNoStanding
   /// The dispatch named an effort and the row has no `effort_args`.
   case rowTakesNoEffort
   /// The dispatch is a follow-up and the row has no `resume_args`.
