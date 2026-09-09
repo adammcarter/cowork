@@ -24,12 +24,12 @@ struct OneLoopServesEveryDescriptorTests {
     } }
     #expect(await eventually { await readiness.waitingCount == 2 })
     await process.stop(gracePeriod: .zero)
-    #expect(await eventually(within: .milliseconds(200)) { observed.withLock { $0.count == 2 } })
-    for waiter in waiters {
-      await readiness.forget(waiter)
-    }
     for task in tasks {
       await task.value
+    }
+    #expect(observed.withLock { $0.count == 2 })
+    for waiter in waiters {
+      await readiness.forget(waiter)
     }
     let outcomes = observed.withLock { $0 }
     #expect(outcomes.count == 2)
@@ -62,21 +62,17 @@ struct OneLoopServesEveryDescriptorTests {
     await tasks[cancelled].value
     #expect(outcomes.withLock { $0[cancelled] == .abandoned })
     await process.stop(gracePeriod: .zero)
-    #expect(await eventually(within: .milliseconds(200)) {
-      outcomes.withLock { $0[1 - cancelled] != nil }
-    })
+    await tasks[1 - cancelled].value
+    #expect(outcomes.withLock { $0[1 - cancelled] != nil })
     for waiter in waiters {
       await readiness.forget(waiter)
-    }
-    for task in tasks {
-      await task.value
     }
     #expect(isExit(outcomes.withLock { $0[1 - cancelled] }))
   }
 
   @Test func `one event resumes both waits on the same descriptor and filter`() async {
     let pair = SocketPair()
-    let readiness = Readiness.shared
+    let readiness = Readiness()
     let outcomes = Mutex<[Ready]>([])
     let waiters = [Waiter(), Waiter()]
     let tasks = waiters.map { waiter in
@@ -85,21 +81,21 @@ struct OneLoopServesEveryDescriptorTests {
         outcomes.withLock { $0.append(outcome) }
       }
     }
-    try? await Task.sleep(for: .milliseconds(40))
+    #expect(await eventually { await readiness.waitingCount == 2 })
     await pair.theySay([1])
-    #expect(await eventually(within: .milliseconds(200)) { outcomes.withLock { $0.count == 2 } })
-    for waiter in waiters {
-      await readiness.forget(waiter)
-    }
     for task in tasks {
       await task.value
+    }
+    #expect(outcomes.withLock { $0.count == 2 })
+    for waiter in waiters {
+      await readiness.forget(waiter)
     }
     #expect(outcomes.withLock { $0 } == [.ready, .ready])
   }
 
   @Test func `forgetting the newer subscriber preserves the older registration`() async {
     let pair = SocketPair()
-    let readiness = Readiness.shared
+    let readiness = Readiness()
     let older = Waiter()
     let newer = Waiter()
     let outcome = Mutex<Ready?>(nil)
@@ -107,15 +103,15 @@ struct OneLoopServesEveryDescriptorTests {
       let ready = await readiness.readable(pair.mine, as: older)
       outcome.withLock { $0 = ready }
     }
-    try? await Task.sleep(for: .milliseconds(20))
+    #expect(await eventually { await readiness.waitingCount == 1 })
     let second = Task { await readiness.readable(pair.mine, as: newer) }
-    try? await Task.sleep(for: .milliseconds(20))
+    #expect(await eventually { await readiness.waitingCount == 2 })
     await readiness.forget(newer)
     #expect(await second.value == .abandoned)
     await pair.theySay([1])
-    #expect(await eventually(within: .milliseconds(200)) { outcome.withLock { $0 == .ready } })
-    await readiness.forget(older)
     await first.value
+    #expect(outcome.withLock { $0 == .ready })
+    await readiness.forget(older)
   }
 
   @Test func `a hundred idle connections cost one thread, not a hundred`() async {
@@ -131,7 +127,7 @@ struct OneLoopServesEveryDescriptorTests {
         for await _ in group {}
       }
     }
-    try? await Task.sleep(for: .milliseconds(300))
+    #expect(await eventually { await readiness.waitingCount == 100 })
     let during = ThreadCount.current
 
     for waiter in waiters {
@@ -160,7 +156,7 @@ struct OneLoopServesEveryDescriptorTests {
       _ = await readiness.readable(number, as: stale)
       staleWoke.withLock { $0 = true }
     }
-    try? await Task.sleep(for: .milliseconds(20))
+    #expect(await eventually { await readiness.waitingCount == 1 })
     old.disown(number)
     close(number)
 
@@ -187,7 +183,7 @@ struct OneLoopServesEveryDescriptorTests {
     let readiness = Readiness()
     let waiter = Waiter()
     async let outcome = readiness.readable(pair.mine, as: waiter)
-    try? await Task.sleep(for: .milliseconds(20))
+    #expect(await eventually { await readiness.waitingCount == 1 })
     await readiness.forget(waiter)
     #expect(await outcome == .abandoned)
   }

@@ -28,7 +28,7 @@ struct DepartureRefusesNewStartsByNameTests {
       #expect(await eventually { await cancel.entered })
     }
     await session.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually(within: .milliseconds(200)) { await session.greetings.count == 2 })
+    #expect(await eventually { await session.greetings.count == 2 })
     if case let .refused(message, status) = await session.greeting {
       #expect(message.contains(retiring ? "retiring" : "stopping"))
       #expect(status != 0)

@@ -72,8 +72,8 @@ struct ADispatchThatHasAlreadyEndedAnswersAtOnceTests {
     try await Task.sleep(for: .milliseconds(30))
     #expect(await answer.value == nil)
     try await records.complete(id, with: Completion(at: Date(), processObserved: true))
-    #expect(await eventually(within: .seconds(1)) { await answer.value == .ended(ending) })
     await waiting.value
+    #expect(await answer.value == .ended(ending))
   }
 }
 

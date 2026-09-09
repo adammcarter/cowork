@@ -29,7 +29,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
     } == false)
     await gate.release()
     let handle = try #require(await launches.handles.first)
-    #expect(await eventually(within: .milliseconds(200)) { await handle.cancelled })
+    #expect(await eventually { await handle.cancelled })
     await rig.stop(task)
     await first.hangUp()
     await second.hangUp()

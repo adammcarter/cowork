@@ -13,8 +13,11 @@ struct OutputReachesTheStoreAsItArrivesTests {
       stdout: Data("out".utf8), stderr: Data("err".utf8), lingers: .seconds(5),
     ))
     let handle = try await stage.launch()
-    // The fake yields its output at once; the follower needs a moment to append it.
-    try await Task.sleep(for: .milliseconds(100))
+    #expect(await eventually {
+      let stdout = await stage.output.read(.stdout, of: stage.id).bytes
+      let stderr = await stage.output.read(.stderr, of: stage.id).bytes
+      return stdout == Data("out".utf8) && stderr == Data("err".utf8)
+    })
     #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data("out".utf8))
     #expect(await stage.output.read(.stderr, of: stage.id).bytes == Data("err".utf8))
     #expect(await stage.records.read(stage.id)?.state == .running)

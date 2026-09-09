@@ -14,16 +14,16 @@ struct AnUnfinishedHelloHasADeadlineTests {
     let hello = Task {
       do throws(AttachRefusal) { _ = try await session.hello() } catch { await result.put(error) }
     }
-    #expect(await eventually(within: .milliseconds(250)) { clock.sleeping > 0 })
+    #expect(await eventually { clock.sleeping > 0 })
     clock.advance(by: .seconds(15))
     if partial {
       channel.arrive(Array("{\"processID\":".utf8))
     }
     clock.advance(by: .seconds(15))
-    #expect(await eventually(within: .milliseconds(250)) { channel.releases == 1 })
-    #expect(await eventually(within: .milliseconds(250)) { await result.value != nil })
-    await session.close()
     await hello.value
+    #expect(channel.releases == 1)
+    #expect(await result.value != nil)
+    await session.close()
   }
 
   @Test func `a complete hello cancels its deadline`() async throws {

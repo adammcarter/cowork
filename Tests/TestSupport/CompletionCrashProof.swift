@@ -128,7 +128,7 @@ private extension CompletionCrashProof {
   func assertRecovered(
     _ successor: DaemonRig, ending: Ending, waits: Waits, waiting: Task<Waited, Never>,
   ) async throws {
-    #expect(await eventually(within: .seconds(3)) {
+    #expect(await eventually {
       await (try? records.read(id))?.completion != nil
     })
     for process in await launches.processes {

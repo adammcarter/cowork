@@ -81,14 +81,7 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
     let service = daemon(stage, recordsRoot: root.url, records: records)
     let running = Task { await service.run() }
     #expect(await eventually { await stage.configuration.reads == 0 })
-    // A valid daemon would serve indefinitely; a timed stop bounds the red run.
-    let stop = Task {
-      try? await Task.sleep(for: .milliseconds(100))
-      await stage.signals.deliverStop()
-    }
     let departure = await running.value
-    stop.cancel()
-    await stop.value
     guard case let .refused(message, status) = departure else {
       Issue.record("negative retention unexpectedly started the daemon: \(departure)")
       return

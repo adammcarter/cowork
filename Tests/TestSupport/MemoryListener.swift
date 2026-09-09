@@ -28,6 +28,7 @@ public actor MemoryListener: Listening {
   private var refusals: [String: SocketRefusal] = [:]
   private var waiting: [any ByteChannel] = []
   private var arriving: AsyncStream<any ByteChannel>.Continuation?
+  private let startedAccepting = Suspension()
   private let journal: DaemonJournal?
 
   public init(journal: DaemonJournal? = nil) {
@@ -55,7 +56,13 @@ public actor MemoryListener: Listening {
       continuation.finish()
     }
     arriving = continuation
+    await startedAccepting.release()
     return stream
+  }
+
+  /// Taking the address precedes installing the stream; failure injection waits for both.
+  public func waitUntilAccepting() async {
+    await startedAccepting.wait()
   }
 
   public func letGo() async {

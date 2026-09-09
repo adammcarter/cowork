@@ -28,15 +28,15 @@ struct LookupTimeCountsTowardTheBoundTests {
       operation == "read" ? await store.isHolding : await questions.isHolding
     })
     clock.advance(by: .seconds(30))
-    #expect(await eventually(within: .milliseconds(100)) { await answer.value == .boundElapsed(
+    await pending.value
+    #expect(await answer.value == .boundElapsed(
       after: .seconds(5),
       waitsRunOut: 1,
-    ) })
+    ))
     await store.release()
     await questions.release()
     pending.cancel()
     clock.advance(by: .seconds(10))
-    await pending.value
     #expect(await waits.parkedCount == 0)
     #expect(await store.records.read(id)?.ending == nil)
   }

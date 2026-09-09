@@ -12,7 +12,7 @@ struct AHeldRecordLockHasADeadlineTests {
     let records = FileRecordStore(root: root.url, clock: stage.clock)
     let launches = ControlledLaunchers(records: records)
     let rig = DaemonRig(stage: stage, records: records, launchers: launches)
-    let (task, departed) = rig.start()
+    let (task, _) = rig.start()
     let session = await rig.attach()
     #expect(await eventually { await session.greeting != nil })
     let id = DaemonStage.id(1)
@@ -22,12 +22,12 @@ struct AHeldRecordLockHasADeadlineTests {
     await rig.signals.deliverStop()
     #expect(await eventually { stage.clock.sleeping >= 2 })
     stage.clock.advance(by: .seconds(5))
-    #expect(await eventually(within: .milliseconds(300)) { await departed.hasGone })
+    let departure = await task.value
     held.release()
     for handle in await launches.handles {
       await handle.finish()
     }
-    if case let .refused(message, status) = await task.value {
+    if case let .refused(message, status) = departure {
       #expect(message.contains(id.value))
       #expect(message.contains("5.0 seconds"))
       #expect(status == 74)
@@ -52,7 +52,8 @@ struct AHeldRecordLockHasADeadlineTests {
     }
     #expect(await eventually { clock.sleeping == 1 })
     clock.advance(by: .seconds(5))
-    #expect(await eventually(within: .milliseconds(250)) { await result.value != nil })
+    await waiting.value
+    #expect(await result.value != nil)
     let refusal = await result.value
     waiting.cancel()
     await waiting.value

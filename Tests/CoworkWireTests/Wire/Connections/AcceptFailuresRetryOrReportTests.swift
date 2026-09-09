@@ -22,10 +22,10 @@ struct AcceptFailuresRetryOrReportTests {
         await received.put(true)
       }
     }
-    #expect(await eventually(within: .milliseconds(200)) { clock.sleeping == 1 })
+    #expect(await eventually { clock.sleeping == 1 })
     #expect(await calls.count == 1, "no busy loop while resources are exhausted")
     clock.advance(by: .seconds(1))
-    #expect(await eventually(within: .milliseconds(200)) { await received.value == true })
+    #expect(await eventually { await received.value == true })
     await listener.letGo()
     await reader.value
     #expect(await listener.refusal == nil)
@@ -57,7 +57,7 @@ struct AcceptFailuresRetryOrReportTests {
         await received.put(true)
       }
     }
-    #expect(await eventually(within: .milliseconds(200)) { await received.value == true })
+    #expect(await eventually { await received.value == true })
     #expect(clock.sleeping == 0)
     await listener.letGo()
     await reader.value
@@ -69,7 +69,7 @@ struct AcceptFailuresRetryOrReportTests {
     let listener = UnixListener(clock: clock, accepting: ScriptedAccept([.failed(EMFILE)]))
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     _ = await listener.connections()
-    #expect(await eventually(within: .milliseconds(200)) { clock.sleeping == 1 })
+    #expect(await eventually { clock.sleeping == 1 })
     await listener.letGo()
     #expect(clock.sleeping == 0)
   }

@@ -29,7 +29,7 @@ struct StorageFaultsRefuseCleanDepartureTests {
       await store.failEnding(DaemonStage.id(number))
     }
     await rig.signals.deliverStop()
-    #expect(await eventually(within: .milliseconds(200)) { await cancellation.entered })
+    #expect(await eventually { await cancellation.entered })
     #expect(await departed.hasGone == false, "successful claims still owe signal joins")
     #expect(await store.endingCalls == 3, "all ending writes precede signalling")
     await cancellation.release()

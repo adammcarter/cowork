@@ -42,7 +42,7 @@ struct AnExitEndsTheProcessGroupTests {
     #expect(ContinuousClock.now - started < .seconds(1))
     #expect(ending == .exited(status))
     #expect(
-      await eventually(within: .milliseconds(500)) { kill(child, 0) != 0 },
+      await eventually { kill(child, 0) != 0 },
       "natural settlement must not leave its descendant running",
     )
   }
