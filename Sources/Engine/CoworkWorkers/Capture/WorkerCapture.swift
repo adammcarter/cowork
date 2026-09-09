@@ -10,6 +10,8 @@ struct WorkerCapture: Sendable {
   private var stdout: any Redacting
   private var stderr: any Redacting
   private let initialParser: (any StreamParsing)?
+  private var fallback = Data()
+  private var rawRedactor: any Redacting
   private var emittedAnswer = false
   private var parser: (any StreamParsing)?
   private var finished = false
@@ -25,6 +27,7 @@ struct WorkerCapture: Sendable {
     self.mode = mode
     self.verdict = verdict
     self.secrets = secrets
+    rawRedactor = credentialRedactor(secrets: secrets)
     stdout = redactor ?? credentialRedactor(secrets: secrets)
     stderr = redactor ?? credentialRedactor(secrets: secrets)
     if mode != .raw || verdict == .declaredResult || field != nil || sessionProtocol != nil {
@@ -57,7 +60,11 @@ struct WorkerCapture: Sendable {
     switch stream {
     case .stdout:
       parser?.consume(data)
-      return mode == .raw ? stdout.consume(data) : Data()
+      if mode == .raw {
+        return stdout.consume(data)
+      }
+      retainFallback(rawRedactor.consume(data))
+      return Data()
     case .stderr:
       return stderr.consume(data)
     }
@@ -72,6 +79,7 @@ struct WorkerCapture: Sendable {
   }
 
   mutating func beginTurn() {
+    fallback.removeAll(keepingCapacity: true)
     parser = initialParser
     emittedAnswer = false
   }
@@ -80,13 +88,24 @@ struct WorkerCapture: Sendable {
     guard !finished else { return [:] }
     finished = true
     parser?.finish()
+    retainFallback(rawRedactor.finish())
     var out = Data()
-    if mode != .raw, !emittedAnswer, let answer = parser?.answer {
+    if mode != .raw, !emittedAnswer, needsFallback {
+      out = fallback
+    } else if mode != .raw, !emittedAnswer, let answer = parser?.answer {
       // JSON escapes may hide exact bytes on the wire; redact the decoded answer too.
       out = stdout.consume(Data(answer.utf8))
     }
     out.append(stdout.finish())
     return [.stdout: out, .stderr: stderr.finish()]
+  }
+
+  private var needsFallback: Bool {
+    parser?.answer == nil || (parser?.diagnostics.contains { $0.contains("oversized") } ?? false)
+  }
+
+  private mutating func retainFallback(_ bytes: Data) {
+    fallback.append(bytes.prefix(max(0, 65536 - fallback.count)))
   }
 
   func judge(_ ending: Ending) -> Ending {

@@ -34,6 +34,46 @@ struct ConfiguredOutputIsExtractedTests {
     ).bytes == Data("diagnostic".utf8))
   }
 
+  @Test(arguments: [OutputMode.streamJSONResult, .jsonField])
+  func `foreign frames retain redacted fallback`(mode: OutputMode) async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = mode
+    row.credential = CredentialReference(variable: "WORKER_KEY")
+    let secret = "credential-abcdefghijklmnop"
+    let text = "{\"foreign\":\"" + secret + "\"}\n"
+    let stage = try ParityStage(
+      row: row,
+      events: [
+        .output(.stdout, Data(text.prefix(20).utf8)),
+        .output(.stdout, Data(text.dropFirst(20).utf8)),
+        .exited(0),
+      ],
+      shell: ["WORKER_KEY": secret],
+    )
+    let ending = try await stage.run()
+    let bytes = await stage.output.read(.stdout, of: stage.id).bytes
+    #expect(String(decoding: bytes, as: UTF8.self) ==
+      "{\"foreign\":\"[cowork-redacted-credential]\"}\n")
+    #expect(ending.reason?.contains("absent") == true)
+  }
+
+  @Test func `oversized frame selects bounded fallback even with a result`() async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = .streamJSONResult
+    let text = String(repeating: "x", count: 70000) + "\n"
+      + #"{"type":"result","is_error":false,"subtype":"success","result":"answer"}"#
+    let stage = try ParityStage(row: row, events: [
+      .output(.stdout, Data(text.utf8)),
+      .exited(0),
+    ])
+    let ending = try await stage.run()
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(
+      repeating: 120,
+      count: 65536,
+    ))
+    #expect(ending.reason?.contains("oversized") == true)
+  }
+
   @Test func `last verified error result supplies errors`() async throws {
     var row = LaunchStage.minimalRow()
     row.output = .streamJSONResult
@@ -78,7 +118,7 @@ struct ConfiguredOutputIsExtractedTests {
   }
 
   @Test(arguments: [OutputMode.streamJSONResult, .jsonField])
-  func `malformed structured output is private and absence named`(mode: OutputMode) async throws {
+  func `malformed structured output is retained and absence named`(mode: OutputMode) async throws {
     var row = LaunchStage.minimalRow()
     row.output = mode
     let stage = try ParityStage(
@@ -92,7 +132,7 @@ struct ConfiguredOutputIsExtractedTests {
     #expect(await stage.output.read(
       .stdout,
       of: stage.id,
-    ).bytes.isEmpty)
+    ).bytes == Data("{malformed protocol".utf8))
   }
 }
 

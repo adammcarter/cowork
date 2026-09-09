@@ -36,9 +36,8 @@ struct ProviderRelay: ProviderRelaying {
       secret: secret,
     )
     do {
-      let reply = try await BackendDeadline.run(clock: clock, within: bounds.proofTime) {
-        try await http.get(request, bytes: bounds.outputBytes)
-      }
+      // Execution is owned by cancellation, never by a catalogue/proof observation clock.
+      let reply = try await http.get(request, bytes: bounds.outputBytes)
       guard reply.body.count <= bounds.outputBytes else { throw BackendFailure.responseTooLarge }
       guard (200 ..< 300).contains(reply.status) else { throw BackendFailure.httpError }
       let redaction = BackendRedaction(secrets: [secret].compactMap(\.self))

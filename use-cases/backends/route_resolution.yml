@@ -23,11 +23,11 @@ use_cases:
       - id: backends.parity.route_resolution.golden
         kind: steps
         steps:
-          - "row, row/model, provider/model, row/provider/model resolve"
+          - "Whole CLI names win; same-name bare CLI and provider/model coexist; row/model and row/provider/model resolve"
       - id: backends.parity.route_resolution.bad
         kind: steps
         steps:
-          - "Missing provider choice, malformed route, unknown or masked route refused"
+          - "Model-aware CLI/provider name ambiguity refused at load; missing provider choice, malformed route, unknown or masked route refused"
       - id: backends.parity.route_resolution.edge
         kind: steps
         steps:

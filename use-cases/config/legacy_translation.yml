@@ -23,11 +23,11 @@ use_cases:
       - id: config.parity.legacy_translation.golden
         kind: steps
         steps:
-          - "No schema and omitted output/verdict load; driver-only sessions load"
+          - "No schema and omitted output/verdict load; supported driver-only sessions load"
       - id: config.parity.legacy_translation.bad
         kind: steps
         steps:
-          - "Unsupported legacy keys are named; invalid explicit schema remains refused"
+          - "Unsupported legacy keys and cowork-session-v1 driver are refused by name in translated and strict input; invalid explicit schema remains refused"
       - id: config.parity.legacy_translation.edge
         kind: steps
         steps:

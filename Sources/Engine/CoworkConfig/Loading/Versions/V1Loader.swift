@@ -17,6 +17,9 @@ public struct V1Loader: ConfigurationLoading {
     let clis = rows(in: document, "cli").mapValues { Self.cli(from: $0) }
     for (id, entries) in rows(in: document, "cli").sorted(by: { $0.key < $1.key }) {
       refusals += Self.cliRefusals(entries, at: "cli.\(id)")
+      if clis[id]?.modelArgs != nil, rows(in: document, "provider")[id] != nil {
+        refusals.append(.conflicts(at: "cli.\(id).model_args", with: "provider.\(id)"))
+      }
     }
     for (id, entries) in rows(in: document, "provider").sorted(by: { $0.key < $1.key }) {
       refusals += Self.credentialRefusals(entries, at: "provider.\(id)")
@@ -77,6 +80,9 @@ public struct V1Loader: ConfigurationLoading {
        session["protocol"] == nil
     {
       found.append(.missingKey(at: "\(path).session.driver"))
+    }
+    if row["session"]?.table?["driver"]?.string == "cowork-session-v1" {
+      found.append(.unsupported(at: "\(path).session.driver.cowork-session-v1"))
     }
     found += credentialRefusals(row, at: path)
     found += tokenRefusals(row, at: path)

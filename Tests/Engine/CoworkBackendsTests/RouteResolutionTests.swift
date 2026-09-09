@@ -2,12 +2,54 @@
 import CoworkBackends
 import CoworkConfig
 import CoworkRecords
+import CoworkWire
 import CoworkWorkers
 import Testing
 import TestSupport
 
 @Suite("backends.parity.route_resolution")
 struct RouteResolutionTests {
+  @Test func `whole names and bare CLI provider coexist`() throws {
+    let config = Configuration(
+      schemaVersion: 1,
+      general: General(attachment: .detached),
+      providers: ["local": Provider(kind: .openAICompatible, baseURL: "https://example.invalid")],
+      clis: ["local": BackendFixtures.cli(), "local/exact": BackendFixtures.cli()],
+    )
+    let resolver = RouteResolver()
+    #expect(try !resolver.resolve("local", in: config).endpoint)
+    #expect(try resolver.resolve("local/model", in: config).endpoint)
+    let exact = try resolver.resolve("local/exact", in: config)
+    #expect(exact.row == "local/exact")
+    #expect(exact.model == nil)
+    #expect(!exact.endpoint)
+  }
+
+  @Test(arguments: [
+    false,
+    true,
+  ]) func `load refuses only model aware ambiguity`(_ modelAware: Bool) throws {
+    let doc = try TOMLDocumentReader().read("""
+    schema = 1
+    [cli.local]
+    executable = "/bin/cat"
+    args = []
+    task_delivery = "stdin_raw"
+    output = "raw"
+    verdict = "exit_code"
+    \(modelAware ? "model_args = [\"{model}\"]" : "")
+    [provider.local]
+    kind = "openai_compatible"
+    base_url = "https://example.invalid"
+    """)
+    switch V1Loader().load(doc) {
+    case .loaded: #expect(!modelAware)
+    case let .refused(faults):
+      #expect(modelAware)
+      #expect(faults.contains { $0.path == "cli.local.model_args" })
+    }
+  }
+
   @Test func routes() throws {
     var row = BackendFixtures.cli()
     row.providers = ["p"]

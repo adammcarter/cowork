@@ -7,6 +7,7 @@ public func catalogueHTTP() -> any CatalogueHTTP {
 struct URLCatalogueHTTP: CatalogueHTTP {
   func get(_ request: URLRequest, bytes: Int) async throws -> CatalogueHTTPReply {
     let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForResource = request.timeoutInterval
     configuration.httpCookieStorage = nil
     configuration.urlCache = nil
     configuration.urlCredentialStorage = nil
