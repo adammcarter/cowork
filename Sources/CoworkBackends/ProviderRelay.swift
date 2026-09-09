@@ -26,7 +26,7 @@ struct ProviderRelay: ProviderRelaying {
     model: String,
     task: String,
     standing: String?,
-  ) async throws -> Data {
+  ) async throws -> EndpointOutcome {
     let secret = try secrets.resolve(provider.credential)
     let request = try ProviderRequest.build(
       provider,
@@ -35,15 +35,24 @@ struct ProviderRelay: ProviderRelaying {
       standing: standing,
       secret: secret,
     )
+    let redaction = BackendRedaction(secrets: [secret].compactMap(\.self))
     do {
       // Execution is owned by cancellation, never by a catalogue/proof observation clock.
       let reply = try await http.get(request, bytes: bounds.outputBytes)
       guard reply.body.count <= bounds.outputBytes else { throw BackendFailure.responseTooLarge }
-      guard (200 ..< 300).contains(reply.status) else { throw BackendFailure.httpError }
-      let redaction = BackendRedaction(secrets: [secret].compactMap(\.self))
-      return try ProviderResponse.output(reply.body, kind: provider.kind, redaction: redaction)
+      return EndpointJudgement.of(
+        status: reply.status,
+        body: reply.body,
+        fault: reply.fault,
+        kind: provider.kind,
+        redaction: redaction,
+      )
+    } catch BackendFailure.noAnswer {
+      // The connection nobody answered. A claim of its own, and the only one
+      // this build makes when nothing at all arrived.
+      return EndpointJudgement.noResponse()
     } catch let failure as BackendFailure { throw failure
     } catch is CancellationError { throw BackendFailure.cancelled
-    } catch { throw BackendFailure.noAnswer }
+    } catch { return EndpointJudgement.noResponse() }
   }
 }

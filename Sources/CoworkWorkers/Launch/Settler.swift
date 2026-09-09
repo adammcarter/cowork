@@ -161,6 +161,10 @@ actor Settler: Settling {
     }
   }
 
+  func claimed() -> Ending? {
+    durable ?? reserved
+  }
+
   func settled() async throws(SettlementFault) -> Ending {
     if let result {
       return try result.get()
