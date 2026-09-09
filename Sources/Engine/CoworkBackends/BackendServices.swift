@@ -34,11 +34,9 @@ struct BackendServices: BackendServing {
   ) async throws -> [BackendCatalogue] {
     let names: [String]
     if let backend {
-      let name = String(backend.split(
-        separator: "/",
-        maxSplits: 1,
-        omittingEmptySubsequences: false,
-      )[0])
+      guard let name = try? RouteResolver().discoveryRow(backend, in: configuration) else {
+        throw BackendFailure.unknownBackend
+      }
       guard configuration.clis[name] != nil || configuration.providers[name] != nil
       else { throw BackendFailure.unknownBackend }
       guard configuration.clis[name]?.models != nil || configuration.providers[name]?
@@ -46,14 +44,15 @@ struct BackendServices: BackendServing {
       else { throw BackendFailure.modelsUnavailable }
       names = [name]
     } else {
-      names = Set(configuration.clis.keys).union(configuration.providers.keys).sorted()
+      names = Set(configuration.clis.keys).union(configuration.providers.keys)
+        .filter { configuration.lists($0) }.sorted()
     }
     return try await BackendDeadline.run(clock: clock, within: .seconds(30)) {
       var rows: [BackendCatalogue] = []
       var bytes = 0
       for name in names {
         try Task.checkCancellation()
-        let row = await catalogue(configuration, name: name)
+        let row = await catalogue(configuration, name: name).selected(by: configuration)
         bytes += try JSONEncoder().encode(row).count
         guard bytes <= 1024 * 1024 else { throw BackendFailure.responseTooLarge }
         rows.append(row)

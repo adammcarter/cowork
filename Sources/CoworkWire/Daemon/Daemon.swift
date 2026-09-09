@@ -393,7 +393,7 @@ extension Daemon {
     if let refusal = await accepting.connectionRefusal {
       notes.append(refusal.description)
     }
-    let source: any ConfigurationDescribing
+    var source: any ConfigurationDescribing
     switch await lastGood.reread() {
     case let .loaded(fresh):
       source = fresh
@@ -411,6 +411,10 @@ extension Daemon {
       notes.append("cowork: \(reason) — serving the last configuration that loaded.")
     }
 
+    guard let selected = await sessionConfiguration(source, hello: hello, on: connection)
+    else { return }
+    source = selected
+
     await attachments.attach(hello)
     let session = hello.origin.session
     await connection.say(.serving(
@@ -425,9 +429,7 @@ extension Daemon {
       workerRouting: ["COWORK_CONFIG": configurationPath, "COWORK_RECORDS": recordsPath],
       identifying: identifying,
     )
-    let launcher = await making.launcher(
-      for: source, credentials: credentials(for: hello),
-    )
+    let launcher = await making.launcher(for: source, credentials: credentials(for: hello))
     await serveRequests(connection, hello: hello, launcher: launcher, source: source)
     /// **THE SESSION HUNG UP, AND ITS WORKERS STAY.** The process is still
     /// running, still holding the pipes, and a reconnect is a hang-up followed

@@ -7,6 +7,7 @@ public protocol CLIDescribing: Sendable {
   var effortArgs: [String]? { get }
   var workspaceArgs: [String]? { get }
   var resumeArgs: [String]? { get }
+  var credentialEnvironment: String? { get }
   var credential: CredentialReference? { get }
   var providers: [String] { get }
   var timeoutSeconds: Int? { get }
@@ -26,4 +27,15 @@ public protocol CLIDescribing: Sendable {
   var models: (any ModelListingDescribing)? { get }
   var isolation: (any IsolationDescribing)? { get }
   var session: (any SessionDescribing)? { get }
+}
+
+public extension CLIDescribing {
+  var credentialEnvironment: String? {
+    nil
+  }
+
+  /// The same three carriers the launch contract accepts.
+  var supportsToolServers: Bool {
+    mcpArgs != nil || mcpServerArgs != nil || mcpFile != nil
+  }
 }

@@ -1,3 +1,5 @@
+import CoworkConfig
+
 public struct BackendCatalogue: Codable, Equatable, Sendable {
   public let backend: String
   public let models: [CatalogueModel]
@@ -16,5 +18,22 @@ public struct BackendCatalogue: Codable, Equatable, Sendable {
     self.transcript = transcript
     self.defaultModel = defaultModel
     self.fault = fault
+  }
+}
+
+extension BackendCatalogue {
+  func selected(by configuration: any ConfigurationDescribing) -> BackendCatalogue {
+    guard configuration.restrictsModels else { return self }
+    let resolver = RouteResolver()
+    func allowed(_ model: String) -> Bool {
+      (try? resolver.resolve(backend + "/" + model, in: configuration)) != nil
+    }
+    return BackendCatalogue(
+      backend: backend,
+      models: models.filter { allowed($0.id) },
+      transcript: transcript?.filter { allowed($0) },
+      defaultModel: defaultModel.flatMap { allowed($0) ? $0 : nil },
+      fault: fault,
+    )
   }
 }

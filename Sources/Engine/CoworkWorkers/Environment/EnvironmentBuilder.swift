@@ -23,10 +23,18 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
       guard !ProtectedVariables.isProtected(name) else { throw .protectedVariable(variable: name) }
       variables[name] = value
     }
+    try validateDestination(row.credentialEnvironment)
+    try validateDestination(row.credential?.variable)
     if let reference = row.credential {
-      let value = try resolve(reference)
-      secrets.insert(value)
-      variables[reference.variable] = value
+      if provider == nil {
+        let value = try resolve(reference)
+        secrets.insert(value)
+        variables[row.credentialEnvironment ?? reference.variable] = value
+      } else if let value = try? resolve(reference) {
+        // Fronting places the provider's credential instead, but a CLI
+        // credential the shell holds is still redacted from the output.
+        secrets.insert(value)
+      }
     }
     if let provider {
       guard let endpoint = providers[provider] else { throw .unknownProvider(provider) }
@@ -34,10 +42,18 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
       if let reference = endpoint.credential {
         let value = try resolve(reference)
         secrets.insert(value)
-        variables[reference.variable] = value
+        variables[row.credentialEnvironment ?? reference.variable] = value
       }
     }
     return WorkerEnvironment(variables, resolvedSecrets: secrets)
+  }
+
+  private func validateDestination(_ destination: String?) throws(EnvironmentRefusal) {
+    guard let destination else { return }
+    guard EnvironmentVariableName.isValid(destination)
+    else { throw .invalidVariable(variable: destination) }
+    guard !ProtectedVariables.isProtected(destination)
+    else { throw .protectedVariable(variable: destination) }
   }
 
   private func resolve(_ reference: CredentialReference) throws(EnvironmentRefusal) -> String {

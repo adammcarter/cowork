@@ -16,7 +16,7 @@ public struct ConfigurationFile: ConfigurationReading {
   public init(
     at path: String,
     documents: any DocumentReading = TOMLDocumentReader(),
-    loader: any ConfigurationLoading = V1Loader(),
+    loader: any ConfigurationLoading = CompatibleLoader(),
   ) {
     self.path = path
     self.documents = documents

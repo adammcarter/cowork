@@ -36,6 +36,7 @@ struct ConfigurationFingerprint: BackendFingerprinting {
     fields["workspaceArgs"] = row.workspaceArgs
     fields["resumeArgs"] = row.resumeArgs
     fields["credential"] = row.credential?.variable
+    fields["credentialEnvironment"] = row.credentialEnvironment
     fields["timeoutSeconds"] = row.timeoutSeconds
     fields["standingFile"] = row.standingFile
     fields["standingArgs"] = row.standingArgs

@@ -14,6 +14,10 @@ enum BackendsAnswer {
         "effort": .bool(row.effort),
         "tool_servers": .bool(row.toolServers),
         "model_listing": .bool(row.modelListing),
+        "available": row.available.map(JSON.bool) ?? .null,
+        "availability_evidence": row.availabilityEvidence.map(JSON.string) ?? .null,
+        "declared_servers": .array((row.declaredServers ?? []).map(JSON.string)),
+        "warnings": .array((row.warnings ?? []).map(JSON.string)),
       ]
     })])
   }

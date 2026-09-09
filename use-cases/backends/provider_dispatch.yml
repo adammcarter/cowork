@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: backends.parity
+  name: parity
+  summary: "Legacy configuration and route parity"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: backends.parity.provider_dispatch
+    title: "Provider requests run through bounded HTTP and settle"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A session caller"
+    intent: "Provider requests run through bounded HTTP and settle"
+    preconditions:
+      - "A configuration snapshot and injectable execution boundaries"
+    trigger: "The session loads, discovers or dispatches"
+    scenarios:
+      - id: backends.parity.provider_dispatch.golden
+        kind: steps
+        steps:
+          - "Configured chat_path receives POST model/task/standing and completes record"
+      - id: backends.parity.provider_dispatch.bad
+        kind: steps
+        steps:
+          - "HTTP, malformed, oversized, credential and cancellation failures settle safely"
+      - id: backends.parity.provider_dispatch.edge
+        kind: steps
+        steps:
+          - "Both dialects and redacted echoed credentials; no process launch"
+      - id: backends.parity.provider_dispatch.stress
+        kind: steps
+        steps:
+          - "Concurrent bounded requests keep independent records"
+    observable_outcomes:
+      - "Provider requests run through bounded HTTP and settle"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

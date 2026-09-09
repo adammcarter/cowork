@@ -23,6 +23,7 @@ extension LaunchRequest {
         workspace: workspace,
         resume: handle,
         hasStandingText: standingText != nil,
+        fallbackWorkingDirectory: invocation.fallbackWorkingDirectory,
       ),
       provider: provider ?? facts?.provider,
       toolServers: servers,

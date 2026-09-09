@@ -31,8 +31,7 @@ public struct ToolServerResolver: ToolServerResolving {
     workspaceProvisioned: Bool,
   ) throws(ToolServerRefusal) -> ToolServerHandover {
     guard !requests.isEmpty else { return .none }
-    let takesFlags = row.mcpArgs != nil || row.mcpServerArgs != nil
-    guard takesFlags || row.mcpFile != nil else { throw .rowTakesNoServers }
+    guard row.supportsToolServers else { throw .rowTakesNoServers }
     if let file = row.mcpFile, !workspaceProvisioned {
       throw .fileNeedsAProvisionedWorkspace(file: file)
     }
