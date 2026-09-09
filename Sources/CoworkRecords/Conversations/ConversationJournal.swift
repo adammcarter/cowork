@@ -16,12 +16,19 @@ public struct ConversationJournal: Codable, Equatable, Sendable {
   public mutating func apply(_ command: ConversationCommand) throws(ConversationFailure) {
     try command.validate()
     switch command {
+    case .declare: break
     case let .ask(text): try ask(text)
     case let .answer(number, text): try answer(number, text)
     case let .message(text):
       guard messages.count < 4096 else { throw .capacity }
       messages.append(text)
     case .inputFailed: inputFailed = true
+    default: try applyTurn(command)
+    }
+  }
+
+  private mutating func applyTurn(_ command: ConversationCommand) throws(ConversationFailure) {
+    switch command {
     case .begin: try begin()
     case let .awaitTurn(expected): try awaitTurn(expected)
     case let .reply(expected, _):
@@ -32,6 +39,7 @@ public struct ConversationJournal: Codable, Equatable, Sendable {
     case let .finish(expected):
       try claim(expected)
       phase = .closing
+    default: break
     }
   }
 
@@ -48,7 +56,10 @@ public struct ConversationJournal: Codable, Equatable, Sendable {
   }
 
   private mutating func ask(_ text: String) throws(ConversationFailure) {
-    guard pending == nil else { throw .pendingQuestion }
+    if let pending {
+      guard pending.text == text else { throw .pendingQuestion }
+      return
+    }
     guard questions.count < 4096 else { throw .capacity }
     questions.append(QuestionExchange(number: questions.count + 1, text: text))
   }

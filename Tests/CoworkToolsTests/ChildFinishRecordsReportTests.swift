@@ -1,8 +1,7 @@
-import CoworkDaemon
-import CoworkToolKit
-
 //: @use-case:tools.child.child_finish_records_report
+import CoworkDaemon
 import CoworkRecords
+import CoworkToolKit
 import CoworkTools
 import CoworkTransport
 import Foundation
@@ -24,7 +23,7 @@ struct ChildFinishRecordsReportTests {
       "deliverables": [],
     ]).value["isError"] == false)
     #expect(await tool.call(arguments: [
-      "outcome": "needs_input",
+      "outcome": "not_an_outcome",
       "summary": "Help",
       "deliverables": [],
     ]).value["isError"] == true)
@@ -46,7 +45,35 @@ struct ChildFinishRecordsReportTests {
     #expect(result.value["structuredContent"]["settled"] == false)
     let record = try #require(try await rig.stage.records.read(ToolsRig.record.id))
     #expect(record.ending == nil)
-    #expect(record.conversation?.messages.first?.contains("Missing access") == true)
+    #expect(record.declaredOutcome?.summary == "Missing access")
+    await rig.close()
+  }
+
+  @Test func `declaration appears in status and wait`() async throws {
+    let rig = try await WriteToolsRig.open()
+    var record = ToolsRig.record
+    record.verdictRule = "declared_result"
+    try await rig.stage.records.create(record)
+    let finish = try #require(childTools(
+      daemon: rig.client,
+      environment: ["COWORK_DISPATCH_ID": ToolsRig.id],
+    ).first { $0.name == "finish" })
+    let report = await finish.call(arguments: [
+      "outcome": "needs_input",
+      "summary": "Access",
+      "deliverables": [["name": "Plan", "detail": "Written"]],
+    ])
+    #expect(report.value["isError"] == false)
+    let tools = readTools(daemon: rig.client, session: "s")
+    for name in ["dispatch_status", "dispatch_wait"] {
+      let tool = try #require(tools.first { $0.name == name })
+      let result = await tool.call(arguments: name == "dispatch_wait" ? [
+        "id": .string(ToolsRig.id),
+        "timeout_seconds": 0,
+      ] : ["id": .string(ToolsRig.id)])
+      #expect(result.value["structuredContent"]["declared-outcome"] == "needs_input")
+      #expect(result.value["structuredContent"]["declared-summary"] == "Access")
+    }
     await rig.close()
   }
 

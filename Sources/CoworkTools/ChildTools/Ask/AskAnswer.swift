@@ -8,19 +8,45 @@ enum AskAnswer {
     let id = try context.childID()
     let question = try WriteArguments.text(arguments, "question")
     let number = try await context.questions.number(for: question, id: id, context: context)
+    return try await wait(
+      context.clock,
+      id: id,
+      number: number,
+      question: question,
+      context: context,
+    )
+  }
+
+  private static func wait<C: Clock>(
+    _ clock: C,
+    id: DispatchID,
+    number: Int,
+    question: String,
+    context: WriteContext,
+  )
+    async throws -> ToolResult where C.Duration == Duration
+  {
+    var heartbeat = clock.now.advanced(by: .seconds(15))
     while true {
       try Task.checkCancellation()
       let result = try await context.ask { .conversationStatus(request: $0, id: id) }
       guard case let .conversationStatus(view) = result else { return WriteResult.refusal(result) }
       let journal = view.journal
       if let answer = journal.questions.first(where: { $0.number == number })?.answer {
-        await context.questions.delivered(question)
+        await context.questions.delivered(question, id: id)
         return ToolResult(fields: [
           "answer": .string(answer),
           "question-id": .integer(Int64(number)),
         ])
       }
-      try await Task.sleep(for: .milliseconds(250))
+      if clock.now >= heartbeat {
+        _ = try await context.conversation(
+          .message("Still waiting for answer to question \(number)"),
+          id: id,
+        )
+        heartbeat = clock.now.advanced(by: .seconds(15))
+      }
+      try await clock.sleep(for: .milliseconds(250))
     }
   }
 }

@@ -13,6 +13,7 @@ enum ChildFinishAnswer {
         "succeeded",
         "failed",
         "blocked",
+        "needs_input",
       ],
     )
     let summary = try WriteArguments.text(arguments, "summary")
@@ -25,10 +26,17 @@ enum ChildFinishAnswer {
     let bytes = try report.bytes()
     guard bytes.count <= 65536
     else { throw ToolFailure(message: "finish report exceeds journal text ceiling") }
-    let journal = try await context.conversation(
-      .message(String(decoding: bytes, as: UTF8.self)),
-      id: id,
+    guard let state = DispatchState(rawValue: outcome)
+    else { throw ToolFailure(message: "invalid outcome") }
+    let declaration = DeclaredOutcome(
+      outcome: state,
+      summary: summary,
+      deliverables: deliverables.map {
+        DeclaredDeliverable(name: $0["name"].string ?? "", detail: $0["detail"].string ?? "")
+      },
     )
+    let result = try await context.ask { .declare(request: $0, id: id, report: declaration) }
+    guard case let .conversation(journal) = result else { return WriteResult.refusal(result) }
     if journal.phase == .running {
       _ = try await context.conversation(
         .awaitTurn(journal.turn),
@@ -38,6 +46,7 @@ enum ChildFinishAnswer {
     return ToolResult(fields: [
       "recorded": true,
       "settled": false,
+      "declared": true,
       "outcome": .string(outcome),
     ])
   }

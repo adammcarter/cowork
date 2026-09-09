@@ -65,7 +65,7 @@ actor RegistryReader: RegistryAnswering {
       return SessionAnswer(request: request, result: .waited(waited))
     case .sessionRoles, .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels,
          .backendProve,
-         .start, .cancel, .conversation, .conversationStatus, .showed, .followUp:
+         .start, .cancel, .declare, .conversation, .conversationStatus, .showed, .followUp:
       return nil
     }
   }

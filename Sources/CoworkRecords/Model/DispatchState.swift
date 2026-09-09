@@ -4,6 +4,8 @@ public enum DispatchState: String, Equatable, Sendable, Codable, CaseIterable {
   case running
   case succeeded
   case failed
+  case needsInput = "needs_input"
+  case blocked
   case cancelled
   case timedOut = "timed_out"
   /// The cowork that owned the worker went away and nobody adopted it.

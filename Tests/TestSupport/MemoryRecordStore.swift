@@ -49,10 +49,21 @@ public actor MemoryRecordStore: RecordStoring, LedgerReading {
     return journal
   }
 
+  public private(set) var teardownOutput: [DispatchID: [Data]] = [:]
+  public func recordTeardown(
+    _ id: DispatchID,
+    stdout: Data,
+    stderr: Data,
+  ) async throws(RecordStoreFailure) {
+    guard let record = records[id] else { throw .notFound(id) }
+    guard record.completion == nil else { throw .alreadyCompleted(id) }
+    teardownOutput[id] = [stdout, stderr]
+  }
+
   public func end(_ id: DispatchID, with ending: Ending) throws(RecordStoreFailure) {
     guard var record = records[id] else { throw .notFound(id) }
     guard record.ending == nil else { throw .alreadyEnded(id) }
-    record.ending = ending
+    record.ending = record.declaredEnding(ending)
     records[id] = record
   }
 

@@ -43,6 +43,8 @@ extension Daemon {
     async throws(ConversationFailure) -> RegistryResult
   {
     switch ask {
+    case let .declare(_, id, report):
+      return try await .conversation(conversationService.perform(.declare(report), for: id))
     case let .conversation(_, id, command):
       return try await .conversation(conversationService.perform(command, for: id))
     case let .conversationStatus(_, id):

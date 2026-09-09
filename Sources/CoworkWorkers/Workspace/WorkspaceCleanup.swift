@@ -5,6 +5,7 @@ struct WorkspaceCleanup: WorkspaceCleaning {
   let records: any RecordStoring
   let workspaces: any WorkspaceReclaiming
   let spawner: any ProcessSpawning
+  var secrets: Set<String> = []
   var deadline: Duration = .seconds(60)
 
   func clean(_ id: DispatchID, ending: Ending, processObserved: Bool) async throws -> [String] {
@@ -21,12 +22,18 @@ struct WorkspaceCleanup: WorkspaceCleaning {
     }
     guard let policy = facts.teardown, policy.includes(ending.state) else { return [] }
     try policy.validate(provisioned: true)
-    let notes = await hook(policy, workspace: workspace.path)
+    let capture = TeardownCapture(secrets: secrets)
+    let notes = await hook(policy, workspace: workspace.path, capture: capture)
+    try await capture.save(id, records: records)
     try await workspaces.reclaim(workspace)
     return notes + ["provisioned workspace reclaimed"]
   }
 
-  private func hook(_ policy: TeardownPolicy, workspace: String) async -> [String] {
+  private func hook(
+    _ policy: TeardownPolicy,
+    workspace: String,
+    capture: TeardownCapture,
+  ) async -> [String] {
     guard let executable = policy.command.first else { return ["teardown hook not started"] }
     do {
       let process = try await spawner.spawn(ProcessSpec(
@@ -43,7 +50,7 @@ struct WorkspaceCleanup: WorkspaceCleaning {
             switch event {
             case let .exited(code): return ["teardown hook exit: \(code)"]
             case let .signalled(signal): return ["teardown hook signal: \(signal)"]
-            case .output: continue
+            case let .output(stream, bytes): await capture.consume(bytes, stream: stream)
             }
           }
           return ["teardown hook ended without exit evidence"]

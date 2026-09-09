@@ -24,12 +24,12 @@ struct SummarySeparatesOutcomeFromCompletionTests {
     }
     await store.refuseInventory([.unreadable(WaitStage.mint(seed: 99), "corrupt")])
     let summary = try await ledger(records: store).snapshot().summary
-    #expect(summary.total == 7)
+    #expect(summary.total == 9)
     #expect(summary.running == 1)
-    #expect(summary.ended == 6)
-    #expect(summary.completed == 3)
-    #expect(summary.uncompleted == 4)
-    #expect(summary.settlementFaults == 3)
+    #expect(summary.ended == 8)
+    #expect(summary.completed == 4)
+    #expect(summary.uncompleted == 5)
+    #expect(summary.settlementFaults == 4)
     #expect(summary.unknown == 1)
     for state in DispatchState.allCases {
       #expect(summary.states[state] == 1)
@@ -65,13 +65,22 @@ struct SummarySeparatesOutcomeFromCompletionTests {
     }
     let summary = try await ledger(records: store).snapshot().summary
     #expect(summary.total == 1400)
-    #expect(summary.running == 200)
-    #expect(summary.ended == 1200)
-    #expect(summary.completed == 600)
-    #expect(summary.uncompleted == 800)
-    for state in states {
-      #expect(summary.states[state] == 200)
-    }
+    #expect(summary.running == 156)
+    #expect(summary.ended == 1244)
+    #expect(summary.completed == 622)
+    #expect(summary.uncompleted == 778)
+    let expected: [DispatchState: Int] = [
+      .running: 156,
+      .succeeded: 156,
+      .failed: 156,
+      .needsInput: 156,
+      .blocked: 156,
+      .cancelled: 155,
+      .timedOut: 155,
+      .orphaned: 155,
+      .lost: 155,
+    ]
+    #expect(summary.states == expected)
   }
 }
 

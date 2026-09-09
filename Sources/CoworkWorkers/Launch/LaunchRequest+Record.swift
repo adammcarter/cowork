@@ -20,6 +20,7 @@ public extension LaunchRequest {
       task: request.invocation.task,
       launchFiles: [],
     )
+    record.verdictRule = endpoint ? nil : configuration.clis[backend]?.verdict.rawValue
     record.predecessorInheritanceProven = request.predecessorInheritanceProven
     record.tags = request.tags ?? []
     record.launchFacts = try LaunchFacts(

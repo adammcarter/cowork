@@ -79,7 +79,7 @@ public struct Launcher: Launching {
         outputFault = error
         throw error
       }
-      let plan = try await detachedPlan(row, request, rowID: rowID)
+      let plan = try await preparePlan(row, request, rowID: rowID, settler: settler)
       carrierNotes = plan.carrierNotes
       let bound = request.conversation == nil ? row.timeoutSeconds : row.session?.totalSeconds
       let deadline = bound.map { Date().addingTimeInterval(Double($0)) }
@@ -120,6 +120,28 @@ public struct Launcher: Launching {
 }
 
 private extension Launcher {
+  func preparePlan(
+    _ row: any CLIDescribing,
+    _ request: LaunchRequest,
+    rowID: String,
+    settler: Settler,
+  ) async throws -> LaunchPlan {
+    let plan = try await detachedPlan(row, request, rowID: rowID)
+    await configureCleanup(settler, secrets: plan.resolvedSecrets)
+    return plan
+  }
+
+  func configureCleanup(_ settler: Settler, secrets: Set<String>) async {
+    if let workspaces {
+      await settler.cleanup(using: WorkspaceCleanup(
+        records: records,
+        workspaces: workspaces,
+        spawner: spawner,
+        secrets: secrets,
+      ))
+    }
+  }
+
   func settlement(for id: DispatchID) -> Settler {
     Settler(
       id: id,

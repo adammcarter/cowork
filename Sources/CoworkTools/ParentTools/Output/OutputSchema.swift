@@ -17,6 +17,7 @@ enum OutputSchema {
         "enum": [
           "stdout",
           "stderr",
+          "teardown",
         ],
       ],
       "cursor": ["type": "string"],

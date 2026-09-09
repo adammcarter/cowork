@@ -4,9 +4,9 @@ enum ChildFinishSchema {
   static let value = WriteSchema.make(
     name: "finish",
     description: """
-    Record a child report; deliverables contains at most 32 objects with exactly name and
-    detail strings. Returns recorded, settled=false and outcome; reporting does not settle
-    the process.
+    Declare a durable child outcome for settlement. Deliverables contains at most 32 objects
+    with exactly name and detail strings. Returns recorded, settled=false and outcome.
+    Process completion still requires observed settlement.
     """,
     properties: [
       "outcome": [
@@ -15,6 +15,7 @@ enum ChildFinishSchema {
           "succeeded",
           "failed",
           "blocked",
+          "needs_input",
         ],
       ],
       "summary": ["type": "string"],

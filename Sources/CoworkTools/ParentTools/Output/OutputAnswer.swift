@@ -10,8 +10,10 @@ enum OutputAnswer {
     let source = try WriteArguments.choice(arguments, "source", allowed: [
       "stdout",
       "stderr",
+      "teardown",
     ])
-    let stream: WorkerStream = source == "stdout" ? .stdout : .stderr
+    guard let stream = OutputSource(rawValue: source)
+    else { throw ToolFailure(message: "invalid output source") }
     let view = try arguments.string("view") ?? "bytes"
     guard view == "bytes" || view == "text"
     else { throw ToolFailure(message: "view must be bytes or text") }
@@ -37,7 +39,7 @@ enum OutputAnswer {
   private static func render(
     _ page: OutputPage,
     id: DispatchID,
-    stream: WorkerStream,
+    stream: OutputSource,
     view: String,
     context: WriteContext,
   ) async -> ToolResult {

@@ -40,6 +40,21 @@ public actor MemoryOutputStore: KernelOutputStoring {
     enforceLiveTotal()
   }
 
+  public func readSource(
+    _ source: OutputSource,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) -> CapturedOutput {
+    if source == .teardown {
+      let chunks = await records.teardownOutput[id] ?? []
+      return await CapturedOutput(
+        bytes: chunks.reduce(Data(), +),
+        droppedBytes: 0,
+        sealed: records.read(id)?.completion != nil,
+      )
+    }
+    return read(source == .stdout ? .stdout : .stderr, of: id)
+  }
+
   public func read(_ stream: WorkerStream, of id: DispatchID) -> CapturedOutput {
     let entry = kept[id] ?? Kept()
     return CapturedOutput(

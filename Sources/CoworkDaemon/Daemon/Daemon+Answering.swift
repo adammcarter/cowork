@@ -29,7 +29,7 @@ extension Daemon {
         try? await connection.reply(SessionAnswer(request: request, result: result))
       case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve:
         await answerToolAsk(ask, from: hello, source: source, launcher: launcher, on: connection)
-      case .start, .cancel, .conversation, .conversationStatus, .showed, .followUp:
+      case .start, .cancel, .declare, .conversation, .conversationStatus, .showed, .followUp:
         await answer(ask, from: hello, source: source, through: launcher, on: connection)
       }
     }
@@ -49,7 +49,7 @@ extension Daemon {
          .backendProve,
          .status, .list, .tags, .wait:
       break
-    case .conversation, .conversationStatus, .showed, .followUp:
+    case .declare, .conversation, .conversationStatus, .showed, .followUp:
       await answerConversation(ask, from: hello, source: source, through: launcher, on: connection)
     case let .start(request, row):
       await start(request, as: row, from: hello, through: launcher, on: connection)
