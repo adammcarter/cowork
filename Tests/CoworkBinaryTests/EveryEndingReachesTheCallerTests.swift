@@ -1,0 +1,95 @@
+//: @use-case:binary.monitor.every_ending_reaches_the_caller
+import CoworkRecords
+import CoworkToolKit
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkCLI
+
+@Suite("binary.monitor.every_ending_reaches_the_caller")
+struct EveryEndingReachesTheCallerTests {
+  @Test(arguments: DispatchState.allCases.filter(\.isEnding), [true, false])
+  func `each ending is said out loud and carried into the status`(
+    state: DispatchState,
+    json: Bool,
+  ) async throws {
+    let record = Self.settled(state)
+    let source = FakeMonitor([[record]])
+    let status = try await RecordMonitor(source: source, output: source).run(
+      tokens: [record.id.value],
+      session: nil,
+      bound: nil,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: json),
+    )
+    #expect(status == (state == .succeeded ? 0 : 1))
+    let endings = try await Self.events(source).filter { $0["event"] == "ending" }
+    #expect(endings.count == 1)
+    #expect(endings.first?["state"] == .string(state.rawValue))
+  }
+
+  @Test(arguments: ["none", "state", "output", "mirror", "state,output,mirror"])
+  func `no selection a caller can make silences an ending`(include: String) async throws {
+    let record = Self.settled(.cancelled)
+    let source = FakeMonitor([[record]])
+    let status = try await RecordMonitor(source: source, output: source).run(
+      tokens: [record.id.value],
+      session: nil,
+      bound: nil,
+      every: 1,
+      rendering: MonitorRendering(include: include, json: true),
+    )
+    #expect(status == 1)
+    let endings = try await Self.events(source).filter { $0["event"] == "ending" }
+    #expect(endings.first?["state"] == "cancelled")
+  }
+
+  @Test func `an expired bound and an unresolvable token are not endings`() async throws {
+    let running = FakeMonitor([[Self.running]])
+    #expect(try await RecordMonitor(source: running, output: running).run(
+      tokens: [Self.running.id.value],
+      session: nil,
+      bound: 0,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: true),
+    ) == 75)
+    #expect(try await Self.events(running).allSatisfy { $0["event"] != "ending" })
+    let unknown = FakeMonitor([])
+    #expect(try await RecordMonitor(source: unknown, output: unknown).run(
+      tokens: ["d_00000000000000000000000009"],
+      session: nil,
+      bound: nil,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: true),
+    ) == 66)
+    #expect(try await Self.events(unknown).allSatisfy { $0["event"] != "ending" })
+  }
+}
+
+private extension EveryEndingReachesTheCallerTests {
+  /// A dispatch that has not ended: an expired bound must not read as an ending.
+  static var running: Record {
+    ToolsRig.record
+  }
+
+  static func settled(_ state: DispatchState) -> Record {
+    var record = ToolsRig.record
+    record.ending = Ending(
+      state: state,
+      at: Date(timeIntervalSince1970: 1),
+      exitStatus: state == .succeeded ? 0 : 1,
+    )
+    record.completion = Completion(at: Date(timeIntervalSince1970: 1), processObserved: true)
+    return record
+  }
+
+  static func events(_ source: FakeMonitor) async throws -> [JSON] {
+    try await source.lines.map {
+      let prefix = "monitor: "
+      let text = $0.hasPrefix(prefix) ? String($0.dropFirst(prefix.count)) : $0
+      return try JSONDecoder().decode(JSON.self, from: Data(text.utf8))
+    }
+  }
+}
+
+//: @use-case:end binary.monitor.every_ending_reaches_the_caller

@@ -23,35 +23,38 @@ public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Durati
     let include = rendering.include
     let json = rendering.json
     let mirroring = include.split(separator: ",").contains("mirror")
-    guard let ids = try await resolve(tokens) else { return 66 }
-    let start = clock.now
     let events = MonitorEvents(output: output, json: json, start: ContinuousClock().now)
+    guard let ids = try await resolve(tokens, events: events) else { return 66 }
+    let start = clock.now
     try await events.emit([
-      "event": "header",
+      "event": "notice",
       "message": "Watch to the ending; do not filter this stream.",
     ])
     var next = start
     var finished: Set<DispatchID> = []
     var failed = false
+    var header = MonitorHeader(bound: bound)
     var observations = MonitorObservations()
     var mirror = MonitorMirror()
+    var arrivals = MonitorArrivals()
     while true {
       try Task.checkCancellation()
       let records = try await source.records(session: session, ids: ids)
       for record in records where !finished.contains(record.id) {
+        try await header.state(record, events: events)
         try await mirror.follow(record, source: source, events: events, enabled: mirroring)
         if try await observations.observe(record, events: events), bound != nil {
           return 76
         }
         if record.completion != nil || record.id.isLegacy, let ending = record.ending {
           if record.id.isLegacy {
-            try await progress(record, include: include, events: events)
+            try await progress(record, include: include, events: events, arrivals: &arrivals)
           }
           try await state(record, ending: true, events: events)
           finished.insert(record.id)
           failed = failed || ending.state != .succeeded
         } else if clock.now >= next {
-          try await progress(record, include: include, events: events)
+          try await progress(record, include: include, events: events, arrivals: &arrivals)
         }
       }
       if !records.isEmpty,
@@ -69,15 +72,22 @@ public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Durati
     }
   }
 
-  private func resolve(_ tokens: [String]) async throws -> [DispatchID]? {
+  private func resolve(
+    _ tokens: [String],
+    events: MonitorEvents,
+  ) async throws -> [DispatchID]? {
     var ids: [DispatchID] = []
     for token in tokens {
       guard let id = try await source.resolve(token) else {
-        try await output
-          .line(
-            "monitor: no dispatch is indexed under this token — "
-              + "it names nothing to watch: \(escaped(token))",
-          )
+        // The token comes from a file anyone inside the records root can write,
+        // so it is stated inside a framed value in both renderings and never as
+        // a line of the monitor's own.
+        try await events.emit([
+          "event": "fault",
+          "fault": "unresolvable-token",
+          "token": .string(token),
+          "message": "no dispatch is indexed under this token — it names nothing to watch",
+        ])
         return nil
       }
       ids.append(id)
@@ -85,28 +95,18 @@ public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Durati
     return ids
   }
 
-  private func progress(_ record: Record, include: String, events: MonitorEvents) async throws {
+  private func progress(
+    _ record: Record,
+    include: String,
+    events: MonitorEvents,
+    arrivals: inout MonitorArrivals,
+  ) async throws {
     let facts = include.split(separator: ",")
     if facts.contains("state") {
       try await state(record, ending: false, events: events)
     }
     if facts.contains("output") {
-      try await observeOutput(record, events: events)
-    }
-  }
-
-  private func observeOutput(_ record: Record, events: MonitorEvents) async throws {
-    do {
-      let count = try await source.bytes(record.id)
-      try await events.emit([
-        "event": "output", "id": .string(record.id.value), "bytes": .integer(Int64(count)),
-      ])
-    } catch {
-      guard record.id.isLegacy else { throw error }
-      try await events.emit([
-        "event": "output", "id": .string(record.id.value), "available": false,
-        "reason": .string("\(error)"),
-      ])
+      try await arrivals.observe(record, source: source, events: events)
     }
   }
 
@@ -120,10 +120,6 @@ public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Durati
         ? (record.ending == nil ? "legacy live, not supervised by next"
           : "legacy terminal, unproven by next") : "native record"),
     ])
-  }
-
-  private func escaped(_ value: String) -> String {
-    String(decoding: (try? JSON.string(value).bytes()) ?? [], as: UTF8.self)
   }
 }
 

@@ -182,11 +182,15 @@ driver = "{driver}"
                 events=[json.loads(line) for line in monitor.stdout.splitlines()]
                 ending=next(x for x in events if x['event']=='ending')
                 assert ending['completed'] is False and ending['evidence']=='legacy terminal, unproven by next',ending
-                assert any(x.get('bytes')==len(payload) for x in events),events
+                counts={x['source']:(x['bytes'],x['arrivals']) for x in events
+                        if x['event']=='output' and 'arrivals' in x}
+                assert counts=={'stdout':(12,1),'stderr':(10,1)},events
+                assert sum(b for b,_ in counts.values())==len(payload),events
             assert snapshot()==before
             (output/generation).unlink()
             missing=run(['monitor',ident,'--records',str(records),'--for','0s','--emit','jsonl'])
-            assert missing.returncode==0 and b'"available":false' in missing.stdout,missing.stdout
+            assert missing.returncode==0 and b'"event":"store-fault"' in missing.stdout,missing.stdout
+            assert b'quiet' not in missing.stdout and b'no-output-yet' not in missing.stdout,missing.stdout
             record['state']=record['verdictState']='running'
             (directory/'record.json').write_text(json.dumps(record))
             assert run(['monitor',ident,'--records',str(records),'--for','0s','--include','state']).returncode==75
