@@ -1,8 +1,7 @@
-import CoworkDaemon
-import CoworkToolKit
-
 //: @use-case:tools.output.output_pages_daemon_streams
+import CoworkDaemon
 import CoworkRecords
+import CoworkToolKit
 import CoworkTools
 import CoworkTransport
 import Foundation
@@ -11,6 +10,36 @@ import TestSupport
 
 @Suite("tools.output.output_pages_daemon_streams")
 struct OutputPagesDaemonStreamsTests {
+  @Test(arguments: [
+    "text",
+    "bytes",
+  ])
+  func `turn delimiter reaches both views`(_ view: String) async throws {
+    let data = Data("READY\nAPPLE".utf8)
+    let daemon = MemoryToolDaemon()
+    await daemon.setResult(.output(OutputPage(
+      bytes: data,
+      offset: 0,
+      nextOffset: nil,
+      droppedBytes: 0,
+      sealed: false,
+    )))
+    let tool = try #require(writeTools(daemon: daemon, session: "s")
+      .first { $0.name == "dispatch_output" })
+    let result = await tool.call(arguments: [
+      "id": .string(ToolsRig.id),
+      "source": "stdout",
+      "view": .string(view),
+    ])
+    let fields = result.value["structuredContent"]
+    #expect(fields["byte-count"] == 11)
+    if view == "text" {
+      #expect(fields["text"].string == "READY\nAPPLE")
+    } else {
+      #expect(fields["content"].string.flatMap { Data(base64Encoded: $0) } == data)
+    }
+  }
+
   @Test func `preserves bytes`() async throws {
     let daemon = MemoryToolDaemon()
     let data = Data((0 ..< 256).map(UInt8.init))

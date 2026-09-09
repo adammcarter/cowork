@@ -28,7 +28,7 @@ struct RetainedOutputEndsTheTurnTests {
       capture.beginTurn()
       #expect(capture.boundaries == 0)
       _ = capture.consume(end, stream: .stdout)
-      #expect(capture.turnOutput().isEmpty)
+      #expect(capture.turnOutput() == Data([10]))
     }
   }
 
@@ -74,7 +74,7 @@ struct RetainedOutputEndsTheTurnTests {
     _ = try await rig.records.converse(rig.id, .finish(expected: 2))
     await input.closeInput()
     #expect(try await handle.settled().state == .succeeded)
-    #expect(await rig.output.read(.stdout, of: rig.id).bytes == Data("answeranswer".utf8))
+    #expect(await rig.output.read(.stdout, of: rig.id).bytes == Data("answer\nanswer".utf8))
   }
 
   @Test(arguments: [SessionProtocol.streamJSON, .mcp, .acp])

@@ -23,6 +23,7 @@ use_cases:
       - id: tools.waiting.wait_preserves_reason_and_default_bound.golden
         kind: steps
         steps:
+          - "Interactive completion renders wait.reason turn_ended with expected_turn_id and turn equal to the completed turn, preserved across Codable wire transport."
           - "Default sixty seconds; explicit fractional and zero timeout retained"
       - id: tools.waiting.wait_preserves_reason_and_default_bound.bad
         kind: steps

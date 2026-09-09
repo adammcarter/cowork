@@ -22,6 +22,8 @@ public enum Waited: Codable, Equatable, Sendable {
   /// holds its process and its context — so nothing about the record would say
   /// so, and a wait that slept on it would be the deadlock with one extra step.
   case askedItsCaller(Question)
+  /// A completed interactive turn is ready for a reply using this turn id.
+  case awaitingInput(turn: Int)
   /// The ledger has no record of this id. Refused by name rather than parked on
   /// work that will never settle, and never dressed up as an ending: a caller
   /// told its mistyped id "failed" will go looking for a worker that never

@@ -4,7 +4,8 @@ import Foundation
 
 /// One launched worker. Settlement follows consumption of the stream and any
 /// process-group stop; no producer completion can seal ahead of the follower.
-actor Run: LaunchHandle, ConversationInput {
+actor Run: LaunchHandle, ConversationInput, TurnObserving {
+  var turnObserver: (any TurnNoticing)?
   nonisolated let attachment: Attachment?
   nonisolated let id: DispatchID
   var handle: any ProcessHandle

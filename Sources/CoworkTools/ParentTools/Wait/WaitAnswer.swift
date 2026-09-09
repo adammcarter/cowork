@@ -28,6 +28,12 @@ enum WaitAnswer {
         "waits-run-out": .integer(Int64(count)),
         "seconds": .number(Double(parts.seconds) + Double(parts.attoseconds) / 1e18),
       ]
+    case let .awaitingInput(turn):
+      return [
+        "reason": "turn_ended",
+        "expected_turn_id": .integer(Int64(turn)),
+        "turn": .integer(Int64(turn)),
+      ]
     case let .askedItsCaller(question):
       return [
         "reason": "asked_its_caller",

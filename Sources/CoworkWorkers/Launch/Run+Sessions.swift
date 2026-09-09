@@ -2,6 +2,15 @@ import CoworkRecords
 import Foundation
 
 extension Run {
+  func noticeTurns(with observer: any TurnNoticing) async {
+    turnObserver = observer
+    if let record = try? await records?.read(id), record.ending == nil,
+       let journal = record.conversation, journal.phase == .awaiting
+    {
+      await observer.awaitingInput(id, turn: journal.turn)
+    }
+  }
+
   func expire(_ reason: String) async {
     guard !Task.isCancelled else { return }
     await stop(with: Ending(state: .timedOut, at: Date(), reason: reason))
@@ -19,7 +28,10 @@ extension Run {
       return
     }
     sessionTimers?.awaiting { [weak self] reason in await self?.expire(reason) }
-    do { _ = try await records?.converse(id, .awaitTurn(turn)) } catch {
+    do {
+      _ = try await records?.converse(id, .awaitTurn(turn))
+      await turnObserver?.awaitingInput(id, turn: turn)
+    } catch {
       continuationFault = .unwritable(id, "session.turn_boundary: \(error)")
       stopAfterBoundaryFailure()
     }
@@ -51,7 +63,7 @@ extension Run {
       await follower?.value
     }
     if driver.processPerTurn {
-      capture = freshCapture
+      capture.beginProcess(using: freshCapture)
     } else {
       capture.beginTurn()
     }

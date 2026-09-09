@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Concurrent calls retain their own identities and cannot cross answers"
     observable_outcomes:
+      - "An extracted READY\nAPPLE transcript retains its LF in text view and in decoded base64 byte view."
       - "Output pages sealed and live daemon-owned streams"
     host_applicability:
       - host_surface: claude.cli

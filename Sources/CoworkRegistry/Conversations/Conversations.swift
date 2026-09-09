@@ -1,7 +1,7 @@
 import CoworkRecords
 import CoworkWorkers
 
-actor Conversations: ConversationServing {
+actor Conversations: ConversationServing, TurnNoticing {
   private let records: any RecordStoring
   private var inputs: [DispatchID: any ConversationInput] = [:]
   private var transfers: [DispatchID: Task<Void, Never>] = [:]
@@ -13,9 +13,14 @@ actor Conversations: ConversationServing {
     self.records = records
   }
 
-  func attach(_ input: any ConversationInput, to id: DispatchID) {
+  func attach(_ input: any ConversationInput, to id: DispatchID) async {
     guard inputs[id] == nil else { return }
     inputs[id] = input
+    await (input as? any TurnObserving)?.noticeTurns(with: self)
+  }
+
+  func awaitingInput(_ id: DispatchID, turn: Int) async {
+    await observer?.awaitingInput(id, turn: turn)
   }
 
   func detach(_ id: DispatchID) async {
@@ -54,6 +59,8 @@ actor Conversations: ConversationServing {
           }
         }
       }
+    case .awaitTurn:
+      await observer?.awaitingInput(id, turn: journal.turn)
     case .finish:
       await input?.closeInput()
     default: break
