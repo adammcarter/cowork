@@ -71,6 +71,7 @@ actor Settler: Settling {
     _ proposed: Ending,
     outputFault: OutputStoreFailure? = nil,
     processObserved: Bool = true,
+    containment: Containment = .unchecked,
     notes: [String] = [],
   ) async {
     guard !persisting, result == nil else { return }
@@ -85,13 +86,16 @@ actor Settler: Settling {
         throw .output(outputFault)
       }
       try await seal()
-      let cleanupNotes = try await reclaim(after: recorded, processObserved: processObserved)
+      let cleanupNotes = try await reclaim(
+        after: recorded, processObserved: processObserved, containment: containment,
+      )
       do {
         try await records.complete(
           id,
           with: Completion(
             at: Date(),
             processObserved: processObserved,
+            containment: containment,
             notes: notes + cleanupNotes,
           ),
         )
@@ -120,10 +124,10 @@ actor Settler: Settling {
     await sealObserver?.sealed(id)
   }
 
-  /// The home, the launch files and the workspace, and what had to be said
-  /// about any of them.
+  /// The home, the launch files and the workspace — which containment may hold
+  /// back, and says so in its notes.
   private func reclaim(
-    after ending: Ending, processObserved: Bool,
+    after ending: Ending, processObserved: Bool, containment: Containment,
   ) async throws(SettlementFault) -> [String] {
     var notes: [String]
     do {
@@ -136,7 +140,7 @@ actor Settler: Settling {
     }
     do {
       notes += try await workspaceCleanup?.clean(
-        id, ending: ending, processObserved: processObserved,
+        id, ending: ending, processObserved: processObserved, containment: containment,
       ) ?? []
     } catch { throw SettlementFault.cleanup("\(error)") }
     return notes

@@ -30,6 +30,9 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
   var stopping: Task<Void, Never>?
   var outputFault: OutputStoreFailure?
   var stopFailed = false
+  /// The one survey this run owes, kept so a second settlement path cannot
+  /// scan the world again and disagree with the answer already given.
+  var contained: Containment?
 
   init(
     id: DispatchID,
@@ -173,9 +176,23 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
       await settler.settle(
         ending,
         outputFault: outputFault,
+        containment: surveyed(),
         notes: notes,
       )
     }
+  }
+
+  /// The survivor survey, run once per ending and always after the group has
+  /// been signalled — a natural exit kills the group before the ending is
+  /// published, and a stop kills it before returning. `clean` is only ever what
+  /// this answered.
+  func surveyed() async -> Containment {
+    if let contained {
+      return contained
+    }
+    let verdict = await handle.contained(for: id)
+    contained = verdict
+    return verdict
   }
 
   func append(_ data: Data, to stream: WorkerStream) async {
@@ -262,6 +279,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
     await settler.settle(
       ending,
       outputFault: outputFault,
+      containment: surveyed(),
       notes: notes,
     )
   }

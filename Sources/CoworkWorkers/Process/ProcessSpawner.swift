@@ -7,7 +7,18 @@ import Foundation
 /// cannot block the spawn. Each stream has a suspending reader and a bounded output
 /// queue. The ending follows EOF or the 250 ms post-exit drain allowance.
 public struct ProcessSpawner: ProcessSpawning {
-  public init() {}
+  let surveying: any ContainmentSurveying
+  let identifying: any ProcessIdentifying
+
+  public init(
+    surveying: any ContainmentSurveying = ContainmentSurvey(
+      discovery: SystemProcessDiscovery(),
+    ),
+    identifying: any ProcessIdentifying = SystemProcessIdentity(),
+  ) {
+    self.surveying = surveying
+    self.identifying = identifying
+  }
 
   public func spawn(_ spec: ProcessSpec) async throws(SpawnFailure) -> any ProcessHandle {
     guard FileManager.default.isExecutableFile(atPath: spec.executable) else {
@@ -23,7 +34,7 @@ public struct ProcessSpawner: ProcessSpawning {
       if let streams = spec.kernelStreams {
         return try DetachedProcess(spec, streams: streams)
       }
-      return try await RunningProcess(spec)
+      return try await RunningProcess(spec, surveying: surveying, identifying: identifying)
     } catch {
       throw .failed("\(error)")
     }

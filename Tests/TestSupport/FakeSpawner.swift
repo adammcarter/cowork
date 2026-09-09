@@ -15,6 +15,10 @@ public actor FakeSpawner: ProcessSpawning {
     public var lingers: Duration
     /// Refuse the spawn itself, as a program that is not there would.
     public var refusal: SpawnFailure?
+    /// What the survivor survey finds in this scripted world. `clean` by
+    /// default — a scripted process leaves nothing behind unless the script
+    /// says it does.
+    public var containment: Containment
 
     public init(
       stdout: Data = Data(),
@@ -22,12 +26,14 @@ public actor FakeSpawner: ProcessSpawning {
       ending: ProcessEvent = .exited(0),
       lingers: Duration = .zero,
       refusal: SpawnFailure? = nil,
+      containment: Containment = .clean,
     ) {
       self.stdout = stdout
       self.stderr = stderr
       self.ending = ending
       self.lingers = lingers
       self.refusal = refusal
+      self.containment = containment
     }
   }
 

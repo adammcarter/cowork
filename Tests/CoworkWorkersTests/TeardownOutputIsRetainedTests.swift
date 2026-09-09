@@ -37,6 +37,7 @@ struct TeardownOutputIsRetainedTests {
       record.id,
       ending: Ending(state: .succeeded, at: Date()),
       processObserved: true,
+      containment: .clean,
     )
     #expect(notes.contains("teardown hook exit: 7"))
     let dir = root.appending(path: "dispatches/" + record.id.value)
