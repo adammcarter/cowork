@@ -18,6 +18,13 @@ public enum SessionAsk: Sendable, Codable {
   /// Stop one of this session's own workers. A session may not cancel work it
   /// did not start.
   case cancel(DispatchID)
+  /// Correlated variants leave the original Codable cases unchanged.
+  case startCorrelated(request: String, launch: LaunchRequest, row: String)
+  case cancelCorrelated(request: String, id: DispatchID)
+  case output(request: String, id: DispatchID, stream: WorkerStream, offset: Int?, limit: Int)
+  case backends(request: String, backend: String?)
+  case backendModels(request: String, backend: String?)
+  case backendProve(request: String, backend: String)
   case status(request: String, id: String)
   case wait(request: String, id: String, milliseconds: Int64)
   case list(request: String, filter: LedgerFilter, token: String?, offset: Int?, limit: Int)

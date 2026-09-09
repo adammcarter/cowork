@@ -17,6 +17,7 @@ enum RegistryDiagnostics {
       .listed(token: token, records: records, nextOffset: next, refusals: refusals.map(bound))
     case let .tags(tags, refusals):
       .tags(tags, refusals: refusals.map(bound))
+    case let .unavailable(message): .unavailable(ClientExcerpt.of(message))
     case let .malformed(message):
       .malformed(ClientExcerpt.of(message))
     default: result

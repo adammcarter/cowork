@@ -45,7 +45,7 @@ public struct Daemon: Sendable {
   private let wall: any WallClock
   private let lastGood: LastGood
   let records: any RecordStoring
-  private var output: any OutputStoring
+  var output: any OutputStoring
   private let suppliedOutput: Bool
   private let launchers: (any LauncherMaking)?
   private let credentialFile: any CredentialSource
@@ -424,6 +424,21 @@ extension Daemon {
     let launcher = await making.launcher(
       for: source, credentials: credentials(for: hello),
     )
+    await serveRequests(connection, hello: hello, launcher: launcher, source: source)
+    /// **THE SESSION HUNG UP, AND ITS WORKERS STAY.** The process is still
+    /// running, still holding the pipes, and a reconnect is a hang-up followed
+    /// by a new connection from the same place. Ending the work on hang-up is
+    /// the one thing the daemon was built to make unnecessary.
+    await attachments.detach(session)
+    await connection.close()
+  }
+
+  private func serveRequests(
+    _ connection: any SessionConnection,
+    hello: SessionHello,
+    launcher: any Launching,
+    source: any ConfigurationDescribing,
+  ) async {
     let registry: any RegistryAnswering = RegistryReader(
       ledger: ledger(records: records),
       waits: waits,
@@ -433,18 +448,14 @@ extension Daemon {
       switch ask {
       case .status, .list, .tags, .wait:
         await pending.start(ask, through: registry, on: connection)
+      case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve:
+        await answerToolAsk(ask, from: hello, source: source, launcher: launcher, on: connection)
       case .start, .cancel, .conversation, .conversationStatus, .showed, .followUp:
         await answer(ask, from: hello, through: launcher, on: connection)
       }
     }
     await pending.close()
     await registry.close()
-    /// **THE SESSION HUNG UP, AND ITS WORKERS STAY.** The process is still
-    /// running, still holding the pipes, and a reconnect is a hang-up followed
-    /// by a new connection from the same place. Ending the work on hang-up is
-    /// the one thing the daemon was built to make unnecessary.
-    await attachments.detach(session)
-    await connection.close()
   }
 
   /// **A DIFFERENT BUILD MEANS THIS DAEMON IS THE OLD ONE** — but only one
@@ -496,7 +507,8 @@ extension Daemon {
     on connection: any SessionConnection,
   ) async {
     switch ask {
-    case .status, .list, .tags, .wait:
+    case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve,
+         .status, .list, .tags, .wait:
       break
     case .conversation, .conversationStatus, .showed, .followUp:
       await answerConversation(ask, from: hello, through: launcher, on: connection)

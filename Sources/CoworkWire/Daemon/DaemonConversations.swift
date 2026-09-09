@@ -48,7 +48,8 @@ extension Daemon {
       ))
     case let .followUp(_, predecessor, launch):
       let next = try await records.followUp(predecessor, request: launch)
-      guard await start(next.request, as: next.row, from: hello, through: launcher, on: connection)
+      let launchReply = LaunchReplyConnection()
+      guard await start(next.request, as: next.row, from: hello, through: launcher, on: launchReply)
       else { throw .launchRefused }
       return .followedUp(next.request.id)
     default: throw .invalidInput

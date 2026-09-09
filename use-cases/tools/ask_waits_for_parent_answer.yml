@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.child
+  name: "child"
+  summary: "Ask parent publishes once and waits for its exact answer"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.child.ask_waits_for_parent_answer
+    title: "Ask parent publishes once and waits for its exact answer"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, child]
+    actor: "An attached MCP client"
+    intent: "Ask parent publishes once and waits for its exact answer"
+    preconditions:
+      - "One tool registry and daemon connection."
+    trigger: "The client invokes the tool."
+    scenarios:
+      - id: tools.child.ask_waits_for_parent_answer.golden
+        kind: steps
+        steps:
+          - "Question is journalled and answer returned only after parent response"
+      - id: tools.child.ask_waits_for_parent_answer.bad
+        kind: steps
+        steps:
+          - "Cancellation retains question and same-text retry rejoins it"
+      - id: tools.child.ask_waits_for_parent_answer.edge
+        kind: steps
+        steps:
+          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+      - id: tools.child.ask_waits_for_parent_answer.stress
+        kind: steps
+        steps:
+          - "Concurrent calls retain their own identities and cannot cross answers"
+    observable_outcomes:
+      - "Ask parent publishes once and waits for its exact answer"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

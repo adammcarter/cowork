@@ -2,7 +2,18 @@
 public struct ToolResult: Sendable {
   public let value: JSON
   public init(fields: JSON) {
-    let bounded = Excerpt.bound(fields)
+    self.init(fields: fields, payloadKey: nil, payload: nil)
+  }
+
+  init(fields: JSON, payloadKey: String?, payload: String?) {
+    var bounded = Excerpt.bound(fields)
+    if let payloadKey, let payload, var object = bounded.object {
+      object[payloadKey] = .string(payload)
+      if payloadKey == "bytes" {
+        object["content"] = .string(payload)
+      }
+      bounded = .object(object)
+    }
     let candidate: JSON = [
       "content": [["type": "text", "text": .string(Self.text(bounded))]],
       "structuredContent": bounded,

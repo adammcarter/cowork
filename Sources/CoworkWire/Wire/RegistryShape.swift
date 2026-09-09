@@ -59,6 +59,16 @@ enum RegistryShape {
         "request",
         "filter",
       ]
+    default: try toolFields(verb)
+    }
+  }
+
+  private static func toolFields(_ verb: String) throws -> Set<String> {
+    switch verb {
+    case "startCorrelated": ["request", "launch", "row"]
+    case "cancelCorrelated": ["request", "id"]
+    case "output": ["request", "id", "stream", "offset", "limit"]
+    case "backends", "backendModels", "backendProve": ["request", "backend"]
     default: throw CocoaError(.coderReadCorrupt)
     }
   }

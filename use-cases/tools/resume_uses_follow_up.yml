@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.resume
+  name: "resume"
+  summary: "Resume mints a fresh dispatch through followUp"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.resume.resume_uses_follow_up
+    title: "Resume mints a fresh dispatch through followUp"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, resume]
+    actor: "An attached MCP client"
+    intent: "Resume mints a fresh dispatch through followUp"
+    preconditions:
+      - "One tool registry and daemon connection."
+    trigger: "The client invokes the tool."
+    scenarios:
+      - id: tools.resume.resume_uses_follow_up.golden
+        kind: steps
+        steps:
+          - "Predecessor, task and intent reach followUp without restarting the predecessor"
+      - id: tools.resume.resume_uses_follow_up.bad
+        kind: steps
+        steps:
+          - "Changed-backend acknowledgement and unretained inheritance are explicitly unsupported"
+      - id: tools.resume.resume_uses_follow_up.edge
+        kind: steps
+        steps:
+          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+      - id: tools.resume.resume_uses_follow_up.stress
+        kind: steps
+        steps:
+          - "Concurrent calls retain their own identities and cannot cross answers"
+    observable_outcomes:
+      - "Resume mints a fresh dispatch through followUp"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

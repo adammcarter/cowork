@@ -1,0 +1,22 @@
+enum WriteSchema {
+  static func make(name: String, properties: JSON, required: JSON) -> JSON {
+    [
+      "name": .string(name),
+      "description": .string("Cowork " + name + " through the attached daemon."),
+      "inputSchema": [
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": false,
+      ],
+      "outputSchema": ["type": "object"],
+      "annotations": [
+        "readOnlyHint": .bool(name == "backend_list" || name == "dispatch_output"),
+        "destructiveHint": .bool(name == "dispatch_cancel" || name ==
+          "dispatch_finish"),
+        "idempotentHint": false,
+        "openWorldHint": true,
+      ],
+    ]
+  }
+}

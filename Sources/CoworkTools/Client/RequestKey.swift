@@ -9,6 +9,9 @@ enum RequestKey {
            _,
          ),
          let .showed(request, _, _), let .followUp(request, _, _): request
+    case let .startCorrelated(request, _, _), let .cancelCorrelated(request, _),
+         let .output(request, _, _, _, _), let .backends(request, _),
+         let .backendModels(request, _), let .backendProve(request, _): request
     case .start, .cancel: nil
     }
   }

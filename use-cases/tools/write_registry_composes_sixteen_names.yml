@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.discovery
+  name: "discovery"
+  summary: "Read and write registries compose the sixteen static names"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.discovery.write_registry_composes_sixteen_names
+    title: "Read and write registries compose the sixteen static names"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, discovery]
+    actor: "An attached MCP client"
+    intent: "Read and write registries compose the sixteen static names"
+    preconditions:
+      - "One tool registry and daemon connection."
+    trigger: "The client invokes the tool."
+    scenarios:
+      - id: tools.discovery.write_registry_composes_sixteen_names.golden
+        kind: steps
+        steps:
+          - "Nine parent/utility additions and three child tools expose closed schemas"
+      - id: tools.discovery.write_registry_composes_sixteen_names.bad
+        kind: steps
+        steps:
+          - "Child identity comes from supplied environment and never a tool argument"
+      - id: tools.discovery.write_registry_composes_sixteen_names.edge
+        kind: steps
+        steps:
+          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+      - id: tools.discovery.write_registry_composes_sixteen_names.stress
+        kind: steps
+        steps:
+          - "Concurrent calls retain their own identities and cannot cross answers"
+    observable_outcomes:
+      - "Read and write registries compose the sixteen static names"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
