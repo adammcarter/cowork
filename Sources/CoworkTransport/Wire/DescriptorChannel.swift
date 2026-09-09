@@ -21,14 +21,29 @@ public actor DescriptorChannel: ByteChannel {
   /// Measured 2026-09-07. Checked after every wake, before every read.
   private let identity: SocketIdentity
   private var reading: Task<Void, Never>?
-  private var arriving: AsyncStream<[UInt8]>.Continuation?
+  private let inboundBudget: Int
+  private var queued: [[UInt8]] = []
+  public private(set) var queuedByteCount = 0
+  public private(set) var peakQueuedByteCount = 0
+  private var capacity: CheckedContinuation<Void, Never>?
+  private var consumer: CheckedContinuation<[UInt8]?, Never>?
+  private var ended = false
+  private var admission: (@Sendable () async -> Void)?
   private var letGone = false
   private var releasing: Task<Void, Never>?
   /// True until a reader starts, and again once it has left the descriptor.
   private var readerStopped = true
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
 
-  public init(descriptor: Int32, owning owned: Bool = false, readiness: Readiness = .shared) {
+  public init(
+    descriptor: Int32,
+    owning owned: Bool = false,
+    readiness: Readiness = .shared,
+    inboundBudget: Int = 1024 * 1024,
+    admissionComplete: (@Sendable () async -> Void)? = nil,
+  ) {
+    self.inboundBudget = max(1, inboundBudget)
+    admission = admissionComplete
     self.descriptor = descriptor
     self.owned = owned
     self.readiness = readiness
@@ -51,18 +66,55 @@ public actor DescriptorChannel: ByteChannel {
   }
 
   public func bytes() -> AsyncStream<[UInt8]> {
-    let (stream, continuation) = AsyncStream<[UInt8]>.makeStream()
-    guard !letGone, reading == nil else {
-      continuation.finish()
-      return stream
-    }
-    arriving = continuation
+    guard !letGone, reading == nil else { return AsyncStream { $0.finish() } }
     readerStopped = false
-    reading = Task { [descriptor, readiness, waiter] in
-      await Self.read(descriptor, identity, waitingOn: readiness, as: waiter, into: continuation)
-      self.readerLeft()
+    reading = Task {
+      await read()
+      endInput()
+      readerLeft()
     }
-    return stream
+    return AsyncStream(unfolding: { await self.nextBytes() }, onCancel: {
+      Task { await self.letGo() }
+    })
+  }
+
+  public func admissionComplete() async {
+    let release = admission
+    admission = nil
+    await release?()
+  }
+
+  private func nextBytes() async -> [UInt8]? {
+    if !queued.isEmpty {
+      let bytes = queued.removeFirst()
+      queuedByteCount -= bytes.count
+      if queuedByteCount <= inboundBudget / 2 {
+        capacity?.resume()
+        capacity = nil
+      }
+      return bytes
+    }
+    guard !ended else { return nil }
+    return await withCheckedContinuation { consumer = $0 }
+  }
+
+  private func endInput() {
+    ended = true
+    consumer?.resume(returning: nil)
+    consumer = nil
+    capacity?.resume()
+    capacity = nil
+  }
+
+  private func deliver(_ bytes: [UInt8]) {
+    if let consumer {
+      self.consumer = nil
+      consumer.resume(returning: bytes)
+    } else {
+      queued.append(bytes)
+      queuedByteCount += bytes.count
+      peakQueuedByteCount = max(peakQueuedByteCount, queuedByteCount)
+    }
   }
 
   public func push(_ bytes: ArraySlice<UInt8>) throws(WireFault) -> Int {
@@ -97,6 +149,7 @@ public actor DescriptorChannel: ByteChannel {
       return
     }
     letGone = true
+    endInput()
     let release = Task { await finishRelease() }
     releasing = release
     await release.value
@@ -111,8 +164,7 @@ public actor DescriptorChannel: ByteChannel {
     await readiness.forget(waiter)
     await readerToLeave()
     await readiness.release(waiter)
-    arriving?.finish()
-    arriving = nil
+    await admissionComplete()
     /// Closed ONCE, and only when it was ours: a second close hands back a
     /// number that may since have been given out again, and shuts somebody
     /// else's connection.
@@ -140,30 +192,26 @@ public actor DescriptorChannel: ByteChannel {
 
   /// Complete arrivals, in whatever sizes the kernel gives them, until the far
   /// end hangs up or this channel is let go.
-  private static func read(
-    _ descriptor: Int32,
-    _ identity: SocketIdentity,
-    waitingOn readiness: Readiness,
-    as waiter: Waiter,
-    into continuation: AsyncStream<[UInt8]>.Continuation,
-  ) async {
-    var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-    let room = buffer.count
-    while true {
-      /// Still ours? A descriptor closed under us reads as somebody else's
-      /// socket or as nothing, and either way this reader is finished.
-      guard identity.still(describes: descriptor) else { break }
-      let read = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, room) }
-      if read == 0 {
-        break // the session hung up
+  private func read() async {
+    var buffer = [UInt8](repeating: 0, count: min(64 * 1024, inboundBudget))
+    while !letGone {
+      if queuedByteCount == inboundBudget {
+        await withCheckedContinuation { capacity = $0 }
+        guard !letGone else { break }
+        guard await readiness.readable(descriptor, as: waiter) == .ready else { break }
       }
-      if read > 0 {
-        continuation.yield(Array(buffer[..<read]))
+      guard !letGone, identity.still(describes: descriptor) else { break }
+      let room = min(buffer.count, inboundBudget - queuedByteCount)
+      let count = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, room) }
+      if count == 0 {
+        break
+      }
+      if count > 0 {
+        deliver(Array(buffer[..<count]))
         continue
       }
       guard errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR else { break }
       guard await readiness.readable(descriptor, as: waiter) == .ready else { break }
     }
-    continuation.finish()
   }
 }

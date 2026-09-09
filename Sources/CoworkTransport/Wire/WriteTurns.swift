@@ -1,37 +1,53 @@
-/// `Serialising` as turns: whoever asks next waits for whoever is writing now.
-///
-/// An actor holds the queue of those waiting; the turn itself is held by the
-/// TASK, across every suspension its write makes, and handed on only when the
-/// write is whole. Nothing blocks and no thread is spent: a hundred writers
-/// waiting their turn are a hundred parked continuations.
+import Foundation
+
+/// One writer owns its turn across every short write and readiness suspension.
+/// Waiting turns contain no encoded frames. Cancellation removes a parked turn.
 public actor WriteTurns: Serialising {
   private var busy = false
-  private var queued: [CheckedContinuation<Void, Never>] = []
+  private var order: [UUID] = []
+  private var queued: [UUID: CheckedContinuation<Bool, Never>] = [:]
+
+  public var waitingCount: Int {
+    queued.count
+  }
 
   public init() {}
 
   public func inOrder(_ work: @escaping @Sendable () async -> WireFault?) async -> WireFault? {
-    await take()
-    let said = await work()
+    guard await take() else { return .theWireHasBeenLetGo }
+    let said = Task.isCancelled ? WireFault.theWireHasBeenLetGo : await work()
     give()
     return said
   }
 
-  private func take() async {
+  private func take() async -> Bool {
+    guard !Task.isCancelled else { return false }
     guard busy else {
       busy = true
-      return
+      return true
     }
-    await withCheckedContinuation { queued.append($0) }
+    let id = UUID()
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation {
+        order.append(id)
+        queued[id] = $0
+      }
+    } onCancel: {
+      Task { await self.cancel(id) }
+    }
   }
 
-  /// Hands the turn straight to the next in line, so `busy` stays true and
-  /// nobody arriving in between can jump the queue.
+  private func cancel(_ id: UUID) {
+    order.removeAll { $0 == id }
+    queued.removeValue(forKey: id)?.resume(returning: false)
+  }
+
   private func give() {
-    guard !queued.isEmpty else {
+    guard !order.isEmpty else {
       busy = false
       return
     }
-    queued.removeFirst().resume()
+    let id = order.removeFirst()
+    queued.removeValue(forKey: id)?.resume(returning: true)
   }
 }

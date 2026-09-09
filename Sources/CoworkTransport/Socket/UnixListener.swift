@@ -15,6 +15,8 @@ public actor UnixListener: Listening {
   private let clock: any Clock<Duration>
   private let calls: any SocketAccepting
   private let peers: any PeerIdentifying
+  private let admissionLimit: Int
+  public private(set) var pendingAdmissionCount = 0
   public private(set) var refusedConnectionCount = 0
   public private(set) var connectionRefusal: SocketRefusal?
   public private(set) var refusal: SocketRefusal?
@@ -32,7 +34,9 @@ public actor UnixListener: Listening {
     clock: any Clock<Duration> = ContinuousClock(),
     accepting: any SocketAccepting = KernelAccept(),
     identifying peers: any PeerIdentifying = KernelPeerIdentity(),
+    admissionLimit: Int = 256,
   ) {
+    self.admissionLimit = max(0, admissionLimit)
     self.readiness = readiness
     self.clock = clock
     calls = accepting
@@ -91,7 +95,9 @@ public actor UnixListener: Listening {
   }
 
   public func connections() -> AsyncStream<any ByteChannel> {
-    let (stream, continuation) = AsyncStream<any ByteChannel>.makeStream()
+    let (stream, continuation) = AsyncStream<any ByteChannel>.makeStream(
+      bufferingPolicy: .bufferingOldest(admissionLimit),
+    )
     guard !letGone, let listener = descriptor, accepting == nil else {
       continuation.finish()
       return stream
@@ -187,6 +193,39 @@ public actor UnixListener: Listening {
     return false
   }
 
+  private func admitted() {
+    pendingAdmissionCount -= 1
+  }
+
+  private func enqueue(
+    _ arrived: Int32,
+    into continuation: AsyncStream<any ByteChannel>.Continuation,
+  ) async {
+    guard pendingAdmissionCount < admissionLimit else {
+      close(arrived)
+      refusedConnectionCount += 1
+      connectionRefusal = .theAdmissionQueueIsFull(
+        limit: admissionLimit, count: refusedConnectionCount,
+      )
+      return
+    }
+    pendingAdmissionCount += 1
+    let channel = DescriptorChannel(
+      descriptor: arrived,
+      owning: true,
+      readiness: readiness,
+      admissionComplete: { await self.admitted() },
+    )
+    switch continuation.yield(channel) {
+    case .enqueued:
+      break
+    case .dropped, .terminated:
+      await channel.letGo()
+    @unknown default:
+      await channel.letGo()
+    }
+  }
+
   /// Connections as the kernel hands them over, until the way in is let go.
   private func accept(
     _ listener: Int32,
@@ -198,11 +237,7 @@ public actor UnixListener: Listening {
         guard admit(arrived) else { continue }
         /// OWNED: a daemon closes the connections it accepted, or it runs out
         /// of descriptors after a few hundred sessions.
-        continuation.yield(DescriptorChannel(
-          descriptor: arrived,
-          owning: true,
-          readiness: readiness,
-        ))
+        await enqueue(arrived, into: continuation)
         continue
       }
       guard case let .failed(code) = result else { continue }

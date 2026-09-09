@@ -17,8 +17,30 @@ public actor SocketSession: SessionConnection {
   private let clock: any Clock<Duration>
   private let writeDeadline: Duration
   private let helloDeadline: Duration
+  private let frameLimit: Int
+  private var frameCapacity: CheckedContinuation<Void, Never>?
+  public private(set) var peakPendingFrameCount = 0
+  private var asksClaimed = false
+  private var decoded: [(ask: SessionAsk, bytes: Int)] = []
+  private var askConsumer: CheckedContinuation<SessionAsk?, Never>?
+  private var asksEnded = false
+  private var closed = false
+  private var heldFrames = 0
+  public var pendingFrameBytes: Int {
+    decoded.reduce(0) { $0 + $1.bytes } + arrived.reduce(0) { bytes, frame in
+      switch frame {
+      case let .message(line): bytes + line.utf8.count
+      case let .refused(refusal): bytes + refusal.description.utf8.count
+      }
+    }
+  }
+
+  var readerPausedForFrames: Bool {
+    frameCapacity != nil
+  }
+
   var pendingFrameCount: Int {
-    arrived.count
+    heldFrames
   }
 
   private let channel: any ByteChannel
@@ -38,12 +60,15 @@ public actor SocketSession: SessionConnection {
     clock: any Clock<Duration> = ContinuousClock(),
     writeDeadline: Duration = .seconds(10),
     helloDeadline: Duration = .seconds(30),
+    frameLimit: Int = 64,
+    outboundBudget: Int = 4 * 1024 * 1024,
   ) {
+    self.frameLimit = max(1, frameLimit)
     self.channel = channel
     self.clock = clock
     self.writeDeadline = writeDeadline
     self.helloDeadline = helloDeadline
-    wire = ConnectionWire(over: channel, through: writes)
+    wire = ConnectionWire(over: channel, through: writes, outboundBudget: outboundBudget)
   }
 
   /// The first line, and nothing derived from THIS process: its pid, working
@@ -72,16 +97,19 @@ public actor SocketSession: SessionConnection {
       await releaseChannel()
       return
     }
+    if case .serving = greeting {
+      await channel.admissionComplete()
+    }
     startReading()
     let clock = clock
     let deadline = expire(after: writeDeadline, on: clock)
     defer { deadline.cancel() }
     sending += 1
     defer { sending -= 1 }
-    guard let said = try? coder.encode(greeting) else { return }
+    let coder = coder
     /// Nothing is done about a greeting that will not go out: the only thing
     /// it could have said is that this connection is over, and it is.
-    try? await wire.send(said)
+    try? await wire.send { try? coder.encode(greeting) }
   }
 
   public func reply(_ answer: SessionAnswer) async throws(WireFault) {
@@ -91,35 +119,68 @@ public actor SocketSession: SessionConnection {
     defer { deadline.cancel() }
     sending += 1
     defer { sending -= 1 }
-    guard let bytes = try? coder.encode(answer) else { throw .theWireHasBeenLetGo }
-    try await wire.send(bytes)
+    let coder = coder
+    try await wire.send { try? coder.encode(answer) }
   }
 
   public func asks() async -> AsyncStream<SessionAsk> {
-    let (stream, continuation) = AsyncStream<SessionAsk>.makeStream()
-    Task {
-      while let framed = await next() {
-        switch framed {
-        case let .message(line):
-          guard let ask = try? coder.decode(SessionAsk.self, from: line) else {
-            /// REFUSING A LINE IS NEVER REFUSING THE CONNECTION. A session that
-            /// sends one bad message still has an hour-long worker running.
-            await refuse(.notSomethingCoworkSays(line), request: RegistryShape.request(in: line))
-            continue
-          }
-          continuation.yield(ask)
-        case let .refused(refusal):
-          await refuse(refusal)
-        }
-      }
-      continuation.finish()
+    guard !asksClaimed else { return AsyncStream { $0.finish() } }
+    asksClaimed = true
+    startReading()
+    Task { await decodeAsks() }
+    return AsyncStream(unfolding: { await self.nextAsk() }, onCancel: {
+      Task { await self.close() }
+    })
+  }
+
+  private func nextAsk() async -> SessionAsk? {
+    if !decoded.isEmpty {
+      let value = decoded.removeFirst()
+      consumedFrame()
+      return value.ask
     }
-    return stream
+    guard !asksEnded else { return nil }
+    return await withCheckedContinuation { askConsumer = $0 }
+  }
+
+  /// Frame credits transfer to decoded asks, and return only at consumption.
+  /// Malformed input is still refused eagerly, even before the first next().
+  private func decodeAsks() async {
+    while let framed = await next(consuming: false) {
+      guard !closed else { break }
+      switch framed {
+      case let .message(line):
+        if let ask = try? coder.decode(SessionAsk.self, from: line) {
+          if let consumer = askConsumer {
+            askConsumer = nil
+            consumedFrame()
+            consumer.resume(returning: ask)
+          } else {
+            decoded.append((ask, line.utf8.count))
+          }
+        } else {
+          consumedFrame()
+          await refuse(.notSomethingCoworkSays(line), request: RegistryShape.request(in: line))
+        }
+      case let .refused(refusal):
+        consumedFrame()
+        await refuse(refusal)
+      }
+    }
+    asksEnded = true
+    askConsumer?.resume(returning: nil)
+    askConsumer = nil
   }
 
   public func close() async {
+    closed = true
     hangUp()
     arrived.removeAll(keepingCapacity: false)
+    decoded.removeAll(keepingCapacity: false)
+    heldFrames = 0
+    asksEnded = true
+    askConsumer?.resume(returning: nil)
+    askConsumer = nil
     await releaseChannel()
   }
 
@@ -137,15 +198,28 @@ public actor SocketSession: SessionConnection {
 
   /// The next thing this connection said, whole — from ONE reader, so the
   /// hello and the asks that follow it read the same stream in order.
-  private func next() async -> Framed? {
+  private func next(consuming: Bool = true) async -> Framed? {
     startReading()
+    let framed: Framed?
     if !arrived.isEmpty {
-      return arrived.removeFirst()
-    }
-    if hungUp {
+      framed = arrived.removeFirst()
+    } else if hungUp {
       return nil
+    } else {
+      framed = await withCheckedContinuation { asking = $0 }
     }
-    return await withCheckedContinuation { asking = $0 }
+    if consuming, framed != nil {
+      consumedFrame()
+    }
+    return framed
+  }
+
+  private func consumedFrame() {
+    heldFrames = max(0, heldFrames - 1)
+    if heldFrames <= frameLimit / 2 {
+      frameCapacity?.resume()
+      frameCapacity = nil
+    }
   }
 
   private func startReading() {
@@ -155,8 +229,17 @@ public actor SocketSession: SessionConnection {
       var frames = LineFrames()
       for await chunk in await channel.bytes() {
         guard !hungUp else { break }
-        for said in frames.take(chunk) {
-          deliver(said)
+        var start = chunk.startIndex
+        while start < chunk.endIndex, !hungUp {
+          while heldFrames >= frameLimit, !hungUp {
+            await withCheckedContinuation { frameCapacity = $0 }
+          }
+          guard !hungUp else { break }
+          let end = chunk[start...].firstIndex(of: 10).map { $0 + 1 } ?? chunk.endIndex
+          for said in frames.take(chunk[start ..< end]) {
+            deliver(said)
+          }
+          start = end
         }
       }
       /// A partial message left unfinished at the hang-up is never delivered.
@@ -181,6 +264,8 @@ public actor SocketSession: SessionConnection {
   }
 
   private func deliver(_ said: Framed) {
+    heldFrames += 1
+    peakPendingFrameCount = max(peakPendingFrameCount, heldFrames)
     guard let asking else {
       arrived.append(said)
       return
@@ -191,6 +276,8 @@ public actor SocketSession: SessionConnection {
 
   private func hangUp() {
     hungUp = true
+    frameCapacity?.resume()
+    frameCapacity = nil
     guard let asking else { return }
     self.asking = nil
     asking.resume(returning: nil)
