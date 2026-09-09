@@ -1,0 +1,10 @@
+gate: /Users/adamcarter/repos/cowork-debt-ledger
+  ok       build                    3s
+  ok       format                   0s
+  ok       lint                     0s
+  ok       shape                    3s
+  ok       tests (with soak)       62s
+  ok       use-cases validate       0s
+  ok       use-cases scan           1s
+
+gate: green

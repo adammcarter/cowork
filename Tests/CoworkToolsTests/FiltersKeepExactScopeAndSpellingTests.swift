@@ -17,6 +17,8 @@ struct FiltersKeepExactScopeAndSpellingTests {
     _ = await rig.call("dispatch_list", arguments: [
       "scope": JSON.string(scope), "backend": "", "tag": "é", "state": "running",
       "id": JSON.string(ToolsRig.id),
+      "task": "Straße",
+      "workspace": .null,
     ])
     let filters = await rig.daemon.filters
     #expect(filters.count == 1)
@@ -24,13 +26,20 @@ struct FiltersKeepExactScopeAndSpellingTests {
     #expect(filters.first?.tag?.utf8.elementsEqual("é".utf8) == true)
     #expect(filters.first?.session == (scope == "session" ? "session-one" : nil))
     #expect(filters.first?.state == .running)
+    #expect(filters.first?.task == "Straße")
+    if case .none? = filters.first?.workspace {} else {
+      Issue.record("null workspace was lost")
+    }
     await rig.close()
   }
 
   @Test(arguments: [
     JSON.object([:]),
     ["scope": "GLOBAL"],
-    ["scope": "global", "state": "imaginary"]
+    ["scope": "global", "state": "imaginary"],
+    ["scope": "global", "task": ""],
+    ["scope": "global", "task": .string(String(repeating: "a", count: 2049))],
+    ["scope": "global", "workspace": 1],
   ])
   func `invalid filters`(args: JSON) async {
     let rig = ToolsRig()

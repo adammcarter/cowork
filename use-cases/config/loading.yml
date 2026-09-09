@@ -396,6 +396,7 @@ use_cases:
         steps:
           - "Int.max loads without conversion overflow; all negative keys are reported together."
     observable_outcomes:
+      - "Nonnegative live_mirror_bytes_per_source and live_mirror_bytes_total refuse by name: native monitor follows transcripts without a mirror store (decision 11)."
       - "Each negative value is refused at retention.<key>; zero remains a valid zero-byte ceiling."
     host_applicability:
       - host_surface: claude.cli

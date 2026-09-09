@@ -5,11 +5,14 @@ import Foundation
 struct OutputLedger: Codable, Equatable {
   static let maximumCount = (1 << 53) - 1
   var dropped: [String: Int] = [:]
+  var redactions: [String: Int]?
+  var generation: String?
+  var flushed: [String: Bool]?
   var sealedAt: Date?
   var sealedBytes: Int?
 
   func validate(_ id: DispatchID) throws(OutputStoreFailure) {
-    var counts = Array(dropped.values)
+    var counts = Array(dropped.values) + Array((redactions ?? [:]).values)
     if let sealedBytes {
       counts.append(sealedBytes)
     }

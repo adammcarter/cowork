@@ -3,6 +3,15 @@ import Foundation
 
 struct LocalMonitorSource: MonitorReading {
   let root: URL
+  func tail(
+    _ stream: WorkerStream,
+    of id: DispatchID,
+    after: Int,
+    limit: Int,
+  ) async throws -> CapturedOutput {
+    try await outputFollower(root: root).tail(stream, of: id, after: after, limit: limit)
+  }
+
   func resolve(_ token: String) async throws -> DispatchID? {
     if let id = DispatchID(token),
        try await FileRecordStore(root: root).read(id) != nil
@@ -43,4 +52,8 @@ struct LocalMonitorSource: MonitorReading {
     let stderr = try await output.read(.stderr, of: id)
     return stdout.bytes.count + stderr.bytes.count
   }
+}
+
+public func localMonitorSource(root: URL) -> any MonitorReading {
+  LocalMonitorSource(root: root)
 }

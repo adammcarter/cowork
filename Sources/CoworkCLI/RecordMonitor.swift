@@ -3,12 +3,14 @@ import CoworkToolKit
 import CoworkTools
 import Foundation
 
-public struct RecordMonitor: Sendable {
+public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Duration {
   let source: any MonitorReading
   let output: any MonitorWriting
-  public init(source: any MonitorReading, output: any MonitorWriting) {
+  let clock: Time
+  public init(source: any MonitorReading, output: any MonitorWriting, clock: Time) {
     self.source = source
     self.output = output
+    self.clock = clock
   }
 
   public func run(
@@ -20,10 +22,10 @@ public struct RecordMonitor: Sendable {
   ) async throws -> Int32 {
     let include = rendering.include
     let json = rendering.json
+    let mirroring = include.split(separator: ",").contains("mirror")
     guard let ids = try await resolve(tokens) else { return 66 }
-    let clock = ContinuousClock()
     let start = clock.now
-    let events = MonitorEvents(output: output, json: json, start: start)
+    let events = MonitorEvents(output: output, json: json, start: ContinuousClock().now)
     try await events.emit([
       "event": "header",
       "message": "Watch to the ending; do not filter this stream.",
@@ -32,10 +34,12 @@ public struct RecordMonitor: Sendable {
     var finished: Set<DispatchID> = []
     var failed = false
     var observations = MonitorObservations()
+    var mirror = MonitorMirror()
     while true {
       try Task.checkCancellation()
       let records = try await source.records(session: session, ids: ids)
       for record in records where !finished.contains(record.id) {
+        try await mirror.follow(record, source: source, events: events, enabled: mirroring)
         if try await observations.observe(record, events: events), bound != nil {
           return 76
         }
@@ -89,11 +93,6 @@ public struct RecordMonitor: Sendable {
     if facts.contains("output") {
       try await observeOutput(record, events: events)
     }
-    if facts.contains("mirror") {
-      try await events.emit(
-        ["event": "mirror", "id": .string(record.id.value), "state": "durable-store"],
-      )
-    }
   }
 
   private func observeOutput(_ record: Record, events: MonitorEvents) async throws {
@@ -125,5 +124,11 @@ public struct RecordMonitor: Sendable {
 
   private func escaped(_ value: String) -> String {
     String(decoding: (try? JSON.string(value).bytes()) ?? [], as: UTF8.self)
+  }
+}
+
+public extension RecordMonitor where Time == ContinuousClock {
+  init(source: any MonitorReading, output: any MonitorWriting) {
+    self.init(source: source, output: output, clock: ContinuousClock())
   }
 }

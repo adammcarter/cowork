@@ -81,8 +81,6 @@ cli_models = { c = ["small-1"] }
 [retention]
 live_bytes_per_source        = 1048576
 live_bytes_total             = 16777216
-live_mirror_bytes_per_source = 65536
-live_mirror_bytes_total      = 1048576
 sealed_bytes_total           = 268435456
 
 [roles]

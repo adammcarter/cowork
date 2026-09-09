@@ -65,6 +65,11 @@ public actor FileRecordStore: RecordStoring {
     } catch {
       throw .unwritable(record.id, "\(error)")
     }
+    do {
+      try AtomicRecordFile(url: directory(record.id).appending(path: "order.json")).write(
+        encoder.encode(RecordKey(startedAt: record.startedAt, id: record.id)),
+      )
+    } catch { throw .unwritable(record.id, "ordering metadata: \(error)") }
     try write(record)
   }
 

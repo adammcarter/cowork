@@ -49,6 +49,13 @@ struct OutputFile {
     return Int(size) - kept.count
   }
 
+  func synchronize() throws {
+    let handle = try open()
+    defer { try? handle.close() }
+    guard fsync(handle.fileDescriptor) == 0
+    else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+  }
+
   func permissions(_ mode: mode_t) throws {
     let handle = try open()
     defer { try? handle.close() }

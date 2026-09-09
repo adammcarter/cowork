@@ -2,7 +2,7 @@ import Foundation
 
 /// Where records live. One adopter writes files under a root; a test's adopter
 /// keeps them in memory. Everything above Records depends on this.
-public protocol RecordStoring: ConversationRecording, WorkspaceLocating {
+public protocol RecordStoring: ConversationRecording, WorkspaceLocating, RecordPaging {
   /// Writes a record that does not yet exist. Refuses one that does.
   func create(_ record: Record) async throws(RecordStoreFailure)
   /// The record by id, or nil only when absent. Unreadable bytes or a failed
@@ -90,5 +90,29 @@ public extension RecordStoring {
   /// The records still running, oldest first.
   func running() async throws(RecordStoreFailure) -> [Record] {
     try await list().filter { $0.ending == nil }
+  }
+}
+
+public extension RecordStoring {
+  func candidates(
+    after: RecordKey?,
+    limit: Int,
+  ) async throws(RecordStoreFailure) -> RecordCandidates {
+    let view = try await inventory()
+    let ordered = view.records.sorted { ($0.startedAt, $0.id.value) < ($1.startedAt, $1.id.value) }
+      .filter { record in
+        after.map { RecordKey(startedAt: record.startedAt, id: record.id) > $0 } ?? true
+      }
+    let selected = Array(ordered.prefix(limit))
+    return RecordCandidates(
+      records: selected,
+      refusals: view.refusals,
+      next: ordered.count > limit ? selected.last
+        .map { RecordKey(startedAt: $0.startedAt, id: $0.id) } : nil,
+    )
+  }
+
+  func cursorSecret() async throws(RecordStoreFailure) -> Data {
+    MemoryLedgerSecret.value
   }
 }

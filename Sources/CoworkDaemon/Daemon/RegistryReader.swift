@@ -74,6 +74,21 @@ actor RegistryReader: RegistryAnswering {
     filter: LedgerFilter, token requested: String?, offset: Int?, limit: Int,
   ) async -> RegistryResult {
     guard limit > 0 else { return .refused(.invalidLimit) }
+    if requested?.hasPrefix("keyset:") == true {
+      do {
+        let view = try await ledger.traverse(
+          filter,
+          cursor: requested == "keyset:" ? nil : requested,
+          limit: limit,
+        )
+        return .listed(
+          token: view.cursor ?? "",
+          records: view.records,
+          nextOffset: view.cursor == nil ? nil : 1,
+          refusals: view.refusals,
+        )
+      } catch { return .malformed("cursorInvalid: invalid continuation or ledger read: \(error)") }
+    }
     if let requested {
       guard requested == token, !requested.isEmpty, let snapshot else { return .invalidSnapshot }
       let supplied = try? WireCoder().encode(filter)

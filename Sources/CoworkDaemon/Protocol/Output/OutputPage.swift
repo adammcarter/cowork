@@ -8,11 +8,29 @@ public struct OutputPage: Codable, Sendable {
   public let nextOffset: Int?
   public let droppedBytes: Int
   public let sealed: Bool
-  public init(bytes: Data, offset: Int, nextOffset: Int?, droppedBytes: Int, sealed: Bool) {
+  public let redactions: Int
+  public let generation: String?
+  public let flushed: Bool
+  public let endCause: String?
+  public init(
+    bytes: Data,
+    offset: Int,
+    nextOffset: Int?,
+    droppedBytes: Int,
+    sealed: Bool,
+    redactions: Int = 0,
+    generation: String? = nil,
+    flushed: Bool = false,
+    endCause: String? = nil,
+  ) {
     self.bytes = bytes
     self.offset = offset
     self.nextOffset = nextOffset
     self.droppedBytes = droppedBytes
     self.sealed = sealed
+    self.redactions = redactions
+    self.generation = generation
+    self.flushed = flushed
+    self.endCause = endCause
   }
 }

@@ -448,3 +448,89 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: registry.ledger.task_and_workspace_membership
+    title: "Canonical caseless task substring and exact nullable workspace filters preserve unknown membership."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A caller"
+    intent: "Canonical caseless task substring and exact nullable workspace filters preserve unknown membership."
+    preconditions:
+      - "An isolated native records root."
+    trigger: "Read the public capability."
+    scenarios:
+      - id: registry.ledger.task_and_workspace_membership.golden
+        kind: steps
+        steps:
+          - "Match Straße with STRASSE and canonical decomposed accents; match exact workspace and explicit absence."
+      - id: registry.ledger.task_and_workspace_membership.bad
+        kind: steps
+        steps:
+          - "Known false excludes even with missing task or workspace; reject empty and oversized task input."
+      - id: registry.ledger.task_and_workspace_membership.edge
+        kind: steps
+        steps:
+          - "Missing historical task or launch facts is unknown; damaged records with another id are excluded."
+      - id: registry.ledger.task_and_workspace_membership.stress
+        kind: steps
+        steps:
+          - "Conjoined filters over many records retain exact results."
+    observable_outcomes:
+      - "Canonical caseless task substring and exact nullable workspace filters preserve unknown membership."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.keyset_pages_survive_connections
+    title: "Bound candidate decoding per page and authenticate transferable root-bound keyset continuations."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A caller"
+    intent: "Bound candidate decoding per page and authenticate transferable root-bound keyset continuations."
+    preconditions:
+      - "An isolated native records root."
+    trigger: "Read the public capability."
+    scenarios:
+      - id: registry.ledger.keyset_pages_survive_connections.golden
+        kind: steps
+        steps:
+          - "Traverse startedAt and id order across fresh readers and stores with page-sized candidate reads."
+      - id: registry.ledger.keyset_pages_survive_connections.bad
+        kind: steps
+        steps:
+          - "Refuse forged, changed-filter and foreign-root cursors; root enumeration errors are failures."
+      - id: registry.ledger.keyset_pages_survive_connections.edge
+        kind: steps
+        steps:
+          - "Surface damaged candidates on their page; selective empty pages advance; new later keys may appear."
+      - id: registry.ledger.keyset_pages_survive_connections.stress
+        kind: steps
+        steps:
+          - "Traverse thousands without duplicate keys and no more than max_rows record decodes per page."
+    observable_outcomes:
+      - "Bound candidate decoding per page and authenticate transferable root-bound keyset continuations."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

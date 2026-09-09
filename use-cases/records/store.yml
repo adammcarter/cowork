@@ -233,6 +233,7 @@ use_cases:
         steps:
           - "Corrupt a record's bytes; leave a directory whose name is not an id."
     observable_outcomes:
+      - "A native record directory contains record.json and its immutable order.json traversal key; publication leaves no temporary file."
       - "Only record.json remains after a write."
       - "A directory that is not an id is skipped; corrupt bytes throw unreadable with the dispatch id and reason. Only an absent record reads nil, so Registry reports recordUnreadable distinctly from noSuchDispatch."
       - "The file is readable JSON with sorted keys and whole-second ISO dates; fractional dates use exact reference-epoch numbers. An unwritten ending is absent, not null."
