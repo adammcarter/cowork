@@ -9,20 +9,20 @@ import TestSupport
 
 @Suite("conversations.drivers.process_per_turn_resumes_the_handle")
 struct ProcessPerTurnResumesTheHandleTests {
-  @Test func `resumes after exit`() async throws {
-    var row = LaunchStage.minimalRow()
-    row.continuationField = "session_id"
-    row.session = Session(
-      protocolName: .streamJSON,
-      args: ["first", "{task}"],
-      resumeArgs: ["again", "{resume}", "{task}"],
-      driver: "resume-per-turn",
-    )
-    let stage = LaunchStage(
-      row: row,
-      script: .init(stdout: Data("{\"session_id\":\"handle-1\"}\n".utf8)),
-    )
-    let handle = try await stage.launch(interactive(stage))
+  @Test(arguments: [
+    false,
+    true,
+  ])
+  func `resumes after exit`(_ followUp: Bool) async throws {
+    let stage = Self.resumingStage()
+    let handle = try await stage.launch(LaunchRequest(
+      id: stage.id,
+      intent: "session ordering",
+      origin: Origin(session: "session"),
+      invocation: InvocationRequest(task: "first", model: "chosen", resume: followUp ? "old" : nil),
+      toolServers: [ToolServerRequest(name: "x")],
+      conversation: .streamJSON,
+    ))
     let awaited = await eventually {
       await stage.records.read(stage.id)?.conversation?.phase == .awaiting
     }
@@ -38,6 +38,12 @@ struct ProcessPerTurnResumesTheHandleTests {
       #expect(await stage.spawner.specs.last?.arguments == [
         "first",
         "雪\nnext",
+        "-m",
+        "chosen",
+        "-c",
+        "mcp_servers.worker.command=\"/opt/cowork\"",
+        "-c",
+        "mcp_servers.x.command=\"/bin/echo\"",
         "again",
         "handle-1",
         "雪\nnext",
@@ -48,14 +54,20 @@ struct ProcessPerTurnResumesTheHandleTests {
     }
   }
 
-  @Test(arguments: [false, true])
+  @Test(arguments: [
+    false,
+    true,
+  ])
   func `terminal turn cannot remain awaiting`(_ failed: Bool) async throws {
     var row = LaunchStage.minimalRow()
     row.continuationField = "session_id"
     row.session = Session(
       protocolName: .streamJSON,
       args: [],
-      resumeArgs: ["{resume}", "{task}"],
+      resumeArgs: [
+        "{resume}",
+        "{task}",
+      ],
       driver: "resume-per-turn",
     )
     let spawner = FakeSpawner(fallback: .init(
@@ -75,7 +87,7 @@ struct ProcessPerTurnResumesTheHandleTests {
   @Test(.soak) func `many sessions`() async throws {
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0 ..< 40 {
-        group.addTask { try await `resumes after exit`() }
+        group.addTask { try await `resumes after exit`(true) }
       }
       try await group.waitForAll()
     }
@@ -115,7 +127,10 @@ struct ProcessPerTurnResumesTheHandleTests {
     await service.detach(rig.id)
   }
 
-  @Test(arguments: [false, true])
+  @Test(arguments: [
+    false,
+    true,
+  ])
   func `persistence failure cannot leave an awaiting session`(_ turn: Bool) async throws {
     var row = LaunchStage.minimalRow()
     row.continuationField = "session_id"
@@ -125,6 +140,10 @@ struct ProcessPerTurnResumesTheHandleTests {
       resumeArgs: ["{resume}"],
       driver: "resume-per-turn",
     )
+    row.modelArgs = [
+      "-m",
+      "{model}",
+    ]
     let memory = MemoryRecordStore()
     let records = ConversationFaultRecords(memory, turn: turn)
     let output = MemoryOutputStore(records: memory)
@@ -155,8 +174,41 @@ private extension ProcessPerTurnResumesTheHandleTests {
       id: stage.id,
       intent: "drivers",
       origin: Origin(session: "session"),
-      invocation: InvocationRequest(task: "first"),
+      invocation: InvocationRequest(task: "first", model: "chosen"),
       conversation: .streamJSON,
+    )
+  }
+}
+
+private extension ProcessPerTurnResumesTheHandleTests {
+  static func resumingStage() -> LaunchStage {
+    var row = LaunchStage.minimalRow()
+    row.mcpServerArgs = [
+      "-c",
+      "mcp_servers.{mcp_name}.command={mcp_command}",
+    ]
+    row.modelArgs = [
+      "-m",
+      "{model}",
+    ]
+    row.continuationField = "session_id"
+    row.session = Session(
+      protocolName: .streamJSON,
+      args: [
+        "first",
+        "{task}",
+      ],
+      resumeArgs: [
+        "again",
+        "{resume}",
+        "{task}",
+      ],
+      driver: "resume-per-turn",
+    )
+    return LaunchStage(
+      row: row,
+      script: .init(stdout: Data("{\"session_id\":\"handle-1\"}\n".utf8)),
+      servers: ["x": ToolServer(command: "/bin/echo")],
     )
   }
 }

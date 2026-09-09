@@ -3,6 +3,8 @@
 public struct Invocation: Equatable, Sendable {
   public let executable: String
   public let arguments: [String]
+  /// Appended after every launch option, including tool-server arguments.
+  public let continuationArguments: [String]
   /// The directory the process starts in. The workspace when one was granted
   /// and the row has no `workspace_args` to say it with; otherwise nil, meaning
   /// wherever cowork is.
@@ -15,12 +17,14 @@ public struct Invocation: Equatable, Sendable {
   public init(
     executable: String,
     arguments: [String],
+    continuationArguments: [String] = [],
     workingDirectory: String? = nil,
     stdinTask: String? = nil,
     standingFile: String? = nil,
   ) {
     self.executable = executable
     self.arguments = arguments
+    self.continuationArguments = continuationArguments
     self.workingDirectory = workingDirectory
     self.stdinTask = stdinTask
     self.standingFile = standingFile

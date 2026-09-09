@@ -23,7 +23,7 @@ struct SessionInvocation: Sendable {
     )
     return ProcessSpec(
       executable: invocation.executable,
-      arguments: invocation.arguments + extraArguments,
+      arguments: invocation.arguments + extraArguments + invocation.continuationArguments,
       environment: spec.environment,
       workingDirectory: invocation.workingDirectory,
       stdin: StdinShaper().shape(frame.message, as: row.taskDelivery),

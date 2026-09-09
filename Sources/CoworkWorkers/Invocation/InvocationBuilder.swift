@@ -5,8 +5,8 @@ import Foundation
 ///
 /// Order is the row's order: `args` first, then `model_args`, `effort_args`,
 /// `workspace_args` and `standing_args` when the request asks for each. A
-/// follow-up appends `resume_args` to the effective base. The task is placed last:
-/// into the one `{task}` element as a whole, or held for stdin.
+/// follow-up carries `resume_args` separately so the launcher appends them after
+/// all options. Task slots in either group are filled as a whole, or held for stdin.
 public struct InvocationBuilder: InvocationBuilding {
   private let filler: any TokenFilling
 
@@ -33,17 +33,22 @@ public struct InvocationBuilder: InvocationBuilding {
     values[.workspace] = request.workspace
     values[.resume] = request.resume
 
-    var arguments = try base(row, request, session: session) + choices(row, request)
+    var continuationArguments = try continuation(row, request, session: session)
+    var arguments = try base(row, session: session) + choices(row, request)
     // A granted workspace the row cannot name in args is where the process starts.
     let workingDirectory = (row.workspaceArgs == nil ? request.workspace : nil)
       ?? request.fallbackWorkingDirectory
     let standingFile = request.hasStandingText ? standing(row, &values, &arguments) : nil
     arguments = filler.fill(arguments, with: values)
+    continuationArguments = filler.fill(continuationArguments, with: values)
 
     let stdinTask: String?
     switch row.taskDelivery {
     case .argv:
       arguments = arguments.map { $0 == Token.task.rawValue ? request.task : $0 }
+      continuationArguments = continuationArguments.map {
+        $0 == Token.task.rawValue ? request.task : $0
+      }
       stdinTask = nil
     case .stdinRaw, .stdinJSONStreamUser:
       stdinTask = request.task
@@ -51,6 +56,7 @@ public struct InvocationBuilder: InvocationBuilding {
     return Invocation(
       executable: Self.expandingHome(row.executable),
       arguments: arguments,
+      continuationArguments: continuationArguments,
       workingDirectory: workingDirectory,
       stdinTask: stdinTask,
       standingFile: standingFile,
@@ -66,21 +72,24 @@ public struct InvocationBuilder: InvocationBuilding {
           let args = row.standingArgs, !args.isEmpty else { throw .rowTakesNoStanding }
   }
 
-  /// The same effective base on every turn, then the continuation arguments.
+  /// The same effective base on every turn.
   private func base(
+    _ row: any CLIDescribing,
+    session: (any SessionDescribing)?,
+  ) -> [String] {
+    guard let session else { return row.args }
+    return session.driver == "resume-per-turn" && session.args.isEmpty
+      ? row.args : session.args
+  }
+
+  private func continuation(
     _ row: any CLIDescribing,
     _ request: InvocationRequest,
     session: (any SessionDescribing)?,
   ) throws(InvocationRefusal) -> [String] {
-    let arguments: [String] = if let session {
-      session.driver == "resume-per-turn" && session.args.isEmpty
-        ? row.args : session.args
-    } else {
-      row.args
-    }
-    guard request.resume != nil else { return arguments }
+    guard request.resume != nil else { return [] }
     guard let resumeArgs = session?.resumeArgs ?? row.resumeArgs else { throw .rowCannotResume }
-    return arguments + resumeArgs
+    return resumeArgs
   }
 
   /// The arguments each choice in the request adds, refused when the row has no

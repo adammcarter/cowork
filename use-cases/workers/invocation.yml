@@ -170,7 +170,7 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.invocation.a_follow_up_uses_resume_args_in_place_of_args
-    title: "A follow-up appends resume_args to the effective base args, then the normal launch choices"
+    title: "A follow-up emits continuation arguments last, after launch choices and MCP server arguments"
     lifecycle: active
     value_tier: core
     journey_role: golden
@@ -187,7 +187,7 @@ use_cases:
         steps:
           - "Build codex and claude row shapes with a resume handle, model, effort, workspace and standing text; preserve argv and stdin task delivery."
     observable_outcomes:
-      - "argv is effective base args, then resume_args with {resume} filled, then model, effort, workspace and standing args. Session args replace the base under the existing driver rule; an empty resume-per-turn session args list keeps the row base. Task delivery is unchanged."
+      - "argv is effective base args, then model, effort, workspace, standing and MCP server args, then continuation resume_args with {resume} filled. Session args replace the base under the existing driver rule; an empty resume-per-turn session args list keeps the row base. Task delivery is unchanged."
     host_applicability:
       - host_surface: claude.cli
         supported: true

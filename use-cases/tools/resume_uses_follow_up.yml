@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Concurrent calls retain their own identities and cannot cross answers"
     observable_outcomes:
+      - "An isolating worker retains its rollout; dispatch_resume through the daemon routes the same isolated home path, device and inode to the successor, which reads that rollout."
       - "Resume mints a fresh dispatch through followUp"
     host_applicability:
       - host_surface: claude.cli

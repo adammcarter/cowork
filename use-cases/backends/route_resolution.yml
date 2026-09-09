@@ -8,14 +8,14 @@ metadata:
   lifecycle: active
 use_cases:
   - id: backends.parity.route_resolution
-    title: "One resolver selects CLI and endpoint routes"
+    title: "One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, parity]
     actor: "A session caller"
-    intent: "One resolver selects CLI and endpoint routes"
+    intent: "One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider"
     preconditions:
       - "A configuration snapshot and injectable execution boundaries"
     trigger: "The session loads, discovers or dispatches"
@@ -37,7 +37,7 @@ use_cases:
         steps:
           - "Repeated resolution is pure"
     observable_outcomes:
-      - "One resolver selects CLI and endpoint routes"
+      - "One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider"
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -29,6 +29,7 @@ enum RoutedRequest {
       acknowledgeChangedBackend: request.acknowledgeChangedBackend,
       inheritedStandingPresence: request.inheritedStandingPresence,
       toolServersSpecified: request.toolServersSpecified,
+      inheritedIsolatedHome: request.inheritedIsolatedHome,
       inheritedWorkspace: request.inheritedWorkspace,
       workspaceSpecified: request.workspaceSpecified,
       requireProvenInheritance: request.requireProvenInheritance,

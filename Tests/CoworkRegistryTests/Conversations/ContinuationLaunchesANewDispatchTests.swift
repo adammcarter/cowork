@@ -48,27 +48,16 @@ struct ContinuationLaunchesANewDispatchTests {
     #expect(home.isPresent == retain)
   }
 
-  @Test(arguments: [false, true])
+  @Test(arguments: [
+    false,
+    true,
+  ])
   func `real followup preserves codex and claude base args and stdin`(_ codex: Bool) async throws {
     let root = try TemporaryRoot()
     let script = root.url.appending(path: "fake-cli.sh")
     try Self.script.write(to: script, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-    var row = LaunchStage.minimalRow()
-    row.executable = script.path
-    row.args = codex ? [
-      "exec",
-      "--json",
-      "--ignore-user-config",
-      "--dangerously-bypass-approvals-and-sandbox",
-      "--skip-git-repo-check",
-    ] : ["-p", "--output-format", "stream-json"]
-    row.resumeArgs = codex ? ["resume", "{resume}", "-"] : ["--resume", "{resume}"]
-    row.taskDelivery = .stdinRaw
-    row.continuationField = "session_id"
-    row.modelArgs = ["-m", "{model}"]
-    row.effortArgs = ["-c", "model_reasoning_effort={effort}"]
-    row.workspaceArgs = ["-C", "{workspace}"]
+    let row = Self.resumeRow(script: script, codex: codex)
     let stage = WaitStage()
     let predecessor = await stage.started()
     try await stage.records.continueWith("opaque/雪", for: predecessor)
@@ -84,10 +73,17 @@ struct ContinuationLaunchesANewDispatchTests {
         effort: "low",
         workspace: root.url.path,
       ),
+      toolServers: [ToolServerRequest(name: "x")],
     ))
+    let config = Configuration(
+      schemaVersion: 1,
+      general: General(attachment: .detached),
+      clis: ["c": row],
+      servers: ["x": ToolServer(command: "/bin/echo")],
+    )
     let output: any OutputStoring = MemoryOutputStore(records: stage.records)
     let launcher: any Launching = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: config,
       records: stage.records,
       output: output,
       spawner: ProcessSpawner(),
@@ -189,23 +185,76 @@ private extension ContinuationLaunchesANewDispatchTests {
     test "$3" = --ignore-user-config || exit 22
     test "$4" = --dangerously-bypass-approvals-and-sandbox || exit 23
     test "$5" = --skip-git-repo-check || exit 24
-    test "$6" = resume || exit 25
-    test "$7" = 'opaque/雪' || exit 26
-    test "$8" = - || exit 27
-    shift 8
+    resume=resume
+    shift 5
   else
     test "$1" = -p || exit 31
     test "$2" = --output-format || exit 32
     test "$3" = stream-json || exit 33
-    test "$4" = --resume || exit 34
-    test "$5" = 'opaque/雪' || exit 35
-    shift 5
+    resume=--resume
+    shift 3
   fi
   test "$1" = -m && test "$2" = model || exit 41
   test "$3" = -c && test "$4" = model_reasoning_effort=low || exit 42
   test "$5" = -C && test -d "$6" || exit 43
+  shift 6
+  test "$1" = -c && test "$2" = 'mcp_servers.worker.command="/unused"' || exit 48
+  test "$3" = -c && test "$4" = 'mcp_servers.x.command="/bin/echo"' || exit 49
+  shift 4
+  test "$1" = "$resume" || exit 44
+  test "$2" = 'opaque/雪' || exit 45
+  if [ "$resume" = resume ]; then
+    test "$3" = - && test "$#" = 3 || exit 46
+  else
+    test "$#" = 2 || exit 47
+  fi
   /bin/cat
   """#
+}
+
+private extension ContinuationLaunchesANewDispatchTests {
+  static func resumeRow(script: URL, codex: Bool) -> CLI {
+    var row = LaunchStage.minimalRow()
+    row.executable = script.path
+    row.args = codex ? [
+      "exec",
+      "--json",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "--skip-git-repo-check",
+    ] : [
+      "-p",
+      "--output-format",
+      "stream-json",
+    ]
+    row.resumeArgs = codex ? [
+      "resume",
+      "{resume}",
+      "-",
+    ] : [
+      "--resume",
+      "{resume}",
+    ]
+    row.taskDelivery = .stdinRaw
+    row.continuationField = "session_id"
+    row.modelArgs = [
+      "-m",
+      "{model}",
+    ]
+    row.effortArgs = [
+      "-c",
+      "model_reasoning_effort={effort}",
+    ]
+    row.workspaceArgs = [
+      "-C",
+      "{workspace}",
+    ]
+    row.mcpServerArgs = [
+      "-c",
+      "mcp_servers.{mcp_name}.command={mcp_command}",
+    ]
+    return row
+  }
 }
 
 //: @use-case:end conversations.followup.continuation_launches_a_new_dispatch

@@ -51,11 +51,12 @@ extension Launcher {
       )
     } catch { throw .environment(error) }
 
+    let extraArguments = try await serverArguments(servers, request)
     return try await materialize(
       invocation,
       environment,
       row: row,
-      arguments: invocation.arguments + serverArguments(servers, request),
+      extraArguments: extraArguments,
       request: request,
     )
   }
@@ -73,7 +74,7 @@ extension Launcher {
     _ invocation: Invocation,
     _ environment: WorkerEnvironment,
     row: any CLIDescribing,
-    arguments: [String],
+    extraArguments: [String],
     request: LaunchRequest,
   ) async throws(LaunchRefusal) -> LaunchPlan {
     guard request.inheritedIsolatedHome == nil || row.isolation != nil else {
@@ -102,7 +103,7 @@ extension Launcher {
     }
     let spec = try ProcessSpec(
       executable: invocation.executable,
-      arguments: arguments,
+      arguments: invocation.arguments + extraArguments + invocation.continuationArguments,
       environment: variables,
       workingDirectory: invocation.workingDirectory,
       stdin: LaunchInput.shape(
@@ -124,7 +125,7 @@ extension Launcher {
       spec: spec,
       resolvedSecrets: environment.resolvedSecrets,
       carrierNotes: carrierNotes,
-      extraArguments: Array(arguments.dropFirst(invocation.arguments.count)),
+      extraArguments: extraArguments,
     )
   }
 
