@@ -51,14 +51,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: conversations.drivers.process_per_turn_resumes_the_handle
-    title: "Each reply spawns with session resume arguments and captured continuation"
+    title: "Each reply spawns with effective session base args followed by session resume arguments and captured continuation"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, parity]
     actor: "Dispatch caller"
-    intent: "Each reply spawns with session resume arguments and captured continuation"
+    intent: "Each reply spawns with effective session base args followed by session resume arguments and captured continuation"
     preconditions:
       - "An isolated test configuration and records store."
     trigger: "Launch or advance an interactive worker."
@@ -66,7 +66,7 @@ use_cases:
       - id: conversations.drivers.process_per_turn_resumes_the_handle.golden
         kind: steps
         steps:
-          - "Each reply spawns with session resume arguments and captured continuation"
+          - "Each reply spawns with effective session base args followed by session resume arguments and captured continuation"
       - id: conversations.drivers.process_per_turn_resumes_the_handle.bad
         kind: steps
         steps:
@@ -80,7 +80,7 @@ use_cases:
         steps:
           - "Concurrent independent dispatches retain independent state and cleanup."
     observable_outcomes:
-      - "Each reply spawns with session resume arguments and captured continuation"
+      - "Each reply spawns with effective session base args followed by session resume arguments and captured continuation"
       - "Missing continuation or failed turn ends the session; persistence failure faults settlement"
     host_applicability:
       - host_surface: claude.cli

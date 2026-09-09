@@ -12,6 +12,7 @@ extension Daemon {
     hello: SessionHello,
     launcher: any Launching,
     source: any ConfigurationDescribing,
+    roles: RoleSnapshot,
   ) async {
     let registry: any RegistryAnswering = RegistryReader(
       ledger: ledger(records: records),
@@ -22,6 +23,10 @@ extension Daemon {
       switch ask {
       case .status, .list, .tags, .wait:
         await pending.start(ask, through: registry, on: connection)
+      case let .sessionRoles(request):
+        let result: RegistryResult = RegistryInput.valid(ask)
+          ? .sessionRoles(roles) : .malformed("invalid request")
+        try? await connection.reply(SessionAnswer(request: request, result: result))
       case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve:
         await answerToolAsk(ask, from: hello, source: source, launcher: launcher, on: connection)
       case .start, .cancel, .conversation, .conversationStatus, .showed, .followUp:
@@ -40,7 +45,8 @@ extension Daemon {
     on connection: any SessionConnection,
   ) async {
     switch ask {
-    case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve,
+    case .sessionRoles, .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels,
+         .backendProve,
          .status, .list, .tags, .wait:
       break
     case .conversation, .conversationStatus, .showed, .followUp:

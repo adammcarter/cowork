@@ -1,4 +1,7 @@
 //: @use-case:daemon.configuration.the_file_is_reread_for_every_session
+import CoworkConfig
+import CoworkRecords
+import CoworkWorkers
 import Foundation
 import Testing
 import TestSupport
@@ -11,6 +14,55 @@ import TestSupport
 /// afresh for every session that attaches.
 @Suite("daemon.configuration.the_file_is_reread_for_every_session")
 struct TheFileIsRereadForEverySessionTests {
+  @Test func `real file edits reach new launch args and fingerprints without a restart`(
+  ) async throws {
+    let root = try TemporaryRoot()
+    let stage = try DaemonStage(at: root.configuration)
+    let recordsRoot = root.url.appending(path: "records")
+    let records: any RecordStoring = FileRecordStore(root: recordsRoot)
+    let output: any OutputStoring = FileOutputStore(root: recordsRoot)
+    let before = try Self.prepare(root)
+    let daemon = Self.daemon(stage, root: root, recordsRoot: recordsRoot, records: records)
+    let running = Task { await daemon.run() }
+    var sessions: [MemorySession] = []
+    for number in 1 ... 3 {
+      let session = MemorySession(saying: stage.hello(
+        session: "s_\(number)", at: root.url.path, recordsPath: recordsRoot.path,
+      ))
+      await stage.acceptor.hand(session)
+      #expect(await eventually { await session.greeting != nil })
+      sessions.append(session)
+      await session.ask(.start(
+        stage.request(number, task: "prompt", workspace: root.url.path),
+        row: "c",
+      ))
+      #expect(await eventually {
+        await (try? output.read(.stdout, of: DaemonStage.id(number)))?.sealed == true
+      })
+      #expect(try await records.read(DaemonStage.id(number))?.state == .succeeded)
+      let expected = number == 1 ? "before:prompt" : "after:prompt"
+      #expect(try await output.read(.stdout, of: DaemonStage.id(number))
+        .bytes == Data(expected.utf8))
+      let edit = number == 1 ? before
+        .replacingOccurrences(of: "before:%s", with: "after:%s") +
+        "\n[roles]\nprojects = [\"\(root.url.path)\"]" : "schema = 9"
+      try edit.write(toFile: root.configuration, atomically: true, encoding: .utf8)
+    }
+    try FileManager.default.removeItem(at: root.url.appending(path: ".cowork/roles"))
+    await sessions[0].ask(.start(
+      stage.request(4, task: "prompt", workspace: root.url.path),
+      row: "c",
+    ))
+    #expect(await eventually {
+      await (try? output.read(.stdout, of: DaemonStage.id(4)))?.sealed == true
+    })
+    #expect(try await output.read(.stdout, of: DaemonStage.id(4))
+      .bytes == Data("before:prompt".utf8))
+    try await Self.checkSnapshots(sessions, records: records)
+    await stage.signals.deliverStop()
+    #expect(await running.value == .stopped)
+  }
+
   @Test(arguments: ["schema = 9\n", "schema = 9\n[cli.c]\nunknown = true\n"])
   func `the default file reader refuses unknown versions by number alone`(text: String) throws {
     let root = try TemporaryRoot()
@@ -104,6 +156,71 @@ struct TheFileIsRereadForEverySessionTests {
 // MARK: - Helpers
 
 private extension TheFileIsRereadForEverySessionTests {
+  static func checkSnapshots(
+    _ sessions: [MemorySession], records: any RecordStoring,
+  ) async throws {
+    for (index, session) in sessions.enumerated() {
+      await session.ask(.sessionRoles(request: "roles"))
+      guard case let .sessionRoles(snapshot) = await session.answer(for: "roles")?.result else {
+        Issue.record("session roles did not come from the accepted configuration")
+        continue
+      }
+      #expect(snapshot.roles.map(\.toolName) == (index == 0 ? [] : ["project_role_review"]))
+    }
+    let first = try #require(try await records.read(DaemonStage.id(1))?.launchFacts?
+      .backendFingerprint)
+    let second = try #require(try await records.read(DaemonStage.id(2))?.launchFacts?
+      .backendFingerprint)
+    #expect(first != second)
+    #expect(try await records.read(DaemonStage.id(3))?.launchFacts?.backendFingerprint == second)
+    #expect(try await records.read(DaemonStage.id(4))?.launchFacts?.backendFingerprint == first)
+    guard case let .serving(notes, _) = await sessions[2].greeting else {
+      Issue.record("broken edit did not serve last good")
+      return
+    }
+    #expect(notes.contains { $0.contains("last configuration that loaded") })
+  }
+
+  static func prepare(_ root: TemporaryRoot) throws -> String {
+    let roleDirectory = root.url.appending(path: ".cowork/roles")
+    try FileManager.default.createDirectory(at: roleDirectory, withIntermediateDirectories: true)
+    try "name = \"review\"\ndescription = \"Review\"\n---\nReview the code".write(
+      to: roleDirectory.appending(path: "review.role"), atomically: true, encoding: .utf8,
+    )
+    let before = Self.before.replacingOccurrences(of: "cli.before", with: "cli.c")
+      .replacingOccurrences(of: "/bin/c", with: "/usr/bin/printf")
+      .replacingOccurrences(of: "[\"-p\", \"{task}\"]", with: "[\"before:%s\", \"{task}\"]")
+      + "\n[profile.selected]\ncli = [\"c\"]"
+    try "profiles = [\"selected\"]".write(
+      to: root.url.appending(path: "cowork.toml"), atomically: true, encoding: .utf8,
+    )
+    try before.write(toFile: root.configuration, atomically: true, encoding: .utf8)
+    _ = try ConfigurationFile(at: root.configuration).read()
+    return before
+  }
+
+  static func daemon(
+    _ stage: DaemonStage,
+    root: TemporaryRoot,
+    recordsRoot: URL,
+    records: any RecordStoring,
+  ) -> Daemon {
+    Daemon(
+      configurationPath: root.configuration,
+      recordsPath: recordsRoot.path,
+      build: DaemonStage.build,
+      executablePath: DaemonStage.ownPath,
+      locking: stage.lock,
+      detaching: stage.detacher,
+      signals: stage.signals,
+      accepting: stage.acceptor,
+      configuration: ConfigurationFile(at: root.configuration),
+      records: records,
+      credentialFile: CredentialFile(besides: root.configuration),
+      clock: stage.clock,
+    )
+  }
+
   /// The smallest file that loads and names a row, and the same file edited.
   static let before = """
   schema = 1

@@ -170,7 +170,7 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.invocation.a_follow_up_uses_resume_args_in_place_of_args
-    title: "A follow-up uses resume_args instead of args, filled, and still takes model and effort"
+    title: "A follow-up appends resume_args to the effective base args, then the normal launch choices"
     lifecycle: active
     value_tier: core
     journey_role: golden
@@ -185,9 +185,9 @@ use_cases:
       - id: workers.invocation.a_follow_up_uses_resume_args_in_place_of_args.golden
         kind: steps
         steps:
-          - "Build with a resume handle and a model."
+          - "Build codex and claude row shapes with a resume handle, model, effort, workspace and standing text; preserve argv and stdin task delivery."
     observable_outcomes:
-      - "argv is resume_args with {resume} filled, then the model args; the task is not spliced in when resume_args has no {task} slot."
+      - "argv is effective base args, then resume_args with {resume} filled, then model, effort, workspace and standing args. Session args replace the base under the existing driver rule; an empty resume-per-turn session args list keeps the row base. Task delivery is unchanged."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -13,6 +13,7 @@ enum RequestKey {
     case let .startCorrelated(request, _, _), let .cancelCorrelated(request, _),
          let .output(request, _, _, _, _), let .backends(request, _),
          let .backendModels(request, _), let .backendProve(request, _): request
+    case let .sessionRoles(request): request
     case .start, .cancel: nil
     }
   }

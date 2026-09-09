@@ -23,6 +23,7 @@ public enum SessionAsk: Sendable, Codable {
   case startCorrelated(request: String, launch: LaunchRequest, row: String)
   case cancelCorrelated(request: String, id: DispatchID)
   case output(request: String, id: DispatchID, stream: WorkerStream, offset: Int?, limit: Int)
+  case sessionRoles(request: String)
   case backends(request: String, backend: String?)
   case backendModels(request: String, backend: String?)
   case backendProve(request: String, backend: String)

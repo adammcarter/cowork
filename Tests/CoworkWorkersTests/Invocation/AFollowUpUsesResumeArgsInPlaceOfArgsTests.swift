@@ -10,7 +10,53 @@ import TestSupport
 struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
   let builder: any InvocationBuilding = InvocationBuilder()
 
-  @Test func `a follow-up uses resume_args in place of args, and still takes model and effort`(
+  @Test(arguments: ["resume-per-turn", "retained"], [false, true])
+  func `resume uses the same effective base as a fresh session`(
+    driver: String,
+    empty: Bool,
+  ) throws {
+    var row = Self.row()
+    row.args = ["exec", "--json"]
+    row.taskDelivery = .stdinRaw
+    row.resumeArgs = ["resume", "{resume}", "-"]
+    row.modelArgs = ["-m", "{model}"]
+    row.effortArgs = ["-c", "model_reasoning_effort={effort}"]
+    row.workspaceArgs = ["-C", "{workspace}"]
+    row.standingFile = "{workspace}/standing.md"
+    row.standingArgs = ["--standing", "{standing_file}"]
+    let session = Session(
+      protocolName: .streamJSON,
+      args: empty ? [] : ["session", "--json"],
+      resumeArgs: ["--session-resume", "{resume}"],
+      driver: driver,
+    )
+    let builder = InvocationBuilder()
+    let request = InvocationRequest(
+      task: "雪\nnext",
+      model: "model",
+      effort: "low",
+      workspace: "/work space",
+      resume: "opaque/雪",
+      hasStandingText: true,
+    )
+    let invocation = try builder.build(row, for: request, session: session)
+    let base = empty ? (driver == "resume-per-turn" ? row.args : []) : session.args
+    #expect(invocation.arguments == base + [
+      "--session-resume",
+      "opaque/雪",
+      "-m",
+      "model",
+      "-c",
+      "model_reasoning_effort=low",
+      "-C",
+      "/work space",
+      "--standing",
+      "/work space/standing.md",
+    ])
+    #expect(invocation.stdinTask == request.task)
+  }
+
+  @Test func `a follow-up uses resume_args after base args, and still takes model and effort`(
   ) throws {
     var row = Self.row()
     row.resumeArgs = ["--resume", "{resume}"]
@@ -21,8 +67,8 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       for: InvocationRequest(task: "more", model: "opus", resume: "s_9"),
     )
     #expect(
-      line.arguments == ["--resume", "s_9", "-m", "opus"],
-      "argv delivery with no {task} slot in resume_args: the task is not spliced in",
+      line.arguments == ["-p", "more", "--resume", "s_9", "-m", "opus"],
+      "argv delivery still fills the base task slot",
     )
   }
 }

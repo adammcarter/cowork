@@ -24,7 +24,7 @@ public enum BinaryRuntime {
         FileHandle.standardError.write(Data((note + "\n").utf8))
       }
     }
-    let roles = worker ? [] : try BinaryRoles.read(hello)
+    let roles = worker ? [] : try await BinaryRoles.read(from: client)
     _ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
     await toolServer(
       input: DescriptorChannel(descriptor: 0),
