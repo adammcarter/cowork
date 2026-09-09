@@ -2,8 +2,15 @@ import CoworkRecords
 import CoworkTransport
 import Foundation
 
-/// The startup pass supplies record evidence to both low-level output sweeps.
-struct StartupOutputRetention {
+/// The age-then-quota pass, supplying record evidence to both low-level output
+/// sweeps.
+///
+/// It runs where WORK HAPPENS and never on a timer: once when a daemon starts,
+/// because a machine back after a fortnight off has a root full of expired
+/// transcripts and no seal coming, and again after every output seal, because a
+/// root that is being used should not have to wait for the next startup. A
+/// timer instead would be a sweep firing beside somebody's live launches.
+struct OutputRetention {
   let records: any RecordStoring
   let output: any OutputStoring
 

@@ -104,10 +104,16 @@ extension Daemon {
   /// root full of expired transcripts and no seal coming. Once per session
   /// would be a sweep running beside somebody's live launches.
   func sweepByAge() async {
+    await OutputRetention(records: records, output: output).sweep(before: retentionCutoff())
+  }
+
+  /// The instant a sealed transcript is older than, read afresh every time so a
+  /// reloaded `ttl_seconds` takes effect without a restart. Shared by the
+  /// startup pass and by every seal, because one age rule is the whole point.
+  func retentionCutoff() async -> Date {
     let now = await wall.date
     let seconds = await lastGood.current?.retention.ttlSeconds.map(Double.init) ?? keeping.inSeconds
-    await StartupOutputRetention(records: records, output: output)
-      .sweep(before: now.addingTimeInterval(-seconds))
+    return now.addingTimeInterval(-seconds)
   }
 
   /// Release placeholder holdings only when durable completion is available.

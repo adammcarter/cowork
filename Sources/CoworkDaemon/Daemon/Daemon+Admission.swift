@@ -114,6 +114,11 @@ extension Daemon {
       coworkExecutable: executablePath,
       workerRouting: ["COWORK_CONFIG": configurationPath, "COWORK_RECORDS": recordsPath],
       identifying: identifying,
+      sealObserver: SealRetention(
+        records: records,
+        output: output,
+        cutoff: { await retentionCutoff() },
+      ),
     )
     let launcher = await making.launcher(for: source, credentials: credentials(for: hello))
     await serveRequests(connection, hello: hello, launcher: launcher, source: source, roles: roles)

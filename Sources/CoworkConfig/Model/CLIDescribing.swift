@@ -2,6 +2,13 @@
 /// how to start it, hand it the task, read its answer and judge it.
 public protocol CLIDescribing: Sendable {
   var executable: String { get }
+  /// A digest of the bytes that were at `executable` when this row was
+  /// admitted, re-read immediately before the spawn so a file that replaced the
+  /// reviewed one is refused rather than launched under the same name.
+  ///
+  /// `nil` means no baseline: the path held nothing when the snapshot looked,
+  /// or the row was built by a caller that never took one.
+  var executableDigest: String? { get }
   var args: [String] { get }
   var modelArgs: [String]? { get }
   var effortArgs: [String]? { get }
@@ -31,6 +38,10 @@ public protocol CLIDescribing: Sendable {
 
 public extension CLIDescribing {
   var credentialEnvironment: String? {
+    nil
+  }
+
+  var executableDigest: String? {
     nil
   }
 

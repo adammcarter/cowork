@@ -114,7 +114,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
   func processExit(_ event: ProcessEvent) async -> Ending? {
     await pollResult()
     let bytes = capture.finish()
-    let ending = Self.ending(event).map { capture.judge($0) }
+    let ending = await tookItsTask(Self.ending(event).map { capture.judge($0) })
     if let ending, driver?.processPerTurn != true || ending.state != .succeeded {
       _ = await settler.reserve(ending)
     }
@@ -123,6 +123,25 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
     }
     await saveContinuation()
     return ending
+  }
+
+  /// An exit code alone does not prove the worker ever held the task.
+  ///
+  /// A would-be success whose stdin task never left cowork's hands is demoted:
+  /// the brief provably never reached the worker, so a caller trusting
+  /// `succeeded` would be acting on a verdict about work nobody did. Only that
+  /// dispatch pays — the broken pipe is one worker's, and the ending it earns
+  /// is its own. An exit that already failed keeps its own reason, because that
+  /// is the worker's answer and this rule is not one.
+  func tookItsTask(_ proposed: Ending?) async -> Ending? {
+    guard let proposed, proposed.state == .succeeded,
+          await !handle.taskWasTaken() else { return proposed }
+    return Ending(
+      state: .failed,
+      at: proposed.at,
+      exitStatus: proposed.exitStatus,
+      reason: "task_not_taken",
+    )
   }
 
   func finishProcess(_ proposed: Ending?) async {

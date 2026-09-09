@@ -1,12 +1,18 @@
 import CoworkRecords
 import Foundation
 
-public struct RetentionFixture {
+public struct RetentionFixture: Sendable {
   public let root: TemporaryRoot
   public let records: FileRecordStore
   public let output: FileOutputStore
   public init(ceiling: Int? = nil) throws {
-    root = try TemporaryRoot()
+    try self.init(root: TemporaryRoot(), ceiling: ceiling)
+  }
+
+  /// The same fixture over a root somebody else owns — a daemon's records root,
+  /// so planted history and real dispatches share one store.
+  public init(root: TemporaryRoot, ceiling: Int? = nil) throws {
+    self.root = root
     records = FileRecordStore(root: root.url)
     output = try FileOutputStore(
       root: root.url,
