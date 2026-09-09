@@ -39,11 +39,11 @@ struct ABlockedSessionWriteHasADeadlineTests {
     } else {
       channel.hangUp()
     }
-    #expect(await eventually(within: .milliseconds(250)) { channel.releases == 1 })
-    #expect(await session.pendingFrameCount == 0)
-    #expect(await eventually(within: .milliseconds(250)) { await done.value == true })
-    await session.close()
     await write.value
+    #expect(channel.releases == 1)
+    #expect(await session.pendingFrameCount == 0)
+    #expect(await done.value == true)
+    await session.close()
   }
 
   @Test func `a real half close aborts an unread socket write`() async throws {
@@ -64,10 +64,10 @@ struct ABlockedSessionWriteHasADeadlineTests {
     }
     #expect(await eventually { Self.hasBytes(pair.theirs) })
     #expect(shutdown(pair.theirs, SHUT_WR) == 0)
-    #expect(await eventually(within: .milliseconds(300)) { await done.value == true })
+    await write.value
+    #expect(await done.value == true)
     await session.close()
     pair.theyHangUp()
-    await write.value
   }
 }
 

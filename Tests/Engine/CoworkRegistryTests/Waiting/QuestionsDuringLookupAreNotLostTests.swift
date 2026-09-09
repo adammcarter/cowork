@@ -21,12 +21,10 @@ struct QuestionsDuringLookupAreNotLostTests {
     await questions.publish(question)
     await waits.asked(id, question)
     await questions.release()
-    #expect(await eventually(within: .milliseconds(100)) {
-      await answer.value == .askedItsCaller(question)
-    })
+    await pending.value
+    #expect(await answer.value == .askedItsCaller(question))
     pending.cancel()
     clock.advance(by: .seconds(10))
-    await pending.value
   }
 }
 

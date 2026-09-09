@@ -30,7 +30,7 @@ struct StoppingEndsTheProcessGroupTests {
       }
     }
     #expect(await eventually {
-      await output.value.map { String(decoding: $0, as: UTF8.self).contains("ready") } == true
+      await output.value.map(Self.hasReadyProcess) == true
     })
     let bytes = try #require(await output.value)
     let child = try #require(String(decoding: bytes, as: UTF8.self).split(separator: "\n")
@@ -52,13 +52,21 @@ struct StoppingEndsTheProcessGroupTests {
       "stop must have a bounded drain",
     )
     #expect(
-      await eventually(within: .milliseconds(500)) { kill(child, 0) != 0 },
+      await eventually { kill(child, 0) != 0 },
       "stop must terminate the surviving descendant",
     )
     _ = kill(child, SIGKILL)
     _ = kill(-process.pid, SIGKILL)
     await stopping.value
     await consuming.value
+  }
+}
+
+private extension StoppingEndsTheProcessGroupTests {
+  static func hasReadyProcess(_ bytes: Data) -> Bool {
+    let lines = String(decoding: bytes, as: UTF8.self)
+      .split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+    return lines.contains("ready") && lines.contains { Int32($0) != nil }
   }
 }
 

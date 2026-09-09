@@ -55,9 +55,8 @@ struct UnreadableRecordsDoNotHideSurvivorsTests {
     let root = stage.root.url
     try Data("not a directory".utf8).write(to: root.appending(path: "dispatches"))
     let rig = DaemonRig(stage: stage, records: FileRecordStore(root: root))
-    let (task, departed) = rig.start()
-    #expect(await eventually(within: .milliseconds(200)) { await departed.hasGone })
-    if case let .refused(message, _) = await departed.departure {
+    let (task, _) = rig.start()
+    if case let .refused(message, _) = await task.value {
       #expect(message.contains("unreadable"))
     } else {
       Issue.record("a root read fault is not successful inheritance of nothing")

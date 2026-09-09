@@ -28,12 +28,12 @@ struct CancellationCoversSuspendedLookupsTests {
       operation == "read" ? await store.isHolding : await questions.isHolding
     })
     pending.cancel()
-    #expect(await eventually(within: .milliseconds(100)) { await answer.value == .gaveUp })
+    await pending.value
+    #expect(await answer.value == .gaveUp)
     await store.release()
     await questions.release()
     pending.cancel()
     clock.advance(by: .seconds(10))
-    await pending.value
     #expect(await waits.parkedCount == 0)
     #expect(await store.records.read(id)?.ending == nil)
   }

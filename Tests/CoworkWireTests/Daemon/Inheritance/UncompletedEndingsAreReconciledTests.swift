@@ -33,7 +33,7 @@ struct UncompletedEndingsAreReconciledTests {
       #expect(try await stage.records.read(record.id)?.completion == nil)
       await process.stop(gracePeriod: .zero)
     }
-    #expect(await eventually(within: .seconds(1)) {
+    #expect(await eventually {
       await (try? stage.records.read(id))?.completion != nil
     })
     #expect(SystemProcessIdentity().startTime(of: process.pid) == nil)

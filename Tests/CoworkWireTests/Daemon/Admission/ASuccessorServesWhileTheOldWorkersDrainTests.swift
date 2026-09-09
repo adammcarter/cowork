@@ -87,7 +87,7 @@ struct ASuccessorServesWhileTheOldWorkersDrainTests {
     )
     let (two, departed) = successor.start()
     let attached = await successor.attach()
-    #expect(await eventually(within: .milliseconds(300)) { await attached.greeting != nil })
+    #expect(await eventually { await attached.greeting != nil })
     #expect(await departed.hasGone == false, "successor serves while old is live")
     #expect(await oldDeparture.hasGone == false)
     #expect(await successor.daemon.attachments.liveCount == 0, "held draining records are skipped")

@@ -33,7 +33,7 @@ struct ADifferentConfigurationIsRefusedByNameTests {
     #expect(await stage.daemon.attachments.said(by: "foreign") == nil)
     #expect(await stage.daemon.attachments.retiring == nil)
     let matching = await stage.attach(stage.hello())
-    #expect(await eventually(within: .milliseconds(200)) { await matching.greeting != nil })
+    #expect(await eventually { await matching.greeting != nil })
     #expect(await matching.greeting == .serving(notes: [], resuming: []))
     await stage.stop(task)
   }

@@ -106,11 +106,11 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     if stop {
       await successor.stop(two)
       #expect(
-        await eventually(within: .milliseconds(300)) { kill(process.pid, 0) != 0 },
+        await eventually { kill(process.pid, 0) != 0 },
         "successor stop must end the real pid",
       )
     } else {
-      #expect(await eventually(within: .seconds(2)) {
+      #expect(await eventually {
         await (try? stage.records.read(DaemonStage.id(1)))?.ending != nil
       }, "successor must write the unobserved natural ending")
       let ending = try #require(try await stage.records.read(DaemonStage.id(1))?.ending)

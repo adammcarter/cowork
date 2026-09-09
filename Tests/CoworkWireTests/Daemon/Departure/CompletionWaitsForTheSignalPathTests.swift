@@ -69,12 +69,12 @@ struct CompletionWaitsForTheSignalPathTests {
       } catch { await answered.put(true) }
     }
     await handle.cancel()
-    #expect(await eventually(within: .milliseconds(100)) { await answered.value == true })
+    await waiting.value
+    #expect(await answered.value == true)
     #expect(SystemProcessIdentity().startTime(of: process.pid) == birth)
     #expect(await store.records.read(id)?.ending == nil)
     #expect(await store.records.read(id)?.completion == nil)
     await process.stop(gracePeriod: .zero)
-    await waiting.value
   }
 }
 

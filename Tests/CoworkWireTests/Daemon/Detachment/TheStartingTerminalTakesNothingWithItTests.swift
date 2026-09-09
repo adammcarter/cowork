@@ -19,9 +19,8 @@ struct TheStartingTerminalTakesNothingWithItTests {
       stage: stage,
       detaching: Detacher(leavingFor: FileManager.default.currentDirectoryPath),
     )
-    let (task, departed) = rig.start()
-    #expect(await eventually(within: .milliseconds(200)) { await departed.hasGone })
-    if case let .refused(message, status) = await departed.departure {
+    let (task, _) = rig.start()
+    if case let .refused(message, status) = await task.value {
       #expect(message.contains("session"))
       #expect(status != 0)
     } else {

@@ -62,7 +62,7 @@ struct APeerThatVanishesMidWriteIsOneSendersErrorTests {
     #expect(told == 5)
   }
 
-  @Test func `a far end that goes mid-message is that sender's error`() async throws {
+  @Test func `a far end that goes mid-message is that sender's error`() async {
     let pair = SocketPair()
     let channel = DescriptorChannel(descriptor: pair.mine, owning: true)
     pair.disown(pair.mine)
@@ -71,7 +71,10 @@ struct APeerThatVanishesMidWriteIsOneSendersErrorTests {
     // Nobody is reading the far end, so a message far larger than any socket
     // buffer is still in flight when the session goes.
     let sending = Task { try await wire.send(Array(repeating: UInt8(ascii: "z"), count: 8 << 20)) }
-    try await Task.sleep(for: .milliseconds(50))
+    #expect(await eventually {
+      var byte: UInt8 = 0
+      return recv(pair.theirs, &byte, 1, MSG_PEEK | MSG_DONTWAIT) == 1
+    })
     pair.theyHangUp()
 
     #expect(await sending.result.fault == .theFarEndHasGone, "and never a signal")
