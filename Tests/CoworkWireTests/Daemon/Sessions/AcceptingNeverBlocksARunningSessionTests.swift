@@ -30,6 +30,8 @@ struct AcceptingNeverBlocksARunningSessionTests {
     await before.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
+    // The live count includes reservations; join the actual launch before stalling peers.
+    await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await stage.acceptor.hand(MemorySession(.stalls))
     await stage.acceptor.hand(MemorySession(.stalls))
 

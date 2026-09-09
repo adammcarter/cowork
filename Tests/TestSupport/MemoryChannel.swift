@@ -45,17 +45,17 @@ public final class MemoryChannel: ByteChannel, Sendable {
 
   public func bytes() -> AsyncStream<[UInt8]> {
     let (stream, continuation) = AsyncStream<[UInt8]>.makeStream()
-    let (held, closed) = state.withLock { state -> ([[UInt8]], Bool) in
-      let held = state.waiting
+    // Publishing the reader and replaying its backlog are one ordered action.
+    // A live arrival or EOF must not overtake bytes accepted before subscription.
+    state.withLock { state in
+      for chunk in state.waiting {
+        continuation.yield(chunk)
+      }
       state.waiting = []
       state.arriving = continuation
-      return (held, state.closed)
-    }
-    for chunk in held {
-      continuation.yield(chunk)
-    }
-    if closed {
-      continuation.finish()
+      if state.closed {
+        continuation.finish()
+      }
     }
     return stream
   }
@@ -104,12 +104,11 @@ public final class MemoryChannel: ByteChannel, Sendable {
 
   public func letGo() async {
     note("letGo")
-    let continuation = state.withLock { state -> AsyncStream<[UInt8]>.Continuation? in
+    state.withLock { state in
       state.lets += 1
       state.closed = true
-      return state.arriving
+      state.arriving?.finish()
     }
-    continuation?.finish()
   }
 
   // MARK: - What the test does
@@ -117,23 +116,22 @@ public final class MemoryChannel: ByteChannel, Sendable {
   /// Bytes arrive from the far end. Handed before anybody is reading, they are
   /// held rather than lost.
   public func arrive(_ chunk: [UInt8]) {
-    let continuation = state.withLock { state -> AsyncStream<[UInt8]>.Continuation? in
-      guard let arriving = state.arriving else {
+    state.withLock { state in
+      guard !state.closed else { return }
+      if let arriving = state.arriving {
+        arriving.yield(chunk)
+      } else {
         state.waiting.append(chunk)
-        return nil
       }
-      return arriving
     }
-    continuation?.yield(chunk)
   }
 
   /// The far end hangs up.
   public func hangUp() {
-    let continuation = state.withLock { state -> AsyncStream<[UInt8]>.Continuation? in
+    state.withLock { state in
       state.closed = true
-      return state.arriving
+      state.arriving?.finish()
     }
-    continuation?.finish()
   }
 
   /// The far end starts taking bytes again.
