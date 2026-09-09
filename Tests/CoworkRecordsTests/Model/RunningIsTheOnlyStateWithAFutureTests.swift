@@ -7,9 +7,10 @@ import TestSupport
 /// Running is the only state with a future.
 @Suite("records.model.running_is_the_only_state_with_a_future")
 struct RunningIsTheOnlyStateWithAFutureTests {
-  @Test func `running is the one state that is not an ending`() {
+  @Test func `the three states before an ending are the ones with a future`() {
+    let open: Set<DispatchState> = [.queued, .launching, .running]
     for state in DispatchState.allCases {
-      #expect(state.isEnding == (state != .running), "\(state)")
+      #expect(state.isEnding == !open.contains(state), "\(state)")
     }
   }
 

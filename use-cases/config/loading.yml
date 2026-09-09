@@ -497,3 +497,45 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: config.loading.retention_is_admitted_before_a_worker_starts
+    title: "Live capture is committed root-wide before a worker exists, or the dispatch is refused"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: occasional
+    tags: [decided, config, retention, resources]
+    actor: "An operator running many dispatches on one machine"
+    intent: "Never have cowork killed for memory it committed to output it was only keeping in case."
+    preconditions:
+      - "A retention configuration states a per-source ring and a root-wide live commitment."
+    trigger: "A configuration is loaded, and a dispatch is started when the commitment is already spent."
+    scenarios:
+      - id: config.loading.retention_is_admitted_before_a_worker_starts.golden
+        kind: steps
+        steps:
+          - "Load coherent retention budgets and start a dispatch the commitment can hold."
+      - id: config.loading.retention_is_admitted_before_a_worker_starts.bad
+        kind: steps
+        steps:
+          - "Load a per-source ring larger than the root-wide live commitment."
+          - "Start more concurrent dispatches than the commitment can hold."
+      - id: config.loading.retention_is_admitted_before_a_worker_starts.edge
+        kind: steps
+        steps:
+          - "A configuration with no commitment admits every dispatch, and a sealed dispatch releases its share."
+    observable_outcomes:
+      - "A per-source ring larger than the root-wide live commitment is refused at load, by both key names, rather than clamped to something nobody chose."
+      - "A dispatch that cannot be given its rings under the commitment is refused before anything is spawned, naming retention."
+      - "Capture is never silently reduced after launch: an admitted dispatch keeps the ring it was admitted for."
+      - "A sealed dispatch stops spending the live commitment, so the next dispatch is admitted."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

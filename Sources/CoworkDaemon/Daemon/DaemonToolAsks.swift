@@ -3,6 +3,7 @@ import CoworkConfig
 import CoworkRecords
 import CoworkTransport
 import CoworkWorkers
+import Foundation
 
 extension Daemon {
   func sessionConfiguration(
@@ -106,6 +107,19 @@ extension Daemon {
     } catch { return .refused(.storage(error)) }
     do {
       let retained = try await output.readSource(stream, of: id)
+      let accounting = OutputAccounting(retained, terminal: record.ending != nil)
+      let dispatchEnding = record.ending.map { $0.reason ?? $0.state.rawValue }
+      // A generation that was swept answers in its own word, at any offset: an
+      // empty page here would say the worker had been silent, and following a
+      // continuation would read whatever now sits at that offset.
+      guard !retained.purged else {
+        return .output(Self.purged(
+          retained,
+          accounting: accounting,
+          offset: offset,
+          endCause: dispatchEnding,
+        ))
+      }
       let start = offset ?? retained.droppedBytes
       guard start >= retained.droppedBytes
       else { return .unavailable("cursorInvalid: output was trimmed") }
@@ -125,7 +139,11 @@ extension Daemon {
         redactions: retained.redactions,
         generation: retained.generation,
         flushed: retained.flushed,
-        endCause: record.ending.map { $0.reason ?? $0.state.rawValue },
+        endCause: dispatchEnding,
+        availability: accounting.availability.rawValue,
+        channelEnding: accounting.ending?.rawValue,
+        purgeReason: accounting.purgeReason,
+        completeSuffix: accounting.isCompleteSuffix && relative + count == retained.bytes.count,
       ))
     } catch { return .unavailable("output.read_failed: \(error)") }
   }
@@ -137,6 +155,32 @@ extension Daemon {
   /// endpoint. Nothing else leaves the daemon, and nothing here decides
   /// anything — the reader already did that, and a probe that overturned it
   /// would be a second opinion held by something that knows less.
+  /// A generation that was swept answers in its own word, at any offset: an
+  /// empty page here would say the worker had been silent, and following a
+  /// continuation would read whatever now sits at that offset.
+  private static func purged(
+    _ retained: CapturedOutput,
+    accounting: OutputAccounting,
+    offset: Int?,
+    endCause: String?,
+  ) -> OutputPage {
+    OutputPage(
+      bytes: Data(),
+      offset: offset ?? 0,
+      nextOffset: nil,
+      droppedBytes: 0,
+      sealed: retained.sealed,
+      redactions: retained.redactions,
+      generation: retained.generation,
+      flushed: retained.flushed,
+      endCause: endCause,
+      availability: accounting.availability.rawValue,
+      channelEnding: accounting.ending?.rawValue,
+      purgeReason: accounting.purgeReason,
+      completeSuffix: false,
+    )
+  }
+
   private func backendResult(
     _ source: any ConfigurationDescribing, backend: String?, hello: SessionHello,
   ) async -> RegistryResult {

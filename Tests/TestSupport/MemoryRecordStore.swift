@@ -108,6 +108,15 @@ public actor MemoryRecordStore: RecordStoring, LedgerReading {
     records[id] = record
   }
 
+  public func authoriseLaunch(for id: DispatchID) throws(RecordStoreFailure) -> Bool {
+    guard var record = records[id] else { throw .notFound(id) }
+    guard record.ending == nil else { throw .alreadyEnded(id) }
+    guard record.launchAuthorisedAt == nil, record.pid == nil else { return false }
+    record.launchAuthorisedAt = Date()
+    records[id] = record
+    return true
+  }
+
   public func recordProcess(
     _ pid: Int32,
     startedAt: ProcessStartTime?,

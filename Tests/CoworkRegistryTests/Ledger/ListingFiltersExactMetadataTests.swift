@@ -13,8 +13,10 @@ struct ListingFiltersExactMetadataTests {
     let second = WaitStage.mint(seed: 2)
     var a = WaitStage.record(first)
     a.tags = ["group"]
+    a.pid = 4242
     var b = WaitStage.record(second)
     b.tags = ["other"]
+    b.pid = 4243
     try await store.create(b)
     try await store.create(a)
     let reader = ledger(records: store)

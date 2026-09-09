@@ -31,6 +31,10 @@ public struct ToolsRig: Sendable {
       intent: "Read testing",
       origin: hello.origin,
       startedAt: Date(timeIntervalSince1970: 0),
+      // A dispatch a caller can read is one a worker was handed: without a
+      // registered spawn the record would read queued, which is a different
+      // dispatch from the one these fixtures mean.
+      pid: 4242,
     )
   }
 

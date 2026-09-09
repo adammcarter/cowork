@@ -106,6 +106,7 @@ use_cases:
           - "A cancelled or succeeded record without completion still owes settlement; legacy records never acquire completion on decode."
     observable_outcomes:
       - "Running may become each ending; an ending cannot change to another state."
+      - "Queued and launching are the two states before running, and neither is an ending."
       - "A chosen ending is independent of the optional durable completion fact."
       - "States retain their lower snake case disk spellings."
     host_applicability:
@@ -184,6 +185,88 @@ use_cases:
           - "An ended legacy JSON record lacking completion decodes unproven; empty and unicode notes survive."
     observable_outcomes:
       - "An ending without completion retains unfinished obligations; no decode invents completion."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.model.a_dispatch_is_queued_before_anything_holds_it
+    title: "A dispatch written down but not handed over reads queued, and becomes running only when something has the task"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, records, lifecycle]
+    actor: "Whoever reconciles a dispatch after cowork died mid-flight"
+    intent: "Tell nothing ever started apart from something was running, because the two call for opposite responses."
+    preconditions:
+      - "A record is written before anything is spawned."
+    trigger: "The record is read in that window, or after a crash inside it."
+    scenarios:
+      - id: records.model.a_dispatch_is_queued_before_anything_holds_it.golden
+        kind: steps
+        steps:
+          - "Read a freshly created record, then read it again once a spawn has been registered."
+      - id: records.model.a_dispatch_is_queued_before_anything_holds_it.bad
+        kind: steps
+        steps:
+          - "Try to rewind a running dispatch, and to reopen a settled one."
+      - id: records.model.a_dispatch_is_queued_before_anything_holds_it.edge
+        kind: steps
+        steps:
+          - "A durable store reads a queued record back; a historical record with no spawn evidence is not called queued."
+    observable_outcomes:
+      - "A dispatch that has only been written down reads queued, never running."
+      - "It reads running exactly when a spawn identity has been registered, and by no other route."
+      - "A queued dispatch may end failed, and the record never claimed a worker existed."
+      - "A durable store reads the queued record back rather than rejecting the window's evidence."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.model.the_launch_window_names_uncertainty
+    title: "launching is its own state; a second authorisation installs nothing, and only failed, cancelled or timed_out may end from it"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, records, lifecycle, truthfulness]
+    actor: "Whoever accounts for a dispatch after cowork died mid-launch"
+    intent: "Never be told a worker exists when nobody knows, and never be told none does."
+    preconditions:
+      - "A launch is authorised and the spawn has not reported back."
+    trigger: "The record is read inside that window."
+    scenarios:
+      - id: records.model.the_launch_window_names_uncertainty.golden
+        kind: steps
+        steps:
+          - "Authorise a launch, read the record, then register the spawn and read it again."
+      - id: records.model.the_launch_window_names_uncertainty.bad
+        kind: steps
+        steps:
+          - "End a launching record each of the ways a dispatch can end."
+      - id: records.model.the_launch_window_names_uncertainty.edge
+        kind: steps
+        steps:
+          - "Authorise the same dispatch twice."
+    observable_outcomes:
+      - "The record reads launching in that window: not queued, which would claim nobody holds the task, and not running, which would claim somebody does."
+      - "It reads running exactly when a spawn has been registered."
+      - "A second authorisation installs nothing and leaves the first window's evidence untouched."
+      - "From that window a dispatch may end failed, cancelled or timed_out, and may not end succeeded, needs_input or blocked."
     host_applicability:
       - host_surface: claude.cli
         supported: true

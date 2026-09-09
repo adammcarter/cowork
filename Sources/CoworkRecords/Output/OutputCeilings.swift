@@ -22,9 +22,23 @@ public struct OutputCeilings: Equatable, Sendable {
         throw .negative(name: name, value: value)
       }
     }
+    if let perSource = liveBytesPerSource, let total = liveBytesTotal, perSource > total {
+      throw .exceedsCommitment(
+        name: "liveBytesPerSource",
+        value: perSource,
+        commitment: "liveBytesTotal",
+        allowed: total,
+      )
+    }
     self.liveBytesPerSource = liveBytesPerSource
     self.liveBytesTotal = liveBytesTotal
     self.sealedBytesTotal = sealedBytesTotal
+  }
+
+  /// What one dispatch commits while it runs: a ring on each of its two
+  /// channels. Nil where no ring was configured, which commits nothing.
+  public var liveBytesPerDispatch: Int? {
+    liveBytesPerSource.map { $0 * WorkerStream.allCases.count }
   }
 
   public init() {

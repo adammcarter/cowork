@@ -38,7 +38,30 @@ public actor FileOutputStore: KernelOutputStoring {
     guard FileManager.default.fileExists(atPath: directory(id).path) else {
       throw .noSuchDispatch(id)
     }
+    try admit(id)
     try createLedgerIfNeeded(id)
+  }
+
+  /// A dispatch is given its rings before its worker exists, or it is refused
+  /// here. Spending the commitment after the launch would mean quietly
+  /// shrinking capture a caller had already been promised.
+  private func admit(_ id: DispatchID) throws(OutputStoreFailure) {
+    guard let commitment = ceilings.liveBytesTotal,
+          let perDispatch = ceilings.liveBytesPerDispatch,
+          !owned.contains(id) else { return }
+    var committed = perDispatch
+    for other in owned {
+      let ledger = try readLedger(other)
+      guard ledger.sealedAt == nil, ledger.writer != .kernel else { continue }
+      committed = try OutputLedger.add(committed, perDispatch, of: id)
+    }
+    guard committed <= commitment else {
+      throw .retentionRefused(
+        id,
+        "retention: the live commitment of \(commitment) bytes is spent; "
+          + "this dispatch needs \(perDispatch)",
+      )
+    }
   }
 
   // MARK: Appending
@@ -160,6 +183,24 @@ public actor FileOutputStore: KernelOutputStoring {
     try writeLedger(ledger, id)
   }
 
+  /// The first ending stands. A channel stops once; a second word would
+  /// overwrite the observation cowork actually made.
+  public func recordEnding(
+    _ ending: StreamEnding,
+    for stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) {
+    try createLedgerIfNeeded(id)
+    var ledger = try readLedger(id)
+    guard ledger.sealedAt == nil else { throw .alreadySealed(id) }
+    guard ledger.endings?[stream.rawValue] == nil else { return }
+    if ledger.endings == nil {
+      ledger.endings = [:]
+    }
+    ledger.endings?[stream.rawValue] = ending.rawValue
+    try writeLedger(ledger, id)
+  }
+
   // MARK: Reading
 
   public func read(
@@ -168,28 +209,35 @@ public actor FileOutputStore: KernelOutputStoring {
   ) async throws(OutputStoreFailure) -> CapturedOutput {
     let ledger = try readLedger(id)
     let target = file(stream, id)
+    let captured = FileManager.default.fileExists(atPath: ledgerFile(id).path)
+      || FileManager.default.fileExists(atPath: target.path)
     guard FileManager.default.fileExists(atPath: target.path) else {
-      return CapturedOutput(
-        bytes: Data(),
-        droppedBytes: ledger.dropped[stream.rawValue] ?? 0,
-        sealed: ledger.sealedAt != nil,
-        redactions: ledger.redactions?[stream.rawValue] ?? 0,
-        generation: ledger.generation,
-        flushed: ledger.flushed?[stream.rawValue] ?? false,
-      )
+      return capture(Data(), ledger, stream, captured: captured)
     }
     do {
-      return try CapturedOutput(
-        bytes: OutputFile(url: target).read(),
-        droppedBytes: ledger.dropped[stream.rawValue] ?? 0,
-        sealed: ledger.sealedAt != nil,
-        redactions: ledger.redactions?[stream.rawValue] ?? 0,
-        generation: ledger.generation,
-        flushed: ledger.flushed?[stream.rawValue] ?? false,
-      )
+      return try capture(OutputFile(url: target).read(), ledger, stream, captured: captured)
     } catch {
       throw .unreadable(id, "\(error)")
     }
+  }
+
+  private func capture(
+    _ bytes: Data,
+    _ ledger: OutputLedger,
+    _ stream: WorkerStream,
+    captured: Bool,
+  ) -> CapturedOutput {
+    CapturedOutput(
+      bytes: bytes,
+      droppedBytes: ledger.dropped[stream.rawValue] ?? 0,
+      sealed: ledger.sealedAt != nil,
+      redactions: ledger.redactions?[stream.rawValue] ?? 0,
+      generation: ledger.generation,
+      flushed: ledger.flushed?[stream.rawValue] ?? false,
+      ending: ledger.endings?[stream.rawValue].flatMap(StreamEnding.init(rawValue:)),
+      purged: ledger.purgedAt != nil,
+      captured: captured,
+    )
   }
 
   // MARK: Sealing and sweeping
@@ -247,42 +295,9 @@ public actor FileOutputStore: KernelOutputStoring {
     }
   }
 
-  public func sealedBytes() async throws(OutputStoreFailure) -> Int {
-    try total(sealed())
-  }
-
-  public func sweepSealed() async throws(OutputStoreFailure) -> [DispatchID] {
-    try sweepCandidates(eligible: nil)
-  }
-
-  private struct Sealed {
-    let id: DispatchID
-    let at: Date
-    let bytes: Int
-  }
-
-  private func total(_ entries: [Sealed]) throws(OutputStoreFailure) -> Int {
-    var total = 0
-    for entry in entries {
-      total = try OutputLedger.add(total, entry.bytes, of: entry.id)
-    }
-    return total
-  }
-
-  private func sealed() throws(OutputStoreFailure) -> [Sealed] {
-    var found: [Sealed] = []
-    for id in try ids() {
-      let ledger = try readLedger(id)
-      if let at = ledger.sealedAt, let bytes = ledger.sealedBytes, bytes > 0 {
-        found.append(Sealed(id: id, at: at, bytes: bytes))
-      }
-    }
-    return found
-  }
-
   // MARK: The ledger and the disk
 
-  private func ids() throws(OutputStoreFailure) -> [DispatchID] {
+  func ids() throws(OutputStoreFailure) -> [DispatchID] {
     ((try? FileManager.default.contentsOfDirectory(atPath: dispatches.path)) ?? [])
       .compactMap(DispatchID.init).sorted { $0.value < $1.value }
   }
@@ -351,7 +366,7 @@ extension FileOutputStore {
 
   func sweepCandidates(eligible: Set<DispatchID>?) throws(OutputStoreFailure) -> [DispatchID] {
     guard let ceiling = ceilings.sealedBytesTotal else { return [] }
-    let entries = try sealed().sorted { ($0.at, $0.id.value) < ($1.at, $1.id.value) }
+    let entries = try sealed().sorted(by: Sealed.before)
     var total = try total(entries)
     var removed: [DispatchID] = []
     for entry in entries where total > ceiling {
@@ -387,6 +402,8 @@ extension FileOutputStore {
     }
     ledger.sealedBytes = 0
     ledger.dropped = [:]
+    ledger.purgedAt = Date()
+    ledger.purgeReason = OutputAccounting.generationDeleted
     try writeLedger(ledger, id)
     return true
   }
@@ -397,8 +414,9 @@ public extension FileOutputStore {
     -> [DispatchID]
   {
     var removed: [DispatchID] = []
-    for entry in try sealed().sorted(by: { ($0.at, $0.id.value) < ($1.at, $1.id.value) })
-      where entry.at < before && eligible.contains(entry.id)
+    // A time cowork cannot judge is not evidence that a transcript is old.
+    for entry in try sealed().sorted(by: Sealed.before)
+      where entry.trusted && entry.at < before && eligible.contains(entry.id)
     {
       if try prune(entry.id) {
         removed.append(entry.id)

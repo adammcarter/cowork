@@ -11,7 +11,7 @@ struct SummarySeparatesOutcomeFromCompletionTests {
     let store = MemoryRecordStore()
     for (index, state) in DispatchState.allCases.enumerated() {
       let id = WaitStage.mint(seed: UInt64(index + 1))
-      var record = WaitStage.record(id)
+      var record = Self.record(id, in: state)
       if state.isEnding {
         record.ending = Ending(state: state, at: record.startedAt)
         if index.isMultiple(of: 2) {
@@ -24,11 +24,11 @@ struct SummarySeparatesOutcomeFromCompletionTests {
     }
     await store.refuseInventory([.unreadable(WaitStage.mint(seed: 99), "corrupt")])
     let summary = try await ledger(records: store).snapshot().summary
-    #expect(summary.total == 9)
-    #expect(summary.running == 1)
+    #expect(summary.total == 11)
+    #expect(summary.running == 3, "queued, launching and running are all still open")
     #expect(summary.ended == 8)
     #expect(summary.completed == 4)
-    #expect(summary.uncompleted == 5)
+    #expect(summary.uncompleted == 7)
     #expect(summary.settlementFaults == 4)
     #expect(summary.unknown == 1)
     for state in DispatchState.allCases {
@@ -53,8 +53,8 @@ struct SummarySeparatesOutcomeFromCompletionTests {
     let store = MemoryRecordStore()
     let states = DispatchState.allCases
     for seed in 0 ..< 1400 {
-      var record = WaitStage.record(WaitStage.mint(seed: UInt64(seed + 1)))
       let state = states[seed % states.count]
+      var record = Self.record(WaitStage.mint(seed: UInt64(seed + 1)), in: state)
       if state.isEnding {
         record.ending = Ending(state: state, at: record.startedAt)
         if seed.isMultiple(of: 2) {
@@ -65,22 +65,38 @@ struct SummarySeparatesOutcomeFromCompletionTests {
     }
     let summary = try await ledger(records: store).snapshot().summary
     #expect(summary.total == 1400)
-    #expect(summary.running == 156)
-    #expect(summary.ended == 1244)
-    #expect(summary.completed == 622)
-    #expect(summary.uncompleted == 778)
+    #expect(summary.running == 384, "the three open states")
+    #expect(summary.ended == 1016)
+    #expect(summary.completed == 508)
+    #expect(summary.uncompleted == 892)
     let expected: [DispatchState: Int] = [
-      .running: 156,
-      .succeeded: 156,
-      .failed: 156,
-      .needsInput: 156,
-      .blocked: 156,
-      .cancelled: 155,
-      .timedOut: 155,
-      .orphaned: 155,
-      .lost: 155,
+      .queued: 128,
+      .launching: 128,
+      .running: 128,
+      .succeeded: 127,
+      .failed: 127,
+      .needsInput: 127,
+      .blocked: 127,
+      .cancelled: 127,
+      .timedOut: 127,
+      .orphaned: 127,
+      .lost: 127,
     ]
     #expect(summary.states == expected)
+  }
+}
+
+private extension SummarySeparatesOutcomeFromCompletionTests {
+  /// A record that genuinely reads back in `state`: the open states are told
+  /// apart by launch evidence, not by a field anybody writes.
+  static func record(_ id: DispatchID, in state: DispatchState) -> Record {
+    var record = WaitStage.record(id)
+    switch state {
+    case .queued: break
+    case .launching: record.launchAuthorisedAt = Date(timeIntervalSince1970: 1)
+    default: record.pid = 4242
+    }
+    return record
   }
 }
 

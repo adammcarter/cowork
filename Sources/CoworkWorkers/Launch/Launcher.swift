@@ -86,8 +86,8 @@ public struct Launcher: Launching {
       }
       let plan = try await preparePlan(row, request, rowID: rowID, settler: settler)
       carrierNotes = plan.carrierNotes
-      let bound = request.conversation == nil ? row.timeoutSeconds : row.session?.totalSeconds
-      let deadline = bound.map { Date().addingTimeInterval(Double($0)) }
+      let deadline = Self.deadline(row, request)
+      try await authorise(request.id)
       let handle: any ProcessHandle
       do {
         handle = try await spawner.spawn(plan.spec)
@@ -257,6 +257,21 @@ private extension Launcher {
 }
 
 private extension Launcher {
+  /// The absolute bound this launch runs under, frozen before the spawn: a
+  /// conversation is bounded by its session's total, anything else by the row.
+  static func deadline(_ row: some CLIDescribing, _ request: LaunchRequest) -> Date? {
+    let bound = request.conversation == nil ? row.timeoutSeconds : row.session?.totalSeconds
+    return bound.map { Date().addingTimeInterval(Double($0)) }
+  }
+
+  /// Opens the launch window: from here until the spawn is registered nobody
+  /// knows whether a worker exists, and the record says exactly that.
+  func authorise(_ id: DispatchID) async throws(LaunchRefusal) {
+    do { _ = try await records.authoriseLaunch(for: id) } catch {
+      throw .unwritable(path: "record \(id)", reason: "\(error)")
+    }
+  }
+
   func createRecord(
     _ request: LaunchRequest,
     backend: String,

@@ -22,6 +22,9 @@ public protocol ProcessHandle: Sendable {
   /// says what can be claimed. Called once per ending, after the group has been
   /// signalled and before settlement is written.
   func contained(for id: DispatchID) async -> Containment
+  /// How each output channel stopped, per channel. Asked once, after the
+  /// ending event and before the output is sealed.
+  func streamEndings() async -> [WorkerStream: StreamEnding]
 }
 
 public extension ProcessHandle {
@@ -34,5 +37,10 @@ public extension ProcessHandle {
   /// must never borrow `clean` from the fact that it looked at nothing.
   func contained(for _: DispatchID) async -> Containment {
     .unchecked
+  }
+
+  /// A handle with no pipes of its own saw nothing stop, and says nothing.
+  func streamEndings() async -> [WorkerStream: StreamEnding] {
+    [:]
   }
 }

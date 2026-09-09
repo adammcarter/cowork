@@ -882,3 +882,45 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all
+    title: "A file declaration channel is opened as a small regular file with links never followed, or refused by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: occasional
+    tags: [decided, workers, security, declaration]
+    actor: "A worker that is hostile, broken, or merely enormous"
+    intent: "Never let the one door into cowork become the way to wedge or exhaust it."
+    preconditions:
+      - "A dispatch is given a file declaration channel and its worker abuses the path it was handed."
+    trigger: "Cowork opens the declaration channel."
+    scenarios:
+      - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all.golden
+        kind: steps
+        steps:
+          - "Read a small well-formed declaration for the active turn."
+      - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all.bad
+        kind: steps
+        steps:
+          - "Point the path at a symlink, at a named pipe nobody will write to, and at a file another user owns."
+      - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all.edge
+        kind: steps
+        steps:
+          - "Grow the file past the declared maximum, and replace the path after it was opened."
+    observable_outcomes:
+      - "A declaration path that is not a regular file is refused by name, and a link is never followed."
+      - "A path that would block on open never holds the run."
+      - "A file past the declared maximum is refused by name before its bytes are read."
+      - "Replacing the path after the open changes nothing: the opened file is the one read."
+      - "Each refusal is distinguishable from a worker that simply did not declare."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

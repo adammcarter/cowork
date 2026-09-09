@@ -528,3 +528,40 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: daemon.inheritance.the_age_sweep_runs_before_the_quota
+    title: "The age rule runs first, so the quota only ever considers what age left behind"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, daemon, output, purge, retention, ttl]
+    actor: "Cowork, running one sweep with two reasons to delete"
+    intent: "Never take a second transcript to free space the first deletion had already freed."
+    preconditions:
+      - "Several generations are sealed, one past its age but not the oldest by seal order."
+    trigger: "A sweep runs while the sealed bytes are over the ceiling."
+    scenarios:
+      - id: daemon.inheritance.the_age_sweep_runs_before_the_quota.golden
+        kind: steps
+        steps:
+          - "Seal three transcripts under a ceiling with room for three, with an expired seal time on the newest."
+      - id: daemon.inheritance.the_age_sweep_runs_before_the_quota.edge
+        kind: steps
+        steps:
+          - "Seal a fourth, which takes the root past its ceiling, then sweep."
+    observable_outcomes:
+      - "The expired transcript is gone."
+      - "The oldest transcript by seal order survives, because removing the expired one already took the root back under its ceiling."
+      - "The sealed bytes are within the configured ceiling, so running age first never leaves the quota unenforced."
+      - "No transcript is chosen by both rules, so nothing is deleted twice."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

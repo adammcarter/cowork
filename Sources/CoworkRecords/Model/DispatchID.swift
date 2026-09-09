@@ -51,6 +51,20 @@ public struct DispatchID: Hashable, Sendable, Codable, CustomStringConvertible {
     value
   }
 
+  /// When cowork minted this id, from the stamp the spelling carries. The id
+  /// names the directory, so this is the one time about a dispatch that cannot
+  /// be changed by editing a file inside it. Nil for a historical UUID.
+  public var mintedAt: Date? {
+    guard !isLegacy else { return nil }
+    let letters = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+    var stamp: UInt64 = 0
+    for character in value.dropFirst(Self.prefix.count).prefix(10) {
+      guard let digit = letters.firstIndex(of: character) else { return nil }
+      stamp = stamp * 32 + UInt64(digit)
+    }
+    return Date(timeIntervalSince1970: Double(stamp) / 1000)
+  }
+
   public init(from decoder: any Decoder) throws {
     let text = try decoder.singleValueContainer().decode(String.self)
     guard let id = DispatchID(text) else {

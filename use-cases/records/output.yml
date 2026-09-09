@@ -510,3 +510,196 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: records.output.each_channel_states_how_it_ended
+    title: "A stream states end-of-file, a read fault, a forced cutoff or a lost owner in its own words"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, records, output, truthfulness]
+    actor: "An agent deciding whether it has the whole answer"
+    intent: "Know whether the bytes in hand are the end of what the worker said."
+    preconditions:
+      - "A record exists and its streams are captured."
+    trigger: "The channel closes, faults, is cut off, or its owner is lost."
+    scenarios:
+      - id: records.output.each_channel_states_how_it_ended.golden
+        kind: steps
+        steps:
+          - "Record a clean end-of-file on stdout and read the accounting back."
+      - id: records.output.each_channel_states_how_it_ended.bad
+        kind: steps
+        steps:
+          - "Record an ending twice, and record one after the seal."
+      - id: records.output.each_channel_states_how_it_ended.edge
+        kind: steps
+        steps:
+          - "One channel ends cleanly while the other is cut off; a historical ledger states no ending at all."
+    observable_outcomes:
+      - "A channel ending is one of eof, read_fault, forced_cutoff or lost_owner, per stream, in those words."
+      - "Only a clean eof makes the retained bytes a complete suffix; every other ending says the suffix is unknown."
+      - "The two channels carry their own endings, so one cutoff never speaks for the whole run."
+      - "A ledger written before endings were recorded states no ending rather than inventing eof."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.a_swept_generation_answers_purged
+    title: "A quota- or age-removed transcript answers purged with generation_deleted, never an empty page"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, records, output, purge, truthfulness]
+    actor: "A caller who asked for output and got none"
+    intent: "Know whether to retry, to look for a bug in the worker, or to accept the bytes are gone for good."
+    preconditions:
+      - "One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing."
+    trigger: "The caller reads output for each of them."
+    scenarios:
+      - id: records.output.a_swept_generation_answers_purged.golden
+        kind: steps
+        steps:
+          - "Sweep a sealed generation and read its accounting back."
+      - id: records.output.a_swept_generation_answers_purged.bad
+        kind: steps
+        steps:
+          - "A purged generation is never reported as an empty transcript."
+      - id: records.output.a_swept_generation_answers_purged.edge
+        kind: steps
+        steps:
+          - "A record with no capture evidence, and an ended record nobody sealed, each answer in their own word."
+    observable_outcomes:
+      - "A swept generation answers purged, with generation_deleted as the reason."
+      - "purged, never_captured, lost_to_crash, truncated and empty are five different answers and none of them is available."
+      - "A purged answer carries no bytes and no continuation, because an empty page would say the worker was silent."
+      - "The record outlives its bytes: the dispatch is still readable after its transcript is gone."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.an_untrusted_seal_time_changes_no_victim_order
+    title: "A planted far-future or epoch seal time makes nothing immortal and nothing the first victim"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, records, output, purge, truthfulness]
+    actor: "Cowork, choosing which generation goes"
+    intent: "Choose a victim on evidence rather than on a number anybody could have written."
+    preconditions:
+      - "Several sealed generations exist and one carries a seal time that is nonsense."
+    trigger: "The sealed ceiling is exceeded."
+    scenarios:
+      - id: records.output.an_untrusted_seal_time_changes_no_victim_order.golden
+        kind: steps
+        steps:
+          - "Sweep under a ceiling with honest seal times."
+      - id: records.output.an_untrusted_seal_time_changes_no_victim_order.edge
+        kind: steps
+        steps:
+          - "Stamp the genuinely oldest generation with a far-future time and push far past the ceiling."
+          - "Stamp the newest generation with the epoch and push just past the ceiling."
+    observable_outcomes:
+      - "A far-future seal time does not make a generation immortal: the ceiling is still honoured."
+      - "An epoch seal time does not make a generation the first victim while genuinely older ones remain."
+      - "A seal time is trusted only between the id's own minting and now, and is read at the nearest trusted bound otherwise."
+      - "The sealed bytes end within the ceiling in both cases."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.a_held_pipe_is_a_cutoff_not_an_ending
+    title: "A channel cowork stopped listening to is a forced cutoff with an unknown suffix, per channel"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, records, output, truthfulness]
+    actor: "A user whose agent leaves helpers running"
+    intent: "Get the answer promptly, and be told plainly that the end of it is unproven."
+    preconditions:
+      - "A worker backgrounds a helper that inherits its output channel."
+    trigger: "The worker exits while its helper keeps the pipe open."
+    scenarios:
+      - id: records.output.a_held_pipe_is_a_cutoff_not_an_ending.golden
+        kind: steps
+        steps:
+          - "Run a worker whose helper holds stdout open, and read the run's ending and its output accounting."
+      - id: records.output.a_held_pipe_is_a_cutoff_not_an_ending.edge
+        kind: steps
+        steps:
+          - "The channel that genuinely reached end-of-file in the same run is still accounted complete."
+    observable_outcomes:
+      - "The run ends when the worker ends, rather than waiting for an end-of-file the helper will never allow."
+      - "The held channel is accounted forced_cutoff with an unknown suffix, never a clean end-of-file."
+      - "What the worker said before exiting is still retained and readable."
+      - "The cutoff is a per-channel fact: a channel that reached end-of-file in the same run still reads eof."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.a_continuation_into_purged_bytes_ends_honestly
+    title: "A cursor resumed into a removed generation reports purged, carries no bytes and is not an ordinary end of traversal"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, records, output, purge, paging]
+    actor: "An agent paging back through a long transcript"
+    intent: "Never be told it has read everything when the rest was taken away."
+    preconditions:
+      - "A transcript longer than one page, and a continuation into it."
+    trigger: "The sweep removes that generation before the caller resumes."
+    scenarios:
+      - id: records.output.a_continuation_into_purged_bytes_ends_honestly.golden
+        kind: steps
+        steps:
+          - "Read one page of a long transcript and keep the continuation."
+      - id: records.output.a_continuation_into_purged_bytes_ends_honestly.edge
+        kind: steps
+        steps:
+          - "Sweep the generation, then resume with the continuation."
+    observable_outcomes:
+      - "The resumed page reports purged with generation_deleted, in those words."
+      - "It carries no bytes and no further continuation, and it is not an ordinary end of traversal."
+      - "A continuation is never followed into whatever now sits at that offset."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

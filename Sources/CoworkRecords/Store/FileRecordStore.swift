@@ -137,7 +137,14 @@ public actor FileRecordStore: RecordStoring {
     defer { held.release() }
     guard var record = try snapshot(id) else { throw .notFound(id) }
     guard record.ending == nil else { throw .alreadyEnded(id) }
-    record.ending = record.declaredEnding(ending)
+    let proposed = record.declaredEnding(ending)
+    guard record.state.mayBecome(proposed.state) else {
+      throw .unwritable(
+        id,
+        "a \(record.state.rawValue) dispatch cannot end \(proposed.state.rawValue)",
+      )
+    }
+    record.ending = proposed
     try write(record)
   }
 
@@ -193,6 +200,17 @@ public actor FileRecordStore: RecordStoring {
     guard var record = try snapshot(id) else { throw .notFound(id) }
     record.continuation = continuation
     try write(record)
+  }
+
+  public func authoriseLaunch(for id: DispatchID) async throws(RecordStoreFailure) -> Bool {
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
+    guard record.ending == nil else { throw .alreadyEnded(id) }
+    guard record.launchAuthorisedAt == nil, record.pid == nil else { return false }
+    record.launchAuthorisedAt = Date()
+    try write(record)
+    return true
   }
 
   public func recordProcess(

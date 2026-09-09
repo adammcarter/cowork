@@ -45,8 +45,17 @@ enum OutputAnswer {
   ) async -> ToolResult {
     var fields: [String: JSON] = [
       "id": .string(id.value),
-      "state": "available",
+      // Which answer this is. Purged, never captured, lost to a crash,
+      // truncated and empty are five different answers, and none of them is
+      // an empty page of bytes claiming the worker said nothing.
+      "state": .string(page.availability),
+      "availability": .string(page.availability),
+      // `output` pages the sealed capture as the worker wrote it, and no
+      // extractor reaches it; it is always the transcript it is serving.
       "served": "transcript",
+      "channel-ending": page.channelEnding.map(JSON.string) ?? .null,
+      "complete-suffix": .bool(page.completeSuffix),
+      "purge-reason": page.purgeReason.map(JSON.string) ?? .null,
       "bytes-evicted": .string(String(page.droppedBytes)),
       "source": .string(stream.rawValue),
       "offset": .integer(Int64(page.offset)),
@@ -58,7 +67,7 @@ enum OutputAnswer {
       "end-cause": page.endCause.map(JSON.string) ?? .null,
       "byte-count": .integer(Int64(page.bytes.count)),
     ]
-    if let next = page.nextOffset {
+    if let next = page.nextOffset, page.availability != OutputAvailability.purged.rawValue {
       fields["cursor"] = await .string(context.outputCursors.save(OutputCursor(
         id: id,
         stream: stream,
