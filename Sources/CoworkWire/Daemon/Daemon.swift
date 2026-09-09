@@ -51,7 +51,7 @@ public struct Daemon: Sendable {
   private let suppliedOutput: Bool
   private let launchers: (any LauncherMaking)?
   private let credentialFile: any CredentialSource
-  /// How long an ended dispatch is kept before the age sweep takes it.
+  /// Default sealed-transcript TTL when the configuration omits it.
   private let keeping: Duration
   /// How often the retirement watch looks. It has to be a watch rather than a
   /// check at a convenient moment: the last worker of a draining daemon may
@@ -122,7 +122,8 @@ public extension Daemon {
     /// what whoever started this one wanted.
     let held: any LockHolding
     do {
-      held = try await locking.take(for: configurationPath)
+      held = try await NativeRecordsLock(root: recordsPath, locking: locking)
+        .take(for: configurationPath)
     } catch let refusal {
       if case .alreadyServed = refusal {
         return .alreadyServed
@@ -246,7 +247,7 @@ extension Daemon {
 
   private func adoptClaimed(_ id: DispatchID) async throws {
     // A predecessor may have settled between enumeration and claim acquisition.
-    guard let record = try await records.read(id), record.completion == nil,
+    guard let record = try await records.read(id), !record.id.isLegacy, record.completion == nil,
           await attachments.reserveInheritance(record)
     else {
       await ownership.release(id)
@@ -267,6 +268,8 @@ extension Daemon {
       output: output,
       observing: observing,
       identifying: identifying,
+      clock: clock,
+      wall: wall,
     )
     await handle.follow()
     await attachments.launched(HeldDispatch(
@@ -303,13 +306,9 @@ extension Daemon {
   /// would be a sweep running beside somebody's live launches.
   private func sweepByAge() async {
     let now = await wall.date
-    let seconds = keeping.inSeconds
-    guard let all = try? await records.list() else { return }
-    for record in all {
-      guard let completion = record.completion,
-            now.timeIntervalSince(completion.at) > seconds else { continue }
-      try? await records.remove(record.id)
-    }
+    let seconds = await lastGood.current?.retention.ttlSeconds.map(Double.init) ?? keeping.inSeconds
+    await StartupOutputRetention(records: records, output: output)
+      .sweep(before: now.addingTimeInterval(-seconds))
   }
 
   private func serve() async -> Departure {

@@ -13,6 +13,10 @@ actor AdoptedLaunch: LaunchHandle {
   private let observing: any ProcessObserving
   private let identifying: any ProcessIdentifying
   private let birth: ProcessStartTime?
+  private let deadline: Date?
+  private let clock: any Clock<Duration>
+  private let wall: any WallClock
+  private var timeout: Task<Void, Never>?
   private let waiter = Waiter()
   private var observation: Task<Void, Never>?
   private var finalization: Task<Void, Never>?
@@ -30,6 +34,8 @@ actor AdoptedLaunch: LaunchHandle {
     output: any OutputStoring,
     observing: any ProcessObserving,
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    clock: any Clock<Duration> = ContinuousClock(),
+    wall: any WallClock = SystemClock(),
   ) {
     id = record.id
     self.pid = pid
@@ -37,6 +43,9 @@ actor AdoptedLaunch: LaunchHandle {
     self.observing = observing
     self.identifying = identifying
     birth = record.processStartTime
+    deadline = record.launchDeadline
+    self.clock = clock
+    self.wall = wall
   }
 
   func follow() {
@@ -45,6 +54,16 @@ actor AdoptedLaunch: LaunchHandle {
       let result = await observing.exit(of: pid, as: waiter)
       await ended(result)
     }
+    if let deadline {
+      timeout = Task {
+        let remaining = await deadline.timeIntervalSince(wall.date)
+        if remaining > 0 {
+          do { try await clock.sleep(for: .seconds(remaining)) } catch { return }
+        }
+        guard !Task.isCancelled else { return }
+        await stop(with: .timedOut)
+      }
+    }
   }
 
   func settled() async throws(SettlementFault) -> Ending {
@@ -52,6 +71,8 @@ actor AdoptedLaunch: LaunchHandle {
     if finalization == nil {
       finalization = Task {
         await observation?.value
+        timeout?.cancel()
+        await timeout?.value
         await cancellation?.value
         if let ending = observationEnding {
           await settlement.settle(
@@ -67,6 +88,10 @@ actor AdoptedLaunch: LaunchHandle {
   }
 
   func cancel() async {
+    await stop(with: .cancelled)
+  }
+
+  private func stop(with state: DispatchState) async {
     if let cancellation {
       await cancellation.value
       return
@@ -76,9 +101,9 @@ actor AdoptedLaunch: LaunchHandle {
     let task = Task {
       do throws(SettlementFault) {
         guard try await settlement.decide(Ending(
-          state: .cancelled,
-          at: Date(),
-          reason: "cancelled",
+          state: state,
+          at: wall.date,
+          reason: state == .timedOut ? "original launch deadline expired" : "cancelled",
         ))
         else { return }
       } catch {

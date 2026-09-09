@@ -8,8 +8,9 @@ import Foundation
 public enum BinaryRuntime {
   static func session(_ options: BinaryOptions, worker: Bool) async throws {
     let hello = try options.hello()
+    try BinaryPaths.requireWritableRecords(hello.recordsPath)
     let identity = worker ? hello.environment["COWORK_DISPATCH_ID"] : nil
-    if worker, identity.flatMap(DispatchID.init) == nil {
+    if worker, identity.flatMap(DispatchID.native) == nil {
       throw BinaryFailure(
         message: "cowork: worker.identity_missing: COWORK_DISPATCH_ID",
         status: 78,
@@ -35,6 +36,7 @@ public enum BinaryRuntime {
 
   static func serve(_ options: BinaryOptions, detached: Bool = false) async throws {
     let hello = try options.hello()
+    try BinaryPaths.requireWritableRecords(hello.recordsPath)
     let daemon = try Daemon(
       configurationPath: hello.configurationPath,
       recordsPath: hello.recordsPath,

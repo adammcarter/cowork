@@ -1,5 +1,6 @@
 import CoworkRecords
 import CoworkRegistry
+import Foundation
 
 /// `RecordStoring` in memory: the adopter every suite above Records uses, so
 /// nothing above ever touches a directory. Same refusals as the file store, and
@@ -91,9 +92,19 @@ public actor MemoryRecordStore: RecordStoring, LedgerReading {
     startedAt: ProcessStartTime?,
     for id: DispatchID,
   ) throws(RecordStoreFailure) {
+    try recordProcess(pid, startedAt: startedAt, launchDeadline: nil, for: id)
+  }
+
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    launchDeadline: Date?,
+    for id: DispatchID,
+  ) throws(RecordStoreFailure) {
     guard var record = records[id] else { throw .notFound(id) }
     record.pid = pid
     record.processStartTime = startedAt
+    record.launchDeadline = record.launchDeadline ?? launchDeadline
     records[id] = record
   }
 

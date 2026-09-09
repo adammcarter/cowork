@@ -21,12 +21,26 @@ public protocol OutputStoring: Sendable {
   func finalize(_ id: DispatchID) async throws(OutputStoreFailure)
   /// Bytes of sealed output kept, across every dispatch.
   func sealedBytes() async throws(OutputStoreFailure) -> Int
+  /// Startup retention may sweep only the records whose evidence is resolved.
+  func sweepExpired(before: Date, eligible: Set<DispatchID>) async throws(OutputStoreFailure)
+    -> [DispatchID]
+  func sweepSealed(eligible: Set<DispatchID>) async throws(OutputStoreFailure) -> [DispatchID]
   /// Removes the oldest sealed outputs until the total is within the ceiling.
   /// Answers the dispatches whose output went. Running output is never swept.
   func sweepSealed() async throws(OutputStoreFailure) -> [DispatchID]
 }
 
 public extension OutputStoring {
+  func sweepExpired(before: Date, eligible: Set<DispatchID>) async throws(OutputStoreFailure)
+    -> [DispatchID]
+  {
+    []
+  }
+
+  func sweepSealed(eligible: Set<DispatchID>) async throws(OutputStoreFailure) -> [DispatchID] {
+    []
+  }
+
   func finalize(_ id: DispatchID) async throws(OutputStoreFailure) {
     do { try await seal(id) } catch OutputStoreFailure.alreadySealed {}
   }

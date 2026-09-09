@@ -1,3 +1,4 @@
+import CoworkRecords
 import Foundation
 
 public struct BinaryPaths: Sendable, Equatable {
@@ -20,6 +21,15 @@ public struct BinaryPaths: Sendable, Equatable {
         ?? home + "/.cowork/dispatches",
       directory: directory,
     )
+  }
+
+  public static func requireWritableRecords(_ path: String) throws {
+    do { try LegacyRecordRoot(root: URL(filePath: path)).requireNative() } catch {
+      throw BinaryFailure(
+        message: "cowork: \(error)",
+        status: 74,
+      )
+    }
   }
 
   private static func absolute(_ path: String, directory: String) throws -> String {

@@ -37,7 +37,7 @@ struct TheAgeSweepPreservesUncompletedAndClaimedDispatchesTests {
     let (running, _) = rig.start()
     let session = await rig.attach()
     #expect(await eventually { await session.greeting != nil })
-    #expect(try await records.read(DaemonStage.id(1)) == nil)
+    #expect(try await records.read(DaemonStage.id(1)) != nil)
     #expect(try await records.read(DaemonStage.id(2))?.completion != nil)
     #expect(try await records.read(DaemonStage.id(3))?.completion != nil)
     #expect(try await records.read(DaemonStage.id(4)) != nil)

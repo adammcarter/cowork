@@ -33,6 +33,7 @@ public actor FileOutputStore: OutputStoring {
   }
 
   public func create(_ id: DispatchID) async throws(OutputStoreFailure) {
+    try requireNative(id)
     guard FileManager.default.fileExists(atPath: directory(id).path) else {
       throw .noSuchDispatch(id)
     }
@@ -46,6 +47,7 @@ public actor FileOutputStore: OutputStoring {
     to stream: WorkerStream,
     of id: DispatchID,
   ) async throws(OutputStoreFailure) {
+    try requireNative(id)
     guard FileManager.default.fileExists(atPath: directory(id).path)
     else { throw .noSuchDispatch(id) }
     try createLedgerIfNeeded(id)
@@ -139,6 +141,7 @@ public actor FileOutputStore: OutputStoring {
   // MARK: Sealing and sweeping
 
   public func seal(_ id: DispatchID) async throws(OutputStoreFailure) {
+    try requireNative(id)
     guard FileManager.default.fileExists(atPath: directory(id).path)
     else { throw .noSuchDispatch(id) }
     var ledger = try readLedger(id)
@@ -157,6 +160,7 @@ public actor FileOutputStore: OutputStoring {
 
   public func finalize(_ id: DispatchID) async throws(OutputStoreFailure) {
     do { try await seal(id) } catch OutputStoreFailure.alreadySealed {
+      try requireNative(id)
       // Before completion existed, the seal ledger could precede permissions.
       try finalizeStreams(id)
     }
@@ -177,29 +181,7 @@ public actor FileOutputStore: OutputStoring {
   }
 
   public func sweepSealed() async throws(OutputStoreFailure) -> [DispatchID] {
-    guard let ceiling = ceilings.sealedBytesTotal else { return [] }
-    var remaining = try sealed().sorted { ($0.at, $0.id.value) < ($1.at, $1.id.value) }
-    var total = try total(remaining)
-    var removed: [DispatchID] = []
-    while total > ceiling, !remaining.isEmpty {
-      let oldest = remaining.removeFirst()
-      for stream in WorkerStream.allCases {
-        do {
-          try FileManager.default.removeItem(at: file(stream, oldest.id))
-        } catch CocoaError.fileNoSuchFile {
-          continue
-        } catch {
-          throw .unwritable(oldest.id, "\(error)")
-        }
-      }
-      var ledger = try readLedger(oldest.id)
-      ledger.sealedBytes = 0
-      ledger.dropped = [:]
-      try writeLedger(ledger, oldest.id)
-      total -= oldest.bytes
-      removed.append(oldest.id)
-    }
-    return removed
+    try sweepCandidates(eligible: nil)
   }
 
   private struct Sealed {
@@ -270,6 +252,7 @@ public actor FileOutputStore: OutputStoring {
   /// Only the store that creates the ledger owns it for live-total trimming.
   /// Exclusive creation prevents two independent stores from both claiming it.
   private func createLedgerIfNeeded(_ id: DispatchID) throws(OutputStoreFailure) {
+    try requireNative(id)
     let target = ledgerFile(id)
     guard !owned.contains(id) else { return }
     do {
@@ -281,5 +264,76 @@ public actor FileOutputStore: OutputStoring {
     } catch CocoaError.fileWriteFileExists {
       throw .unreadable(id, "foreign output ledger")
     } catch { throw .unwritable(id, "\(error)") }
+  }
+}
+
+private extension FileOutputStore {
+  func requireNative(_ id: DispatchID) throws(OutputStoreFailure) {
+    do { try LegacyRecordRoot(root: root).requireNative(for: id) } catch { throw .unwritable(
+      id,
+      "\(error)",
+    ) }
+  }
+
+  func sweepCandidates(eligible: Set<DispatchID>?) throws(OutputStoreFailure) -> [DispatchID] {
+    guard let ceiling = ceilings.sealedBytesTotal else { return [] }
+    let entries = try sealed().sorted { ($0.at, $0.id.value) < ($1.at, $1.id.value) }
+    var total = try total(entries)
+    var removed: [DispatchID] = []
+    for entry in entries where total > ceiling {
+      guard eligible?.contains(entry.id) != false else { continue }
+      if try prune(entry.id) {
+        total -= entry.bytes
+        removed.append(entry.id)
+      }
+    }
+    return removed
+  }
+
+  func prune(_ id: DispatchID) throws(OutputStoreFailure) -> Bool {
+    try requireNative(id)
+    let held: any DispatchLockHolding
+    do { held = try FileDispatchCustody(root: root).take(id) } catch RecordStoreFailure
+      .custodyHeld { return false } catch
+    { throw .unwritable(
+      id,
+      "\(error)",
+    ) }
+    defer { held.release() }
+    var ledger = try readLedger(id)
+    guard ledger.sealedAt != nil else { return false }
+    for stream in WorkerStream.allCases {
+      do {
+        try FileManager.default.removeItem(at: file(stream, id))
+      } catch CocoaError.fileNoSuchFile {
+        continue
+      } catch {
+        throw .unwritable(id, "\(error)")
+      }
+    }
+    ledger.sealedBytes = 0
+    ledger.dropped = [:]
+    try writeLedger(ledger, id)
+    return true
+  }
+}
+
+public extension FileOutputStore {
+  func sweepExpired(before: Date, eligible: Set<DispatchID>) async throws(OutputStoreFailure)
+    -> [DispatchID]
+  {
+    var removed: [DispatchID] = []
+    for entry in try sealed().sorted(by: { ($0.at, $0.id.value) < ($1.at, $1.id.value) })
+      where entry.at < before && eligible.contains(entry.id)
+    {
+      if try prune(entry.id) {
+        removed.append(entry.id)
+      }
+    }
+    return removed
+  }
+
+  func sweepSealed(eligible: Set<DispatchID>) async throws(OutputStoreFailure) -> [DispatchID] {
+    try sweepCandidates(eligible: eligible)
   }
 }

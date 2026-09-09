@@ -6,13 +6,20 @@ import Foundation
 struct TrustedRecordFile {
   let url: URL
   let inspecting: any FileStatusReading
+  let privateParent: Bool
+
+  init(url: URL, inspecting: any FileStatusReading, privateParent: Bool = true) {
+    self.url = url
+    self.inspecting = inspecting
+    self.privateParent = privateParent
+  }
 
   func read() throws -> Data? {
     let directory = url.deletingLastPathComponent()
     let dispatches = directory.deletingLastPathComponent()
     guard let parent = try opened(dispatches.path, flags: O_DIRECTORY) else { return nil }
     defer { close(parent) }
-    try trust(parent, at: dispatches.path, type: S_IFDIR, privateMode: true)
+    try trust(parent, at: dispatches.path, type: S_IFDIR, privateMode: privateParent)
     guard let dispatch = try opened(
       directory.lastPathComponent,
       flags: O_DIRECTORY,

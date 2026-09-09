@@ -73,6 +73,9 @@ public actor FileRecordStore: RecordStoring {
   }
 
   private func snapshot(_ id: DispatchID) throws(RecordStoreFailure) -> Record? {
+    if id.isLegacy {
+      return try FileLegacyRecordReader(root: root).snapshot(id)
+    }
     let path = file(id)
     do {
       guard let data = try TrustedRecordFile(url: path, inspecting: inspecting).read()
@@ -161,12 +164,22 @@ public actor FileRecordStore: RecordStoring {
     startedAt: ProcessStartTime?,
     for id: DispatchID,
   ) async throws(RecordStoreFailure) {
+    try await recordProcess(pid, startedAt: startedAt, launchDeadline: nil, for: id)
+  }
+
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    launchDeadline: Date?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
     let held = try await exclusion.take(id)
     defer { held.release() }
     guard var record = try snapshot(id) else { throw .notFound(id) }
     guard record.ending == nil else { throw .alreadyEnded(id) }
     record.pid = pid
     record.processStartTime = startedAt
+    record.launchDeadline = record.launchDeadline ?? launchDeadline
     try write(record)
   }
 
@@ -175,14 +188,15 @@ public actor FileRecordStore: RecordStoring {
   }
 
   public func inventory() async throws(RecordStoreFailure) -> RecordInventory {
+    let legacy = try await FileLegacyRecordReader(root: root).inventory()
     let names: [String]
     do {
       names = try FileManager.default.contentsOfDirectory(atPath: dispatches.path).sorted()
     } catch CocoaError.fileReadNoSuchFile {
-      return RecordInventory(records: [])
+      return legacy
     } catch { throw .unreadable(nil, "could not enumerate records: \(error)") }
-    var records: [Record] = []
-    var refusals: [RecordStoreFailure] = []
+    var records = legacy.records
+    var refusals = legacy.refusals
     for name in names {
       // A directory that is not an id is not a record, whatever it holds.
       guard let id = DispatchID(name) else { continue }

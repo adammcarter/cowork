@@ -408,3 +408,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: config.loading.retention_ttl_is_nonnegative
+    title: "Retention TTL loads and refuses negative values"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, records]
+    actor: "Cowork and its successor"
+    intent: "Expose retention.ttl_seconds as an optional nonnegative integer."
+    preconditions:
+      - "An isolated records root and explicit configuration."
+    trigger: "Read history, launch, or start a successor daemon."
+    scenarios:
+      - id: config.loading.retention_ttl_is_nonnegative.golden
+        kind: steps
+        steps:
+          - "Load an explicit TTL through schema and loader."
+      - id: config.loading.retention_ttl_is_nonnegative.bad
+        kind: steps
+        steps:
+          - "Refuse negative TTL by its full path."
+      - id: config.loading.retention_ttl_is_nonnegative.edge
+        kind: steps
+        steps:
+          - "Accept zero and Int.max; omission preserves the default."
+      - id: config.loading.retention_ttl_is_nonnegative.stress
+        kind: steps
+        steps:
+          - "Load repeated independent configurations."
+    observable_outcomes:
+      - "Expose retention.ttl_seconds as an optional nonnegative integer."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -15,6 +15,8 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public var predecessorInheritanceProven: Bool?
   public var launchFacts: LaunchFacts?
   public var tags: [String]?
+  /// Absolute execution bound frozen at launch; nil on older or unbounded records.
+  public var launchDeadline: Date?
   public var pid: Int32?
   public var processStartTime: ProcessStartTime?
   public var continuation: String?

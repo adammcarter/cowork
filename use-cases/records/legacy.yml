@@ -1,0 +1,96 @@
+schema_version: 1
+feature:
+  id: records.legacy
+  name: "Legacy history"
+  summary: "Read-only compatibility with legacy dispatch history."
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+
+  - id: records.legacy.legacy_roots_are_read_only
+    title: "Legacy roots refuse writes before side effects"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, records]
+    actor: "Cowork and its successor"
+    intent: "Detect direct UUID record directories, including mixed and damaged roots; refuse all store mutations and daemon startup by name."
+    preconditions:
+      - "An isolated records root and explicit configuration."
+    trigger: "Read history, launch, or start a successor daemon."
+    scenarios:
+      - id: records.legacy.legacy_roots_are_read_only.golden
+        kind: steps
+        steps:
+          - "Read an absent or native root without changing it."
+      - id: records.legacy.legacy_roots_are_read_only.bad
+        kind: steps
+        steps:
+          - "Refuse a legacy or mixed root before locks, files or signals; a legacy UUID never grants worker CLI identity."
+      - id: records.legacy.legacy_roots_are_read_only.edge
+        kind: steps
+        steps:
+          - "Reject traversal and malformed ids; keep a corrupt legacy neighbor visible as a refusal."
+      - id: records.legacy.legacy_roots_are_read_only.stress
+        kind: steps
+        steps:
+          - "Repeat refusals and compare the complete root bytes."
+    observable_outcomes:
+      - "Detect direct UUID record directories, including mixed and damaged roots; refuse all store mutations and daemon startup by name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.legacy.legacy_history_is_unproven
+    title: "Legacy history is readable without supervision"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, records]
+    actor: "Cowork and its successor"
+    intent: "Read legacy JSON into next records with legacy origin and explicit unproven evidence; never adopt legacy workers."
+    preconditions:
+      - "An isolated records root and explicit configuration."
+    trigger: "Read history, launch, or start a successor daemon."
+    scenarios:
+      - id: records.legacy.legacy_history_is_unproven.golden
+        kind: steps
+        steps:
+          - "Read and list live and terminal legacy records through a protocol and a fake."
+      - id: records.legacy.legacy_history_is_unproven.bad
+        kind: steps
+        steps:
+          - "Refuse mismatched ids, malformed JSON and unknown states by name."
+      - id: records.legacy.legacy_history_is_unproven.edge
+        kind: steps
+        steps:
+          - "Preserve UUID spelling, continuation, tags and optional history; missing origin remains unknown."
+      - id: records.legacy.legacy_history_is_unproven.stress
+        kind: steps
+        steps:
+          - "Read many legacy records without changing their files."
+    observable_outcomes:
+      - "Read legacy JSON into next records with legacy origin and explicit unproven evidence; never adopt legacy workers."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
