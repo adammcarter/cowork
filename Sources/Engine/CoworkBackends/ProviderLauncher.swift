@@ -32,13 +32,11 @@ struct ProviderLauncher: Launching {
     else { throw .invalidChoice("provider.unsupported_launch_choice") }
     let settlement = Settlements.recording(request.id, records: records, output: output)
     do {
-      try await records.create(Record(
-        id: request.id,
-        backend: row + "/" + model,
-        intent: request.intent,
-        origin: request.origin,
-        startedAt: Date(),
-        tags: request.tags,
+      try await records.create(request.admittedRecord(
+        backend: row,
+        configuration: configuration,
+        fingerprints: providerFingerprinter(),
+        endpoint: true,
       ))
     } catch { throw .invalidChoice("provider.record_create_failed") }
     do { try await output.create(request.id) } catch {
@@ -51,7 +49,12 @@ struct ProviderLauncher: Launching {
       throw .invalidChoice("provider.output_create_failed")
     }
     let work = run(request, provider: provider, model: model, settlement: settlement)
-    return ProviderLaunch(id: request.id, work: work, settlement: settlement)
+    return ProviderLaunch(
+      id: request.id,
+      work: work,
+      settlement: settlement,
+      attachment: request.attachment(in: configuration, cli: nil),
+    )
   }
 
   private func run(

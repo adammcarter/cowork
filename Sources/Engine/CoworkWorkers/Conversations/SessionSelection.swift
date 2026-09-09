@@ -4,8 +4,11 @@ import CoworkConfig
 enum SessionSelection {
   static func validate(_ row: any CLIDescribing) throws(LaunchRefusal) {
     guard let session = row.session else { throw .invalidChoice("interactive.no_driver") }
+    if session.driver == "cowork-session-v1" {
+      throw .invalidChoice("interactive.unsupported_driver: cowork-session-v1")
+    }
     if let driver = session.driver,
-       !["cowork-session-v1", "resume-per-turn", "retained-stdin"].contains(driver)
+       !["resume-per-turn", "retained-stdin"].contains(driver)
     {
       throw .invalidChoice("interactive.unknown_driver: \(driver)")
     }

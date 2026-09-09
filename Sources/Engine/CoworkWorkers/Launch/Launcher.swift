@@ -217,51 +217,6 @@ private extension Launcher {
       throw error
     }
   }
-
-  private func record(
-    _ request: LaunchRequest,
-    backend: String,
-  ) throws -> Record {
-    var record = Record(
-      id: request.id,
-      backend: backend,
-      intent: request.intent,
-      origin: request.origin,
-      startedAt: Date(),
-      task: request.invocation.task,
-      launchFiles: [],
-    )
-    record.predecessorInheritanceProven = request.predecessorInheritanceProven
-    record.tags = request.tags ?? []
-    record.launchFacts = try LaunchFacts(
-      model: request.invocation.model,
-      effort: request.invocation.effort,
-      workspace: request.invocation.workspace,
-      toolServers: request.toolServers.map { StoredToolServer(
-        name: $0.name,
-        environment: $0.environment,
-      ) },
-      standingPresent: request.standingText != nil || request.inheritedStandingPresence == true,
-      backendFingerprint: fingerprints.fingerprint(
-        backend,
-        in: configuration,
-      ),
-      workers: request.attachment(
-        in: configuration,
-        row: backend,
-      ).rawValue,
-      provider: request.provider,
-      provisionedWorkspace: request.inheritedWorkspace,
-      teardown: request.teardown,
-    )
-    if request.conversation == .streamJSON {
-      var journal = ConversationJournal()
-      journal.turn = 1
-      journal.phase = .running
-      record.conversation = journal
-    }
-    return record
-  }
 }
 
 private extension Launcher {
@@ -270,9 +225,10 @@ private extension Launcher {
     backend: String,
   ) async throws(LaunchRefusal) {
     do {
-      try await records.create(record(
-        request,
+      try await records.create(request.admittedRecord(
         backend: backend,
+        configuration: configuration,
+        fingerprints: fingerprints,
       ))
     } catch {
       if request.provisionWorkspace == true, let workspace = request.inheritedWorkspace {

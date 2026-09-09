@@ -8,14 +8,14 @@ metadata:
   lifecycle: active
 use_cases:
   - id: backends.parity.provider_dispatch
-    title: "Provider requests run through bounded HTTP and settle"
+    title: "Provider tasks outlive observation and proof bounds and settle with shared launch evidence"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, parity]
     actor: "A session caller"
-    intent: "Provider requests run through bounded HTTP and settle"
+    intent: "Provider tasks outlive observation and proof bounds and settle with shared launch evidence"
     preconditions:
       - "A configuration snapshot and injectable execution boundaries"
     trigger: "The session loads, discovers or dispatches"
@@ -23,7 +23,7 @@ use_cases:
       - id: backends.parity.provider_dispatch.golden
         kind: steps
         steps:
-          - "Configured chat_path receives POST model/task/standing and completes record"
+          - "Configured chat_path receives POST model/task/standing; shared admission retains exact task and launch facts and exposes resolved attachment"
       - id: backends.parity.provider_dispatch.bad
         kind: steps
         steps:
@@ -31,13 +31,13 @@ use_cases:
       - id: backends.parity.provider_dispatch.edge
         kind: steps
         steps:
-          - "Both dialects and redacted echoed credentials; no process launch"
+          - "Both dialects and redacted echoed credentials; no process launch; proof timeout cannot cancel task and HTTP task timeout has no practical execution ceiling"
       - id: backends.parity.provider_dispatch.stress
         kind: steps
         steps:
-          - "Concurrent bounded requests keep independent records"
+          - "Concurrent requests keep bounded response bytes and independent records; explicit cancellation still ends work"
     observable_outcomes:
-      - "Provider requests run through bounded HTTP and settle"
+      - "Provider tasks outlive observation and proof bounds and settle with shared launch evidence"
     host_applicability:
       - host_surface: claude.cli
         supported: true

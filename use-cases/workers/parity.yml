@@ -73,7 +73,7 @@ use_cases:
       - id: workers.parity.configured_output_is_extracted.edge
         kind: steps
         steps:
-          - "Malformed, partial, oversized and multiple frames; escaped credentials in answers."
+          - "Malformed, missing-result and foreign frames retain a credential-redacted raw fallback; discarded oversized frames also select fallback bounded to 64 KiB and name failure. Successful extraction and escaped-credential redaction remain intact."
       - id: workers.parity.configured_output_is_extracted.stress
         kind: steps
         steps:

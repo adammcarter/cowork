@@ -22,7 +22,7 @@ enum ProviderRequest {
     var request = URLRequest(
       url: url,
       cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
-      timeoutInterval: 60,
+      timeoutInterval: TimeInterval.greatestFiniteMagnitude,
     )
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")

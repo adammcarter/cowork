@@ -2,6 +2,7 @@
 import CoworkBackends
 import CoworkConfig
 import CoworkRecords
+import CoworkRegistry
 import CoworkWorkers
 import Foundation
 import Testing
@@ -38,6 +39,7 @@ struct ProviderDispatchTests {
     let request = try #require(requests.first)
     #expect(requests.count == 1)
     #expect(request.httpMethod == "POST")
+    #expect(request.timeoutInterval > 31_536_000)
     #expect(request.url?.path == "/custom")
     #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secret-value")
     let body = try #require(request.httpBody)
@@ -61,7 +63,10 @@ struct ProviderDispatchTests {
     }
   }
 
-  @Test func `durable provider launch`() async throws {
+  @Test(arguments: [
+    CoworkConfig.Attachment.attached,
+    .detached
+  ]) func `durable provider launch`(_ attachment: CoworkConfig.Attachment) async throws {
     let records = MemoryRecordStore()
     let output = MemoryOutputStore(records: records)
     let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
@@ -90,6 +95,7 @@ struct ProviderDispatchTests {
           task: "question",
           model: "model",
         ),
+        workers: attachment,
       ),
       as: "p",
     )
@@ -98,8 +104,67 @@ struct ProviderDispatchTests {
     #expect(record.completion != nil)
     #expect(record.pid == nil)
     #expect(record.backend == "p/model")
+    #expect(record.task == "question")
+    #expect(record.launchFacts?.model == "model")
+    #expect(record.launchFacts?.provider == "p")
+    #expect(record.launchFacts?.workers == attachment.rawValue)
+    #expect(handle.attachment == attachment)
     #expect(await output.read(.stdout, of: id).sealed)
     #expect(await cli.requests.isEmpty)
+  }
+
+  @Test func `proof deadline does not terminate task`() async throws {
+    let http = FakeCatalogueHTTP { _ in
+      try await Task.sleep(for: .milliseconds(30))
+      return CatalogueHTTPReply(
+        status: 200,
+        body: Data(#"{"choices":[{"message":{"content":"late answer"}}]}"#.utf8),
+      )
+    }
+    let relay = providerRelay(
+      http: http,
+      credentials: EnvironmentCredentials([:]),
+      bounds: BackendBounds(proofTime: .milliseconds(1)),
+    )
+    let result = try await relay.perform(
+      Provider(kind: .openAICompatible, baseURL: "https://example.invalid"),
+      model: "m",
+      task: "q",
+      standing: nil,
+    )
+    #expect(result == Data("late answer".utf8))
+  }
+
+  @Test func `observation expiry leaves provider running`() async throws {
+    let records = MemoryRecordStore()
+    let config = BackendFixtures.provider()
+    let http = FakeCatalogueHTTP { _ in
+      try await Task.sleep(for: .milliseconds(100))
+      return CatalogueHTTPReply(
+        status: 200,
+        body: Data(#"{"choices":[{"message":{"content":"late"}}]}"#.utf8),
+      )
+    }
+    let launcher = providerLauncher(
+      configuration: config,
+      relay: providerRelay(
+        http: http,
+        credentials: EnvironmentCredentials([:]),
+      ),
+      records: records,
+      output: MemoryOutputStore(records: records),
+    )
+    let id = DaemonStage.id(503)
+    let handle = try await launcher.launch(LaunchRequest(
+      id: id,
+      intent: "wait",
+      origin: Origin(session: "s"),
+      invocation: InvocationRequest(task: "q", model: "m"),
+    ), as: "p")
+    let waits: any Waiting = Waits(records: records)
+    #expect(await waits.wait(for: id, bound: .zero) == .boundElapsed(after: .zero, waitsRunOut: 1))
+    #expect(await records.read(id)?.completion == nil)
+    #expect(try await handle.settled().state == .succeeded)
   }
 
   @Test func `oversized and cancelled`() async {

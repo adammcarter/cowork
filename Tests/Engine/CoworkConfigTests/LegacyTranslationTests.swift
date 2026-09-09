@@ -50,6 +50,27 @@ struct LegacyTranslationTests {
       .contains { $0.path == "cli.worker.\(key)" && $0.message.contains("unsupported") })
   }
 
+  @Test(arguments: [false, true]) func `journal driver refused by name`(_ explicit: Bool) throws {
+    let doc = try TOMLDocumentReader().read("""
+    \(explicit ? "schema = 1" : "")
+    [cli.worker]
+    executable = "/bin/cat"
+    args = ["--legacy-session"]
+    task_delivery = "stdin_raw"
+    output = "raw"
+    verdict = "exit_code"
+    [cli.worker.session]
+    driver = "cowork-session-v1"
+    """)
+    let outcome = explicit ? V1Loader().load(doc) : CompatibleLoader().load(doc)
+    guard case let .refused(faults) = outcome else {
+      Issue.record("Unimplemented journal driver accepted")
+      return
+    }
+    #expect(faults
+      .contains { $0.path.contains("cowork-session-v1") && $0.message.contains("unsupported") })
+  }
+
   @Test func `owner fixture`() throws {
     let url = try #require(Bundle.module.url(
       forResource: "owner-sanitized",
