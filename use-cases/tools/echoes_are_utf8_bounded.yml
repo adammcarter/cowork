@@ -31,7 +31,7 @@ use_cases:
       - id: tools.rendering.echoes_are_utf8_bounded.edge
         kind: steps
         steps:
-          - "Bound includes marker; control characters serialized safely"
+          - "Bound includes marker; the 256 bytes are spent on the ESCAPED token stream, so a value that fits raw and inflates under escaping is still capped"
       - id: tools.rendering.echoes_are_utf8_bounded.stress
         kind: steps
         steps:

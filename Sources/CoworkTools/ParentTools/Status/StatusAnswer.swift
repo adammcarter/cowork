@@ -4,11 +4,21 @@ import CoworkToolKit
 import Foundation
 
 enum StatusAnswer {
-  static func fields(_ record: Record, fullTask: Bool = false) -> [String: JSON] {
+  /// A short caller value's escaped content budget, framing excluded. It matches
+  /// the echo ceiling every other untrusted string is held to, so a backend name
+  /// or a tag cannot be the one field that outgrows a page.
+  static let shortFieldBytes = 256
+
+  static func fields(
+    _ record: Record,
+    fullTask: Bool = false,
+    preview: Bool = false,
+  ) -> [String: JSON] {
     var fields: [String: JSON] = [
       "id": .string(record.id.value), "state": .string(record.state.rawValue),
       "backend": .string(record.backend), "intent": .string(record.intent),
-      "intent-display": .string(record.intent),
+      "backend-display": RenderedField(record.backend, within: shortFieldBytes).display,
+      "intent-display": RenderedField(record.intent, within: shortFieldBytes).display,
       "session": .string(record.origin.session),
       "started-at": .string(record.startedAt.ISO8601Format()),
       "completed": .bool(record.completion != nil),
@@ -21,6 +31,9 @@ enum StatusAnswer {
     }
     if let tags = record.tags {
       fields["tags"] = .array(tags.map(JSON.string))
+      fields["tags-display"] = .array(tags.map {
+        RenderedField($0, within: shortFieldBytes).display
+      })
     }
     if let ending = record.ending {
       fields["ended-at"] = .string(ending.at.ISO8601Format())
@@ -34,7 +47,8 @@ enum StatusAnswer {
     if let fault = record.settlementFault {
       fields["settlement-fault"] = .string(fault)
     }
-    fields.merge(StatusProjection.fields(record, fullTask: fullTask)) { _, new in new }
+    let projected = StatusProjection.fields(record, fullTask: fullTask, preview: preview)
+    fields.merge(projected) { _, new in new }
     return fields
   }
 

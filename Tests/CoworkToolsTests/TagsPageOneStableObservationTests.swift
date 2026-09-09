@@ -20,7 +20,8 @@ struct TagsPageOneStableObservationTests {
     let first = await rig.call("dispatch_tags", arguments: ["scope": "global", "max_rows": 1])
     #expect(first["result"]["structuredContent"]["tags"][0]["tag"] == "Alpha")
     #expect(first["result"]["structuredContent"]["tags"][0]["workers"] == 2)
-    #expect(first["result"]["structuredContent"]["tags"][0]["tag-display"] == "Alpha")
+    #expect(first["result"]["structuredContent"]["tags"][0]["tag-display"] ==
+      "\u{2068}Alpha\u{2069}")
     let cursor = try #require(first["result"]["structuredContent"]["cursor"].string)
     let last = await rig.call(
       "dispatch_tags",

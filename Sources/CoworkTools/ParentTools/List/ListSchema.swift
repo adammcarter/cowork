@@ -4,6 +4,7 @@ enum ListSchema {
   static var value: JSON {
     ReadSchema.make(
       name: "dispatch_list",
+      family: .parent,
       description: """
       List dispatches by scope and exact filters. Returns dispatches containing status facts,
       optional cursor and refusals. A cursor transfers across connections

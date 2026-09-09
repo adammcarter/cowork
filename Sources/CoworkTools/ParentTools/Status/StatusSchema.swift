@@ -4,6 +4,7 @@ enum StatusSchema {
   static var value: JSON {
     ReadSchema.make(
       name: "dispatch_status",
+      family: .parent,
       description: """
       Read durable dispatch status. Use detail=with_full_task to include the brief;
       with_full_task is a value, not a key. Returns cowork-next/2 id, state, next-for, next,

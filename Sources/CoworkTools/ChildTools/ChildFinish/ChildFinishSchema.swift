@@ -3,6 +3,7 @@ import CoworkToolKit
 enum ChildFinishSchema {
   static let value = WriteSchema.make(
     name: "finish",
+    family: .child,
     description: """
     Declare a durable child outcome for settlement. Deliverables contains at most 32 objects
     with exactly name and detail strings. Returns recorded, settled=false and outcome.

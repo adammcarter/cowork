@@ -3,6 +3,7 @@ import CoworkToolKit
 enum ResumeSchema {
   static let value = WriteSchema.make(
     name: "dispatch_resume",
+    family: .parent,
     description: """
     Launch a successor of id with task and intent; omitted launch choices inherit. standing
     is fresh text, not recovered prose. Returns cowork-next/2 status including id,

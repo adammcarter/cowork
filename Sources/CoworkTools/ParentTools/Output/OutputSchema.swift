@@ -3,6 +3,7 @@ import CoworkToolKit
 enum OutputSchema {
   static let value = WriteSchema.make(
     name: "dispatch_output",
+    family: .parent,
     description: """
     Read bounded output pages. max_bytes is 1..1048576 (default 65536); view defaults to
     bytes. Returns id, state, served, source, offset, dropped-bytes, bytes-evicted, sealed,

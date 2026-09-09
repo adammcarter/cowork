@@ -236,7 +236,7 @@ actor MCPServer: ToolServing {
     if let token, !Task.isCancelled {
       await progress(token, completed: true)
     }
-    return await RPCReply.result(rendering.withDirectives(result.value, tool: name), id: id.json)
+    return await RPCReply.result(rendering.withDirectives(result, tool: name), id: id.json)
   }
 
   func progress(_ token: JSON, completed: Bool) async {

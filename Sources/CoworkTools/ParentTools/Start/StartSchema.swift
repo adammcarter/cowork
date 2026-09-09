@@ -3,6 +3,7 @@ import CoworkToolKit
 enum StartSchema {
   static let value = WriteSchema.make(
     name: "dispatch_start",
+    family: .parent,
     description: """
     Launch work. Select model as backend/model; workspace is an absolute path, provisioned,
     or null. Standing text requires row support. Returns cowork-next/2 status including id,

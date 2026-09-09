@@ -4,6 +4,7 @@ enum WaitSchema {
   static var value: JSON {
     ReadSchema.make(
       name: "dispatch_wait",
+      family: .parent,
       description: """
       Wait for a dispatch event without cancelling the worker. timeout_seconds bounds this
       call (default 60); seconds is a result key, not an argument. Returns id and reason;

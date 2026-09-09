@@ -7,7 +7,7 @@ enum TagsAnswer {
     var fields: [String: JSON] = ["tags": .array(tags.map {
       [
         "tag": .string($0.value),
-        "tag-display": .string($0.value),
+        "tag-display": RenderedField($0.value, within: StatusAnswer.shortFieldBytes).display,
         "workers": .integer(Int64($0.workers)),
       ]
     })]
@@ -17,7 +17,7 @@ enum TagsAnswer {
     if !refusals
       .isEmpty
     {
-      fields["refusals"] = .array(refusals.map { .string(String(describing: $0)) })
+      fields["refusals"] = .array(refusals.map(ListAnswer.refusal))
     }
     return .object(fields)
   }
