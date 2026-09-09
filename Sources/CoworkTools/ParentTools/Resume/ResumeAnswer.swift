@@ -11,10 +11,8 @@ enum ResumeAnswer {
       launch: request,
     ) }
     guard case let .followedUp(id) = result else { return WriteResult.refusal(result) }
-    return ToolResult(fields: [
-      "id": .string(id.value),
-      "predecessor": .string(predecessor.value),
-      "intent-display": .string(request.intent),
-    ])
+    var fields = StatusProjection.minted(id, intent: request.intent)
+    fields["predecessor"] = .string(predecessor.value)
+    return ToolResult(fields: .object(fields))
   }
 }

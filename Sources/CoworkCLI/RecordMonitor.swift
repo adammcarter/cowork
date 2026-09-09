@@ -19,37 +19,31 @@ public struct RecordMonitor: Sendable {
   ) async throws -> Int32 {
     let include = rendering.include
     let json = rendering.json
-    var ids: [DispatchID] = []
-    for token in tokens {
-      guard let id = try await source.resolve(token) else {
-        try await output
-          .line(
-            "monitor: no dispatch is indexed under this token — "
-              + "it names nothing to watch: \(escaped(token))",
-          )
-        return 66
-      }
-      ids.append(id)
-    }
-    try await output.line(
-      json ? "{\"kind\":\"header\",\"message\":\"Watch to the ending; do not filter this stream.\"}"
-        : "monitor: watch to the ending; do not filter this stream.",
-    )
+    guard let ids = try await resolve(tokens) else { return 66 }
     let clock = ContinuousClock()
     let start = clock.now
+    let events = MonitorEvents(output: output, json: json, start: start)
+    try await events.emit([
+      "event": "header",
+      "message": "Watch to the ending; do not filter this stream.",
+    ])
     var next = start
     var finished: Set<DispatchID> = []
     var failed = false
+    var observations = MonitorObservations()
     while true {
       try Task.checkCancellation()
       let records = try await source.records(session: session, ids: ids)
       for record in records where !finished.contains(record.id) {
+        if try await observations.observe(record, events: events), bound != nil {
+          return 76
+        }
         if record.completion != nil, let ending = record.ending {
-          try await state(record, ending: true, json: json)
+          try await state(record, ending: true, events: events)
           finished.insert(record.id)
           failed = failed || ending.state != .succeeded
         } else if clock.now >= next {
-          try await progress(record, include: include, json: json)
+          try await progress(record, include: include, events: events)
         }
       }
       if !records.isEmpty,
@@ -58,7 +52,7 @@ public struct RecordMonitor: Sendable {
         return failed ? 1 : 0
       }
       if let bound, start.duration(to: clock.now) >= .seconds(bound) {
-        return 124
+        return 75
       }
       if clock.now >= next {
         next = clock.now.advanced(by: .seconds(every))
@@ -67,38 +61,47 @@ public struct RecordMonitor: Sendable {
     }
   }
 
-  private func progress(_ record: Record, include: String, json: Bool) async throws {
+  private func resolve(_ tokens: [String]) async throws -> [DispatchID]? {
+    var ids: [DispatchID] = []
+    for token in tokens {
+      guard let id = try await source.resolve(token) else {
+        try await output
+          .line(
+            "monitor: no dispatch is indexed under this token — "
+              + "it names nothing to watch: \(escaped(token))",
+          )
+        return nil
+      }
+      ids.append(id)
+    }
+    return ids
+  }
+
+  private func progress(_ record: Record, include: String, events: MonitorEvents) async throws {
     let facts = include.split(separator: ",")
     if facts.contains("state") {
-      try await state(record, ending: false, json: json)
+      try await state(record, ending: false, events: events)
     }
     if facts.contains("output") {
       let count = try await source.bytes(record.id)
-      try await emit(
-        ["kind": "output", "id": .string(record.id.value), "bytes": .integer(Int64(count))],
-        json: json,
+      try await events.emit(
+        ["event": "output", "id": .string(record.id.value), "bytes": .integer(Int64(count))],
       )
     }
     if facts.contains("mirror") {
-      try await emit(
-        ["kind": "mirror", "id": .string(record.id.value), "state": "durable-store"],
-        json: json,
+      try await events.emit(
+        ["event": "mirror", "id": .string(record.id.value), "state": "durable-store"],
       )
     }
   }
 
-  private func state(_ record: Record, ending: Bool, json: Bool) async throws {
-    try await emit([
-      "kind": .string(ending ? "ending" : "state"),
+  private func state(_ record: Record, ending: Bool, events: MonitorEvents) async throws {
+    try await events.emit([
+      "event": .string(ending ? "ending" : "state"),
       "id": .string(record.id.value),
       "state": .string(record.state.rawValue),
       "completed": .bool(record.completion != nil),
-    ], json: json)
-  }
-
-  private func emit(_ fields: JSON, json: Bool) async throws {
-    let bytes = try fields.bytes()
-    try await output.line((json ? "" : "monitor: ") + String(decoding: bytes, as: UTF8.self))
+    ])
   }
 
   private func escaped(_ value: String) -> String {

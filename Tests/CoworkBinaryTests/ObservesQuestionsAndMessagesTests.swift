@@ -1,0 +1,82 @@
+//: @use-case:binary.monitor.observes_questions_and_messages
+import CoworkRecords
+import CoworkTools
+import CoworkWire
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkCLI
+
+@Suite("binary.monitor.observes_questions_and_messages")
+struct ObservesQuestionsAndMessagesTests {
+  @Test func questions() async throws {
+    var record = ToolsRig.record
+    var journal = ConversationJournal()
+    journal.messages = ["hello\nstate: succeeded"]
+    journal.questions = [QuestionExchange(number: 7, text: "Choose 雪?")]
+    record.conversation = journal
+    let source = FakeMonitor([[record]])
+    let status = try await RecordMonitor(source: source, output: source).run(
+      tokens: [record.id.value],
+      session: nil,
+      bound: 2,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: true),
+    )
+    #expect(status == 76)
+    let events = try await source.lines.map { try JSONDecoder().decode(
+      JSON.self,
+      from: Data($0.utf8),
+    ) }
+    #expect(events.allSatisfy { $0["event"].string != nil && $0["t"].double != nil })
+    #expect(events.filter { $0["event"] == "worker-message" }.count == 1)
+    let answer = try #require(events.first { $0["event"] == "worker-question-answer-with" })
+    #expect(answer["answers_question"] == 7)
+    #expect(answer["call"].string?.contains("dispatch_reply") == true)
+    #expect(answer["call"].string?.contains("answers_question") == true)
+  }
+
+  @Test func `ended question is not actionable`() async throws {
+    var record = ToolsRig.record
+    record.conversation = ConversationJournal()
+    record.conversation?.questions = [QuestionExchange(number: 1, text: "stale")]
+    record.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
+    record.completion = Completion(at: Date(), processObserved: true)
+    let source = FakeMonitor([[record]])
+    #expect(try await RecordMonitor(source: source, output: source).run(
+      tokens: [record.id.value],
+      session: nil,
+      bound: 0,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: true),
+    ) == 0)
+    #expect(await source.lines.allSatisfy { !$0.contains("worker-question") })
+  }
+
+  @Test func `unbounded watch does not duplicate`() async throws {
+    var record = ToolsRig.record
+    record.conversation = ConversationJournal()
+    record.conversation?.messages = ["one"]
+    record.conversation?.questions = [QuestionExchange(number: 1, text: "answer")]
+    var ended = record
+    ended.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
+    ended.completion = Completion(at: Date(), processObserved: true)
+    let source = FakeMonitor([[record], [record], [ended]])
+    #expect(try await RecordMonitor(source: source, output: source).run(
+      tokens: [record.id.value],
+      session: nil,
+      bound: nil,
+      every: 1,
+      rendering: MonitorRendering(include: "none", json: true),
+    ) == 0)
+    let events = try await source.lines.map { try JSONDecoder().decode(
+      JSON.self,
+      from: Data($0.utf8),
+    ) }
+    #expect(events.filter { $0["event"] == "worker-message" }.count == 1)
+    #expect(events.filter { $0["event"] == "worker-question-answer-with" }.count == 1)
+    #expect(events.last?["event"] == "ending")
+  }
+}
+
+//: @use-case:end binary.monitor.observes_questions_and_messages

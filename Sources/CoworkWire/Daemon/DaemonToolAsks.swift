@@ -55,6 +55,11 @@ extension Daemon {
   }
 
   private func cancelTool(_ id: DispatchID, hello: SessionHello) async -> RegistryResult {
+    do {
+      if let record = try await records.read(id), record.completion != nil, record.ending != nil {
+        return .status(record)
+      }
+    } catch { return .refused(.storage(error)) }
     guard let held = await attachments.holding(id), held.session == hello.origin.session else {
       return .unavailable("cancel.not_owned: no live dispatch owned by this session")
     }

@@ -7,6 +7,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public let intent: String
   public let origin: Origin
   public let startedAt: Date
+  public var task: String?
   public var conversation: ConversationJournal?
   // Missing on fresh/historical records; records whether predecessor choices were proved.
   // swiftlint:disable:next discouraged_optional_boolean
