@@ -137,6 +137,9 @@ let package = Package(
         "TestSupport",
       ],
       path: "Tests/CoworkWorkersTests",
+      resources: [
+        .copy("Fixtures"),
+      ],
       swiftSettings: strict,
     ),
 

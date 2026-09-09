@@ -1,16 +1,108 @@
 //: @use-case:backends.parity.route_resolution
 import CoworkConfig
-import CoworkDaemon
 import CoworkRecords
 import CoworkTransport
-import CoworkWorkers
 import Foundation
 import Testing
 import TestSupport
 @testable import CoworkBackends
+@testable import CoworkDaemon
+@testable import CoworkRegistry
+@testable import CoworkWorkers
 
 @Suite("backends.parity.route_resolution")
 struct RouteResolutionTests {
+  @Test func `all reconstruction paths preserve unedited stored fields`() throws {
+    let original = Self.populatedRequest()
+    try Self.sameFields(original, original.updating { _ in })
+    try Self.sameFields(original.invocation, original.invocation.updating { _ in })
+    let hello = SessionHello(
+      processID: 99,
+      workingDirectory: "/session",
+      environment: [:],
+      recordsPath: "/records",
+      configurationPath: "/config",
+      build: "test",
+    )
+    let stamped = SessionStamp(hello: hello).request(original)
+    #expect(stamped.origin == hello.origin)
+    try Self.sameFields(original, stamped, except: ["origin"])
+    let unplaced = original.updating {
+      $0.provisionWorkspace = false
+      $0.invocation.workspace = nil
+    }
+    let fallback = SessionStamp(hello: hello).request(unplaced)
+    #expect(fallback.invocation.fallbackWorkingDirectory == "/session")
+    try Self.sameFields(
+      unplaced.invocation,
+      fallback.invocation,
+      except: ["fallbackWorkingDirectory"],
+      fullyPopulated: false,
+    )
+  }
+
+  @Test func `workspace and inheritance copies preserve stored fields`() throws {
+    let original = Self.populatedRequest()
+    let lease = WorkspaceLease(path: "/new", device: 10, inode: 11)
+    let placed = original.placed(in: lease)
+    #expect(placed.invocation.workspace == lease.path)
+    #expect(placed.inheritedWorkspace == lease)
+    try Self.sameFields(
+      original,
+      placed,
+      except: ["invocation", "inheritedWorkspace", "workspaceProvisioned"],
+    )
+    try Self.sameFields(original.invocation, placed.invocation, except: ["workspace"])
+    var record = Record(
+      id: DaemonStage.id(504),
+      backend: "c",
+      intent: "prior",
+      origin: Origin(session: "old"),
+      startedAt: Date(),
+    )
+    record.launchFacts = LaunchFacts(
+      isolatedHome: original.inheritedIsolatedHome,
+      standingPresent: false,
+      backendFingerprint: "frozen",
+      workers: "attached",
+    )
+    let inherited = original.inheriting(record, handle: "new-handle", proven: false)
+    #expect(inherited.invocation.resume == "new-handle")
+    #expect(inherited.inheritedStandingPresence == false)
+    #expect(inherited.predecessorInheritanceProven == false)
+    try Self.sameFields(
+      original,
+      inherited,
+      except: ["invocation", "inheritedStandingPresence", "predecessorInheritanceProven"],
+    )
+    try Self.sameFields(original.invocation, inherited.invocation, except: ["resume"])
+  }
+
+  @Test func `launch and next turn copies preserve stored fields`() throws {
+    let original = Self.populatedRequest()
+    let noStanding = original.updating { $0.standingText = nil }
+    let prepared = noStanding.invocationForLaunch
+    #expect(!prepared.hasStandingText)
+    try Self.sameFields(original.invocation, prepared, except: ["hasStandingText"])
+    let session = SessionInvocation(
+      row: BackendFixtures.cli(),
+      request: original.invocation,
+      spec: ProcessSpec(
+        executable: "/bin/true",
+        arguments: [],
+        environment: [:],
+      ),
+      extraArguments: [],
+    )
+    let next = session.requestForTurn(
+      ConversationFrame(turn: 2, message: "new task"),
+      continuation: "next",
+    )
+    #expect(next.task == "new task")
+    #expect(next.resume == "next")
+    try Self.sameFields(original.invocation, next, except: ["task", "resume"])
+  }
+
   @Test func `routing preserves every populated launch field`() throws {
     let original = Self.populatedRequest()
     let route = try RouteResolver().resolve(
@@ -140,6 +232,22 @@ struct RouteResolutionTests {
 }
 
 private extension RouteResolutionTests {
+  static func sameFields<T: Encodable>(
+    _ before: T, _ after: T, except changed: Set<String> = [], fullyPopulated: Bool = true,
+  ) throws {
+    let left = try #require(JSONSerialization
+      .jsonObject(with: JSONEncoder().encode(before)) as? [String: NSObject])
+    let right = try #require(JSONSerialization
+      .jsonObject(with: JSONEncoder().encode(after)) as? [String: NSObject])
+    let stored = Set(Mirror(reflecting: before).children.compactMap(\.label))
+    if fullyPopulated {
+      #expect(Set(left.keys) == stored, "Every optional field must be populated by this fixture")
+    }
+    for key in stored.subtracting(changed) {
+      #expect(left[key] == right[key], "Copy dropped or changed \(key)")
+    }
+  }
+
   static func populatedRequest() -> LaunchRequest {
     LaunchRequest(
       id: DaemonStage.id(503),

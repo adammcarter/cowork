@@ -8,6 +8,56 @@ import TestSupport
 
 @Suite("workers.parity.configured_output_is_extracted")
 struct ConfiguredOutputIsExtractedTests {
+  @Test(arguments: [
+    "claude",
+    "codex",
+    "cursor",
+    "grok",
+    "opencode",
+  ])
+  func `documented backend transcript extraction and boundaries`(_ backend: String) async throws {
+    let url = try #require(Bundle.module.url(
+      forResource: backend,
+      withExtension: "jsonl",
+      subdirectory: "Fixtures/Streams",
+    ))
+    let bytes = try Data(contentsOf: url)
+    let field = backend == "codex" ? "thread_id"
+      : backend == "opencode" ? "sessionID" : "session_id"
+    for split in 0 ... bytes.count {
+      var parser: any StreamParsing = StreamParser(
+        mode: .streamJSONResult,
+        field: field,
+        sessionProtocol: .streamJSON,
+      )
+      parser.consume(bytes.prefix(split))
+      parser.consume(bytes.dropFirst(split))
+      parser.finish()
+      #expect(parser.continuation == backend + "-thread")
+      #expect(parser.answer == (backend == "opencode" ? nil : "Answer 雪"))
+      #expect(parser.boundaries == (backend == "opencode" ? 0 : 1))
+      #expect(parser.diagnostics == (backend == "opencode" ? ["stream.result.absent"] : []))
+    }
+    var row = LaunchStage.minimalRow()
+    row.output = backend == "opencode" ? .raw : .streamJSONResult
+    row.continuationField = field
+    let stage = try ParityStage(row: row, events: [.output(.stdout, bytes), .exited(0)])
+    #expect(try await stage.run().state == .succeeded)
+    #expect(await stage.output.read(.stdout, of: stage.id)
+      .bytes == (backend == "opencode" ? bytes : Data("Answer 雪".utf8)))
+    #expect(await stage.records.read(stage.id)?.continuation == backend + "-thread")
+  }
+
+  @Test func `an unfinished next turn cannot publish the previous result`() {
+    for start in ["{\"type\":\"turn.started\"}", "{\"type\":\"system\",\"subtype\":\"init\"}"] {
+      var parser: any StreamParsing = StreamParser(mode: .streamJSONResult, field: "thread_id")
+      parser.consume(Data((codexTranscript(noise: false) + start + "\n").utf8))
+      parser.finish()
+      #expect(parser.answer == nil)
+      #expect(parser.diagnostics.contains("stream.result.absent"))
+    }
+  }
+
   @Test func `codex transcript survives every byte split`() {
     let bytes = Data(codexTranscript(noise: true).utf8)
     for split in 0 ... bytes.count {

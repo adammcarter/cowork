@@ -8,34 +8,34 @@ import CoworkRecords
 /// `Codable` because a session asks for a launch across a socket, and the ask
 /// is one line of JSON. Nothing here is derived from the process that decodes
 /// it: what the session said is what the daemon acts on.
-public struct LaunchRequest: Sendable, Codable {
+public struct LaunchRequest: RequestCopying, Sendable, Codable {
   /// New MCP callers require evidence; absent on the historical raw-wire contract.
-  public let requireProvenInheritance: Bool?
+  public var requireProvenInheritance: Bool?
   /// Nil for fresh launches, false for explicitly unproven historical inheritance.
-  public let predecessorInheritanceProven: Bool?
-  public let workspaceSpecified: Bool?
-  public let tags: [String]?
-  public let workers: Attachment?
-  public let attachmentProvenance: AttachmentProvenance?
-  public let teardown: TeardownPolicy?
-  public let provisionWorkspace: Bool?
-  public let acknowledgeChangedBackend: BackendTransition?
-  public let inheritedStandingPresence: Bool?
-  public let toolServersSpecified: Bool?
-  public let inheritedIsolatedHome: IsolatedHomeLease?
-  public let inheritedWorkspace: WorkspaceLease?
-  public let conversation: ConversationMode?
-  public let id: DispatchID
-  public let intent: String
-  public let origin: Origin
-  public let invocation: InvocationRequest
+  public var predecessorInheritanceProven: Bool?
+  public var workspaceSpecified: Bool?
+  public var tags: [String]?
+  public var workers: Attachment?
+  public var attachmentProvenance: AttachmentProvenance?
+  public var teardown: TeardownPolicy?
+  public var provisionWorkspace: Bool?
+  public var acknowledgeChangedBackend: BackendTransition?
+  public var inheritedStandingPresence: Bool?
+  public var toolServersSpecified: Bool?
+  public var inheritedIsolatedHome: IsolatedHomeLease?
+  public var inheritedWorkspace: WorkspaceLease?
+  public var conversation: ConversationMode?
+  public var id: DispatchID
+  public var intent: String
+  public var origin: Origin
+  public var invocation: InvocationRequest
   /// The provider the dispatch names on a fronting row, if any.
-  public let provider: String?
-  public let toolServers: [ToolServerRequest]
+  public var provider: String?
+  public var toolServers: [ToolServerRequest]
   /// Text written to the row's standing file before launch, if the row has one.
-  public let standingText: String?
+  public var standingText: String?
   /// Whether the workspace in the invocation request is one cowork provisioned.
-  public let workspaceProvisioned: Bool
+  public var workspaceProvisioned: Bool
 
   public init(
     id: DispatchID,
@@ -88,38 +88,16 @@ public struct LaunchRequest: Sendable, Codable {
 }
 
 extension LaunchRequest {
+  var invocationForLaunch: InvocationRequest {
+    invocation.updating { $0.hasStandingText = standingText != nil }
+  }
+
   func placed(in workspace: WorkspaceLease) -> LaunchRequest {
-    LaunchRequest(
-      id: id,
-      intent: intent,
-      origin: origin,
-      invocation: InvocationRequest(
-        task: invocation.task,
-        model: invocation.model,
-        effort: invocation.effort,
-        workspace: workspace.path,
-        resume: invocation.resume,
-        hasStandingText: invocation.hasStandingText,
-      ),
-      provider: provider,
-      toolServers: toolServers,
-      standingText: standingText,
-      workspaceProvisioned: true,
-      conversation: conversation,
-      tags: tags,
-      workers: workers,
-      attachmentProvenance: attachmentProvenance,
-      teardown: teardown,
-      provisionWorkspace: provisionWorkspace,
-      acknowledgeChangedBackend: acknowledgeChangedBackend,
-      inheritedStandingPresence: inheritedStandingPresence,
-      toolServersSpecified: toolServersSpecified,
-      inheritedIsolatedHome: inheritedIsolatedHome,
-      inheritedWorkspace: workspace,
-      workspaceSpecified: workspaceSpecified,
-      requireProvenInheritance: requireProvenInheritance,
-      predecessorInheritanceProven: predecessorInheritanceProven,
-    )
+    updating {
+      $0.invocation = invocation.updating { $0.workspace = workspace.path }
+      $0.workspaceProvisioned = true
+      $0.inheritedWorkspace = workspace
+    }
   }
 }
 

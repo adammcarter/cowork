@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"grok-thread"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"noise"},{"type":"text","text":"Answer 雪"}],"stop_reason":"end_turn"},"session_id":"grok-thread"}
+{"type":"result","subtype":"success","is_error":false,"result":"Answer 雪","stop_reason":"end_turn","session_id":"grok-thread"}

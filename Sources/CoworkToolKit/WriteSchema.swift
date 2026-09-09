@@ -1,8 +1,17 @@
 package enum WriteSchema {
-  package static func make(name: String, properties: JSON, required: JSON) -> JSON {
+  package static func make(
+    name: String,
+    description: String,
+    properties: JSON,
+    required: JSON,
+  ) -> JSON {
     [
       "name": .string(name),
-      "description": .string("Cowork " + name + " through the attached daemon."),
+      "description": .string(ToolDescription.make(
+        description,
+        properties: properties,
+        required: required,
+      )),
       "inputSchema": [
         "type": "object",
         "properties": properties,

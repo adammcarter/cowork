@@ -1,19 +1,19 @@
 /// What one dispatch asks of a row: the task, and the choices the caller made.
-public struct InvocationRequest: Equatable, Sendable, Codable {
-  public let task: String
-  public let model: String?
-  public let effort: String?
+public struct InvocationRequest: RequestCopying, Equatable, Sendable, Codable {
+  public var task: String
+  public var model: String?
+  public var effort: String?
   /// The directory the worker works in, already granted and spelled the way
   /// the kernel spells it. Nil when the worker stays where cowork is.
-  public let workspace: String?
+  public var workspace: String?
   /// Process cwd fallback, never a workspace grant or a template value.
-  public let fallbackWorkingDirectory: String?
+  public var fallbackWorkingDirectory: String?
   /// The handle from an earlier dispatch, for a follow-up.
-  public let resume: String?
+  public var resume: String?
   /// Whether the dispatch supplies standing text. A row's standing file and its
   /// args are used only when there is text to write; declaring them is not
   /// asking for them.
-  public let hasStandingText: Bool
+  public var hasStandingText: Bool
 
   public init(
     task: String,

@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Repeated calls preserve independent launch IDs"
     observable_outcomes:
+      - "Dynamic role descriptions enumerate role slots and actual launch arguments, omit the replaced task argument, and describe dispatch status results."
       - "Role tools are read at attach under the daemon accepted configuration, including last-good on a broken edit; the binary consumes that snapshot without a second config read."
       - "Configured roles are served as dynamic tools"
     host_applicability:

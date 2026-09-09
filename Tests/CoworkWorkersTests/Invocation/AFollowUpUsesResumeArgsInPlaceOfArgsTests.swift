@@ -1,5 +1,8 @@
 //: @use-case:workers.invocation.a_follow_up_uses_resume_args_in_place_of_args
 import CoworkConfig
+import CoworkRecords
+import CoworkRegistry
+import Foundation
 import Testing
 import TestSupport
 @testable import CoworkWorkers
@@ -9,6 +12,71 @@ import TestSupport
 @Suite("workers.invocation.a_follow_up_uses_resume_args_in_place_of_args")
 struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
   let builder: any InvocationBuilding = InvocationBuilder()
+
+  @Test(arguments: [
+    "claude",
+    "codex",
+    "cursor",
+    "grok",
+    "opencode",
+  ])
+  func `owner shapes execute exact fresh and followup argv`(_ name: String) async throws {
+    let stage = try OwnerLaunchStage(name: name)
+    #expect(stage.row.session == nil, "No session is declared by this owner row")
+    let transcript = try #require(Bundle.module.url(
+      forResource: name, withExtension: "jsonl", subdirectory: "Fixtures/Streams",
+    ))
+    for turn in 1 ... 2 {
+      let id = WaitStage.mint(seed: UInt64(turn))
+      #expect(try await stage.run(turn: turn, transcript: transcript).state == .succeeded)
+      let actual = try Data(contentsOf: stage.capture("argv", turn: turn)).split(separator: 0)
+        .map { String(decoding: $0, as: UTF8.self) }
+      #expect(actual == Self.ownerArguments(
+        name,
+        task: stage.task,
+        workspace: stage.workspace,
+        config: stage.files.toolServerConfigPath(for: id),
+        resume: turn == 2 ? name + "-thread" : nil,
+      ))
+      try Self.checkInput(stage, turn: turn)
+      try Self.checkCarrier(stage, turn: turn)
+      #expect(try await stage.records.read(id)?.launchFacts?.provisionedWorkspace?.path == stage
+        .workspace)
+      _ = try await LaunchFileWriter(records: stage.records).removeAll(for: id)
+      #expect(FileManager.default.fileExists(atPath: stage.workspace))
+    }
+  }
+
+  @Test(arguments: [
+    "claude",
+    "codex",
+    "cursor",
+    "grok",
+    "opencode",
+  ])
+  func `owner full choice support is explicit`(_ name: String) throws {
+    let row = try #require(OwnerConfiguration.load().clis[name])
+    let request = InvocationRequest(
+      task: "task",
+      model: "chosen",
+      effort: "low",
+      workspace: "/workspace",
+      hasStandingText: true,
+    )
+    if name == "claude" {
+      #expect(try builder.build(row, for: request).standingFile != nil)
+    } else {
+      #expect(throws: InvocationRefusal.rowTakesNoStanding) { try builder.build(row, for: request) }
+    }
+    if name == "cursor" {
+      #expect(throws: InvocationRefusal.rowTakesNoEffort) {
+        try builder.build(row, for: request.updating { $0.hasStandingText = false })
+      }
+    }
+    if name == "opencode" {
+      #expect(!row.supportsToolServers)
+    }
+  }
 
   @Test(arguments: [
     "resume-per-turn",
@@ -148,6 +216,155 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       "{standing_file}",
     ]
     return row
+  }
+}
+
+private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
+  static func checkInput(_ stage: OwnerLaunchStage, turn: Int) throws {
+    let input = try Data(contentsOf: stage.capture("stdin", turn: turn))
+    if stage.name == "claude" {
+      let object = try #require(JSONSerialization.jsonObject(with: input) as? [String: Any])
+      let message = try #require(object["message"] as? [String: Any])
+      #expect(message["content"] as? String == stage.task)
+    } else {
+      #expect(input == (stage.name == "codex" ? Data(stage.task.utf8) : Data()))
+    }
+  }
+
+  static func checkCarrier(_ stage: OwnerLaunchStage, turn: Int) throws {
+    guard let carrier = stage.carrier(turn: turn) else { return }
+    let materialized = try String(contentsOf: stage.capture("carrier", turn: turn), encoding: .utf8)
+    if stage.name == "grok" {
+      let document = try TOMLDocumentReader().read(materialized)
+      #expect(document["mcp_servers"]?.table?["x"]?.table?["command"] == .string("/bin/echo"))
+    } else {
+      let document = try #require(JSONSerialization
+        .jsonObject(with: Data(materialized.utf8)) as? [String: Any])
+      let servers = try #require(document["mcpServers"] as? [String: [String: Any]])
+      #expect(servers["x"]?["command"] as? String == "/bin/echo")
+      #expect(servers["x"]?["args"] as? [String] == ["hello"])
+    }
+    #expect(!FileManager.default.fileExists(atPath: carrier))
+  }
+
+  static func ownerArguments(
+    _ name: String, task: String, workspace: String, config: String, resume: String?,
+  ) -> [String] {
+    let base: [String]
+    let tail: [String]
+    switch name {
+    case "claude":
+      base = claudeArguments(workspace: workspace, config: config)
+      tail = resume.map { ["--resume", $0] } ?? []
+    case "codex":
+      base = codexArguments(workspace: workspace)
+      tail = resume.map { ["resume", $0] } ?? []
+    case "cursor":
+      base = [
+        "-p",
+        task,
+        "--output-format",
+        "stream-json",
+        "--force",
+        "--approve-mcps",
+        "--model",
+        "chosen",
+      ]
+      tail = resume.map { ["--resume", $0] } ?? []
+    case "grok":
+      base = grokArguments(task: task, workspace: workspace)
+      tail = resume.map { ["-r", $0] } ?? []
+    default:
+      base = [
+        "run",
+        "--format",
+        "json",
+        "--auto",
+        task,
+        "-m",
+        "nvidia/chosen",
+        "--variant",
+        "low",
+        "--dir",
+        workspace,
+      ]
+      tail = resume.map { ["--session", $0] } ?? []
+    }
+    return base + tail
+  }
+
+  static func claudeArguments(workspace: String, config: String) -> [String] {
+    [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "dontAsk",
+      "--allowed-tools",
+      "Read",
+      "Write",
+      "Edit",
+      "Bash",
+      "--strict-mcp-config",
+      "--model",
+      "chosen",
+      "--effort",
+      "low",
+      "--append-system-prompt-file",
+      workspace + "/.cowork-standing.md",
+      "--mcp-config",
+      config,
+      "--allowed-tools",
+      "mcp__worker",
+      "--allowed-tools",
+      "mcp__x",
+    ]
+  }
+
+  static func codexArguments(workspace: String) -> [String] {
+    [
+      "exec",
+      "--json",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "--skip-git-repo-check",
+      "-m",
+      "chosen",
+      "-c",
+      "model_reasoning_effort=low",
+      "-C",
+      workspace,
+      "-c",
+      "mcp_servers.worker.command=\"/unused\"",
+      "-c",
+      "mcp_servers.worker.args=[\"worker\"]",
+      "-c",
+      "mcp_servers.x.command=\"/bin/echo\"",
+      "-c",
+      "mcp_servers.x.args=[\"hello\"]",
+    ]
+    // CONFIG finding: the unchanged owner row lacks the required stdin '-' tail.
+  }
+
+  static func grokArguments(task: String, workspace: String) -> [String] {
+    [
+      "-p",
+      task,
+      "--output-format",
+      "streaming-messages-json",
+      "--no-auto-update",
+      "--always-approve",
+      "--trust",
+      "-m",
+      "chosen",
+      "--reasoning-effort",
+      "low",
+      "--cwd",
+      workspace,
+    ]
   }
 }
 

@@ -25,15 +25,7 @@ extension Launcher {
       )
     } catch { throw .toolServers(error) }
     let invocation: Invocation
-    let asked = InvocationRequest(
-      task: request.invocation.task,
-      model: request.invocation.model,
-      effort: request.invocation.effort,
-      workspace: request.invocation.workspace,
-      resume: request.invocation.resume,
-      hasStandingText: request.standingText != nil,
-      fallbackWorkingDirectory: request.invocation.fallbackWorkingDirectory,
-    )
+    let asked = request.invocationForLaunch
     do { invocation = try InvocationBuilder().build(
       row,
       for: asked,

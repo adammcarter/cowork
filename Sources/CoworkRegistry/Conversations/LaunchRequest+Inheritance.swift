@@ -12,37 +12,26 @@ extension LaunchRequest {
       ? inheritedWorkspace : facts?.provisionedWorkspace
     let servers = toolServersSpecified == true || !toolServers.isEmpty ? toolServers :
       facts?.toolServers.map { ToolServerRequest(name: $0.name, environment: $0.environment) } ?? []
-    return LaunchRequest(
-      id: id,
-      intent: intent,
-      origin: origin,
-      invocation: InvocationRequest(
-        task: invocation.task,
-        model: invocation.model ?? facts?.model,
-        effort: invocation.effort ?? facts?.effort,
-        workspace: workspace,
-        resume: handle,
-        hasStandingText: standingText != nil,
-        fallbackWorkingDirectory: invocation.fallbackWorkingDirectory,
-      ),
-      provider: provider ?? facts?.provider,
-      toolServers: servers,
-      standingText: standingText,
-      workspaceProvisioned: lease != nil || workspaceProvisioned,
-      conversation: conversation,
-      tags: tags ?? [],
-      workers: workers ?? facts.flatMap { Attachment(rawValue: $0.workers) },
-      attachmentProvenance: workers != nil ? .explicit : facts?.attachmentProvenance,
-      teardown: teardown ?? (lease != nil ? facts?.teardown : nil),
-      provisionWorkspace: provisionWorkspace,
-      acknowledgeChangedBackend: acknowledgeChangedBackend,
-      inheritedStandingPresence: facts?.standingPresent,
-      toolServersSpecified: true,
-      inheritedIsolatedHome: facts?.isolatedHome,
-      inheritedWorkspace: lease,
-      workspaceSpecified: workspaceSpecified,
-      requireProvenInheritance: requireProvenInheritance,
-      predecessorInheritanceProven: proven,
-    )
+    return updating {
+      $0.invocation = invocation.updating {
+        $0.model = invocation.model ?? facts?.model
+        $0.effort = invocation.effort ?? facts?.effort
+        $0.workspace = workspace
+        $0.resume = handle
+        $0.hasStandingText = standingText != nil
+      }
+      $0.provider = provider ?? facts?.provider
+      $0.toolServers = servers
+      $0.workspaceProvisioned = lease != nil || workspaceProvisioned
+      $0.tags = tags ?? []
+      $0.workers = workers ?? facts.flatMap { Attachment(rawValue: $0.workers) }
+      $0.attachmentProvenance = workers != nil ? .explicit : facts?.attachmentProvenance
+      $0.teardown = teardown ?? (lease != nil ? facts?.teardown : nil)
+      $0.inheritedStandingPresence = facts?.standingPresent
+      $0.toolServersSpecified = true
+      $0.inheritedIsolatedHome = facts?.isolatedHome
+      $0.inheritedWorkspace = lease
+      $0.predecessorInheritanceProven = proven
+    }
   }
 }

@@ -31,7 +31,7 @@ use_cases:
       - id: workers.workspace.provisioning_creates_private_workspaces.edge
         kind: steps
         steps:
-          - "Explicit caller directories are never provisioned or reclaimed; rollback on pre-spawn failure."
+          - "Explicit caller directories are never provisioned or reclaimed; rollback on pre-spawn failure reclaims only newly provisioned workspaces, never inherited leases."
       - id: workers.workspace.provisioning_creates_private_workspaces.stress
         kind: steps
         steps:

@@ -70,6 +70,12 @@ struct RoleToolsTests {
     await daemon.setResult(.started(DaemonStage.id(600)))
     let tool = try #require(roleTools([role], daemon: daemon, session: "s").first)
     #expect(tool.name == "role_review")
+    let description = tool.schema["description"].string ?? ""
+    #expect(description.contains("Returns"))
+    #expect(!description.contains("`task`"))
+    for key in tool.schema["inputSchema"]["properties"].object?.keys.sorted() ?? [] {
+      #expect(description.contains("`" + key + "`"))
+    }
     let result = await tool.call(arguments: [
       "brief": "patch",
       "backend": "cli",

@@ -35,8 +35,17 @@ struct WriteRegistryComposesSixteenNamesTests {
       "ask_parent",
       "finish",
     ]))
+    #expect(Set(Self.resultKeys.keys) == Set(tools.map(\.name)))
     for tool in tools {
       #expect(tool.schema["inputSchema"]["additionalProperties"] == false)
+      let description = tool.schema["description"].string ?? ""
+      for key in tool.schema["inputSchema"]["properties"].object?.keys.sorted() ?? [] {
+        #expect(description.contains("`" + key + "`"), "Missing argument \(tool.name).\(key)")
+      }
+      #expect(description.contains("Returns"), "Missing result contract \(tool.name)")
+      for key in Self.resultKeys[tool.name] ?? [] {
+        #expect(description.contains(key), "Missing result key \(tool.name).\(key)")
+      }
     }
   }
 
@@ -88,6 +97,32 @@ struct WriteRegistryComposesSixteenNamesTests {
     #expect(requests.count == 100)
     #expect(dispatches.count == 100)
   }
+}
+
+private extension WriteRegistryComposesSixteenNamesTests {
+  static let resultKeys: [String: [String]] = [
+    "dispatch_start": ["id", "next-for", "next"],
+    "dispatch_resume": ["id", "predecessor", "next-for", "next"],
+    "dispatch_status": ["id", "state", "next-for", "task"],
+    "dispatch_wait": ["id", "reason", "seconds", "waits-run-out", "question", "state"],
+    "dispatch_output": ["content", "text", "replaced", "cursor", "offset", "byte-count"],
+    "dispatch_list": ["dispatches", "cursor", "refusals"],
+    "dispatch_tags": ["tags", "tag-display", "workers", "cursor", "refusals"],
+    "dispatch_cancel": ["id", "state"],
+    "dispatch_reply": [
+      "reply-admission",
+      "input-transfer",
+      "answer-delivery",
+      "in-answer-to-question",
+    ],
+    "dispatch_finish": ["id", "turn-id", "phase"],
+    "tell_parent": ["sent", "maximum"],
+    "ask_parent": ["answer", "question-id"],
+    "finish": ["recorded", "settled", "outcome"],
+    "backend_list": ["backends", "declared_servers", "available", "warnings"],
+    "backend_models": ["count", "catalogue"],
+    "backend_prove": ["backend", "hands", "hands-basis", "hands-attempts"],
+  ]
 }
 
 //: @use-case:end tools.discovery.write_registry_composes_sixteen_names

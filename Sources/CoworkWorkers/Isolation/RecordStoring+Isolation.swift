@@ -8,9 +8,12 @@ extension RecordStoring {
     guard let home = record.launchFacts?.isolatedHome else { return true }
     let inventory = try await inventory()
     guard inventory.refusals.isEmpty else { return false }
-    return !inventory.records.contains {
-      $0.id != id && $0.launchFacts?.isolatedHome == home
-        && ($0.completion == nil || ($0.startedAt > record.startedAt && $0.continuation != nil))
+    return !inventory.records.contains { other in
+      guard other.id != id, other.launchFacts?.isolatedHome == home else { return false }
+      // A launch that never spawned did not consume an older retained continuation.
+      let retained = other.continuation != nil
+      let successor = other.startedAt > record.startedAt
+      return other.completion == nil || (retained && (successor || record.pid == nil))
     }
   }
 }

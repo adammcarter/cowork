@@ -18,7 +18,11 @@ enum RoleSchema {
     input["required"] = .array(required)
     schema["inputSchema"] = .object(input)
     schema["name"] = .string(role.toolName)
-    schema["description"] = .string(role.description)
+    schema["description"] = .string(ToolDescription.make(
+      role.description + " Returns cowork-next/2 dispatch status including id, next-for and next.",
+      properties: .object(properties),
+      required: .array(required),
+    ))
     return .object(schema)
   }
 }

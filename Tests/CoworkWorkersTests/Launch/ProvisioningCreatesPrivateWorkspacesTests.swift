@@ -6,14 +6,59 @@ import CoworkRecords
 import CoworkRegistry
 import CoworkTools
 import CoworkTransport
-import CoworkWorkers
 import Darwin
 import Foundation
 import Testing
 import TestSupport
+@testable import CoworkWorkers
 
 @Suite("workers.workspace.provisioning_creates_private_workspaces")
 struct ProvisioningCreatesPrivateWorkspacesTests {
+  @Test func `placement preserves fallback and all unrelated invocation fields`() throws {
+    let original = InvocationRequest(
+      task: "task",
+      model: "model",
+      effort: "low",
+      workspace: "/old",
+      resume: "handle",
+      hasStandingText: true,
+      fallbackWorkingDirectory: "/fallback",
+    )
+    let request = LaunchRequest(
+      id: WaitStage.mint(seed: 10),
+      intent: "place",
+      origin: Origin(session: "s"),
+      invocation: original,
+    )
+    let placed = request.placed(in: WorkspaceLease(path: "/new", device: 1, inode: 2))
+    let before = try #require(JSONSerialization
+      .jsonObject(with: JSONEncoder().encode(original)) as? [String: NSObject])
+    var after = try #require(JSONSerialization
+      .jsonObject(with: JSONEncoder().encode(placed.invocation)) as? [String: NSObject])
+    after["workspace"] = before["workspace"]
+    #expect(Set(before.keys) == Set(Mirror(reflecting: original).children.compactMap(\.label)))
+    #expect(after == before)
+  }
+
+  @Test func `failed successor does not roll back inherited workspace`() async throws {
+    let stage = LaunchChoicesStage(script: .init(refusal: .failed("refused")))
+    let lease = try await stage.workspaces.provision(for: WaitStage.mint(seed: 10))
+    let request = LaunchRequest(
+      id: WaitStage.mint(seed: 11),
+      intent: "follow up",
+      origin: Origin(session: "s"),
+      invocation: InvocationRequest(
+        task: "Work",
+        workspace: lease.path,
+        resume: "handle",
+      ),
+      workspaceProvisioned: true,
+      inheritedWorkspace: lease,
+    )
+    await #expect(throws: LaunchRefusal.self) { try await stage.launcher.launch(request, as: "c") }
+    #expect(await stage.workspaces.reclaimed.isEmpty)
+  }
+
   @Test func `private directory and collision`() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

@@ -28,8 +28,9 @@ struct OutputPagesDaemonStreamsTests {
       "source": "stdout",
       "max_bytes": 256,
     ])
+    #expect(result.value["structuredContent"]["bytes"] == nil)
     #expect(result.value["isError"] == false)
-    #expect(result.value["structuredContent"]["bytes"].string == data.base64EncodedString())
+    #expect(result.value["structuredContent"]["content"].string == data.base64EncodedString())
   }
 
   @Test(arguments: [
@@ -59,7 +60,7 @@ struct OutputPagesDaemonStreamsTests {
       "source": "stdout",
       "max_bytes": 3,
     ])
-    #expect(first.value["structuredContent"]["bytes"] == "YWJj")
+    #expect(first.value["structuredContent"]["content"] == "YWJj")
     #expect(first.value["structuredContent"]["sealed"] == false)
     let cursor = try #require(first.value["structuredContent"]["cursor"].string)
     #expect(await tool.call(arguments: [
@@ -73,7 +74,7 @@ struct OutputPagesDaemonStreamsTests {
       "source": "stdout",
       "cursor": .string(cursor),
     ])
-    #expect(last.value["structuredContent"]["bytes"] == "ZGVm")
+    #expect(last.value["structuredContent"]["content"] == "ZGVm")
     #expect(last.value["structuredContent"]["cursor"] == nil)
     #expect(last.value["structuredContent"]["sealed"] == true)
     await rig.close()

@@ -71,7 +71,7 @@ enum OutputAnswer {
     }
     return ToolResult(
       fields: .object(fields),
-      payloadKey: view == "bytes" ? "bytes" : "text",
+      payloadKey: view == "bytes" ? "content" : "text",
       payload: payload,
     )
   }
