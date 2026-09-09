@@ -6,7 +6,8 @@ enum ListSchema {
       name: "dispatch_list",
       description: """
       List dispatches by scope and exact filters. Returns dispatches containing status facts,
-      optional cursor and refusals. A cursor belongs to this session and exact query.
+      optional cursor and refusals. A cursor transfers across connections
+      for the same root and exact query.
       """,
       properties: [
         "scope": [
@@ -16,7 +17,7 @@ enum ListSchema {
         ],
         "cursor": [
           "type": "string",
-          "description": "Continuation for this session and exact filter only.",
+          "description": "Authenticated continuation for the same records root and filter.",
         ],
         "max_rows": [
           "type": "integer",
@@ -27,11 +28,11 @@ enum ListSchema {
         "backend": ["type": "string", "description": "Exact stored backend name."],
         "task": [
           "type": "string",
-          "description": "Legacy task filter; currently unsupported.",
+          "description": "Unicode canonical caseless substring of the full task.",
         ],
         "workspace": [
           "type": ["string", "null"],
-          "description": "Legacy workspace filter; currently unsupported.",
+          "description": "Exact UTF-8 workspace path; null means established absence.",
         ],
         "tag": ["type": "string", "description": "Exact UTF-8 tag spelling."],
       ],

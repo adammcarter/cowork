@@ -29,6 +29,11 @@ public struct V1Loader: ConfigurationLoading {
       refusals += Self.environmentRefusals(entries["env"]?.table ?? [:], at: "mcp.\(id).env")
     }
     let retention = document["retention"]?.table ?? [:]
+    for key in ["live_mirror_bytes_per_source", "live_mirror_bytes_total"]
+      where (retention[key]?.integer ?? -1) >= 0
+    {
+      refusals.append(.unsupported(at: "retention.\(key)"))
+    }
     refusals += Self.boundRefusals(
       retention.keys.sorted().map { ("retention.\($0)", retention[$0]?.integer) },
       minimum: 0,

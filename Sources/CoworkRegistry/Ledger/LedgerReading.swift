@@ -1,7 +1,7 @@
 import CoworkRecords
 
 /// Reads durable history; never supervises, settles or acknowledges a worker.
-public protocol LedgerReading: Sendable {
+public protocol LedgerReading: RecordPaging {
   func read(_ id: DispatchID) async throws(RecordStoreFailure) -> Record?
   func inventory() async throws(RecordStoreFailure) -> RecordInventory
 }

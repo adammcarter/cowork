@@ -54,10 +54,17 @@ package struct ReadArguments {
     guard scope == "session" || scope == "global" else {
       throw ToolFailure(message: "scope is required: exactly session or global")
     }
-    if values["task"] != nil || values["workspace"] != nil {
-      throw ToolFailure(
-        message: "unsupportedFilter: task and workspace are not stored by this registry",
-      )
+    let task = try string("task")
+    if let task, task.isEmpty || task.utf8.count > 2048 {
+      throw ToolFailure(message: "task must contain 1 through 2048 UTF-8 bytes")
+    }
+    var workspace: LedgerWorkspace?
+    if values["workspace"] == .null {
+      workspace = LedgerWorkspace.none
+    } else if let path = try string("workspace") {
+      guard path.utf8.count <= 4096
+      else { throw ToolFailure(message: "workspace exceeds 4096 UTF-8 bytes") }
+      workspace = .exact(path)
     }
     var id: DispatchID?
     if values["id"] != nil {
@@ -76,6 +83,8 @@ package struct ReadArguments {
       backend: string("backend"),
       session: scope == "session" ? session : nil,
       tag: string("tag"),
+      task: task,
+      workspace: workspace,
     )
   }
 

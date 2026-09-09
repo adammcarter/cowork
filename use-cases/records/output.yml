@@ -467,3 +467,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: records.output.seals_attest_durable_streams
+    title: "Persist stream redaction counts and certify fsync before publishing a unique seal generation."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A caller"
+    intent: "Persist stream redaction counts and certify fsync before publishing a unique seal generation."
+    preconditions:
+      - "An isolated native records root."
+    trigger: "Read the public capability."
+    scenarios:
+      - id: records.output.seals_attest_durable_streams.golden
+        kind: steps
+        steps:
+          - "Seal both streams after flushing; a fresh store returns generation, flushed and per-stream redaction counts."
+      - id: records.output.seals_attest_durable_streams.bad
+        kind: steps
+        steps:
+          - "A failed stream flush publishes no successful seal; invalid counters refuse."
+      - id: records.output.seals_attest_durable_streams.edge
+        kind: steps
+        steps:
+          - "Old ledgers report unknown generation and unflushed; empty sealed streams retain attestation."
+      - id: records.output.seals_attest_durable_streams.stress
+        kind: steps
+        steps:
+          - "Concurrent stream redaction accounting remains exact."
+    observable_outcomes:
+      - "Persist stream redaction counts and certify fsync before publishing a unique seal generation."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

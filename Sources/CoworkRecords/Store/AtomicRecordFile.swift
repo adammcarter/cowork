@@ -13,11 +13,15 @@ struct AtomicRecordFile {
     self.publishing = publishing
   }
 
-  func write(_ data: Data, exclusively: Bool = false) throws {
-    try write(exclusively: exclusively) { try $0.write(contentsOf: data) }
+  func write(_ data: Data, exclusively: Bool = false, durable: Bool = false) throws {
+    try write(exclusively: exclusively, durable: durable) { try $0.write(contentsOf: data) }
   }
 
-  func write(exclusively: Bool = false, producing: (FileHandle) throws -> Void) throws {
+  func write(
+    exclusively: Bool = false,
+    durable: Bool = false,
+    producing: (FileHandle) throws -> Void,
+  ) throws {
     let parent = open(
       url.deletingLastPathComponent().path,
       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
@@ -40,12 +44,18 @@ struct AtomicRecordFile {
     guard fchmod(descriptor, 0o600) == 0 else { throw Self.failure() }
     try FilePermissions.stripACL(descriptor)
     try producing(handle)
+    if durable, fsync(descriptor) != 0 {
+      throw Self.failure()
+    }
     try publishing.publish(
       temporary,
       in: parent,
       as: url.lastPathComponent,
       exclusively: exclusively,
     )
+    if durable, fsync(parent) != 0 {
+      throw Self.failure()
+    }
   }
 
   private static func failure() -> POSIXError {

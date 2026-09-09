@@ -140,6 +140,26 @@ public actor FileOutputStore: KernelOutputStoring {
     return try await read(source == .stdout ? .stdout : .stderr, of: id)
   }
 
+  public func recordRedactions(
+    _ count: Int,
+    for stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) {
+    try createLedgerIfNeeded(id)
+    var ledger = try readLedger(id)
+    guard ledger.sealedAt == nil else { throw .alreadySealed(id) }
+    guard count >= (ledger.redactions?[stream.rawValue] ?? 0),
+          count <= OutputLedger.maximumCount
+    else {
+      throw .unwritable(id, "invalid redaction count")
+    }
+    if ledger.redactions == nil {
+      ledger.redactions = [:]
+    }
+    ledger.redactions?[stream.rawValue] = count
+    try writeLedger(ledger, id)
+  }
+
   // MARK: Reading
 
   public func read(
@@ -149,13 +169,23 @@ public actor FileOutputStore: KernelOutputStoring {
     let ledger = try readLedger(id)
     let target = file(stream, id)
     guard FileManager.default.fileExists(atPath: target.path) else {
-      return CapturedOutput(bytes: Data(), droppedBytes: 0, sealed: ledger.sealedAt != nil)
+      return CapturedOutput(
+        bytes: Data(),
+        droppedBytes: ledger.dropped[stream.rawValue] ?? 0,
+        sealed: ledger.sealedAt != nil,
+        redactions: ledger.redactions?[stream.rawValue] ?? 0,
+        generation: ledger.generation,
+        flushed: ledger.flushed?[stream.rawValue] ?? false,
+      )
     }
     do {
       return try CapturedOutput(
         bytes: OutputFile(url: target).read(),
         droppedBytes: ledger.dropped[stream.rawValue] ?? 0,
         sealed: ledger.sealedAt != nil,
+        redactions: ledger.redactions?[stream.rawValue] ?? 0,
+        generation: ledger.generation,
+        flushed: ledger.flushed?[stream.rawValue] ?? false,
       )
     } catch {
       throw .unreadable(id, "\(error)")
@@ -179,6 +209,20 @@ public actor FileOutputStore: KernelOutputStoring {
       bytes = try OutputLedger.add(bytes, size(file(stream, id)), of: id)
     }
     ledger.sealedBytes = bytes
+    ledger.generation = UUID().uuidString
+    ledger.flushed = [:]
+    for stream in WorkerStream.allCases {
+      do {
+        let target = file(stream, id)
+        if !FileManager.default
+          .fileExists(atPath: target.path)
+        {
+          try OutputFile(url: target).append(Data())
+        }
+        try OutputFile(url: target).synchronize()
+        ledger.flushed?[stream.rawValue] = true
+      } catch { throw .unwritable(id, "stream flush failed: \(error)") }
+    }
     try finalizeStreams(id)
     // The durable seal certifies both streams were finalized. A partial
     // permissions failure remains retryable by a replacement store.
@@ -270,7 +314,10 @@ public actor FileOutputStore: KernelOutputStoring {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
       encoder.dateEncodingStrategy = RecordDates.encoding
-      try AtomicRecordFile(url: target).write(encoder.encode(ledger))
+      try AtomicRecordFile(url: target).write(
+        encoder.encode(ledger),
+        durable: ledger.sealedAt != nil,
+      )
     } catch {
       throw .unwritable(id, "\(error)")
     }

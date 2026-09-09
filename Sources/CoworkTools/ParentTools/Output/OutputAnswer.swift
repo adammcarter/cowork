@@ -52,6 +52,10 @@ enum OutputAnswer {
       "offset": .integer(Int64(page.offset)),
       "dropped-bytes": .integer(Int64(page.droppedBytes)),
       "sealed": .bool(page.sealed),
+      "redactions": .integer(Int64(page.redactions)),
+      "generation": page.generation.map(JSON.string) ?? .null,
+      "flushed": .bool(page.flushed),
+      "end-cause": page.endCause.map(JSON.string) ?? .null,
       "byte-count": .integer(Int64(page.bytes.count)),
     ]
     if let next = page.nextOffset {

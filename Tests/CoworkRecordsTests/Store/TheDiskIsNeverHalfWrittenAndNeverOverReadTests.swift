@@ -43,7 +43,7 @@ struct TheDiskIsNeverHalfWrittenAndNeverOverReadTests {
     let names = try FileManager.default.contentsOfDirectory(
       atPath: root.url.appendingPathComponent("dispatches/\(record.id.value)").path,
     )
-    #expect(names == ["record.json"])
+    #expect(names.sorted() == ["order.json", "record.json"])
   }
 
   @Test func `the file is readable JSON with stable keys and iso dates`() async throws {

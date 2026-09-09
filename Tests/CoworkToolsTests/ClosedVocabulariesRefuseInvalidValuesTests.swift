@@ -13,8 +13,8 @@ import TestSupport
 struct ClosedVocabulariesRefuseInvalidValuesTests {
   @Test(arguments: [
     ["tool": "dispatch_status", "args": ["id": "bad", "aaa": true, "zzz": true]],
-    ["tool": "dispatch_list", "args": ["scope": "global", "task": "needle"]],
-    ["tool": "dispatch_list", "args": ["scope": "global", "workspace": nil]],
+    ["tool": "dispatch_list", "args": ["scope": "global", "task": 123]],
+    ["tool": "dispatch_list", "args": ["scope": "global", "workspace": true]],
     ["tool": "dispatch_tags", "args": ["scope": nil]],
     ["tool": "dispatch_status", "args": ["id": nil]],
     ["tool": "dispatch_status", "args": ["id": JSON.string(ToolsRig.id), "detail": false]],

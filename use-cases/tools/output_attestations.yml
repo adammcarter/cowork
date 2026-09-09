@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: tools.output.output_attestations
+  name: "OutputAttestationsTests"
+  summary: "dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+
+  - id: tools.output.output_attestations
+    title: "dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence."
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A caller"
+    intent: "dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence."
+    preconditions:
+      - "An isolated native records root."
+    trigger: "Read the public capability."
+    scenarios:
+      - id: tools.output.output_attestations.golden
+        kind: steps
+        steps:
+          - "Render per-stream counts and durable seal identity with the ending cause."
+      - id: tools.output.output_attestations.bad
+        kind: steps
+        steps:
+          - "Do not invent a flush or generation for historical output."
+      - id: tools.output.output_attestations.edge
+        kind: steps
+        steps:
+          - "Live and empty pages retain explicit attestation states."
+      - id: tools.output.output_attestations.stress
+        kind: steps
+        steps:
+          - "Repeated pages retain one generation."
+    observable_outcomes:
+      - "dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

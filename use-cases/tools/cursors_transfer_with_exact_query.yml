@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.listing
+  name: "listing"
+  summary: "Authenticated public continuations transfer across connections for the same root and query"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.listing.cursors_transfer_with_exact_query
+    title: "Authenticated public continuations transfer across connections for the same root and query"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, listing]
+    actor: "An attached MCP client"
+    intent: "Authenticated public continuations transfer across connections for the same root and query"
+    preconditions:
+      - "One stdio pair and one daemon connection."
+    trigger: "The client sends a framed JSON-RPC message."
+    scenarios:
+      - id: tools.listing.cursors_transfer_with_exact_query.golden
+        kind: steps
+        steps:
+          - "Continue a bounded keyset page from a fresh connection with the original filter"
+      - id: tools.listing.cursors_transfer_with_exact_query.bad
+        kind: steps
+        steps:
+          - "Malformed, forged, cross-tool, foreign-root and changed-filter cursors refuse; a global cursor may transfer between sessions"
+      - id: tools.listing.cursors_transfer_with_exact_query.edge
+        kind: steps
+        steps:
+          - "Replay uses the same key boundary; the list is live, and later keys may appear"
+      - id: tools.listing.cursors_transfer_with_exact_query.stress
+        kind: steps
+        steps:
+          - "Many concurrent independent pages require no per-connection cursor retention"
+    observable_outcomes:
+      - "Authenticated public continuations transfer across connections for the same root and query"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

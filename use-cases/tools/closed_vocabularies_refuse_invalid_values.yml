@@ -31,7 +31,7 @@ use_cases:
       - id: tools.arguments.closed_vocabularies_refuse_invalid_values.edge
         kind: steps
         steps:
-          - "Task and workspace filters remain unsupported; with_full_task is a valid status detail"
+          - "Task strings and nullable workspace are supported; wrong types refuse; with_full_task is a valid status detail"
       - id: tools.arguments.closed_vocabularies_refuse_invalid_values.stress
         kind: steps
         steps:

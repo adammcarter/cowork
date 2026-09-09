@@ -98,8 +98,10 @@ extension Daemon {
   private func outputResult(
     id: DispatchID, stream: OutputSource, offset: Int?, limit: Int,
   ) async -> RegistryResult {
+    let record: Record
     do {
-      guard try await records.read(id) != nil else { return .refused(.notFound(id)) }
+      guard let found = try await records.read(id) else { return .refused(.notFound(id)) }
+      record = found
     } catch { return .refused(.storage(error)) }
     do {
       let retained = try await output.readSource(stream, of: id)
@@ -119,6 +121,10 @@ extension Daemon {
           .sealed ? end : nil,
         droppedBytes: retained.droppedBytes,
         sealed: retained.sealed,
+        redactions: retained.redactions,
+        generation: retained.generation,
+        flushed: retained.flushed,
+        endCause: record.ending.map { $0.reason ?? $0.state.rawValue },
       ))
     } catch { return .unavailable("output.read_failed: \(error)") }
   }

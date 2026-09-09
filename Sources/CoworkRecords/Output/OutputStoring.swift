@@ -17,6 +17,11 @@ public protocol OutputStoring: Sendable {
   /// What is kept of one stream. Empty for a dispatch that wrote nothing.
   func read(_ stream: WorkerStream, of id: DispatchID) async throws(OutputStoreFailure)
     -> CapturedOutput
+  func recordRedactions(
+    _ count: Int,
+    for stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure)
   /// Closes both streams for good. Refuses a second sealing.
   func seal(_ id: DispatchID) async throws(OutputStoreFailure)
   /// Reconciles finalization, including a seal persisted by an older owner.
@@ -43,6 +48,12 @@ public extension OutputStoring {
     ) }
     return try await read(stream, of: id)
   }
+
+  func recordRedactions(
+    _ count: Int,
+    for stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) {}
 
   func sweepExpired(before: Date, eligible: Set<DispatchID>) async throws(OutputStoreFailure)
     -> [DispatchID]
