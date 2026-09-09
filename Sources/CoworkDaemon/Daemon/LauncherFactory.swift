@@ -16,6 +16,10 @@ public struct LauncherFactory: LauncherMaking {
   private let coworkExecutable: String
   private let workspaces: (any WorkspaceProvisioning)?
   private let identifying: any ProcessIdentifying
+  /// Who ages transcripts when one of these launchers seals a dispatch. The
+  /// retention is the DAEMON's, so it is held here rather than arriving per
+  /// call; a caller composing a launcher of its own has none and sweeps nothing.
+  private let sealObserver: (any OutputSealObserving)?
 
   public init(
     records: any RecordStoring,
@@ -25,7 +29,9 @@ public struct LauncherFactory: LauncherMaking {
     workerRouting: [String: String] = [:],
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     workspaces: (any WorkspaceProvisioning)? = nil,
+    sealObserver: (any OutputSealObserving)? = nil,
   ) {
+    self.sealObserver = sealObserver
     self.workerRouting = workerRouting
     self.workspaces = workspaces
     self.records = records
@@ -48,6 +54,7 @@ public struct LauncherFactory: LauncherMaking {
       workerRouting: workerRouting,
       identifying: identifying,
       workspaces: workspaces,
+      sealObserver: sealObserver,
     )
     return routedLauncher(
       configuration: configuration,

@@ -65,7 +65,7 @@ struct TheAgeSweepRunsOnceAtStartupTests {
     let lock = scenario == "claimed" ? try await FileLock().takeOwnership(
       at: root.url.appending(path: ".draining/\(next.value)").path,
     ) : nil
-    await StartupOutputRetention(records: records, output: output).sweep(before: cutoff)
+    await OutputRetention(records: records, output: output).sweep(before: cutoff)
     #expect(FileManager.default.fileExists(atPath: home.path) == (scenario != "expired"))
     #expect(try await records.inventory().records.contains { $0.id == first })
     if scenario == "legacy" {
@@ -90,7 +90,7 @@ struct TheAgeSweepRunsOnceAtStartupTests {
     let unresolved = try await fixture.put(5, sealedAt: old, completion: noted)
     let lock = try await FileLock().takeOwnership(at: fixture.root.url
       .appending(path: ".draining/\(held.value)").path)
-    await StartupOutputRetention(records: fixture.records, output: fixture.output)
+    await OutputRetention(records: fixture.records, output: fixture.output)
       .sweep(before: now)
     #expect(try await fixture.output.read(.stdout, of: good).bytes.isEmpty)
     for id in [held, unfinished, unobserved, unresolved] {

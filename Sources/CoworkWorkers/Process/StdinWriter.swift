@@ -24,10 +24,24 @@ actor StdinWriter {
   }
 
   private var writing = false
+  /// The launch's own task: how many bytes it is, and how many reached the
+  /// pipe. A worker that exits mid-write leaves these apart, and the settlement
+  /// refuses to call that a success.
+  private var taskBytes = 0
+  private var taskDelivered = 0
+  /// How much of the most recent write left cowork, whether or not it finished.
+  private var delivered = 0
+
+  /// Whether the whole task reached the pipe. True when there was none.
+  var taskWasTaken: Bool {
+    taskDelivered >= taskBytes
+  }
 
   func feed(_ data: Data?, keepOpen: Bool) async {
     if let data {
+      taskBytes = data.count
       try? await write(data)
+      taskDelivered = delivered
     }
     if !keepOpen {
       await close()
@@ -35,6 +49,7 @@ actor StdinWriter {
   }
 
   func write(_ data: Data) async throws(InputFailure) {
+    delivered = 0
     guard !closed else { throw .closed }
     guard !writing else { throw .busy }
     writing = true
@@ -51,6 +66,7 @@ actor StdinWriter {
       }
       if count > 0 {
         offset += count
+        delivered = offset
       } else if count < 0, errno == EINTR {
         continue
       } else if count < 0, errno == EAGAIN || errno == EWOULDBLOCK {

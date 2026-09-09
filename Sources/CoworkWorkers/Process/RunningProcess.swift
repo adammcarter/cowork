@@ -67,6 +67,10 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
     await input.close()
   }
 
+  func taskWasTaken() async -> Bool {
+    await input.taskWasTaken()
+  }
+
   func stop(gracePeriod: Duration) async {
     await drains.stopping()
     await input.close()

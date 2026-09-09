@@ -13,6 +13,9 @@ actor Settler: Settling {
   /// Whoever else is holding waiters. Marks persistence before it starts and
   /// announces its outcome only after both stores and cleanup have finished.
   private let watching: (any SettlementWatching)?
+  /// Whoever ages transcripts when a seal happens. Nil for a caller that has no
+  /// configured retention of its own.
+  private let sealObserver: (any OutputSealObserving)?
   private var reserved: Ending?
   private var durable: Ending?
   private var persisting = false
@@ -27,7 +30,9 @@ actor Settler: Settling {
     watching: (any SettlementWatching)? = nil,
     homes: (any IsolatedHomeProviding)? = nil,
     workspaceCleanup: (any WorkspaceCleaning)? = nil,
+    sealObserver: (any OutputSealObserving)? = nil,
   ) {
+    self.sealObserver = sealObserver
     self.homes = homes
     self.workspaceCleanup = workspaceCleanup
     self.id = id
@@ -79,29 +84,8 @@ actor Settler: Settling {
       if let outputFault {
         throw .output(outputFault)
       }
-      do {
-        if let kernel = output as? any KernelOutputStoring {
-          try await kernel.finalize(id, transforming: { DetachedRedactor() })
-        } else {
-          try await output.finalize(id)
-        }
-      } catch {
-        throw SettlementFault.output(error)
-      }
-      var cleanupNotes: [String]
-      do {
-        if try await records.shouldRemoveIsolatedHome(for: id) {
-          try await homes?.remove(for: id)
-        }
-        cleanupNotes = try await files.removeAll(for: id)
-      } catch {
-        throw SettlementFault.cleanup("\(error)")
-      }
-      do {
-        cleanupNotes += try await workspaceCleanup?.clean(
-          id, ending: recorded, processObserved: processObserved,
-        ) ?? []
-      } catch { throw SettlementFault.cleanup("\(error)") }
+      try await seal()
+      let cleanupNotes = try await reclaim(after: recorded, processObserved: processObserved)
       do {
         try await records.complete(
           id,
@@ -118,6 +102,44 @@ actor Settler: Settling {
       finished = .failure(error)
     }
     await publish(finished)
+  }
+
+  /// Closes both streams for good, then tells whoever ages transcripts. The
+  /// telling is BEFORE this dispatch is completed, so the transcript whose own
+  /// seal ran the sweep is never eligible for it.
+  private func seal() async throws(SettlementFault) {
+    do {
+      if let kernel = output as? any KernelOutputStoring {
+        try await kernel.finalize(id, transforming: { DetachedRedactor() })
+      } else {
+        try await output.finalize(id)
+      }
+    } catch {
+      throw SettlementFault.output(error)
+    }
+    await sealObserver?.sealed(id)
+  }
+
+  /// The home, the launch files and the workspace, and what had to be said
+  /// about any of them.
+  private func reclaim(
+    after ending: Ending, processObserved: Bool,
+  ) async throws(SettlementFault) -> [String] {
+    var notes: [String]
+    do {
+      if try await records.shouldRemoveIsolatedHome(for: id) {
+        try await homes?.remove(for: id)
+      }
+      notes = try await files.removeAll(for: id)
+    } catch {
+      throw SettlementFault.cleanup("\(error)")
+    }
+    do {
+      notes += try await workspaceCleanup?.clean(
+        id, ending: ending, processObserved: processObserved,
+      ) ?? []
+    } catch { throw SettlementFault.cleanup("\(error)") }
+    return notes
   }
 
   private func publish(_ finished: Result<Ending, SettlementFault>) async {

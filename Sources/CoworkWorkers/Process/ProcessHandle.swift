@@ -8,4 +8,19 @@ public protocol ProcessHandle: Sendable {
   /// Stops the whole process group: TERM, a grace period, then KILL, including
   /// descendants that outlive the leader.
   func stop(gracePeriod: Duration) async
+  /// Whether every byte of the launch's stdin task left cowork's hands.
+  ///
+  /// A fact about the HAND-OVER and never about a worker having held the brief:
+  /// a task small enough for the pipe buffer is delivered whole even when
+  /// nothing reads it, and nothing here can see the other end of a buffer. It
+  /// is asked only after the ending event, by which time the feeding task has
+  /// been joined.
+  func taskWasTaken() async -> Bool
+}
+
+public extension ProcessHandle {
+  /// A handle with no stdin of its own delivered the whole of nothing.
+  func taskWasTaken() async -> Bool {
+    true
+  }
 }

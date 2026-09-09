@@ -25,6 +25,13 @@ actor StdinDelivery {
     try await writer.write(bytes)
   }
 
+  /// Whether the whole launch task reached the pipe. Asked after the feeding
+  /// task has been joined, which the drains do before the ending is published.
+  func taskWasTaken() async -> Bool {
+    await feeding?.value
+    return await writer.taskWasTaken
+  }
+
   func close() async {
     if let closing {
       await closing.value

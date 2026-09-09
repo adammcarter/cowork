@@ -322,24 +322,37 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly
-    title: "A worker that exits at once while its stdin is still being fed settles as it exited, and cowork is untouched"
+    title: "A task the worker never took is not a success, and cowork is untouched by the broken pipe"
     lifecycle: active
     value_tier: critical
     journey_role: failure
     usage_frequency: common
-    tags: [decided, workers, launch, regression]
+    tags: [decided, workers, launch, regression, truthfulness]
     actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    intent: "Never hand a caller a success verdict for a run whose brief provably never reached the worker, and never let one worker's broken pipe touch cowork or another dispatch."
     preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+      - "A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched with a task larger than a pipe holds."
     scenarios:
       - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly.bad
         kind: steps
         steps:
           - "A real program that exits 0 without reading eight megabytes of stdin."
+      - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly.golden
+        kind: steps
+        steps:
+          - "A real program that reads the same eight megabytes whole and exits 0."
+      - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly.edge
+        kind: steps
+        steps:
+          - "A task small enough for the pipe buffer, and a row with no stdin task at all."
+          - "A worker that exits non-zero without reading its task keeps its own exit as the reason."
     observable_outcomes:
-      - "The record ends succeeded; the output is sealed; no signal reaches cowork."
+      - "The dispatch whose task went unread ends failed with the reason task_not_taken, never succeeded off its exit code."
+      - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
+      - "A worker that read the whole task and exited 0 ends succeeded, so the rule is not a way to fail everything."
+      - "KNOWN LIMIT, stated rather than left to be discovered: the fact cowork holds is about the HAND-OVER, not about a worker having held the brief. A task small enough for the pipe buffer leaves cowork's hands whole even when nothing reads it, so the demotion protects briefs larger than the buffer — which is every real one."
+      - "A run with no task bytes to deliver, and one whose worker failed on its own, are judged exactly as before."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -770,6 +783,48 @@ use_cases:
     observable_outcomes:
       - "Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint."
       - "Standing text and resolved credentials never enter launch facts."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn
+    title: "A file that replaced the one the snapshot admitted is refused, rather than launched under the same name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, workers, launch, security, containment]
+    actor: "Cowork itself, re-verifying what it is about to run"
+    intent: "Never launch a file the operator did not review, however it came to occupy a reviewed path."
+    preconditions:
+      - "A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there."
+      - "The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces."
+    trigger: "A dispatch to that row is launched."
+    scenarios:
+      - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn.bad
+        kind: steps
+        steps:
+          - "Load a real configuration naming a planted executable, replace that file with a working impostor that writes a canary, and launch."
+      - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn.golden
+        kind: steps
+        steps:
+          - "Launch the same row with nothing changed at all, and again after a refusal."
+      - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn.edge
+        kind: steps
+        steps:
+          - "Delete the admitted file outright, and launch a row whose path held nothing when the snapshot looked."
+    observable_outcomes:
+      - "The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed."
+      - "No child is created and the canary is absent afterwards: the impostor did not run, rather than running and being objected to."
+      - "The executable the snapshot admitted still launches and still settles, and the launcher is still usable after a refusal — one bad row ends its own dispatch and nothing else."
+      - "A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer, exactly as before."
     host_applicability:
       - host_surface: claude.cli
         supported: true

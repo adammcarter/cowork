@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFiles
 import CoworkRecords
 import Foundation
 
@@ -9,6 +10,7 @@ extension Launcher {
     _ row: any CLIDescribing,
     _ request: LaunchRequest,
   ) async throws(LaunchRefusal) -> LaunchPlan {
+    try demandTheAdmittedImage(row)
     let values = tokens(request)
 
     let servers: ToolServerHandover
@@ -51,6 +53,20 @@ extension Launcher {
       extraArguments: extraArguments,
       request: request,
     )
+  }
+
+  /// The bytes at the row's executable, against the bytes the snapshot admitted
+  /// — before a workspace is provisioned, a file is written or a child exists.
+  ///
+  /// A row with no baseline is left exactly as it was: its path held nothing
+  /// when the configuration loaded, and what happens now is the spawner's own
+  /// answer rather than an identity cowork never took.
+  func demandTheAdmittedImage(_ row: any CLIDescribing) throws(LaunchRefusal) {
+    guard let admitted = row.executableDigest else { return }
+    let path = ExecutableImage.expandingHome(row.executable)
+    guard ExecutableImage.digest(of: path) == admitted else {
+      throw .executableReplaced(path)
+    }
   }
 
   func tokens(_ request: LaunchRequest) -> TokenValues {

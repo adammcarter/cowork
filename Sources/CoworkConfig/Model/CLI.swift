@@ -1,6 +1,17 @@
+import CoworkFiles
+
 /// A `[cli.<id>]` row, as loaded.
 public struct CLI: CLIDescribing {
-  public var executable: String
+  /// The program. Naming a path READS the file there, because the identity
+  /// below is about this path: a digest left over from a path the row no longer
+  /// names would refuse a launch nobody tampered with.
+  public var executable: String {
+    didSet { executableDigest = ExecutableImage.digest(of: executable) }
+  }
+
+  /// Which bytes were at `executable` when this row named it, or nil when
+  /// nothing was there. Derived, never supplied.
+  public private(set) var executableDigest: String?
   public var args: [String]
   public var modelArgs: [String]?
   public var effortArgs: [String]?
@@ -36,6 +47,7 @@ public struct CLI: CLIDescribing {
     verdict: VerdictRule,
   ) {
     self.executable = executable
+    executableDigest = ExecutableImage.digest(of: executable)
     self.args = args
     self.taskDelivery = taskDelivery
     self.output = output

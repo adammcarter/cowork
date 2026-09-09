@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFiles
 import Foundation
 
 /// The one builder.
@@ -124,9 +125,11 @@ public struct InvocationBuilder: InvocationBuilding {
     return path
   }
 
-  /// `~` at the start means the user's home and nothing else is expanded.
+  /// `~` at the start means the user's home and nothing else is expanded. One
+  /// implementation, shared with the image the launch re-verifies: two
+  /// expansions of one spelling is how a digest ends up describing a file the
+  /// spawn never sees.
   static func expandingHome(_ path: String) -> String {
-    guard path == "~" || path.hasPrefix("~/") else { return path }
-    return NSHomeDirectory() + path.dropFirst()
+    ExecutableImage.expandingHome(path)
   }
 }

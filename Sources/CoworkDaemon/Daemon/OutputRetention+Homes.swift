@@ -3,7 +3,7 @@ import CoworkTransport
 import CoworkWorkers
 import Foundation
 
-extension StartupOutputRetention {
+extension OutputRetention {
   /// Startup precedes admission. Any unreadable record or held custody claim
   /// leaves the home alone; the newest member, not its original owner, ages it.
   func sweepHomes(before cutoff: Date) async {

@@ -26,6 +26,9 @@ public struct Launcher: Launching {
   /// Told when a launch settles, so anything holding waiters on it is fed by
   /// this path rather than keeping an account of endings of its own.
   let watching: (any SettlementWatching)?
+  /// Told when a dispatch's output is sealed, so the configured age rule runs
+  /// where work happens rather than on a timer.
+  let sealObserver: (any OutputSealObserving)?
 
   public init(
     configuration: any ConfigurationDescribing,
@@ -42,7 +45,9 @@ public struct Launcher: Launching {
     workspaces: (any WorkspaceProvisioning)? = nil,
     fingerprints: any BackendFingerprinting = backendFingerprinter(),
     homes: (any IsolatedHomeProviding)? = nil,
+    sealObserver: (any OutputSealObserving)? = nil,
   ) {
+    self.sealObserver = sealObserver
     self.workspaces = workspaces ?? records.workspaceRoot.map { workspaceProvisioner(root: $0) }
     self
       .homes = homes ?? FileIsolatedHomes(root: records.workspaceRoot?.deletingLastPathComponent())
@@ -155,6 +160,7 @@ private extension Launcher {
         workspaces: $0,
         spawner: spawner,
       ) },
+      sealObserver: sealObserver,
     )
   }
 
@@ -166,7 +172,7 @@ private extension Launcher {
     carrierNotes: [String],
   ) async {
     await settler.settle(
-      Ending(state: .failed, at: Date(), reason: "\(refusal)"),
+      Ending(state: .failed, at: Date(), reason: refusal.settlementReason),
       outputFault: outputFault,
       processObserved: processLaunched,
       notes: carrierNotes + (processLaunched ? [] : ["no process was launched"]),
