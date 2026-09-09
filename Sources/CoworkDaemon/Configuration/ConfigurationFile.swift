@@ -1,6 +1,7 @@
 import CoworkConfig
 import CoworkFiles
 import CoworkTransport
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -47,6 +48,14 @@ public struct ConfigurationFile: ConfigurationReading {
         path: path, reason: refusals.map(\.message).joined(separator: " "),
       )
     }
+  }
+
+  /// The bytes as they are now, digested. The same trust checks as a read: a
+  /// file that has become somebody else's, or group-writable, is not one whose
+  /// content this will vouch for.
+  public func digest() async -> String? {
+    guard let text = try? trustedText() else { return nil }
+    return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 
   private func trustedText() throws -> String {

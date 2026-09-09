@@ -25,10 +25,10 @@ actor SessionDiagnostics: DiagnosticSampling {
          request: UUID().uuidString,
          backend: nil,
        )),
-       case let .backends(backends) = result
+       case let .backends(listing) = result
     {
       configurationReported = true
-      events.append(.configurationLoaded(backends: backends.count))
+      events.append(.configurationLoaded(backends: listing.rows.count))
     }
     // One bounded page per sample; continue the snapshot on the next tick.
     guard !Task.isCancelled,

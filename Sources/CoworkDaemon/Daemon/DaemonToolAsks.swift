@@ -50,7 +50,8 @@ extension Daemon {
     case let .cancelCorrelated(_, id): return await cancelTool(id, hello: hello)
     case let .output(_, id, stream, offset, limit):
       return await outputResult(id: id, stream: stream, offset: offset, limit: limit)
-    case let .backends(_, backend): return backendResult(source, backend: backend)
+    case let .backends(_, backend):
+      return await backendResult(source, backend: backend, hello: hello)
     case let .backendModels(_, backend):
       do { return try await .backendCatalogues(backendService(for: hello).models(
         source,
@@ -129,9 +130,16 @@ extension Daemon {
     } catch { return .unavailable("output.read_failed: \(error)") }
   }
 
+  /// EVERY BACKEND THE SNAPSHOT LISTS, WITHOUT RUNNING ANY OF THEM.
+  ///
+  /// A listing starts no process and writes no record: it reads the snapshot,
+  /// looks at the filesystem, and sends one bounded GET to each probeable
+  /// endpoint. Nothing else leaves the daemon, and nothing here decides
+  /// anything — the reader already did that, and a probe that overturned it
+  /// would be a second opinion held by something that knows less.
   private func backendResult(
-    _ source: any ConfigurationDescribing, backend: String?,
-  ) -> RegistryResult {
+    _ source: any ConfigurationDescribing, backend: String?, hello: SessionHello,
+  ) async -> RegistryResult {
     let selected: String?
     if let backend {
       guard let row = try? RouteResolver().discoveryRow(backend, in: source)
@@ -140,37 +148,67 @@ extension Daemon {
     } else {
       selected = nil
     }
+    let endpoints = source.providers.keys.filter { source.lists($0) }.sorted()
+      .filter { selected == nil || selected == $0 }
+    let observed = endpoints.isEmpty
+      ? [:]
+      : await backendService(for: hello).reachability(source, endpoints: endpoints)
     let clis = source.clis.keys.filter { source.lists($0) }.sorted()
       .compactMap { id -> BackendDescription? in
         guard selected == nil || selected == id, let row = source.clis[id] else { return nil }
-        return BackendDescription(
-          id: id,
-          kind: "cli",
-          model: row.modelArgs == nil ? "not_declared" : "optional",
-          effort: row.effortArgs != nil,
-          toolServers: row.supportsToolServers,
-          modelListing: row.models != nil,
-          available: backendAvailability(row).available,
-          availabilityEvidence: backendAvailability(row).evidence,
-          declaredServers: source.servers.keys.sorted(),
-          warnings: sessionWarnings(row),
-        )
+        return cliDescription(row, id: id, in: source)
       }
-    let providers = source.providers.keys.filter { source.lists($0) }.sorted()
-      .compactMap { id -> BackendDescription? in
-        guard selected == nil || selected == id else { return nil }
-        return BackendDescription(
-          id: id,
-          kind: "provider",
-          model: "required",
-          effort: false,
-          toolServers: false,
-          modelListing: source.providers[id]?.modelsPath != nil,
-          availabilityEvidence: "endpoint_not_probed",
-          declaredServers: source.servers.keys.sorted(),
-          warnings: [],
-        )
-      }
-    return .backends(clis + providers)
+    let providers = endpoints.compactMap { id -> BackendDescription? in
+      guard let row = source.providers[id] else { return nil }
+      return BackendDescription(
+        id: id,
+        kind: "provider",
+        model: "required",
+        effort: false,
+        toolServers: false,
+        modelListing: row.modelsPath != nil,
+        snapshotRevision: SnapshotRevision.of(id, in: source),
+        // There is no process image to look at, so there is nothing a look could
+        // buy. The endpoint's own evidence is its reachability observation.
+        launchPreflight: "not_applicable",
+        launchPreflightReason: "no_process_image",
+        endpoint: row.baseURL,
+        observation: observed[id],
+        declaredServers: source.servers.keys.sorted(),
+        warnings: [],
+      )
+    }
+    let standing = await lastGood.stillOnDisk()
+    return .backends(BackendsListing(
+      rows: clis + providers,
+      snapshotOnDisk: standing.state.rawValue,
+      configurationReason: standing.reason,
+    ))
+  }
+
+  private func cliDescription(
+    _ row: any CLIDescribing, id: String, in source: any ConfigurationDescribing,
+  ) -> BackendDescription {
+    let look = backendAvailability(row)
+    return BackendDescription(
+      id: id,
+      kind: "cli",
+      model: row.modelArgs == nil ? "not_declared" : "optional",
+      effort: row.effortArgs != nil,
+      toolServers: row.supportsToolServers,
+      modelListing: row.models != nil,
+      snapshotRevision: SnapshotRevision.of(id, in: source),
+      // The CEILING A LOOK CAN BUY. A pathname that names an executable file is
+      // evidence about a name, never about the bytes a dispatch would run.
+      launchPreflight: look.available ? "candidate_by_metadata" : "unavailable",
+      launchPreflightReason: look.evidence,
+      // A look is not a handshake, however good the filesystem evidence is.
+      interactive: row.session == nil ? "not_declared" : "configured_unverified",
+      session: row.session == nil ? "not_declared" : "configured_unverified",
+      standing: StandingWiring.wired(row),
+      standingReason: StandingWiring.reason(row),
+      declaredServers: source.servers.keys.sorted(),
+      warnings: sessionWarnings(row),
+    )
   }
 }

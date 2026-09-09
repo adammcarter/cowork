@@ -15,6 +15,9 @@ public actor ScriptedConfiguration: ConfigurationReading {
   }
 
   public private(set) var reads = 0
+  /// What the bytes on disk digest to right now. Nil is a file that cannot be
+  /// read to compare, which is a different answer from one that has not moved.
+  private var bytes: String? = "digest-as-loaded"
 
   private let path: String
   private var script: [Says]
@@ -34,6 +37,16 @@ public actor ScriptedConfiguration: ConfigurationReading {
     self.journal = journal
   }
 
+  public func digest() async -> String? {
+    bytes
+  }
+
+  /// The file is edited under the running server. Nil means it can no longer be
+  /// read to compare at all.
+  public func edit(to digest: String?) {
+    bytes = digest
+  }
+
   public func read() async throws(ConfigurationFault) -> any ConfigurationDescribing {
     reads += 1
     await journal?.note("configuration")
@@ -42,6 +55,10 @@ public actor ScriptedConfiguration: ConfigurationReading {
     case let .loads(configuration):
       return configuration
     case let .willNotLoad(reason):
+      // A file that will not load is a file somebody has just changed. Moving
+      // the digest with it is what the real thing does, and a script that left
+      // it alone would be testing a state the world does not produce.
+      bytes = "digest-of-" + reason
       throw ConfigurationFault(path: path, reason: reason)
     }
   }

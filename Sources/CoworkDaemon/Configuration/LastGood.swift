@@ -17,17 +17,48 @@ public actor LastGood {
     case keptLastGood((any ConfigurationDescribing)?, because: String)
   }
 
+  /// Where the snapshot in force stands against the file on disk, and the
+  /// reader's own words when today's file will not load.
+  public struct Standing: Sendable {
+    public let state: SnapshotOnDisk
+    public let reason: String?
+  }
+
   private let reading: any ConfigurationReading
   private var held: (any ConfigurationDescribing)?
+  /// The digest of the bytes the held snapshot was read from.
+  private var heldDigest: String?
+  /// Why the most recent read failed, cleared the moment one succeeds.
+  private var refusal: String?
 
   public init(reading: any ConfigurationReading) {
     self.reading = reading
+  }
+
+  /// WHETHER THE FILE STILL HOLDS THE BYTES THIS SNAPSHOT WAS READ FROM.
+  ///
+  /// Content, not bookkeeping: a file rewritten with identical bytes reads as
+  /// unchanged. A file that cannot be read to compare reads as unknown, and a
+  /// snapshot read from bytes nobody digested reads as unknown too — neither is
+  /// `unchanged`, because a check that was not made is not a passing check.
+  ///
+  /// Reading this never reloads. The server detects and says; replacing a
+  /// snapshot six sessions are running under is a different decision, taken when
+  /// a session attaches and nowhere else.
+  public func stillOnDisk() async -> Standing {
+    guard let heldDigest else { return Standing(state: .unknown, reason: refusal) }
+    guard let current = await reading.digest() else {
+      return Standing(state: .unknown, reason: refusal)
+    }
+    return Standing(state: current == heldDigest ? .unchanged : .changed, reason: refusal)
   }
 
   /// The first read, at startup. A daemon with nothing good to hand out has
   /// nothing to serve, so this one is allowed to fail and stop it.
   public func establish() async throws(ConfigurationFault) {
     held = try await reading.read()
+    heldDigest = await reading.digest()
+    refusal = nil
   }
 
   /// Afresh, for one attaching session.
@@ -35,8 +66,11 @@ public actor LastGood {
     do {
       let fresh = try await reading.read()
       held = fresh
+      heldDigest = await reading.digest()
+      refusal = nil
       return .loaded(fresh)
     } catch {
+      refusal = error.description
       // Nothing good has ever been held — the daemon refuses to start without
       // one — so the nil case is unreachable in the daemon. It is written as an
       // answer rather than a crash because forcing it here would turn a

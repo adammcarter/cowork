@@ -5,6 +5,7 @@ import Foundation
 public func backendServices(
   programs: (any BackendProgramRunning)? = nil,
   http: any CatalogueHTTP = catalogueHTTP(),
+  probes: any EndpointProbing = endpointProbe(),
   files: any ProofFiles = proofFiles(),
   credentials: any Credentials,
   clock: any Clock<Duration> = ContinuousClock(),
@@ -13,6 +14,7 @@ public func backendServices(
   BackendServices(
     programs: programs ?? backendProgramRunner(clock: clock),
     http: http,
+    probes: probes,
     files: files,
     secrets: BackendSecrets(credentials: credentials),
     clock: clock,
@@ -23,6 +25,7 @@ public func backendServices(
 struct BackendServices: BackendServing {
   let programs: any BackendProgramRunning
   let http: any CatalogueHTTP
+  let probes: any EndpointProbing
   let files: any ProofFiles
   let secrets: BackendSecrets
   let clock: any Clock<Duration>

@@ -10,7 +10,7 @@ public enum RegistryResult: Codable, Sendable {
   case backendProof(CapabilityProof)
   case started(DispatchID)
   case output(OutputPage)
-  case backends([BackendDescription])
+  case backends(BackendsListing)
   case unavailable(String)
   case conversation(ConversationJournal)
   case conversationStatus(ConversationView)

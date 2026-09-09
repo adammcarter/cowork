@@ -40,11 +40,47 @@ public enum BackendFixtures {
   public static func service(
     programs: any BackendProgramRunning = FakeBackendProgram(),
     http: any CatalogueHTTP = FakeCatalogueHTTP(),
+    probes: any EndpointProbing = FakeEndpointProbe(),
     files: any ProofFiles = FakeProofFiles(),
     credentials: any Credentials = EnvironmentCredentials([:]),
+    bounds: BackendBounds = BackendBounds(),
   )
     -> any BackendServing
   {
-    backendServices(programs: programs, http: http, files: files, credentials: credentials)
+    backendServices(
+      programs: programs,
+      http: http,
+      probes: probes,
+      files: files,
+      credentials: credentials,
+      bounds: bounds,
+    )
+  }
+
+  /// A snapshot of endpoint rows, keyed by name, each on its own host so a probe
+  /// can be scripted per row.
+  public static func endpoints(
+    _ rows: [String: Provider],
+    clis: [String: CLI] = [:],
+  ) -> Configuration {
+    Configuration(
+      schemaVersion: 1,
+      general: General(attachment: .detached),
+      providers: rows,
+      clis: clis,
+    )
+  }
+
+  public static func endpoint(
+    host: String,
+    path: String? = "/models",
+    credential: CredentialReference? = nil,
+  ) -> Provider {
+    Provider(
+      kind: .openAICompatible,
+      baseURL: "https://" + host + "/v1",
+      modelsPath: path,
+      credential: credential,
+    )
   }
 }

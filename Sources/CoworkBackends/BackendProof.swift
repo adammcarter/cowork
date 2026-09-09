@@ -12,11 +12,17 @@ extension BackendServices {
     guard configuration.clis[name] != nil || configuration.providers[name] != nil
     else { throw BackendFailure.unknownBackend }
     guard let row = configuration.clis[name] else { throw BackendFailure.proofUnavailable }
+    /// A ROW THE CONFIGURATION WILL NOT ADMIT IS NOT ATTEMPTED. Running it to
+    /// find out it was refused would spend a process, a workspace and the
+    /// caller's time on a decision already taken, and would report the backend's
+    /// behaviour where the honest answer is cowork's own refusal to try it.
     guard let route = try? RouteResolver().resolve(backend, in: configuration) else {
-      throw BackendFailure.proofUnavailable
+      return CapabilityProof(backend: backend, attempts: [], attempted: false)
     }
     let model = route.model
-    guard model?.isEmpty != true else { throw BackendFailure.proofUnavailable }
+    guard model?.isEmpty != true else {
+      return CapabilityProof(backend: backend, attempts: [], attempted: false)
+    }
     // Validate all declared launch choices before making a workspace.
     _ = try secrets.environment(row, configuration: configuration, model: model, workspace: nil)
     var attempts: [ProofAttempt] = []

@@ -12,4 +12,21 @@ public protocol ConfigurationReading: Sendable {
   /// a person can act on — a file that walks and opens but will not load is
   /// exactly the edit somebody is halfway through typing.
   func read() async throws(ConfigurationFault) -> any ConfigurationDescribing
+
+  /// A digest of the bytes the file holds RIGHT NOW, or nil when it cannot be
+  /// read to compare. Never throws: a file that will not open is a state a
+  /// server reports, not an error in whoever asked.
+  ///
+  /// Distinct from `read` because this must not care whether the file loads. An
+  /// edit somebody is halfway through typing has changed the file, and the
+  /// caller is entitled to know that whether or not the result parses.
+  func digest() async -> String?
+}
+
+public extension ConfigurationReading {
+  /// Nothing to compare with, so nothing is claimed. A reader that cannot show
+  /// its bytes leaves the answer at `unknown` rather than at a guess.
+  func digest() async -> String? {
+    nil
+  }
 }
