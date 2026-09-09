@@ -84,9 +84,12 @@ private extension ADeadDaemonsLockIsTakenOverTests {
           withIntermediateDirectories: true,
           attributes: [.posixPermissions: 0o700],
         )
+        // What a dead holder leaves behind is the file with no lock on it:
+        // flock lives on the open description and died with the process. The
+        // fixture does not take a real flock itself, because a process forked
+        // by a concurrent suite between open and close would inherit and keep
+        // that lock, and this test would then wrongly see a live holder.
         let descriptor = open(paths.lock, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        _ = flock(descriptor, LOCK_EX | LOCK_NB)
-        // The holder dies: its descriptors close, and the kernel lets go.
         close(descriptor)
       case .fake:
         await (locking as? StubLock)?.leftByADeadCowork(for: path)
