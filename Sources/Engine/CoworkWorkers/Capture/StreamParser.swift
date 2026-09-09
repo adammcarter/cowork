@@ -6,6 +6,8 @@ struct StreamParser: StreamParsing {
   static let frameBound = 64 * 1024
   static let continuationBound = 4096
   private let mode: OutputMode
+  private let sessionProtocol: SessionProtocol?
+  private(set) var boundaries = 0
   private let field: String?
   private var pending = Data()
   private var abandoning = false
@@ -19,7 +21,9 @@ struct StreamParser: StreamParsing {
   init(
     mode: OutputMode,
     field: String?,
+    sessionProtocol: SessionProtocol? = nil,
   ) {
+    self.sessionProtocol = sessionProtocol
     self.mode = mode
     self.field = field
   }
@@ -83,6 +87,9 @@ struct StreamParser: StreamParsing {
   private mutating func judge(_ bytes: Data) {
     guard let object = object(bytes) else { return }
     rememberContinuation(object)
+    if let sessionProtocol, StreamTurnBoundary.matches(object, protocolName: sessionProtocol) {
+      boundaries += 1
+    }
     if let verified = StreamResult(object) {
       result = verified
     }

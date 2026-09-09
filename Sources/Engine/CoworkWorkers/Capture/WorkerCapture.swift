@@ -9,6 +9,8 @@ struct WorkerCapture: Sendable {
   private let secrets: Set<String>
   private var stdout: any Redacting
   private var stderr: any Redacting
+  private let initialParser: (any StreamParsing)?
+  private var emittedAnswer = false
   private var parser: (any StreamParsing)?
   private var finished = false
 
@@ -18,18 +20,25 @@ struct WorkerCapture: Sendable {
     field: String? = nil,
     secrets: Set<String> = [],
     redactor: (any Redacting)? = nil,
+    sessionProtocol: SessionProtocol? = nil,
   ) {
     self.mode = mode
     self.verdict = verdict
     self.secrets = secrets
     stdout = redactor ?? credentialRedactor(secrets: secrets)
     stderr = redactor ?? credentialRedactor(secrets: secrets)
-    if mode != .raw || verdict == .declaredResult || field != nil {
+    if mode != .raw || verdict == .declaredResult || field != nil || sessionProtocol != nil {
       parser = StreamParser(
         mode: mode,
         field: field,
+        sessionProtocol: sessionProtocol,
       )
     }
+    initialParser = parser
+  }
+
+  var boundaries: Int {
+    parser?.boundaries ?? 0
   }
 
   var continuation: String? {
@@ -54,12 +63,25 @@ struct WorkerCapture: Sendable {
     }
   }
 
+  /// A retained process keeps redactor state across turns; a boundary never exposes
+  /// a secret prefix or discards bytes buffered behind it.
+  mutating func turnOutput() -> Data {
+    guard mode != .raw, !emittedAnswer, let answer = parser?.result?.answer else { return Data() }
+    emittedAnswer = true
+    return stdout.consume(Data(answer.utf8))
+  }
+
+  mutating func beginTurn() {
+    parser = initialParser
+    emittedAnswer = false
+  }
+
   mutating func finish() -> [WorkerStream: Data] {
     guard !finished else { return [:] }
     finished = true
     parser?.finish()
     var out = Data()
-    if mode != .raw, let answer = parser?.answer {
+    if mode != .raw, !emittedAnswer, let answer = parser?.answer {
       // JSON escapes may hide exact bytes on the wire; redact the decoded answer too.
       out = stdout.consume(Data(answer.utf8))
     }

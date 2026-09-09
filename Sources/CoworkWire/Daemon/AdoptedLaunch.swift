@@ -91,7 +91,11 @@ actor AdoptedLaunch: LaunchHandle {
     await stop(with: .cancelled)
   }
 
-  private func stop(with state: DispatchState) async {
+  func sessionDetached() async {
+    await stop(with: .cancelled, reason: "session detached")
+  }
+
+  private func stop(with state: DispatchState, reason: String? = nil) async {
     if let cancellation {
       await cancellation.value
       return
@@ -103,7 +107,7 @@ actor AdoptedLaunch: LaunchHandle {
         guard try await settlement.decide(Ending(
           state: state,
           at: wall.date,
-          reason: state == .timedOut ? "original launch deadline expired" : "cancelled",
+          reason: reason ?? (state == .timedOut ? "original launch deadline expired" : "cancelled"),
         ))
         else { return }
       } catch {

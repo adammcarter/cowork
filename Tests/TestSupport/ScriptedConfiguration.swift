@@ -54,7 +54,7 @@ public actor ScriptedConfiguration: ConfigurationReading {
   ) -> any ConfigurationDescribing {
     Configuration(
       schemaVersion: 1,
-      general: General(attachment: .attached),
+      general: General(attachment: .detached),
       providers: providers,
       clis: [name: row],
     )

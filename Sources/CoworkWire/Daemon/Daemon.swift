@@ -272,9 +272,7 @@ extension Daemon {
       wall: wall,
     )
     await handle.follow()
-    await attachments.launched(HeldDispatch(
-      id: record.id, session: record.origin.session, handle: handle,
-    ))
+    await attachments.launched(HeldDispatch(record: record, handle: handle))
     Task {
       if record.ending?.state == .cancelled || record.ending?.state == .timedOut {
         await handle.cancel()
@@ -285,9 +283,7 @@ extension Daemon {
 
   private func lost(_ record: Record) async {
     let handle = LostLaunch(record: record, records: records, output: output)
-    await attachments.launched(HeldDispatch(
-      id: record.id, session: record.origin.session, handle: handle,
-    ))
+    await attachments.launched(HeldDispatch(record: record, handle: handle))
     await finishInherited(handle)
   }
 
@@ -431,10 +427,6 @@ extension Daemon {
     )
     let launcher = await making.launcher(for: source, credentials: credentials(for: hello))
     await serveRequests(connection, hello: hello, launcher: launcher, source: source)
-    /// **THE SESSION HUNG UP, AND ITS WORKERS STAY.** The process is still
-    /// running, still holding the pipes, and a reconnect is a hang-up followed
-    /// by a new connection from the same place. Ending the work on hang-up is
-    /// the one thing the daemon was built to make unnecessary.
     await attachments.detach(session)
     await connection.close()
   }

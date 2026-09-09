@@ -10,21 +10,22 @@ import Foundation
 /// record beside it. Every settlement goes through one gate, so a second exit,
 /// cancel or timeout after the first is ignored.
 public struct Launcher: Launching {
-  private let configuration: any ConfigurationDescribing
-  private let records: any RecordStoring
-  private let output: any OutputStoring
-  private let spawner: any ProcessSpawning
-  private let identifying: any ProcessIdentifying
-  private let credentials: any Credentials
-  private let workerRouting: [String: String]
-  private let coworkExecutable: String
-  private let files: any LaunchFileWriting
-  private let workspaces: (any WorkspaceProvisioning)?
-  private let fingerprints: any BackendFingerprinting
-  private let clock: any Clock<Duration>
+  let configuration: any ConfigurationDescribing
+  let records: any RecordStoring
+  let output: any OutputStoring
+  let spawner: any ProcessSpawning
+  let identifying: any ProcessIdentifying
+  let credentials: any Credentials
+  let workerRouting: [String: String]
+  let coworkExecutable: String
+  let files: any LaunchFileWriting
+  let workspaces: (any WorkspaceProvisioning)?
+  let homes: any IsolatedHomeProviding
+  let fingerprints: any BackendFingerprinting
+  let clock: any Clock<Duration>
   /// Told when a launch settles, so anything holding waiters on it is fed by
   /// this path rather than keeping an account of endings of its own.
-  private let watching: (any SettlementWatching)?
+  let watching: (any SettlementWatching)?
 
   public init(
     configuration: any ConfigurationDescribing,
@@ -40,8 +41,11 @@ public struct Launcher: Launching {
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     workspaces: (any WorkspaceProvisioning)? = nil,
     fingerprints: any BackendFingerprinting = backendFingerprinter(),
+    homes: (any IsolatedHomeProviding)? = nil,
   ) {
     self.workspaces = workspaces ?? records.workspaceRoot.map { workspaceProvisioner(root: $0) }
+    self
+      .homes = homes ?? FileIsolatedHomes(root: records.workspaceRoot?.deletingLastPathComponent())
     self.fingerprints = fingerprints
     self.configuration = configuration
     self.records = records
@@ -77,7 +81,8 @@ public struct Launcher: Launching {
       }
       let plan = try await plan(row, request)
       carrierNotes = plan.carrierNotes
-      let deadline = row.timeoutSeconds.map { Date().addingTimeInterval(Double($0)) }
+      let bound = request.conversation == nil ? row.timeoutSeconds : row.session?.totalSeconds
+      let deadline = bound.map { Date().addingTimeInterval(Double($0)) }
       let handle: any ProcessHandle
       do {
         handle = try await spawner.spawn(plan.spec)
@@ -122,6 +127,7 @@ private extension Launcher {
       output: output,
       files: files,
       watching: watching,
+      homes: homes,
       workspaceCleanup: workspaces.map { WorkspaceCleanup(
         records: records,
         workspaces: $0,
@@ -146,6 +152,9 @@ private extension Launcher {
   }
 
   private func preflight(_ row: any CLIDescribing, _ request: LaunchRequest) throws(LaunchRefusal) {
+    if request.conversation != nil {
+      try SessionSelection.validate(row)
+    }
     do {
       try InvocationBuilder.validateStanding(
         row,
@@ -178,11 +187,15 @@ private extension Launcher {
         verdict: row.verdict,
         field: row.continuationField,
         secrets: plan.resolvedSecrets,
+        sessionProtocol: request.conversation != nil ? row.session?.protocolName : nil,
       ),
       notes: plan.carrierNotes,
+      driver: sessionDriver(row, request: request, plan: plan),
+      session: request.conversation != nil ? row.session : nil,
+      attachment: request.attachment(in: configuration, cli: row),
     )
     await run.follow(
-      timeout: row.timeoutSeconds.map { .seconds($0) },
+      timeout: request.conversation == nil ? row.timeoutSeconds.map { .seconds($0) } : nil,
       clock: clock,
     )
     return run
@@ -248,157 +261,6 @@ private extension Launcher {
       record.conversation = journal
     }
     return record
-  }
-
-  /// The pure pieces, in order, and the files they call for. Throws the piece's
-  /// own refusal, wrapped.
-  private func plan(
-    _ row: any CLIDescribing,
-    _ request: LaunchRequest,
-  ) async throws(LaunchRefusal) -> LaunchPlan {
-    var values = TokenValues()
-    values[.model] = request.invocation.model
-    values[.effort] = request.invocation.effort
-    values[.workspace] = request.invocation.workspace
-    values[.resume] = request.invocation.resume
-
-    let servers: ToolServerHandover
-    do {
-      servers = try ToolServerResolver(
-        coworkExecutable: coworkExecutable,
-        builtInEnvironment: childEnvironment(request.id),
-      ).resolve(
-        request.toolServers,
-        for: row,
-        declared: configuration.servers,
-        values: values,
-        workspaceProvisioned: request.workspaceProvisioned,
-      )
-    } catch { throw .toolServers(error) }
-    let invocation: Invocation
-    let asked = InvocationRequest(
-      task: request.invocation.task,
-      model: request.invocation.model,
-      effort: request.invocation.effort,
-      workspace: request.invocation.workspace,
-      resume: request.invocation.resume,
-      hasStandingText: request.standingText != nil,
-      fallbackWorkingDirectory: request.invocation.fallbackWorkingDirectory,
-    )
-    do { invocation = try InvocationBuilder().build(
-      row,
-      for: asked,
-    ) } catch {
-      throw .invocation(error)
-    }
-    let environment: WorkerEnvironment
-    do {
-      environment = try EnvironmentBuilder(credentials: credentials).build(
-        for: row,
-        providers: configuration.providers,
-        fronting: request.provider,
-        values: values,
-      )
-    } catch { throw .environment(error) }
-
-    return try await materialize(
-      invocation,
-      environment,
-      row: row,
-      arguments: invocation.arguments + serverArguments(servers, request),
-      request: request,
-    )
-  }
-
-  private func materialize(
-    _ invocation: Invocation,
-    _ environment: WorkerEnvironment,
-    row: any CLIDescribing,
-    arguments: [String],
-    request: LaunchRequest,
-  ) async throws(LaunchRefusal) -> LaunchPlan {
-    let spec = try ProcessSpec(
-      executable: invocation.executable,
-      arguments: arguments,
-      environment: environment.variables.merging(childEnvironment(request.id)) { _, new in new },
-      workingDirectory: invocation.workingDirectory,
-      stdin: LaunchInput.shape(
-        request,
-        row: row,
-      ),
-      keepInputOpen: request.conversation == .streamJSON,
-    )
-    var carrierNotes: [String] = []
-    if let standing = invocation.standingFile, let text = request.standingText {
-      try await write(
-        text,
-        to: standing,
-        for: request.id,
-      )
-      carrierNotes = ["standing carrier created"]
-    }
-    return LaunchPlan(
-      spec: spec,
-      resolvedSecrets: environment.resolvedSecrets,
-      carrierNotes: carrierNotes,
-    )
-  }
-
-  /// Routing is supplied by the binary daemon. Standalone engine callers keep
-  /// their existing closed environment and do not pretend a child server exists.
-  private func childEnvironment(_ id: DispatchID) -> [String: String] {
-    guard !workerRouting.isEmpty else { return [:] }
-    return workerRouting.merging(["COWORK_DISPATCH_ID": id.value]) { _, new in new }
-  }
-
-  /// The servers file a file row needs in its workspace, or the flags a flag
-  /// row needs with {mcp_config} filled by a file written beside the record.
-  private func serverArguments(
-    _ servers: ToolServerHandover, _ request: LaunchRequest,
-  ) async throws(LaunchRefusal) -> [String] {
-    if let file = servers.file, let workspace = request.invocation.workspace {
-      try await write(
-        file.contents,
-        to: URL(filePath: workspace).appending(path: file.relativePath).path,
-        for: request.id,
-      )
-      return []
-    }
-    guard !servers.arguments.isEmpty else { return [] }
-    // Resolver output is data. Only the file path is still a template token;
-    // rescanning with dispatch values could change an immutable server command.
-    var perLaunch = TokenValues()
-    let configPath = files.toolServerConfigPath(for: request.id)
-    if servers.arguments.contains(where: { $0.contains(Token.mcpConfig.rawValue) }) {
-      try await write(
-        ToolServerDocument.render(
-          servers.servers,
-          as: .mcpServersJSON,
-        ),
-        to: configPath,
-        for: request.id,
-      )
-    }
-    perLaunch[.mcpConfig] = configPath
-    return Substitution().fill(
-      servers.arguments,
-      with: perLaunch,
-    )
-  }
-
-  private func write(
-    _ contents: String,
-    to path: String,
-    for id: DispatchID,
-  ) async throws(LaunchRefusal) {
-    do { try await files.write(
-      contents,
-      to: path,
-      for: id,
-    ) } catch { throw .unwritable(
-      path: path,
-      reason: "\(error)",
-    ) }
   }
 }
 

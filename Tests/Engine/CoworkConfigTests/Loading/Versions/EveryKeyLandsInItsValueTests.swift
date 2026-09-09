@@ -26,7 +26,10 @@ struct EveryKeyLandsInItsValueTests {
     #expect(cli.environment.isEmpty)
     #expect(cli.models == nil)
     #expect(cli.session == nil)
-    #expect(configuration.general.attachment == .attached, "the default")
+    #expect(
+      configuration.general.attachment == .detached,
+      "the default: a hang-up leaves work running",
+    )
     #expect(configuration.schemaVersion == 1)
   }
 

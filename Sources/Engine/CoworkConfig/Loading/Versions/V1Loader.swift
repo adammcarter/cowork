@@ -36,7 +36,7 @@ public struct V1Loader: ConfigurationLoading {
     return .loaded(Configuration(
       schemaVersion: document["schema"]?.integer ?? 1,
       general: General(attachment: general["workers"]?.table?["attachment"]?.string
-        .flatMap(Attachment.init(rawValue:)) ?? .attached),
+        .flatMap(Attachment.init(rawValue:)) ?? .detached),
       providers: rows(in: document, "provider").mapValues { Self.provider(from: $0) },
       clis: clis,
       servers: servers,

@@ -17,6 +17,14 @@ public struct InvocationBuilder: InvocationBuilding {
   public func build(
     _ row: any CLIDescribing, for request: InvocationRequest,
   ) throws(InvocationRefusal) -> Invocation {
+    try build(row, for: request, session: nil)
+  }
+
+  func build(
+    _ row: any CLIDescribing,
+    for request: InvocationRequest,
+    session: (any SessionDescribing)?,
+  ) throws(InvocationRefusal) -> Invocation {
     guard !request.task.isEmpty else { throw .emptyTask }
     try Self.validateStanding(row, requested: request.hasStandingText)
     var values = TokenValues()
@@ -25,7 +33,7 @@ public struct InvocationBuilder: InvocationBuilding {
     values[.workspace] = request.workspace
     values[.resume] = request.resume
 
-    var arguments = try base(row, request) + choices(row, request)
+    var arguments = try base(row, request, session: session) + choices(row, request)
     // A granted workspace the row cannot name in args is where the process starts.
     let workingDirectory = (row.workspaceArgs == nil ? request.workspace : nil)
       ?? request.fallbackWorkingDirectory
@@ -62,9 +70,13 @@ public struct InvocationBuilder: InvocationBuilding {
   private func base(
     _ row: any CLIDescribing,
     _ request: InvocationRequest,
+    session: (any SessionDescribing)?,
   ) throws(InvocationRefusal) -> [String] {
-    guard request.resume != nil else { return row.args }
-    guard let resumeArgs = row.resumeArgs else { throw .rowCannotResume }
+    guard request.resume != nil else {
+      guard let session else { return row.args }
+      return session.driver == "resume-per-turn" && session.args.isEmpty ? row.args : session.args
+    }
+    guard let resumeArgs = session?.resumeArgs ?? row.resumeArgs else { throw .rowCannotResume }
     return resumeArgs
   }
 
