@@ -1,13 +1,11 @@
+import CoworkDaemon
 import CoworkRecords
-import CoworkWire
+import CoworkToolKit
+import CoworkTransport
 import Foundation
 
 /// The adapted v2 projection reports only evidence present in the durable record.
 enum StatusProjection {
-  static let exactFields = [
-    "task-display", "task-info", "next", "next-for", "monitor", "monitor-bound", "monitor-session",
-  ]
-
   static func fields(_ record: Record, fullTask: Bool) -> [String: JSON] {
     var fields = directives(record.id, active: record.ending == nil)
     fields["contract-version"] = "cowork-next/2"

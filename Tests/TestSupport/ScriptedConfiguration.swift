@@ -1,5 +1,6 @@
 import CoworkConfig
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// `ConfigurationReading` from a script: what the file says, read by read.
 ///

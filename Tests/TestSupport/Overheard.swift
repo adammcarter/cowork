@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Darwin
 
 /// WHOLE MESSAGES read off one end of a real connection.

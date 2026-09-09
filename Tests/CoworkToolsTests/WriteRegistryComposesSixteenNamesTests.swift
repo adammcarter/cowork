@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.discovery.write_registry_composes_sixteen_names
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

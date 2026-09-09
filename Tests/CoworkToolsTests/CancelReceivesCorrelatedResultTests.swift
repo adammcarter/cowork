@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.cancel.cancel_receives_correlated_result
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

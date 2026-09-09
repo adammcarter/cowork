@@ -1,5 +1,6 @@
 import CoworkConfig
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import CoworkWorkers
 
 /// `LauncherMaking` whose launchers note every signal a worker is sent, and

@@ -1,0 +1,61 @@
+//: @use-case:daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted
+import CoworkRecords
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkDaemon
+@testable import CoworkTransport
+
+/// The order is the whole of it. Adoption happens inside the window before
+/// anything can retire the daemon, so a daemon asked to retire before anybody
+/// connects still counts the worker it adopted. A daemon that retired out from
+/// under an inherited worker would be killing work that had just survived one
+/// death.
+@Suite("daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted")
+struct RetiringBeforeAnyoneConnectsStillCountsTheAdoptedTests {
+  @Test func `a daemon retired before anybody connects waits for what it adopted`() async throws {
+    let stage = try DaemonStage()
+    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    defer { Task { await inherited.stop() } }
+    let (running, departed) = stage.startWatched()
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+
+    await stage.daemon.attachments.retire(because: "a newer cowork is installed")
+    // Hours of ticks, with nothing else touching the daemon at all.
+    #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
+
+    #expect(await departed.hasGone == false, "it still owes the adopted worker an ending")
+
+    await inherited.stop()
+    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await running.value == .retired("a newer cowork is installed"))
+    #expect(try await stage.records.read(DaemonStage.id(1))?.completion != nil)
+  }
+
+  @Test func `retiring with nothing adopted leaves at once`() async throws {
+    let stage = try DaemonStage()
+    let (running, departed) = stage.startWatched()
+    #expect(await eventually { await stage.journal.noted("accept") })
+
+    await stage.daemon.attachments.retire(because: "nothing to finish")
+    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+
+    #expect(await running.value == .retired("nothing to finish"))
+  }
+
+  @Test func `retirement is decided once and never taken back`() async throws {
+    let stage = try DaemonStage()
+    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    defer { Task { await inherited.stop() } }
+    let running = stage.start()
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+
+    await stage.daemon.attachments.retire(because: "the first reason")
+    await stage.daemon.attachments.retire(because: "a second reason")
+
+    #expect(await stage.daemon.attachments.retiring == "the first reason")
+    await stage.stop(running)
+  }
+}
+
+//: @use-case:end daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted

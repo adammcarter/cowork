@@ -1,3 +1,4 @@
+import CoworkToolKit
 import CoworkTools
 
 public struct EchoTool: ToolHandling {

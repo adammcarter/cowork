@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// `ProcessDescribing` for a process that is not this one.
 ///

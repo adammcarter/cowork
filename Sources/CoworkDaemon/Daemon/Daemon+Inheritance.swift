@@ -1,0 +1,127 @@
+import CoworkBackends
+import CoworkConfig
+import CoworkRecords
+import CoworkRegistry
+import CoworkTransport
+import CoworkWorkers
+import Foundation
+
+extension Daemon {
+  /// THE WORKERS THIS DAEMON INHERITED.
+  ///
+  /// It holds both serving locks. A per-record claim distinguishes an abandoned
+  /// worker from one still owned by a retiring predecessor. Only abandoned
+  /// claims are inherited; the predecessor keeps settling its own workers. Taken on BEFORE the first session may
+  /// attach and before the retirement watch can run, so a daemon asked to
+  /// retire before anybody connects still counts the worker it adopted. A
+  /// daemon that retired out from under an inherited worker would be killing
+  /// work that had just survived one death.
+  func inherit() async throws {
+    let inventory = try await records.inventory()
+    await attachments.refusedInheritance(inventory.refusals)
+    for record in try await records.uncompleted() {
+      do { try await ownership.claim(record.id) } catch {
+        if case .alreadyServed = error {
+          await ownership.postpone(record.id)
+          continue
+        }
+        throw error
+      }
+      try await adoptClaimed(record.id)
+    }
+  }
+
+  func retryInheritance() async throws {
+    // A record skipped while its predecessor held custody remains unfinished
+    // work on every tick, including when that predecessor had chosen an ending.
+    for record in try await records.uncompleted() {
+      guard await !attachments.stopping else { return }
+      guard await attachments.holding(record.id) == nil else { continue }
+      do { try await ownership.claim(record.id) } catch {
+        if case .alreadyServed = error {
+          await ownership.postpone(record.id)
+          continue
+        }
+        throw error
+      }
+      try await adoptClaimed(record.id)
+    }
+  }
+
+  private func adoptClaimed(_ id: DispatchID) async throws {
+    // A predecessor may have settled between enumeration and claim acquisition.
+    guard let record = try await records.read(id), !record.id.isLegacy, record.completion == nil,
+          await attachments.reserveInheritance(record)
+    else {
+      await ownership.release(id)
+      return
+    }
+    guard let pid = record.pid, pid > 1, let birth = record.processStartTime else {
+      await lost(record)
+      return
+    }
+    guard await identifying.startTime(of: pid) == birth else {
+      await lost(record)
+      return
+    }
+    let handle = AdoptedLaunch(
+      record: record,
+      pid: pid,
+      records: records,
+      output: output,
+      observing: observing,
+      identifying: identifying,
+      clock: clock,
+      wall: wall,
+    )
+    await handle.follow()
+    await attachments.launched(HeldDispatch(record: record, handle: handle))
+    Task {
+      if record.ending?.state == .cancelled || record.ending?.state == .timedOut {
+        await handle.cancel()
+      }
+      await finishInherited(handle)
+    }
+  }
+
+  private func lost(_ record: Record) async {
+    let handle = LostLaunch(record: record, records: records, output: output)
+    await attachments.launched(HeldDispatch(record: record, handle: handle))
+    await finishInherited(handle)
+  }
+
+  private func finishInherited(_ handle: any LaunchHandle) async {
+    await finish(handle)
+    if let completed = try? await records.read(handle.id)?.completion {
+      for note in completed.notes {
+        await attachments.noteInheritance("cowork: dispatch \(handle.id.value): \(note)")
+      }
+    }
+  }
+
+  /// ONCE, at startup, at the same point in the daemon's life this used to run
+  /// at in a session's: a machine that comes back after a fortnight off has a
+  /// root full of expired transcripts and no seal coming. Once per session
+  /// would be a sweep running beside somebody's live launches.
+  func sweepByAge() async {
+    let now = await wall.date
+    let seconds = await lastGood.current?.retention.ttlSeconds.map(Double.init) ?? keeping.inSeconds
+    await StartupOutputRetention(records: records, output: output)
+      .sweep(before: now.addingTimeInterval(-seconds))
+  }
+
+  /// Release placeholder holdings only when durable completion is available.
+  /// Pending launches and an active stop retain their joined lifecycle paths.
+  func reapCompleted() async {
+    guard await !attachments.stopping else { return }
+    guard let all = try? await records.list() else { return }
+    let completed = Set(all.filter { $0.completion != nil }.map(\.id))
+    for dispatch in await attachments.everything
+      where dispatch.handle == nil && completed.contains(dispatch.id)
+    {
+      guard await !attachments.stopping,
+            await !attachments.isLaunching(dispatch.id) else { continue }
+      await finished(dispatch.id)
+    }
+  }
+}

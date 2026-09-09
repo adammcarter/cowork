@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 public actor RecordingObservation: ProcessObserving {
   public private(set) var pids: [Int32] = []

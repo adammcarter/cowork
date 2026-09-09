@@ -1,0 +1,35 @@
+import CoworkRecords
+import CoworkTransport
+import CoworkWorkers
+import Foundation
+
+/// An unowned process has no observer or signal path, but still owes durable settlement.
+struct LostLaunch: LaunchHandle {
+  let id: DispatchID
+  private let settlement: any Settling
+  private let ending: Ending
+
+  init(record: Record, records: any RecordStoring, output: any OutputStoring) {
+    id = record.id
+    settlement = Settlements.recording(record.id, records: records, output: output)
+    ending = Ending(
+      state: .lost,
+      at: Date(),
+      reason: "worker process identity no longer matches or cannot be verified; "
+        + "no process signalled",
+    )
+  }
+
+  func cancel() {}
+
+  func settled() async throws(SettlementFault) -> Ending {
+    await settlement.settle(
+      ending,
+      processObserved: false,
+      notes: [
+        "process identity unproven; exit or stop could not be verified; no process signalled",
+      ],
+    )
+    return try await settlement.settled()
+  }
+}

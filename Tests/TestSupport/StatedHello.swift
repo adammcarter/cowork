@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// What a session says about itself, for the tests that need a hello and not a
 /// whole daemon around it.

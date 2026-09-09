@@ -1,6 +1,8 @@
+import CoworkDaemon
+
 //: @use-case:binary.commands.declared_command_inventory
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

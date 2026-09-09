@@ -1,5 +1,6 @@
 import ArgumentParser
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Foundation
 
 public struct BinaryOptions: ParsableArguments, Sendable {

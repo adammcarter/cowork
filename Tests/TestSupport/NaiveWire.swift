@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// THE DEFECT, kept alive on purpose: a wire with no serialisation.
 ///

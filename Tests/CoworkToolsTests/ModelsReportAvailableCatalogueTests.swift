@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.models.models_report_available_catalogue
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

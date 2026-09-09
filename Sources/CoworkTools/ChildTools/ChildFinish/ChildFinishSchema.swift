@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum ChildFinishSchema {
   static let value = WriteSchema.make(
     name: "finish",

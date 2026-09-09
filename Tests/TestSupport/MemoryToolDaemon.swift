@@ -1,7 +1,8 @@
+import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 public actor MemoryToolDaemon: DaemonCalling {
   public private(set) var hellos: [SessionHello] = []

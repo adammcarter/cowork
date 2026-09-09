@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum ModelsSchema {
   static let value = WriteSchema.make(
     name: "backend_models",

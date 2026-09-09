@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.child.ask_waits_for_parent_answer
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

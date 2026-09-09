@@ -1,4 +1,6 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkToolKit
+import CoworkTransport
 import Foundation
 
 actor DaemonClient: DaemonCalling {

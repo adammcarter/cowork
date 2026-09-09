@@ -1,5 +1,6 @@
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 /// Stdio is real; registry facts are deterministic in this process probe.
 @main

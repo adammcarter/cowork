@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum ReplySchema {
   static let value = WriteSchema.make(
     name: "dispatch_reply",

@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 struct StatusHandler: ToolHandling {
   let context: ReadContext
   var name: String {

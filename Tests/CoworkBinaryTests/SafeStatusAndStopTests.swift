@@ -1,6 +1,8 @@
+import CoworkDaemon
+
 //: @use-case:binary.daemon.safe_status_and_stop
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

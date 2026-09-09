@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Synchronization
 
 /// `ByteChannel` with no socket: the test decides what arrives, how much of a

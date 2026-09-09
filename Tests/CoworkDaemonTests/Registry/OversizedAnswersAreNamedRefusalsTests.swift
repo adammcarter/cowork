@@ -1,0 +1,102 @@
+import CoworkDaemon
+
+//: @use-case:registry.cross_process.oversized_answers_are_named_refusals
+import CoworkRecords
+import CoworkRegistry
+import CoworkTransport
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("registry.cross_process.oversized_answers_are_named_refusals")
+struct OversizedAnswersAreNamedRefusalsTests {
+  @Test(arguments: [
+    0,
+    1,
+    2,
+    3,
+  ]) func `large results`(_ kind: Int) async throws {
+    let text = String(repeating: "x", count: LineFrames.ceiling)
+    let record = Record(
+      id: DaemonStage.id(1),
+      backend: "c",
+      intent: text,
+      origin: Origin(session: "s"),
+      startedAt: Date(),
+    )
+    let results: [RegistryResult] = [
+      .status(record),
+      .waited(.ended(Ending(state: .succeeded, at: Date(), reason: text))),
+      .listed(token: "token", records: [record], nextOffset: nil, refusals: []),
+      .tags([LedgerTag(value: text, workers: 1)], refusals: []),
+    ]
+    let channel = MemoryChannel()
+    let session = SocketSession(over: channel)
+    try await session.reply(SessionAnswer(request: "large", result: results[kind]))
+    try await session.reply(SessionAnswer(request: "small", result: .refused(.invalidID)))
+    #expect(channel.lines.count == 2)
+    if let line = channel.lines.first {
+      let answer = try WireCoder().decode(SessionAnswer.self, from: line)
+      #expect(answer.request == "large")
+      if case .answerTooLarge = answer.result {
+        // The named result is the assertion.
+      } else {
+        Issue.record("Missing answer-too-large refusal")
+      }
+    }
+    #expect(channel.pushed.count < 1024)
+    await session.close()
+  }
+
+  @Test(.soak) func `concurrent oversized responses`() async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for index in 0 ..< 12 {
+        group.addTask { try await `large results`(index % 4) }
+      }
+      try await group.waitForAll()
+    }
+  }
+
+  @Test(arguments: [
+    -1,
+    0,
+    1,
+  ]) func `exact ceiling`(_ difference: Int) async throws {
+    let empty = SessionAnswer(
+      request: "r",
+      result: .waited(.askedItsCaller(Question(number: 1, text: ""))),
+    )
+    let overhead = try JSONEncoder().encode(empty).count
+    let text = String(repeating: "x", count: LineFrames.ceiling - overhead + difference)
+    let answer = SessionAnswer(
+      request: "r",
+      result: .waited(.askedItsCaller(Question(number: 1, text: text))),
+    )
+    let channel = MemoryChannel()
+    let session = SocketSession(over: channel)
+    try await session.reply(answer)
+    #expect(channel.lines.count == 1)
+    if let line = channel.lines.first {
+      let received = try WireCoder().decode(SessionAnswer.self, from: line)
+      if difference <= 0 {
+        #expect(line.utf8.count == LineFrames.ceiling + difference)
+        if case let .waited(.askedItsCaller(question)) = received
+          .result
+        {
+          #expect(question.text == text)
+        } else {
+          Issue.record("A frameable result was changed")
+        }
+      } else {
+        if case .answerTooLarge = received.result {
+          // The named result is the assertion.
+        } else {
+          Issue.record("Oversized frame accepted")
+        }
+      }
+    }
+    await session.close()
+  }
+}
+
+//: @use-case:end registry.cross_process.oversized_answers_are_named_refusals

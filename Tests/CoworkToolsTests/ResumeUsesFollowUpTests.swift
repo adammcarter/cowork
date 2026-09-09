@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.resume.resume_uses_follow_up
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

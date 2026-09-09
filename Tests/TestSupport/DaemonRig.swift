@@ -1,7 +1,8 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkDaemon
 import CoworkRecords
-import CoworkWire
+import CoworkTransport
 import CoworkWorkers
 
 /// Independent daemons can share just the seams a regression puts in contention.

@@ -1,5 +1,6 @@
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 public struct SessionConnector: Sendable {
   let host: any BinaryConnecting

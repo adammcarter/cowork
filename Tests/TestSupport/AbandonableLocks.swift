@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// Real kernel locks whose owner can disappear at a test's crash boundary.
 public actor AbandonableLocks: Locking {

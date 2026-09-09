@@ -1,4 +1,5 @@
 import CoworkRegistry
+import CoworkToolKit
 
 enum WaitAnswer {
   static func failure(_ waited: Waited) -> ToolResult? {

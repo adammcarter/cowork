@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Darwin
 
 /// Socket acquisition only; framing and greeting belong to the existing client.

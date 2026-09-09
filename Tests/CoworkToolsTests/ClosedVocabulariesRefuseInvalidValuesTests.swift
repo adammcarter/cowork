@@ -1,9 +1,11 @@
+import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
+import CoworkToolKit
 
 //: @use-case:tools.arguments.closed_vocabularies_refuse_invalid_values
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Testing
 import TestSupport
 

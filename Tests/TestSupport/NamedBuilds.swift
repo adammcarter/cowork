@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// `BuildNaming` from a table: a test says what each path's build is called.
 public struct NamedBuilds: BuildNaming {

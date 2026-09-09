@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum FinishSchema {
   static let value = WriteSchema.make(
     name: "dispatch_finish",

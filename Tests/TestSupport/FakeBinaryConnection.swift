@@ -1,6 +1,7 @@
 import CoworkCLI
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 public actor FakeBinaryConnection: BinaryConnecting {
   public let daemon: FakeBinaryDaemon

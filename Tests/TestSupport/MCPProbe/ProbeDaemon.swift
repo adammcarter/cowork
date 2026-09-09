@@ -1,6 +1,7 @@
+import CoworkDaemon
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 
 /// The standalone probe cannot import Swift Testing's runtime through TestSupport.

@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.cancel.retries_completed_cancellation
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

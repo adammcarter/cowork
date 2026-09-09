@@ -1,0 +1,205 @@
+import CoworkBackends
+import CoworkConfig
+import CoworkRecords
+import CoworkRegistry
+import CoworkTransport
+import CoworkWorkers
+import Foundation
+
+/// ONE COWORK, MANY SESSIONS.
+///
+/// ```
+///   session ──► connect ─┐
+///   session ──► connect ─┼──► the daemon   (exactly one per configuration)
+///   session ──► connect ─┘
+/// ```
+///
+/// A fix installed at lunchtime used to reach nothing that was already running,
+/// because a session's server was frozen at whatever the binary and the
+/// configuration were when that session started. One daemon means one place to
+/// fix, a configuration re-read for every session that attaches, and work that
+/// belongs to the session rather than to the pipe it was asked for on.
+///
+/// Every seam it touches is a protocol, so every rule below is provable without
+/// a socket, a shim or a second process: the lock, the detach, the stop signal,
+/// where sessions arrive from, the clock, the configuration and the launcher.
+public struct Daemon: Sendable {
+  /// Everything this daemon owes an ending to. Public because it is what a
+  /// person — and a test — reads to know what the daemon is holding.
+  public let attachments: Attachments
+  let waits: Waits
+  let backends: (any BackendServing)?
+  let conversationService: any ConversationServing
+
+  let lease = ServingLease()
+  let ownership: DispatchOwnership
+  let configurationPath: String
+  let recordsPath: String
+  let build: String
+  let executablePath: String
+  let naming: any BuildNaming
+  let identifying: any ProcessIdentifying
+  let observing: any ProcessObserving
+  private let locking: any Locking
+  private let detaching: any Detaching
+  let signals: any SignalWatching
+  let accepting: any Accepting
+  let clock: any Clock<Duration>
+  let wall: any WallClock
+  let lastGood: LastGood
+  let records: any RecordStoring
+  var output: any OutputStoring
+  private let suppliedOutput: Bool
+  let launchers: (any LauncherMaking)?
+  let credentialFile: any CredentialSource
+  /// Default sealed-transcript TTL when the configuration omits it.
+  let keeping: Duration
+  /// How often the retirement watch looks. It has to be a watch rather than a
+  /// check at a convenient moment: the last worker of a draining daemon may
+  /// finish an hour after the session that retired it hung up, and nothing else
+  /// would be awake to notice.
+  let watchingEvery: Duration
+
+  public init(
+    configurationPath: String,
+    recordsPath: String,
+    build: String,
+    executablePath: String,
+    locking: any Locking,
+    detaching: any Detaching,
+    signals: any SignalWatching,
+    accepting: any Accepting,
+    configuration: any ConfigurationReading,
+    records: any RecordStoring,
+    launchers: (any LauncherMaking)? = nil,
+    credentialFile: any CredentialSource,
+    output: (any OutputStoring)? = nil,
+    backends: (any BackendServing)? = nil,
+    naming: any BuildNaming = ExecutableDigest(),
+    identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    observing: any ProcessObserving = Readiness.shared,
+    clock: any Clock<Duration> = ContinuousClock(),
+    wall: any WallClock = SystemClock(),
+    keeping: Duration = .seconds(14 * 24 * 60 * 60),
+    watchingEvery: Duration = .milliseconds(250),
+  ) {
+    attachments = Attachments()
+    let conversationService = conversations(records: records)
+    self.conversationService = conversationService
+    waits = Waits(records: records, questions: conversationService, clock: clock)
+    ownership = DispatchOwnership(root: recordsPath, locking: locking)
+    self.configurationPath = configurationPath
+    self.recordsPath = recordsPath
+    self.build = build
+    self.executablePath = executablePath
+    self.naming = naming
+    self.identifying = identifying
+    self.observing = observing
+    self.locking = locking
+    self.detaching = detaching
+    self.signals = signals
+    self.accepting = accepting
+    self.clock = clock
+    self.wall = wall
+    lastGood = LastGood(reading: configuration)
+    self.records = records
+    suppliedOutput = output != nil
+    self.output = output ?? FileOutputStore(root: URL(filePath: recordsPath))
+    self.launchers = launchers
+    self.credentialFile = credentialFile
+    self.backends = backends
+    self.keeping = keeping
+    self.watchingEvery = watchingEvery
+  }
+}
+
+public extension Daemon {
+  /// The whole life of the daemon. Returns when it has gone, and says why.
+  func run() async -> Departure {
+    let paths = DaemonPaths(configuration: configurationPath)
+    /// THE LOCK FIRST, before anything expensive and before anything a second
+    /// cowork would have to undo. Losing the race is not a failure: it means
+    /// somebody else is already serving this configuration, which is exactly
+    /// what whoever started this one wanted.
+    let held: any LockHolding
+    do {
+      held = try await NativeRecordsLock(root: recordsPath, locking: locking)
+        .take(for: configurationPath)
+    } catch let refusal {
+      if case .alreadyServed = refusal {
+        return .alreadyServed
+      }
+      return .refused(message: refusal.description, status: 74)
+    }
+
+    do {
+      let rootLock = try await locking.takeOwnership(
+        at: URL(filePath: recordsPath).appending(path: ".serving").path(),
+      )
+      await lease.hold(configuration: held, records: rootLock)
+    } catch {
+      await held.release()
+      if case .alreadyServed = error {
+        return .alreadyServed
+      }
+      return .refused(message: error.description, status: 74)
+    }
+
+    /// Only now, because a cowork that lost the race must never leave a note
+    /// behind claiming to be the one serving.
+    do {
+      _ = try await detaching.detach(recordingServingProcessAt: paths.servingProcess)
+    } catch let refusal {
+      await lease.surrender(accepting)
+      return .refused(message: refusal.description, status: 74)
+    }
+
+    let configured: Daemon
+    do {
+      configured = try await configuredForServing()
+    } catch let fault {
+      await lease.surrender(accepting)
+      return .refused(message: "cowork: \(fault.description)", status: 78)
+    }
+
+    do {
+      try await configured.inherit()
+    } catch {
+      await ownership.releaseAll()
+      await lease.surrender(accepting)
+      return .refused(message: "cowork could not inherit: \(error)", status: 74)
+    }
+    await conversationService.noticeQuestions(with: waits)
+    await configured.sweepByAge()
+
+    let departure = await configured.serve()
+    await lease.surrender(accepting)
+    await ownership.releaseAll()
+    return departure
+  }
+
+  /// One startup snapshot fixes the shared budget across session reloads.
+  private func configuredForServing() async throws(ConfigurationFault) -> Daemon {
+    try await lastGood.establish()
+    var configured = self
+    do { configured.output = try await configuredOutput() } catch {
+      throw ConfigurationFault(
+        path: configurationPath,
+        reason: "invalid output retention: \(error)",
+      )
+    }
+    return configured
+  }
+
+  private func configuredOutput() async throws -> any OutputStoring {
+    guard !suppliedOutput, let retention = await lastGood.current?.retention else { return output }
+    return try FileOutputStore(
+      root: URL(filePath: recordsPath),
+      ceilings: OutputCeilings(
+        liveBytesPerSource: retention.liveBytesPerSource,
+        liveBytesTotal: retention.liveBytesTotal,
+        sealedBytesTotal: retention.sealedBytesTotal,
+      ),
+    )
+  }
+}

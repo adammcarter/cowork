@@ -1,7 +1,10 @@
+import CoworkDaemon
+import CoworkToolKit
+
 //: @use-case:tools.output.output_pages_daemon_streams
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

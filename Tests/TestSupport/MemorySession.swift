@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 import Foundation
 
 /// One session's connection, scripted: what it says it is, what it asks for,

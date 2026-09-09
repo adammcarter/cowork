@@ -1,6 +1,8 @@
+import CoworkDaemon
+
 //: @use-case:binary.install.installs_separate_binary
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

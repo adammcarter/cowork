@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// One lock a `StubLock` has granted. Releasing hands it to the next taker,
 /// and releasing twice is releasing once — the same rule the real one has to

@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 enum OutputSchema {
   static let value = WriteSchema.make(
     name: "dispatch_output",

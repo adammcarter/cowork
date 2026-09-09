@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 public actor ImmediateObservation: ProcessObserving {
   private let result: Ready

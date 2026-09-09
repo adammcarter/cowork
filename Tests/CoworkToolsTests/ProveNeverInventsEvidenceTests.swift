@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.prove.prove_never_invents_evidence
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

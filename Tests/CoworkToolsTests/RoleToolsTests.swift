@@ -1,7 +1,8 @@
 //: @use-case:tools.parity.role_tools
 import CoworkConfig
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

@@ -1,6 +1,8 @@
+import CoworkDaemon
+
 //: @use-case:binary.session.full_parent_registry
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

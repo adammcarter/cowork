@@ -1,5 +1,6 @@
+import CoworkDaemon
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 
 actor AttachedDaemon: DaemonCalling {
   let underlying: any DaemonCalling

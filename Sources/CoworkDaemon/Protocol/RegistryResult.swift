@@ -1,0 +1,25 @@
+import CoworkBackends
+import CoworkRecords
+import CoworkRegistry
+import CoworkTransport
+
+public enum RegistryResult: Codable, Sendable {
+  case backendCatalogues([BackendCatalogue])
+  case backendProof(CapabilityProof)
+  case started(DispatchID)
+  case output(OutputPage)
+  case backends([BackendDescription])
+  case unavailable(String)
+  case conversation(ConversationJournal)
+  case conversationStatus(ConversationView)
+  case conversationRefused(ConversationFailure)
+  case followedUp(DispatchID)
+  case status(Record)
+  case waited(Waited)
+  case listed(token: String, records: [Record], nextOffset: Int?, refusals: [RecordStoreFailure])
+  case tags([LedgerTag], refusals: [RecordStoreFailure])
+  case refused(LedgerFailure)
+  case invalidSnapshot
+  case malformed(String)
+  case answerTooLarge
+}

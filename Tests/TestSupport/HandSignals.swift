@@ -1,4 +1,5 @@
-import CoworkWire
+import CoworkDaemon
+import CoworkTransport
 
 /// `SignalWatching` with no signal: a stop is delivered at the exact moment the
 /// test chooses, and never at any other.

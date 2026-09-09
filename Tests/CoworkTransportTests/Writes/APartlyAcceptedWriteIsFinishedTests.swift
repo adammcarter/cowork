@@ -1,0 +1,103 @@
+//: @use-case:wire.writes.a_partly_accepted_write_is_finished
+import Testing
+import TestSupport
+@testable import CoworkDaemon
+@testable import CoworkTransport
+
+/// The kernel takes what it has room for and says so. Treating that number as
+/// "sent" is how half a message goes out and the sender is told it went.
+@Suite("wire.writes.a_partly_accepted_write_is_finished")
+struct APartlyAcceptedWriteIsFinishedTests {
+  @Test func `a channel that runs out of room mid-message is waited for and finished`()
+    async throws
+  {
+    let channel = MemoryChannel(room: .atMost(8))
+    let message = Array("a message longer than eight bytes".utf8)
+
+    channel.makeRoom(.none)
+    async let sent: Void = ConnectionWire(over: channel).send(message)
+    #expect(await eventually { channel.waitedForRoom > 0 }, "no room is a wait")
+    channel.makeRoom(.atMost(8))
+    try await sent
+
+    #expect(channel.pushed == message + [UInt8(ascii: "\n")], "every byte, in order")
+  }
+
+  @Test(arguments: [
+    ("no room on the very first push", MemoryChannel.Room.none, 1),
+    ("a few bytes at a time", MemoryChannel.Room.atMost(3), 0),
+    ("one byte at a time", MemoryChannel.Room.atMost(1), 0),
+  ]) func `however grudging the channel, the message is finished`(
+    _ what: String, room: MemoryChannel.Room, opening: Int,
+  ) async throws {
+    let channel = MemoryChannel(room: room)
+    let message = Array("finished, not lost".utf8)
+
+    if opening > 0 {
+      async let sent: Void = ConnectionWire(over: channel).send(message)
+      #expect(await eventually { channel.waitedForRoom > 0 })
+      channel.makeRoom(.atMost(4))
+      try await sent
+    } else {
+      try await ConnectionWire(over: channel).send(message)
+    }
+
+    #expect(channel.lines == ["finished, not lost"], "\(what)")
+  }
+
+  @Test func `no room is never an error and never a truncated message`() async throws {
+    let channel = MemoryChannel(room: .none)
+
+    async let sent: Void = ConnectionWire(over: channel).send(Array("waiting".utf8))
+    #expect(await eventually { channel.waitedForRoom > 3 }, "it waits rather than failing")
+    #expect(channel.pushed.isEmpty, "and nothing partial has gone out")
+    channel.makeRoom()
+    try await sent
+
+    #expect(channel.lines == ["waiting"])
+  }
+
+  @Test func `an interrupted push is retried rather than reported as a failure`() async throws {
+    let channel = MemoryChannel(room: .atMost(4))
+    let message = Array("interrupted".utf8)
+
+    // A push that takes nothing without erroring is exactly what an interrupted
+    // write looks like from here: no bytes, no fault, try again.
+    channel.makeRoom(.atMost(0))
+    async let sent: Void = ConnectionWire(over: channel).send(message)
+    #expect(await eventually { channel.waitedForRoom > 0 })
+    channel.makeRoom(.atMost(4))
+    try await sent
+
+    #expect(channel.lines == ["interrupted"])
+  }
+
+  /// **Against the KERNEL, not the fake.** Every case above proves the rule
+  /// about a channel that says it took nothing; this one proves the real
+  /// channel says that in the first place. Without it, a socket answering
+  /// `EAGAIN` with a fault instead of a zero would fail no test here at all —
+  /// measured on 2026-09-06, when exactly that mutation left this suite green.
+  @Test func `a real socket with no room is waited for, never reported as an error`()
+    async throws
+  {
+    let pair = SocketPair()
+    let channel = DescriptorChannel(descriptor: pair.mine)
+    let wire = ConnectionWire(over: channel)
+    // Far larger than any socket buffer, and nobody is reading for the first
+    // moment of it, so the kernel has no room and says so — repeatedly.
+    let message = String(repeating: "R", count: 512 * 1024)
+    let listening = Overheard(on: pair.theirs)
+
+    async let arrived: [String] = {
+      try? await Task.sleep(for: .milliseconds(200))
+      return await listening.lines(1, within: 15)
+    }()
+    try await wire.send(Array(message.utf8))
+    let said = await arrived
+    await channel.letGo()
+
+    #expect(said == [message], "every byte, after however many waits it took")
+  }
+}
+
+//: @use-case:end wire.writes.a_partly_accepted_write_is_finished

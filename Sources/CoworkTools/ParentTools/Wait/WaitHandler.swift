@@ -1,3 +1,5 @@
+import CoworkToolKit
+
 struct WaitHandler: ToolHandling {
   let context: ReadContext
   var name: String {

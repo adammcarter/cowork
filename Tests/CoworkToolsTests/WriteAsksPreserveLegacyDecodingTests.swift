@@ -1,7 +1,9 @@
+import CoworkDaemon
+
 //: @use-case:tools.wire.write_asks_preserve_legacy_decoding
 import CoworkRecords
 import CoworkTools
-import CoworkWire
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport

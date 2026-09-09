@@ -1,0 +1,37 @@
+import CoworkRecords
+import CoworkRegistry
+import CoworkTransport
+import CoworkWorkers
+
+/// What a session asks its daemon for while it is attached.
+/// `Codable` because this is what crosses the socket: one ask is one
+/// newline-terminated line, and a line that will not decode into one of these
+/// is refused BY NAME without costing the connection.
+public enum SessionAsk: Sendable, Codable {
+  /// Start a worker on this row.
+  ///
+  /// The request's own origin is IGNORED and replaced with the one derived from
+  /// what the session said when it attached, so a session can never file work
+  /// under another session's name — and so a record can never be stamped with
+  /// the daemon's own process, which would say every dispatch on the machine
+  /// came from one place.
+  case start(LaunchRequest, row: String)
+  /// Stop one of this session's own workers. A session may not cancel work it
+  /// did not start.
+  case cancel(DispatchID)
+  /// Correlated variants leave the original Codable cases unchanged.
+  case startCorrelated(request: String, launch: LaunchRequest, row: String)
+  case cancelCorrelated(request: String, id: DispatchID)
+  case output(request: String, id: DispatchID, stream: WorkerStream, offset: Int?, limit: Int)
+  case backends(request: String, backend: String?)
+  case backendModels(request: String, backend: String?)
+  case backendProve(request: String, backend: String)
+  case status(request: String, id: String)
+  case wait(request: String, id: String, milliseconds: Int64)
+  case list(request: String, filter: LedgerFilter, token: String?, offset: Int?, limit: Int)
+  case conversation(request: String, id: DispatchID, command: ConversationCommand)
+  case conversationStatus(request: String, id: DispatchID)
+  case showed(request: String, id: DispatchID, count: Int)
+  case followUp(request: String, predecessor: DispatchID, launch: LaunchRequest)
+  case tags(request: String, filter: LedgerFilter)
+}

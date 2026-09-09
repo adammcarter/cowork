@@ -1,0 +1,170 @@
+//: @use-case:workers.workspace.completion_obeys_teardown_policy
+import CoworkConfig
+import CoworkDaemon
+import CoworkFiles
+import CoworkRecords
+import CoworkRegistry
+import CoworkTools
+import CoworkTransport
+import CoworkWorkers
+import Darwin
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("workers.workspace.completion_obeys_teardown_policy")
+struct CompletionObeysTeardownPolicyTests {
+  @Test func `cleanup precedes completion`() async throws {
+    let stage = LaunchChoicesStage()
+    let handle = try await stage.launch(
+      provision: true,
+      teardown: TeardownPolicy(command: ["/bin/true", "{workspace}"]),
+    )
+    _ = try await handle.settled()
+    #expect(await stage.workspaces.reclaimed.count == 1)
+    #expect(await stage.spawner.specs.count == 2)
+    #expect(await stage.spawner.specs.last?.arguments == ["/workspaces/\(handle.id.value)"])
+    #expect(await stage.spawner.specs.last?.workingDirectory == "/")
+    #expect(await stage.records.read(handle.id)?.completion != nil)
+  }
+
+  @Test func `failed hook still reclaims`() async throws {
+    let stage = LaunchChoicesStage(script: .init(ending: .exited(7)))
+    let handle = try await stage.launch(
+      provision: true,
+      teardown: TeardownPolicy(command: ["/bin/false"], on: ["succeeded", "failed"]),
+    )
+    _ = try await handle.settled()
+    #expect(await stage.workspaces.reclaimed.count == 1)
+    #expect(await stage.records.read(handle.id)?.completion?.notes
+      .contains(where: { $0.contains("7") }) == true)
+  }
+
+  @Test func `unselected ending retains`() async throws {
+    let stage = LaunchChoicesStage(script: .init(ending: .exited(7)))
+    let handle = try await stage.launch(
+      provision: true,
+      teardown: TeardownPolicy(command: ["/bin/true"]),
+    )
+    _ = try await handle.settled()
+    #expect(await stage.workspaces.reclaimed.isEmpty)
+    #expect(await stage.spawner.specs.count == 1)
+  }
+
+  @Test func `replacements survive`() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let service = workspaceProvisioner(root: root)
+    let lease = try await service.provision(for: WaitStage.mint(seed: 1))
+    try FileManager.default.moveItem(atPath: lease.path, toPath: lease.path + "-held")
+    try FileManager.default.createDirectory(atPath: lease.path, withIntermediateDirectories: false)
+    await #expect(throws: (any Error).self) { try await service.reclaim(lease) }
+    #expect(FileManager.default.fileExists(atPath: lease.path))
+  }
+
+  @Test func `timed out hook still reclaims`() async throws {
+    let stage = LaunchChoicesStage()
+    let record = try await stage.predecessor(tornDown: true)
+    let spawner = FakeSpawner(fallback: .init(lingers: .seconds(10)))
+    let cleanup = workspaceCleanup(
+      records: stage.records,
+      workspaces: stage.workspaces,
+      spawner: spawner,
+      deadline: .milliseconds(5),
+    )
+    let notes = try await cleanup.clean(
+      record.id,
+      ending: #require(record.ending),
+      processObserved: true,
+    )
+    #expect(notes.contains("teardown hook timed out"))
+    #expect(await stage.workspaces.reclaimed.count == 1)
+  }
+
+  @Test func `cleanup failure does not complete`() async throws {
+    let stage = LaunchChoicesStage()
+    await stage.workspaces.refuseReclaim()
+    let handle = try await stage.launch(
+      provision: true,
+      teardown: TeardownPolicy(command: ["/bin/true"]),
+    )
+    await #expect(throws: SettlementFault.self) { try await handle.settled() }
+    let record = try #require(await stage.records.read(handle.id))
+    #expect(record.completion == nil)
+    #expect(record.settlementFault != nil)
+  }
+
+  @Test func `real process uses workspace and runs hook`() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let marker = root.appending(path: "hook-ran")
+    let records = FileRecordStore(root: root)
+    let output = FileOutputStore(root: root)
+    let row = CLI(
+      executable: "/bin/pwd",
+      args: [],
+      taskDelivery: .argv,
+      output: .raw,
+      verdict: .exitCode,
+    )
+    let launcher: any Launching = Launcher(
+      configuration: LaunchChoicesStage(row: row).configuration,
+      records: records,
+      output: output,
+      spawner: ProcessSpawner(),
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/cowork",
+    )
+    let id = WaitStage.mint(seed: 1)
+    let handle = try await launcher.launch(LaunchRequest(
+      id: id,
+      intent: "Work",
+      origin: Origin(session: "s"),
+      invocation: InvocationRequest(task: "Work"),
+      teardown: TeardownPolicy(command: ["/usr/bin/touch", marker.path]),
+      provisionWorkspace: true,
+    ), as: "c")
+    #expect(try await handle.settled().state == .succeeded)
+    let record = try #require(try await records.read(id))
+    let workspace = try #require(record.launchFacts?.workspace)
+    let captured = try await output.read(.stdout, of: id)
+    #expect(String(decoding: captured.bytes, as: UTF8.self).contains(id.value))
+    #expect(FileManager.default.fileExists(atPath: marker.path))
+    #expect(!FileManager.default.fileExists(atPath: workspace))
+    #expect(record.completion != nil)
+  }
+
+  @Test func `recovery reclaims the recorded location`() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let service = workspaceProvisioner(root: root)
+    let id = WaitStage.mint(seed: 1)
+    let lease = try await service.provision(for: id)
+    let records = MemoryRecordStore()
+    let output = MemoryOutputStore(records: records)
+    var record = Record(
+      id: id,
+      backend: "c",
+      intent: "Work",
+      origin: Origin(session: "s"),
+      startedAt: Date(),
+      ending: Ending(state: .succeeded, at: Date()),
+      launchFiles: [],
+    )
+    record.launchFacts = LaunchFacts(
+      workspace: lease.path,
+      backendFingerprint: "recorded",
+      workers: "attached",
+      provisionedWorkspace: lease,
+      teardown: TeardownPolicy(command: ["/bin/true"]),
+    )
+    try await records.create(record)
+    let settlement = Settlements.recording(id, records: records, output: output)
+    try await settlement.settle(#require(record.ending))
+    _ = try await settlement.settled()
+    #expect(!FileManager.default.fileExists(atPath: lease.path))
+    #expect(await records.read(id)?.completion != nil)
+  }
+}
+
+//: @use-case:end workers.workspace.completion_obeys_teardown_policy
