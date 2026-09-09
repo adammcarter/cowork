@@ -1,6 +1,6 @@
 import Foundation
 
-public struct RoleTemplate: Sendable {
+public struct RoleTemplate: Codable, Sendable {
   public let toolName: String
   public let description: String
   public let slots: [RoleSlot]

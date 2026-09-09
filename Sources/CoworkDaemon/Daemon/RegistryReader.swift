@@ -63,7 +63,8 @@ actor RegistryReader: RegistryAnswering {
       }
       let waited = await waits.wait(for: id, bound: .milliseconds(milliseconds))
       return SessionAnswer(request: request, result: .waited(waited))
-    case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve,
+    case .sessionRoles, .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels,
+         .backendProve,
          .start, .cancel, .conversation, .conversationStatus, .showed, .followUp:
       return nil
     }

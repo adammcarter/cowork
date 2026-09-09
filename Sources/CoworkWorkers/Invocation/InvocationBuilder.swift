@@ -5,7 +5,7 @@ import Foundation
 ///
 /// Order is the row's order: `args` first, then `model_args`, `effort_args`,
 /// `workspace_args` and `standing_args` when the request asks for each. A
-/// follow-up uses `resume_args` in place of `args`. The task is placed last:
+/// follow-up appends `resume_args` to the effective base. The task is placed last:
 /// into the one `{task}` element as a whole, or held for stdin.
 public struct InvocationBuilder: InvocationBuilding {
   private let filler: any TokenFilling
@@ -66,18 +66,21 @@ public struct InvocationBuilder: InvocationBuilding {
           let args = row.standingArgs, !args.isEmpty else { throw .rowTakesNoStanding }
   }
 
-  /// `args`, or `resume_args` for a follow-up.
+  /// The same effective base on every turn, then the continuation arguments.
   private func base(
     _ row: any CLIDescribing,
     _ request: InvocationRequest,
     session: (any SessionDescribing)?,
   ) throws(InvocationRefusal) -> [String] {
-    guard request.resume != nil else {
-      guard let session else { return row.args }
-      return session.driver == "resume-per-turn" && session.args.isEmpty ? row.args : session.args
+    let arguments: [String] = if let session {
+      session.driver == "resume-per-turn" && session.args.isEmpty
+        ? row.args : session.args
+    } else {
+      row.args
     }
+    guard request.resume != nil else { return arguments }
     guard let resumeArgs = session?.resumeArgs ?? row.resumeArgs else { throw .rowCannotResume }
-    return resumeArgs
+    return arguments + resumeArgs
   }
 
   /// The arguments each choice in the request adds, refused when the row has no

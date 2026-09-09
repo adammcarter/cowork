@@ -96,6 +96,11 @@ extension Daemon {
     else { return }
     source = selected
 
+    let roles = RoleFiles().read(
+      configuration: source,
+      configurationPath: configurationPath,
+      workingDirectory: hello.workingDirectory,
+    )
     await attachments.attach(hello)
     let session = hello.origin.session
     await connection.say(.serving(
@@ -111,7 +116,7 @@ extension Daemon {
       identifying: identifying,
     )
     let launcher = await making.launcher(for: source, credentials: credentials(for: hello))
-    await serveRequests(connection, hello: hello, launcher: launcher, source: source)
+    await serveRequests(connection, hello: hello, launcher: launcher, source: source, roles: roles)
     await attachments.detach(session)
     await connection.close()
   }

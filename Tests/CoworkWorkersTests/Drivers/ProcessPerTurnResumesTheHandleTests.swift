@@ -35,7 +35,13 @@ struct ProcessPerTurnResumesTheHandleTests {
         message: "雪\nnext",
       ))
       #expect(await eventually { await stage.spawner.specs.count == 2 })
-      #expect(await stage.spawner.specs.last?.arguments == ["again", "handle-1", "雪\nnext"])
+      #expect(await stage.spawner.specs.last?.arguments == [
+        "first",
+        "雪\nnext",
+        "again",
+        "handle-1",
+        "雪\nnext",
+      ])
       await (handle as? any ConversationInput)?.closeInput()
     } else {
       await handle.cancel()
@@ -81,11 +87,14 @@ struct ProcessPerTurnResumesTheHandleTests {
     row.continuationField = "session_id"
     row.session = Session(
       protocolName: .streamJSON,
-      args: ["-c", #"printf '%s\n' '{"session_id":"resume-proof"}'"#],
-      resumeArgs: [
+      args: [
         "-c",
-        #"test "$0" = resume-proof && test "$1" = '雪 reply' && "#
+        #"if [ "$#" -gt 0 ]; then test "$1" = resume-proof && "#
+          + #"test "$2" = '雪 reply' || exit 1; fi; "#
           + #"printf '%s\n' '{"session_id":"resume-proof"}'"#,
+        "driver",
+      ],
+      resumeArgs: [
         "{resume}",
         "{task}",
       ],

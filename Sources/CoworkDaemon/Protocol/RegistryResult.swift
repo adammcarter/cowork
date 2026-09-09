@@ -1,9 +1,11 @@
 import CoworkBackends
+import CoworkConfig
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
 
 public enum RegistryResult: Codable, Sendable {
+  case sessionRoles(RoleSnapshot)
   case backendCatalogues([BackendCatalogue])
   case backendProof(CapabilityProof)
   case started(DispatchID)

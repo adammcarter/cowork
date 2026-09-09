@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Repeated calls preserve independent launch IDs"
     observable_outcomes:
+      - "Role tools are read at attach under the daemon accepted configuration, including last-good on a broken edit; the binary consumes that snapshot without a second config read."
       - "Configured roles are served as dynamic tools"
     host_applicability:
       - host_surface: claude.cli

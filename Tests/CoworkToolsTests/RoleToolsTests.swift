@@ -10,6 +10,27 @@ import TestSupport
 
 @Suite("tools.parity.role_tools")
 struct RoleToolsTests {
+  @Test func `binary takes roles from daemon without rereading a broken file`() async throws {
+    let root = try TemporaryRoot()
+    let path = root.configuration
+    try "schema = 9".write(toFile: path, atomically: true, encoding: .utf8)
+    let daemon = MemoryToolDaemon()
+    try "name = \"review\"\ndescription = \"Review\"\n---\nReview code".write(
+      to: root.url.appending(path: "review.role"), atomically: true, encoding: .utf8,
+    )
+    let snapshot = try JSONDecoder().decode(RoleSnapshot.self, from: JSONEncoder().encode(
+      RoleFiles().read(directory: root.url.path, project: false),
+    ))
+    await daemon.setResult(.sessionRoles(snapshot))
+    #expect(try await BinaryRoles.read(from: daemon).map(\.toolName) == ["role_review"])
+    guard case .sessionRoles = await daemon.recordedAsks.first else {
+      Issue.record("binary did not ask its attached daemon for roles")
+      return
+    }
+    await daemon.setResult(.malformed("not a role snapshot"))
+    await #expect(throws: BinaryFailure.self) { try await BinaryRoles.read(from: daemon) }
+  }
+
   @Test func `parses and renders`() throws {
     let role = try RoleTemplate.parse("""
     +++
@@ -89,14 +110,22 @@ struct RoleToolsTests {
       configurationPath: config.path,
       build: "test",
     )
-    let untrusted = try BinaryRoles.read(hello)
+    let untrusted = try RoleFiles().read(
+      configuration: ConfigurationFile(at: config.path).read(),
+      configurationPath: hello.configurationPath,
+      workingDirectory: hello.workingDirectory,
+    ).roles
     #expect(untrusted.map(\.toolName) == ["role_review"])
     try ("schema = 1\n[roles]\nprojects = [\"" + project.path + "\"]").write(
       to: config,
       atomically: true,
       encoding: .utf8,
     )
-    let trusted = try BinaryRoles.read(hello)
+    let trusted = try RoleFiles().read(
+      configuration: ConfigurationFile(at: config.path).read(),
+      configurationPath: hello.configurationPath,
+      workingDirectory: hello.workingDirectory,
+    ).roles
     #expect(Set(trusted.map(\.toolName)) == ["role_review", "project_role_review"])
     let tools = binaryTools(daemon: MemoryToolDaemon(), session: "s", worker: nil, roles: trusted)
     #expect(tools.contains { $0.name == "project_role_review" })

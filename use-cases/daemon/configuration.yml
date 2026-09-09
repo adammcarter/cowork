@@ -25,7 +25,7 @@ use_cases:
       - id: daemon.configuration.the_file_is_reread_for_every_session.golden
         kind: steps
         steps:
-          - "Attach a session, change the file, attach another."
+          - "Attach and launch, edit the real config file, attach and launch again; verify new args, backend fingerprint, routing, selection and role tools. A broken edit keeps the last-good session snapshot."
       - id: daemon.configuration.the_file_is_reread_for_every_session.stress
         kind: steps
         steps:

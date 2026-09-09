@@ -23,7 +23,7 @@ use_cases:
       - id: conversations.followup.continuation_launches_a_new_dispatch.golden
         kind: steps
         steps:
-          - "Completed predecessor yields a fresh request with stored backend and continuation."
+          - "Completed predecessor yields a fresh request with stored backend and continuation; its real launch preserves base args before resume args and delivers the new task on stdin when configured."
       - id: conversations.followup.continuation_launches_a_new_dispatch.bad
         kind: steps
         steps:
@@ -37,7 +37,7 @@ use_cases:
         steps:
           - "Many followups have distinct ids and normal launcher admission."
     observable_outcomes:
-      - "Completed predecessor yields a fresh request with stored backend and continuation."
+      - "Completed predecessor yields a fresh request with stored backend and continuation; its real launch preserves base args before resume args and delivers the new task on stdin when configured."
       - "Refuse live, unknown, same-id and missing-continuation predecessors before launch."
     host_applicability:
       - host_surface: claude.cli
