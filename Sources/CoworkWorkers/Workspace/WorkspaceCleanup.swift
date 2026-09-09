@@ -8,7 +8,12 @@ struct WorkspaceCleanup: WorkspaceCleaning {
   var secrets: Set<String> = []
   var deadline: Duration = .seconds(60)
 
-  func clean(_ id: DispatchID, ending: Ending, processObserved: Bool) async throws -> [String] {
+  func clean(
+    _ id: DispatchID,
+    ending: Ending,
+    processObserved: Bool,
+    containment: Containment,
+  ) async throws -> [String] {
     guard let record = try await records.read(id), let facts = record.launchFacts,
           let workspace = facts.provisionedWorkspace else { return [] }
     guard processObserved else {
@@ -21,12 +26,31 @@ struct WorkspaceCleanup: WorkspaceCleaning {
       return ["provisioned workspace rolled back before spawn"]
     }
     guard let policy = facts.teardown, policy.includes(ending.state) else { return [] }
+    // A worker has run in this directory. `clean` is the absence of a known
+    // fault under a same-UID survey, never proof of idleness — so anything
+    // else holds the directory, and says which by name rather than leaving the
+    // caller to find it on disk.
+    if let hold = Self.hold(containment) {
+      return ["workspace retained: \(hold)"]
+    }
     try policy.validate(provisioned: true)
     let capture = TeardownCapture(secrets: secrets)
     let notes = await hook(policy, workspace: workspace.path, capture: capture)
     try await capture.save(id, records: records)
     try await workspaces.reclaim(workspace)
     return notes + ["provisioned workspace reclaimed"]
+  }
+
+  /// The name of the hold, or nil when teardown may proceed.
+  private static func hold(_ containment: Containment) -> String? {
+    switch containment {
+    case .clean: nil
+    case .fault: "containment_fault"
+    case .survivors: "containment_survivors"
+    // A live dispatch cannot reach teardown; both remaining cases mean the
+    // same thing here — nobody looked.
+    case .unchecked, .pending: "containment_unchecked"
+    }
   }
 
   private func hook(

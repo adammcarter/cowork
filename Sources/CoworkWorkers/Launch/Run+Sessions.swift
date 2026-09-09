@@ -112,6 +112,7 @@ extension Run {
         await settler.settle(
           Ending(state: .succeeded, at: Date()),
           outputFault: outputFault,
+          containment: surveyed(),
           notes: notes,
         )
       }

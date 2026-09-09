@@ -12,6 +12,9 @@ enum StatusAnswer {
       "session": .string(record.origin.session),
       "started-at": .string(record.startedAt.ISO8601Format()),
       "completed": .bool(record.completion != nil),
+      // Beside the state, never inside it: a caller decides whether to trust
+      // the result and, separately, whether to go hunting for a leak.
+      "containment": .string(record.containment.description),
     ]
     if let pid = record.pid {
       fields["pid"] = .integer(Int64(pid))

@@ -76,6 +76,7 @@ struct CompletionObeysTeardownPolicyTests {
       record.id,
       ending: #require(record.ending),
       processObserved: true,
+      containment: .clean,
     )
     #expect(notes.contains("teardown hook timed out"))
     #expect(await stage.workspaces.reclaimed.count == 1)
@@ -160,7 +161,9 @@ struct CompletionObeysTeardownPolicyTests {
     )
     try await records.create(record)
     let settlement = Settlements.recording(id, records: records, output: output)
-    try await settlement.settle(#require(record.ending))
+    // A recovered dispatch tears down only once containment is clean; the
+    // unchecked and faulted holds are the containment row's own business.
+    try await settlement.settle(#require(record.ending), containment: .clean)
     _ = try await settlement.settled()
     #expect(!FileManager.default.fileExists(atPath: lease.path))
     #expect(await records.read(id)?.completion != nil)

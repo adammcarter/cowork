@@ -118,6 +118,7 @@ use_cases:
         kind: steps
         steps:
           - "No declaration or unmatched ending retains workspace; replaced workspace identities are not deleted."
+          - "A recovered dispatch reclaims its recorded location once its containment is clean."
       - id: workers.workspace.completion_obeys_teardown_policy.stress
         kind: steps
         steps:
@@ -125,6 +126,50 @@ use_cases:
     observable_outcomes:
       - "Settler runs the declared hook and reclaims owned workspace before completion when the ending is selected."
       - "A failed or timed-out hook does not prevent reclaim; reclaim faults prevent false completion."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.workspace.teardown_after_a_run_waits_for_containment_and_says_so
+    title: "Teardown after a worker has run is refused while containment is anything but clean, and the refusal is stated not silent"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [decided, workspace, containment, truthfulness, parity]
+    actor: "An orchestrating agent whose dispatch has settled"
+    intent: "Know why a directory is still there rather than discovering it filling the disk."
+    preconditions:
+      - "A dispatch provisioned a directory, declared a teardown command, and has reached a selected terminal state."
+    trigger: "The dispatch settles and teardown is considered."
+    scenarios:
+      - id: workers.workspace.teardown_after_a_run_waits_for_containment_and_says_so.golden
+        kind: steps
+        steps:
+          - "A run whose survey earned clean tears down as declared and reclaims the directory."
+      - id: workers.workspace.teardown_after_a_run_waits_for_containment_and_says_so.bad
+        kind: steps
+        steps:
+          - "Force the survey to fault at the ending; read the dispatch's own account of the directory."
+          - "Settle a declared dispatch along a path that ran no survey — containment unchecked — and read the account again."
+          - "Settle one whose survey counted a survivor, and read the account again."
+      - id: workers.workspace.teardown_after_a_run_waits_for_containment_and_says_so.edge
+        kind: steps
+        steps:
+          - "The pre-spawn rollback path, which reclaims a workspace no worker ever ran in, is unaffected by containment."
+    observable_outcomes:
+      - "The directory is retained, and neither the caller's teardown command nor cowork's own reclaim ran."
+      - "The hold is named on the record's completion notes — containment_fault, containment_unchecked or containment_survivors — rather than reported as a teardown failure or left for the caller to notice on disk."
+      - "Suppression changes nothing about the worker's own outcome; the stored record carries only what happened."
+      - "clean is the absence of a known fault under a same-UID survey, never proof of idleness — which is why fault, survivors AND unchecked all suppress."
     host_applicability:
       - host_surface: claude.cli
         supported: true

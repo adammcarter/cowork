@@ -151,7 +151,10 @@ extension Launcher {
   /// their existing closed environment and do not pretend a child server exists.
   func childEnvironment(_ id: DispatchID) -> [String: String] {
     guard !workerRouting.isEmpty else { return [:] }
-    return workerRouting.merging(["COWORK_DISPATCH_ID": id.value]) { _, new in new }
+    // The same key the survivor survey reads back out of the kernel, so the
+    // mark a worker is launched with and the mark the search looks for cannot
+    // drift apart.
+    return workerRouting.merging([SystemProcessDiscovery.markVariable: id.value]) { _, new in new }
   }
 
   /// The servers file a file row needs in its workspace, or the flags a flag

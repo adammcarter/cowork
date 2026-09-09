@@ -52,10 +52,12 @@ public actor MemoryToolDaemon: DaemonCalling {
           throw error
         }
       }
-      return result ?? .waited(waiting ?? .boundElapsed(
-        after: .milliseconds(duration),
-        waitsRunOut: 1,
-      ))
+      // A scripted wait answer wins over the scripted result, so a test can
+      // stage the wait and the status it is followed by as two different facts.
+      if let waiting {
+        return .waited(waiting)
+      }
+      return result ?? .waited(.boundElapsed(after: .milliseconds(duration), waitsRunOut: 1))
     case let .list(_, filter, _, offset, _):
       askNames.append("list")
       filters.append(filter)

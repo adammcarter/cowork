@@ -16,9 +16,23 @@ public final class FakeHandle: ProcessHandle, Sendable {
   public let events: AsyncStream<ProcessEvent>
   private let continuation: AsyncStream<ProcessEvent>.Continuation
   private let state = Mutex(State())
+  private let containment: Containment
+  private let surveys = Mutex(0)
+
+  /// How many times this handle was asked for a containment verdict. A run owes
+  /// exactly one survey per ending; a second would scan a world that has moved.
+  public var surveyCount: Int {
+    surveys.withLock { $0 }
+  }
+
+  public func contained(for _: DispatchID) async -> Containment {
+    surveys.withLock { $0 += 1 }
+    return containment
+  }
 
   init(pid: Int32, script: FakeSpawner.Script) {
     self.pid = pid
+    containment = script.containment
     let (events, continuation) = AsyncStream<ProcessEvent>.makeStream()
     self.events = events
     self.continuation = continuation

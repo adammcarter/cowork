@@ -1,3 +1,5 @@
+import CoworkRecords
+
 /// One running process.
 public protocol ProcessHandle: Sendable {
   var pid: Int32 { get }
@@ -16,11 +18,21 @@ public protocol ProcessHandle: Sendable {
   /// is asked only after the ending event, by which time the feeding task has
   /// been joined.
   func taskWasTaken() async -> Bool
+  /// Looks for processes of this dispatch that outlived the group signal, and
+  /// says what can be claimed. Called once per ending, after the group has been
+  /// signalled and before settlement is written.
+  func contained(for id: DispatchID) async -> Containment
 }
 
 public extension ProcessHandle {
   /// A handle with no stdin of its own delivered the whole of nothing.
   func taskWasTaken() async -> Bool {
     true
+  }
+
+  /// A handle with no real process group behind it has nothing to survey, and
+  /// must never borrow `clean` from the fact that it looked at nothing.
+  func contained(for _: DispatchID) async -> Containment {
+    .unchecked
   }
 }

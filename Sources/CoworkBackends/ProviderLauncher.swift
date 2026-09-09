@@ -44,6 +44,7 @@ struct ProviderLauncher: Launching {
         Ending(state: .failed, at: Date(), reason: "provider.output_create_failed"),
         outputFault: error,
         processObserved: false,
+        containment: .unchecked,
         notes: [],
       )
       throw .invalidChoice("provider.output_create_failed")
@@ -78,6 +79,9 @@ struct ProviderLauncher: Launching {
             Ending(state: .failed, at: Date(), reason: "provider.output_failed"),
             outputFault: error,
             processObserved: false,
+            // An endpoint dispatch has no local process group to search, so
+            // there is nothing to survey and nothing to claim.
+            containment: .unchecked,
             notes: [],
           )
           return

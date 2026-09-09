@@ -8,8 +8,17 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
   private let process: Process
   private let drains: Drains
   private let input: StdinDelivery
+  private let surveying: any ContainmentSurveying
+  /// Read the moment the leader exists, because after it is reaped nothing can
+  /// tell its number apart from the next process to be given it.
+  private let born: ProcessStartTime?
 
-  init(_ spec: ProcessSpec) async throws {
+  init(
+    _ spec: ProcessSpec,
+    surveying: any ContainmentSurveying,
+    identifying: any ProcessIdentifying,
+  ) async throws {
+    self.surveying = surveying
     let process = Process()
     process.executableURL = URL(fileURLWithPath: spec.executable)
     process.arguments = spec.arguments
@@ -52,6 +61,7 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
     self.process = process
     self.drains = drains
     pid = process.processIdentifier
+    born = await identifying.startTime(of: process.processIdentifier)
     self.events = events
   }
 
@@ -86,5 +96,13 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
     }
     // Reader and stdin tasks must have left their descriptors before returning.
     await drains.settled()
+  }
+
+  /// Foundation launches the child as its own process-group leader, so the pid
+  /// IS the group. The survey runs here rather than in the run because only a
+  /// handle that really started a group has one to search.
+  func contained(for id: DispatchID) async -> Containment {
+    guard pid > 1 else { return await surveying.survey(id, group: nil) }
+    return await surveying.survey(id, group: ProcessGroup(leader: pid, started: born))
   }
 }
