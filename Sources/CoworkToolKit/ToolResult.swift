@@ -4,16 +4,34 @@ public struct ToolResult: Sendable {
     "task-display", "task-info", "next", "next-for", "monitor", "monitor-bound", "monitor-session",
   ]
   public let value: JSON
+  /// The answer BEFORE rendering, kept so a later composition step can add to it
+  /// and render ONCE.
+  ///
+  /// A stage that reached for `value["structuredContent"]` and fed it back
+  /// through this initialiser rendered every string a second time: the
+  /// renderer's own bidi frame came back as `\u{2068}` and a caller's backslash
+  /// doubled. Rendering is not idempotent and cannot be made so without a
+  /// non-injective grammar, so what a composer works on is the raw fields.
+  package let fields: JSON
+  /// The exact value a caller explicitly asked for, carried beside the rendered
+  /// answer so a composition step cannot silently drop it.
+  package let payloadKey: String?
+  package let payload: String?
+
   public init(fields: JSON) {
     self.init(fields: fields, payloadKey: nil, payload: nil)
   }
 
   package init(fields: JSON, payloadKey: String?, payload: String?) {
+    self.fields = fields
+    self.payloadKey = payloadKey
+    self.payload = payload
     var bounded = Excerpt.bound(fields)
     if fields["contract-version"] == "cowork-next/2", var object = bounded.object {
       for key in Self.exactFields {
         if let value = fields.object?[key] {
-          object[key] = value
+          // Exact means the WHOLE value travels, never that it travels raw.
+          object[key] = Excerpt.exact(value)
         }
       }
       bounded = .object(object)
@@ -39,31 +57,31 @@ public struct ToolResult: Sendable {
       "content": [["type": "text", "text": .string("\(kind): \(Excerpt.of(message))")]],
       "isError": true,
     ]
+    // A refusal has no fields to compose onto, and saying so keeps a composer
+    // from mistaking one for an answer.
+    fields = .null
+    payloadKey = nil
+    payload = nil
   }
 
+  /// The text view of an answer already rendered.
+  ///
+  /// It escapes NOTHING of its own. A second grammar beside `HostileScalars` is
+  /// how a character slips between two spellings — the earlier one here was
+  /// non-injective (a real ESC and the six characters a caller could type both
+  /// arrived as `\u{1b}`) and blind to the bidi and default-ignorable families.
+  /// Every string reaching here has been through `Excerpt`, which is the one
+  /// place a scalar is judged.
   private static func text(_ value: JSON) -> String {
     switch value {
     case let .object(fields): fields.keys.sorted().map { "\($0): \(text(fields[$0] ?? .null))" }
       .joined(separator: "\n")
     case let .array(items): items.map(text).joined(separator: "\n\n")
-    case let .string(word): escaped(word)
+    case let .string(word), let .display(word): word
     case let .integer(count): String(count)
     case let .number(count): String(count)
     case let .bool(flag): String(flag)
     case .null: "null"
     }
-  }
-
-  private static func escaped(_ text: String) -> String {
-    text.unicodeScalars.map { scalar in
-      switch scalar.value {
-      case 10: "\\n"
-      case 13: "\\r"
-      case 9: "\\t"
-      case 0 ..< 32, 127 ... 159, 0x2028, 0x2029:
-        "\\u{" + String(scalar.value, radix: 16) + "}"
-      default: String(scalar)
-      }
-    }.joined()
   }
 }

@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.rendering
+  name: "rendering"
+  summary: "Every echoed scalar renders in one canonical escape grammar, and clean text arrives byte-identical"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.rendering.hostile_scalars_arrive_visibly_escaped
+    title: "Every echoed scalar renders in one canonical escape grammar, and clean text arrives byte-identical"
+    lifecycle: active
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: rare
+    tags: [decided, tools, rendering, security, escaping]
+    actor: "An orchestrating model reading answers that another caller's words arrive inside"
+    intent: "Read every echoed value as honest visible text, with nothing invisible, nothing reordered and nothing executed by a terminal."
+    preconditions:
+      - "Records, arguments and daemon diagnostics carry control characters, line endings, NUL, ANSI sequences, zero-width characters, noncharacters, literal backslashes and escape-lookalike text."
+    trigger: "The client reads any tool result, in either the text or the structured view."
+    scenarios:
+      - id: tools.rendering.hostile_scalars_arrive_visibly_escaped.golden
+        kind: steps
+        steps:
+          - "Clean text — ASCII, accented Latin, CJK, emoji, Hebrew, Arabic — arrives byte-identical in both views"
+      - id: tools.rendering.hostile_scalars_arrive_visibly_escaped.bad
+        kind: steps
+        steps:
+          - "Cc, Cf, Zl, Zp, Default_Ignorable and noncharacter scalars render as \\u{HEX}, uppercase with no leading zeroes, and a literal backslash renders as \\\\"
+      - id: tools.rendering.hostile_scalars_arrive_visibly_escaped.edge
+        kind: steps
+        steps:
+          - "A real ESC, the literal source text \\u{1B} and a source backslash before it render distinctly, so the grammar is injective and decodes back to one source text"
+      - id: tools.rendering.hostile_scalars_arrive_visibly_escaped.stress
+        kind: steps
+        steps:
+          - "LF, CR, CRLF, NEL, U+2028 and U+2029 never add a row, and invalid UTF-8 replaced at the record boundary still renders as a visible escape"
+    observable_outcomes:
+      - "One escape grammar governs every echoed scalar in both the text and the structured view, and no raw C0, C1, format or noncharacter scalar reaches the wire"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -38,7 +38,10 @@ struct ResultsShareTextAndStructuredFactsTests {
     let text = result.value["content"][0]["text"].string ?? ""
     #expect(!text.contains("\nstate: succeeded"))
     #expect(!text.contains("\u{001B}"))
-    #expect(result.value["structuredContent"]["backend"] == "bad\nstate: succeeded\r\u{001B}[2J")
+    // The structured view carries the SAME rendering as the text view: one
+    // grammar, applied once, so a machine consumer and a reader see one row.
+    #expect(result.value["structuredContent"]["backend"] ==
+      #"bad\u{A}state: succeeded\u{D}\u{1B}[2J"#)
   }
 
   @Test func `large answers fail in the tool shape`() {

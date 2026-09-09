@@ -6,7 +6,17 @@ import Foundation
 
 /// The adapted v2 projection reports only evidence present in the durable record.
 enum StatusProjection {
-  static func fields(_ record: Record, fullTask: Bool) -> [String: JSON] {
+  /// The task head's escaped content budget when ONE record is being read on
+  /// purpose, framing excluded.
+  static let taskHeadBytes = 4096
+  /// The task preview's budget in a page, where the row competes with every
+  /// other row for the answer ceiling. A page budget in front of an unbounded
+  /// row is not a budget.
+  static let taskPreviewBytes = 256
+  /// The whole-`Character` cap a head is recognisable at.
+  static let taskCharacters = 280
+
+  static func fields(_ record: Record, fullTask: Bool, preview: Bool = false) -> [String: JSON] {
     var fields = directives(record.id, active: record.ending == nil)
     fields["isolated-home"] = .string(record.launchFacts?.isolatedHome.map {
       $0.isPresent ? "retained" : "removed"
@@ -16,11 +26,19 @@ enum StatusProjection {
       "id": .string(record.id.value),
       "detail": "with_full_task",
     ]))
-    fields.merge(taskFields(record.task, exact: fullTask)) { _, new in new }
+    fields.merge(taskFields(record.task, exact: fullTask, preview: preview)) { _, new in new }
     if let facts = record.launchFacts {
       fields["model"] = facts.model.map(JSON.string) ?? .null
       fields["effort"] = facts.effort.map(JSON.string) ?? .null
       fields["workspace"] = facts.workspace.map(JSON.string) ?? .null
+      if let workspace = facts.workspace {
+        let rendered = RenderedField(workspace, within: StatusAnswer.shortFieldBytes)
+        fields["workspace-display"] = rendered.display
+        fields["workspace-truncated"] = .bool(rendered.truncated)
+      } else {
+        fields["workspace-display"] = .null
+        fields["workspace-truncated"] = .bool(false)
+      }
       fields["workspace-semantics"] = .string(facts.workspace == nil ? "unconfined" : "granted")
       fields["current-fingerprint"] = .string(facts.backendFingerprint)
     }
@@ -47,7 +65,7 @@ enum StatusProjection {
   static func minted(_ id: DispatchID, intent: String) -> [String: JSON] {
     var fields = directives(id, active: true)
     fields["id"] = .string(id.value)
-    fields["intent-display"] = .string(intent)
+    fields["intent-display"] = RenderedField(intent, within: StatusAnswer.shortFieldBytes).display
     fields["contract-version"] = "cowork-next/2"
     return fields
   }
@@ -82,35 +100,38 @@ enum StatusProjection {
     "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
   }
 
-  private static func taskFields(_ task: String?, exact: Bool) -> [String: JSON] {
+  /// The task, rendered once and reported on in RAW units.
+  ///
+  /// The counts beside the head describe the value, never the rendering: a task
+  /// that fits raw and overflows escaped is truncated, and says so, while its
+  /// byte and scalar counts still name what is actually stored. Reporting the
+  /// rendering's own length would tell a caller a task is longer than it is
+  /// every time one control character appears in it.
+  private static func taskFields(_ task: String?, exact: Bool, preview: Bool) -> [String: JSON] {
     guard let task else {
       return [
         "task-display": .null,
         "task-characters": .null,
         "task-elided-characters": .null,
+        "task-scalars": .null,
+        "task-bytes": .null,
+        "task-truncated": .bool(false),
         "task-bound-by": "unavailable",
       ]
     }
-    var head = ""
-    var count = 0
-    var bound = "none"
-    for character in task {
-      if count == 280 {
-        bound = "characters"
-        break
-      }
-      if head.utf8.count + String(character).utf8.count > 4096 {
-        bound = "bytes"
-        break
-      }
-      head.append(character)
-      count += 1
-    }
+    let rendered = RenderedField(
+      task,
+      characters: taskCharacters,
+      within: preview ? taskPreviewBytes : taskHeadBytes,
+    )
     var fields: [String: JSON] = [
-      "task-display": .string(head),
-      "task-characters": .integer(Int64(task.count)),
-      "task-elided-characters": .integer(Int64(task.count - count)),
-      "task-bound-by": .string(bound),
+      "task-display": rendered.display,
+      "task-characters": .integer(Int64(rendered.rawCharacters)),
+      "task-elided-characters": .integer(Int64(rendered.charactersElided)),
+      "task-scalars": .integer(Int64(rendered.rawScalars)),
+      "task-bytes": .integer(Int64(rendered.rawBytes)),
+      "task-truncated": .bool(rendered.truncated),
+      "task-bound-by": .string(rendered.boundBy.rawValue),
     ]
     if exact {
       fields["task"] = .string(task)

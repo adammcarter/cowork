@@ -33,7 +33,11 @@ struct ProjectsRetainedLaunchEvidenceTests {
     let fields = status["result"]["structuredContent"]
     #expect(fields["task-characters"] == 300)
     #expect(fields["task-elided-characters"] == 20)
-    #expect(fields["task-display"].string?.count == 280)
+    // The head is 280 whole characters INSIDE the renderer's own frame; the two
+    // isolates are cowork's and are not charged to the caller's budget.
+    #expect(fields["task-display"].string?.unicodeScalars.first == "\u{2068}")
+    #expect(fields["task-display"].string?.unicodeScalars.last == "\u{2069}")
+    #expect(fields["task-display"].string?.dropFirst().dropLast().count == 280)
     #expect(fields["task"] == nil)
     #expect(fields["model"] == "m")
     #expect(fields["effort"] == "high")
@@ -90,7 +94,7 @@ struct ProjectsRetainedLaunchEvidenceTests {
     let result = await rig.call(tool, arguments: .object(arguments))
     let fields = result["result"]["structuredContent"]
     #expect(fields["model"] == "recorded-model")
-    #expect(fields["task-display"] == "retained brief")
+    #expect(fields["task-display"] == "\u{2068}retained brief\u{2069}")
     #expect(fields["monitor"].string?.contains("--records '/records'") == true)
     #expect(fields["monitor-session"].string?.contains("'session-one'") == true)
     let listing = await rig.request("tools/list")
@@ -112,7 +116,7 @@ struct ProjectsRetainedLaunchEvidenceTests {
     await rig.daemon.setResult(.status(record))
     let shown = await rig.call("dispatch_status", arguments: ["id": .string(ToolsRig.id)])
     let fields = shown["result"]["structuredContent"]
-    #expect(fields["task-display"].string?.utf8.count ?? Int.max <= 4096)
+    #expect(fields["task-display"].string?.utf8.count ?? Int.max <= 4096 + 6)
     #expect(fields["task-characters"] == .integer(Int64(task.count)))
     let exact = await rig.call(
       "dispatch_status",

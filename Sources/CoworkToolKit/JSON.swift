@@ -5,6 +5,14 @@ public enum JSON: Sendable, Equatable, Codable {
   case object([String: JSON])
   case array([JSON])
   case string(String)
+  /// A string a `RenderedField` has ALREADY escaped, bounded and framed.
+  ///
+  /// Its own case rather than a remembered convention: `Excerpt` renders every
+  /// `.string` it walks, and a display value carried as one would be escaped a
+  /// second time — the renderer's own frame would arrive as `\u{2068}`. Nothing
+  /// decoded from the wire is ever this case; it exists only between a renderer
+  /// and `Excerpt`, and encodes as the plain string it already is.
+  case display(String)
   case integer(Int64)
   case number(Double)
   case bool(Bool)
@@ -27,10 +35,9 @@ public enum JSON: Sendable, Equatable, Codable {
   }
 
   public var string: String? {
-    if case let .string(value) = self {
-      value
-    } else {
-      nil
+    switch self {
+    case let .string(value), let .display(value): value
+    default: nil
     }
   }
 
@@ -83,7 +90,7 @@ public enum JSON: Sendable, Equatable, Codable {
     switch self {
     case let .object(value): try container.encode(value)
     case let .array(value): try container.encode(value)
-    case let .string(value): try container.encode(value)
+    case let .string(value), let .display(value): try container.encode(value)
     case let .integer(value): try container.encode(value)
     case let .number(value): try container.encode(value)
     case let .bool(value): try container.encode(value)

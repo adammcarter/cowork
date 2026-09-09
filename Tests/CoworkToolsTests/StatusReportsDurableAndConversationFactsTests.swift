@@ -47,7 +47,8 @@ struct StatusReportsDurableAndConversationFactsTests {
     #expect(result["result"]["structuredContent"]["state"] == "running")
     #expect(result["result"]["structuredContent"]["conversation"]["turn"] == 3)
     #expect(result["result"]["structuredContent"]["conversation"]["unread-messages"] == 1)
-    #expect(result["result"]["structuredContent"]["intent-display"] == "Read testing")
+    #expect(result["result"]["structuredContent"]["intent-display"] ==
+      "\u{2068}Read testing\u{2069}")
     #expect(result["result"]["structuredContent"]["conversation"]["questions"].array?.count == 1)
     #expect(await rig.daemon.askNames == ["status", "conversationStatus"])
     await rig.close()
