@@ -24,7 +24,10 @@ struct TheAgeSweepRunsAtEverySealTests {
 
     #expect(try await stage.bytes(of: expired) == 0, "the expired transcript survived a seal")
     #expect(try await stage.bytes(of: fresh) == 10)
-    #expect(try await stage.bytes(of: DaemonStage.id(1)) == 10, "its own seal swept it")
+    #expect(
+      try await stage.bytes(of: DaemonStage.id(1)) == SealStage.dispatched,
+      "its own seal swept it",
+    )
     #expect(try await stage.records.list().count == 3, "a sweep removed a record")
     await stage.stop(running)
   }
@@ -95,6 +98,7 @@ private extension TheAgeSweepRunsAtEverySealTests {
       try """
       schema = 1
       [cli.c]
+      approval = "auto"
       executable = "/usr/bin/printf"
       args = ["{task}"]
       task_delivery = "argv"
@@ -150,6 +154,12 @@ private extension TheAgeSweepRunsAtEverySealTests {
 
     /// One real worker, waited on until its record is complete — which is after
     /// the seal, and so after the sweep the seal ran.
+    /// What the worker prints: the caller's brief with cowork's denial rule in
+    /// front of it, which is what the row is handed.
+    static var dispatched: Int {
+      DenialRule.ahead(of: "0123456789").utf8.count
+    }
+
     func dispatch(_ number: Int, on session: MemorySession) async throws {
       await session.ask(.start(
         stage.request(number, task: "0123456789", workspace: root.url.path), row: "c",

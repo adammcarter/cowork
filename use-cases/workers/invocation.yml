@@ -271,7 +271,7 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.invocation.standing_args_are_appended_only_when_a_standing_file_is_written
-    title: "standing_args are appended only when standing text is supplied; a row with a standing file and no text launches without them"
+    title: "standing_args are appended exactly when cowork writes the carrier they name, and never otherwise"
     lifecycle: active
     value_tier: critical
     journey_role: failure
@@ -290,11 +290,11 @@ use_cases:
       - id: workers.invocation.standing_args_are_appended_only_when_a_standing_file_is_written.bad
         kind: steps
         steps:
-          - "Build with no standing text; build with standing text but no workspace on a {workspace} template."
+          - "Build on a row that declares no standing file or args; build with standing text but no workspace on a {workspace} template."
     observable_outcomes:
-      - "With standing text the file path is filled and the args appended."
-      - "Without standing text no standing args are appended and no file path is carried, even though the row declares them."
-      - "Measured on the owner's real claude row: claude exited 1 at once with 'Append system prompt file not found: .../{workspace}/.cowork-standing.md' because the args were appended with nothing written."
+      - "On a row that declares a standing file and args the path is filled and the args appended, prose or no prose, because cowork writes the carrier either way."
+      - "A row that declares no standing file or args is never told to read one, and carries no path."
+      - "Measured on the owner's real claude row: claude exited 1 at once with 'Append system prompt file not found: .../{workspace}/.cowork-standing.md' because the args were appended with nothing written. The pairing is what this row holds: args and carrier stand or fall together."
     host_applicability:
       - host_surface: claude.cli
         supported: true

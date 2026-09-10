@@ -1,0 +1,46 @@
+schema_version: 1
+feature:
+  id: binary.monitor.a_denial_is_its_own_event
+  name: "monitor"
+  summary: "A worker's denial is emitted by cowork monitor as its own event, never folded into an ordinary message."
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.monitor.a_denial_is_its_own_event
+    title: "A worker's denial is its own monitor event, carrying the tool and the reason"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, security, approval]
+    actor: "Somebody watching a dispatch from a terminal"
+    intent: "See a blocked worker the moment it is blocked, without reading its transcript."
+    preconditions:
+      - "A records root holding a dispatch whose conversation carries messages of both kinds."
+    trigger: "cowork monitor follows the dispatch."
+    scenarios:
+      - id: binary.monitor.a_denial_is_its_own_event.golden
+        kind: steps
+        steps:
+          - "Monitor a dispatch whose journal holds one denial and one ordinary message."
+      - id: binary.monitor.a_denial_is_its_own_event.edge
+        kind: steps
+        steps:
+          - "A denial whose tool and reason carry hostile text is framed like every other foreign value."
+          - "A second poll does not re-emit a denial already emitted."
+    observable_outcomes:
+      - "The denial is emitted as event denied, with the dispatch id, the tool and the reason."
+      - "An ordinary message is still emitted as worker-message; nothing collapses the two."
+      - "Each denial is emitted once, however many polls observe it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

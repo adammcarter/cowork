@@ -22,7 +22,9 @@ struct JournalSealsTheTurnTests {
       ])
       #expect(spec.keepInputOpen)
       let frame = try JSONDecoder().decode(ConversationFrame.self, from: #require(spec.stdin))
-      #expect(frame == ConversationFrame(turn: 1, message: "first 雪\nline"))
+      #expect(frame == ConversationFrame(
+        turn: 1, message: DenialRule.ahead(of: "first 雪\nline"),
+      ))
       await handle.cancel()
     }
     #expect(tokens.count == 2)

@@ -15,7 +15,7 @@ struct ObservesQuestionsAndMessagesTests {
   @Test func questions() async throws {
     var record = ToolsRig.record
     var journal = ConversationJournal()
-    journal.messages = ["hello\nstate: succeeded"]
+    journal.messages = [ConversationMessage(text: "hello\nstate: succeeded")]
     journal.questions = [QuestionExchange(number: 7, text: "Choose 雪?")]
     record.conversation = journal
     let source = FakeMonitor([[record]])
@@ -59,7 +59,7 @@ struct ObservesQuestionsAndMessagesTests {
   @Test func `unbounded watch does not duplicate`() async throws {
     var record = ToolsRig.record
     record.conversation = ConversationJournal()
-    record.conversation?.messages = ["one"]
+    record.conversation?.messages = [ConversationMessage(text: "one")]
     record.conversation?.questions = [QuestionExchange(number: 1, text: "answer")]
     var ended = record
     ended.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)

@@ -96,6 +96,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
           to: stream,
         )
         await saveContinuation()
+        await publishDenials()
         if stream == .stdout {
           await receiveResult(data)
         }
@@ -125,7 +126,23 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
       await append(data, to: stream)
     }
     await saveContinuation()
+    await publishDenials()
     return ending
+  }
+
+  /// A denial the stream reported becomes a message the caller can see without
+  /// reading the transcript. It is an observation, not a settlement fact: a
+  /// journal that will not take it — because the record has already ended —
+  /// changes nothing about how the dispatch settles.
+  func publishDenials() async {
+    let denials = capture.takeDenials()
+    guard !denials.isEmpty, let records else { return }
+    for denial in denials {
+      _ = try? await records.converse(
+        id,
+        .denied(tool: denial.tool, reason: denial.reason),
+      )
+    }
   }
 
   /// An exit code alone does not prove the worker ever held the task.
@@ -156,6 +173,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
       )
     }
     await saveContinuation()
+    await publishDenials()
     processEnded = true
     if driver?.processPerTurn == true, stopping == nil, ending?.state == .succeeded {
       if capture.continuation == nil {

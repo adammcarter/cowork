@@ -88,7 +88,7 @@ public actor MemoryToolDaemon: DaemonCalling {
     var journal = ConversationJournal()
     journal.turn = 3
     journal.phase = .awaiting
-    journal.messages = ["message"]
+    journal.messages = [ConversationMessage(text: "message")]
     journal.questions = [QuestionExchange(number: 1, text: "Which option?")]
     return .conversationStatus(ConversationView(
       journal: journal,

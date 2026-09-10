@@ -64,12 +64,22 @@ struct CleanupSaysRemovedAlreadyAbsentOrFailedTests {
     #expect(try await stage.records.read(stage.id)?.settlementFault == nil)
   }
 
-  @Test func `a dispatch with no standing prose has no cleanup word at all`() async throws {
-    let stage = try Stage()
+  @Test func `a row that carries no standing text has no cleanup word at all`() async throws {
+    let stage = try Stage(carries: false)
     let handle = try await stage.launch(prose: nil)
     await handle.cancel()
     _ = try await handle.settled()
     #expect(try await stage.records.read(stage.id)?.completion?.standingCleanup == nil)
+  }
+
+  @Test func `a carrier holding only cowork's rule is still removed and still says so`(
+  ) async throws {
+    let stage = try Stage()
+    let handle = try await stage.launch(prose: nil)
+    await handle.cancel()
+    _ = try await handle.settled()
+    #expect(try await stage.records.read(stage.id)?.completion?.standingCleanup == .removed)
+    #expect(!FileManager.default.fileExists(atPath: stage.carrier.path))
   }
 
   @Test func `the three words stay three distinct spellings in a record`() {
@@ -92,13 +102,15 @@ private extension CleanupSaysRemovedAlreadyAbsentOrFailedTests {
     let id = WaitStage.mint(seed: 11)
     private let launcher: Launcher
 
-    init() throws {
+    init(carries: Bool = true) throws {
       root = try TemporaryRoot()
       recordsRoot = root.url.appending(path: "records")
       records = FileRecordStore(root: recordsRoot)
       var row = LaunchStage.minimalRow()
-      row.standingFile = "{workspace}/standing.md"
-      row.standingArgs = ["--rules", "{standing_file}"]
+      if carries {
+        row.standingFile = "{workspace}/standing.md"
+        row.standingArgs = ["--rules", "{standing_file}"]
+      }
       launcher = Launcher(
         configuration: ScriptedConfiguration.oneRow(row),
         records: records,

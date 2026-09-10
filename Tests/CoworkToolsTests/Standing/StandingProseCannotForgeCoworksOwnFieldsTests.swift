@@ -37,7 +37,7 @@ struct StandingProseCannotForgeCoworksOwnFieldsTests {
     #expect(try Stage.nothingHolds(prose, in: ["list": ListAnswer.fields(
       records: [record], cursor: nil, refusals: [], filter: LedgerFilter(),
     )]))
-    #expect(stage.written == prose)
+    #expect(stage.written == DenialRule.ahead(of: prose))
     #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-standing-canary"))
   }
 }

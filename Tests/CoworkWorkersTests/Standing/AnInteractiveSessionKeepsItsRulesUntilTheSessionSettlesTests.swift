@@ -19,7 +19,7 @@ struct AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
     let input = try #require(handle as? any ConversationInput)
     try #require(await eventually { await stage.awaiting() })
     let onTurnOne = try stage.read()
-    #expect(onTurnOne == Stage.prose)
+    #expect(onTurnOne == DenialRule.ahead(of: Stage.prose))
     _ = try await stage.records.converse(stage.id, .reply(expected: 1, text: "second"))
     try await input.send(ConversationFrame(turn: 2, message: "second"))
     #expect(await eventually { await stage.spawner.specs.count == 2 })
@@ -31,7 +31,7 @@ struct AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
     }
     // The prose is still there after the second process was started.
     let onTurnTwo = try stage.read()
-    #expect(onTurnTwo == Stage.prose)
+    #expect(onTurnTwo == DenialRule.ahead(of: Stage.prose))
     try #require(await eventually { await stage.awaiting() })
     _ = try await stage.records.converse(stage.id, .finish(expected: 2))
     await input.closeInput()

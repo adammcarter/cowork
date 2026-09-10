@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory(prefix='cb-', dir='/tmp') as temporary:
     config = temp / 'config.toml'
     config.write_text('''schema = 1
 [cli.echo]
+approval = "auto"
 executable = "/bin/echo"
 args = ["{task}"]
 task_delivery = "argv"
@@ -82,7 +83,7 @@ verdict = "exit_code"
         assert waited['completed'] is True, waited
         output = call(parent, 'dispatch_output', dict(id=identifier, source='stdout'), 5)
         assert 'bytes' not in output, output
-        assert base64.b64decode(output['content']) == b'binary-echo-proof\n', output
+        assert base64.b64decode(output['content']).endswith(b'binary-echo-proof\n'), output
         status = call(parent, 'dispatch_status', dict(id=identifier), 6)
         assert status['state'] == 'succeeded' and status['completed'], status
         parent.stdin.close()

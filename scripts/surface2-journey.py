@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory(prefix='cs2-', dir='/tmp') as temporary:
     env.update(COWORK_CONFIG=str(config), COWORK_RECORDS=str(records))
     config.write_text('''schema = 1
 [cli.c]
+approval = "auto"
 executable = "/bin/sh"
 args = ["-c", "sleep 1; printf '%s\\n' '{\\\"type\\\":\\\"result\\\",\\\"result\\\":\\\"ok\\\",\\\"session_id\\\":\\\"handle\\\"}'", "{task}"]
 resume_args = ["-c", "sleep 1; printf '%s\\n' '{\\\"type\\\":\\\"result\\\",\\\"result\\\":\\\"ok\\\",\\\"session_id\\\":\\\"handle\\\"}'", "{resume}", "{task}"]
@@ -111,6 +112,7 @@ credential = "env:SURFACE2_TOKEN"
         elif mode=='warnings':
             config.write_text('''schema = 1
 [cli.valid]
+approval = "auto"
 executable = "/bin/sh"
 args = ["{task}"]
 task_delivery = "argv"
@@ -124,6 +126,7 @@ protocol = "stream_json"
 driver = "retained-stdin"
 args = []
 [cli.unknown]
+approval = "auto"
 executable = "/bin/sh"
 args = ["{task}"]
 task_delivery = "argv"
@@ -138,6 +141,7 @@ args = []
                 with config.open('a') as stream:
                     stream.write(f"""
 [cli.{driver}]
+approval = "auto"
 executable = "/bin/sh"
 args = []
 task_delivery = "stdin_raw"

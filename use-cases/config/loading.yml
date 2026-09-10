@@ -528,6 +528,52 @@ use_cases:
       - "A dispatch that cannot be given its rings under the commitment is refused before anything is spawned, naming retention."
       - "Capture is never silently reduced after launch: an admitted dispatch keeps the ring it was admitted for."
       - "A sealed dispatch stops spending the live commitment, so the next dispatch is admitted."
+
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.every_cli_row_declares_its_approval_posture
+    title: "Every CLI row declares the approval posture its args implement"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, security, approval]
+    actor: "Whoever writes the configuration"
+    intent: "Make the posture a row's flags actually implement a declared fact, so nothing bypasses approval by accident."
+    preconditions:
+      - "A configuration document with one or more [cli.<row>] tables."
+    trigger: "The configuration loads."
+    scenarios:
+      - id: config.loading.every_cli_row_declares_its_approval_posture.golden
+        kind: steps
+        steps:
+          - "Load rows declaring approval = auto, allow_list and bypass."
+      - id: config.loading.every_cli_row_declares_its_approval_posture.bad
+        kind: steps
+        steps:
+          - "A row with no approval key, and a row whose approval is outside the closed set, are each refused by their own full path."
+          - "A legacy document with no schema line and no approval key is refused by name and told what to add, never given a value."
+      - id: config.loading.every_cli_row_declares_its_approval_posture.edge
+        kind: steps
+        steps:
+          - "Several rows each miss the key: every one earns its own refusal."
+      - id: config.loading.every_cli_row_declares_its_approval_posture.stress
+        kind: steps
+        steps:
+          - "Repeated loads of the same document are deterministic."
+    observable_outcomes:
+      - "approval is a required key of every [cli.<row>], over the closed set auto, allow_list, bypass."
+      - "A row without it refuses to load, named by its full path, and no posture is invented for it."
+      - "Legacy translation refuses the missing key by name and says what to add."
     host_applicability:
       - host_surface: claude.cli
         supported: true

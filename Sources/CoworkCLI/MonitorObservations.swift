@@ -8,11 +8,8 @@ struct MonitorObservations {
 
   mutating func observe(_ record: Record, events: MonitorEvents) async throws -> Bool {
     guard let journal = record.conversation else { return false }
-    for text in journal.messages.dropFirst(messages[record.id] ?? 0) {
-      try await events.emit([
-        "event": "worker-message", "id": .string(record.id.value),
-        "level": "info", "text": .string(text),
-      ])
+    for message in journal.messages.dropFirst(messages[record.id] ?? 0) {
+      try await events.emit(Self.event(message, id: record.id))
     }
     messages[record.id] = journal.messages.count
     guard record.ending == nil, let question = journal.pending,
@@ -36,5 +33,24 @@ struct MonitorObservations {
       "call": .string(String(decoding: call.bytes(), as: UTF8.self)),
     ])
     return true
+  }
+
+  /// A denial is its own event, not a message with an unlucky prefix: somebody
+  /// watching a run wants to see the block, and a filter on `worker-message`
+  /// would bury it among everything else the worker chose to say.
+  private static func event(_ message: ConversationMessage, id: DispatchID) -> JSON {
+    switch message.kind {
+    case .note:
+      [
+        "event": "worker-message", "id": .string(id.value),
+        "level": "info", "text": .string(message.text),
+      ]
+    case .denied:
+      [
+        "event": "denied", "id": .string(id.value),
+        "level": "warn", "text": .string(message.text),
+        "tool": .string(message.tool ?? ""), "reason": .string(message.reason ?? ""),
+      ]
+    }
   }
 }

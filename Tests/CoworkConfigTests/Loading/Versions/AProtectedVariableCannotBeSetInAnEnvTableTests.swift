@@ -56,6 +56,7 @@ struct AProtectedVariableCannotBeSetInAnEnvTableTests {
       let document = try reader.read("""
       schema = 1
       [cli.c]
+      approval = "auto"
       executable = "/bin/c"
       args = ["{task}"]
       task_delivery = "argv"
@@ -118,6 +119,7 @@ private extension AProtectedVariableCannotBeSetInAnEnvTableTests {
       "executable": .string("/bin/c"),
       "args": .array([.string("{task}")]),
       "task_delivery": .string("argv"),
+      "approval": .string("auto"),
       "output": .string("raw"),
       "verdict": .string("exit_code"),
     ]

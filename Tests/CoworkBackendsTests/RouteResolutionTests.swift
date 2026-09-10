@@ -162,6 +162,7 @@ struct RouteResolutionTests {
     let doc = try TOMLDocumentReader().read("""
     schema = 1
     [cli.local]
+    approval = "auto"
     executable = "/bin/cat"
     args = []
     task_delivery = "stdin_raw"
@@ -302,6 +303,7 @@ private extension RouteResolutionTests {
       ),
       inheritedContinuationWitness: .proven,
       role: RoleProvenance(name: "role_review", origin: "/roles/review.role", digest: "sha256:ab"),
+      approval: .bypass,
     )
   }
 }

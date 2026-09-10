@@ -49,6 +49,7 @@ enum BackendsAnswer {
     fields["reachability-fault"] = row.reachabilityFault.map(JSON.string)
     fields["reachability-observed-at"] = row.reachabilityObservedAt.map(JSON.string)
     fields["credential-reference"] = row.credentialReference.map(JSON.string)
+    fields["approval"] = row.approval.map(JSON.string)
     return .object(fields)
   }
 }

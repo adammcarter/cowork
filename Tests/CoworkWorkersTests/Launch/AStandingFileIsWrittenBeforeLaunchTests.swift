@@ -19,7 +19,8 @@ struct AStandingFileIsWrittenBeforeLaunchTests {
     let handle = try await stage.launch(stage.request(
       workspace: "/private/var/w", standingText: "# Standing\nBe brief.",
     ))
-    #expect(stage.files.written(for: stage.id)[carrier] == "# Standing\nBe brief.")
+    #expect(stage.files.written(for: stage.id)[carrier]
+      == DenialRule.ahead(of: "# Standing\nBe brief."))
     #expect(!carrier.hasPrefix("/private/var/w"))
     let spec = try #require(await stage.spawner.specs.first)
     #expect(spec.arguments.contains(carrier))
@@ -53,27 +54,29 @@ struct AStandingFileIsWrittenBeforeLaunchTests {
       stage.request(workspace: root.url.path, standingText: text), as: "c",
     )
     _ = try await handle.settled()
-    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(text.utf8))
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes
+      == Data(DenialRule.ahead(of: text).utf8))
     #expect(!FileManager.default.fileExists(atPath: target.path))
   }
 
-  @Test func `empty standing text still writes the file, empty`() async throws {
+  @Test func `empty standing text leaves cowork's rule standing on its own`() async throws {
     var row = LaunchStage.minimalRow()
     row.standingFile = "{workspace}/s.md"
     row.standingArgs = ["--system", "{standing_file}"]
     let stage = LaunchStage(row: row)
     let carrier = stage.files.standingDirectory(for: stage.id) + "/s.md"
     _ = try await (stage.launch(stage.request(standingText: ""))).settled()
-    #expect(stage.files.written(for: stage.id)[carrier]?.isEmpty == true)
+    #expect(stage.files.written(for: stage.id)[carrier] == DenialRule.text)
   }
 
-  @Test func `no standing text means no file is written`() async throws {
+  @Test func `no caller prose still writes the carrier, holding cowork's rule`() async throws {
     var row = LaunchStage.minimalRow()
     row.standingFile = "{workspace}/s.md"
     row.standingArgs = ["--system", "{standing_file}"]
     let stage = LaunchStage(row: row)
+    let carrier = stage.files.standingDirectory(for: stage.id) + "/s.md"
     _ = try await (stage.launch(stage.request())).settled()
-    #expect(stage.files.written(for: stage.id).isEmpty)
+    #expect(stage.files.written(for: stage.id)[carrier] == DenialRule.text)
   }
 }
 

@@ -31,6 +31,9 @@ public struct LaunchRequest: RequestCopying, Sendable, Codable {
   public var inheritedIsolatedHome: IsolatedHomeLease?
   public var inheritedWorkspace: WorkspaceLease?
   public var conversation: ConversationMode?
+  /// What the dispatch itself asked for. Only `bypass` is ever stated: every
+  /// other posture is the row's to declare, not a caller's to choose.
+  public var approval: ApprovalPosture?
   public var id: DispatchID
   public var intent: String
   public var origin: Origin
@@ -71,9 +74,11 @@ public struct LaunchRequest: RequestCopying, Sendable, Codable {
     continuationAttempt: ContinuationAttempt? = nil,
     inheritedContinuationWitness: ContinuationWitness? = nil,
     role: RoleProvenance? = nil,
+    approval: ApprovalPosture? = nil,
   ) {
     self.continuationAttempt = continuationAttempt
     self.inheritedContinuationWitness = inheritedContinuationWitness
+    self.approval = approval
     self.requireProvenInheritance = requireProvenInheritance
     self.predecessorInheritanceProven = predecessorInheritanceProven
     self.workspaceSpecified = workspaceSpecified

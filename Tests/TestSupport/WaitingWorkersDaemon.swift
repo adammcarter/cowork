@@ -69,7 +69,7 @@ public extension ConversationView {
     var journal = ConversationJournal()
     journal.turn = 1
     journal.phase = .running
-    journal.messages = messages
+    journal.messages = messages.map { ConversationMessage(text: $0) }
     return ConversationView(
       journal: journal,
       unreadMessages: unread,

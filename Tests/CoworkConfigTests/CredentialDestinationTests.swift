@@ -8,6 +8,7 @@ struct CredentialDestinationTests {
   @Test func `distinct destination`() throws {
     let doc = try TOMLDocumentReader().read("""
     [cli.worker]
+    approval = "auto"
     executable = "/bin/cat"
     args = []
     task_delivery = "stdin_raw"
@@ -30,6 +31,7 @@ struct CredentialDestinationTests {
   func `invalid destination`(_ destination: String) throws {
     let doc = try TOMLDocumentReader().read("""
     [cli.worker]
+    approval = "auto"
     executable = "/bin/cat"
     args = []
     task_delivery = "stdin_raw"

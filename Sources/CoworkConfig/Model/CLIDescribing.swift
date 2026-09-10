@@ -20,6 +20,9 @@ public protocol CLIDescribing: Sendable {
   var timeoutSeconds: Int? { get }
   var attachment: Attachment? { get }
   var taskDelivery: TaskDelivery { get }
+  /// The posture this row's `args` implement. Declared by the row's author;
+  /// the loader refuses a row that leaves it unsaid.
+  var approval: ApprovalPosture { get }
   var standingFile: String? { get }
   var standingArgs: [String]? { get }
   var output: OutputMode { get }

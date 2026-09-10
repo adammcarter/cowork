@@ -6,8 +6,10 @@ enum StartSchema {
     family: .parent,
     description: """
     Launch work. Select model as backend/model; workspace is an absolute path, provisioned,
-    or null. Standing text requires row support. Returns cowork-next/2 status including id,
-    next-for and next; status-evidence may be unavailable immediately after admission.
+    or null. Standing text requires row support. approval takes only the word bypass; a row
+    declaring approval = bypass refuses every dispatch that omits it.
+    Returns cowork-next/2 status including id, next-for and next; status-evidence may be
+    unavailable immediately after admission.
     """,
     properties: [
       "task": ["type": "string"],
@@ -22,6 +24,7 @@ enum StartSchema {
       "effort": ["type": "string"],
       "tool_servers": ["type": "array"],
       "standing": ["type": "string"],
+      "approval": ["type": "string", "enum": ["bypass"]],
       "teardown": [
         "type": "object",
         "properties": [

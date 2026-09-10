@@ -10,6 +10,7 @@ struct LegacyTranslationTests {
   @Test func `legacy defaults`() throws {
     let document = try TOMLDocumentReader().read("""
     [cli.worker]
+    approval = "auto"
     executable = "/bin/cat"
     args = []
     task_delivery = "stdin_raw"
@@ -38,6 +39,7 @@ struct LegacyTranslationTests {
   func `unsupported by name`(_ key: String) throws {
     let doc = try TOMLDocumentReader().read("""
     [cli.worker]
+    approval = "auto"
     executable = "/bin/cat"
     args = []
     task_delivery = "stdin_raw"
@@ -58,6 +60,7 @@ struct LegacyTranslationTests {
     let doc = try TOMLDocumentReader().read("""
     \(explicit ? "schema = 1" : "")
     [cli.worker]
+    approval = "auto"
     executable = "/bin/cat"
     args = ["--legacy-session"]
     task_delivery = "stdin_raw"
@@ -78,6 +81,7 @@ struct LegacyTranslationTests {
   func `explicit session arguments win`(_ args: String) throws {
     let doc = try TOMLDocumentReader().read("""
     [cli.worker]
+    approval = "auto"
     executable = "/bin/cat"
     args = ["--legacy-session"]
     task_delivery = "stdin_raw"

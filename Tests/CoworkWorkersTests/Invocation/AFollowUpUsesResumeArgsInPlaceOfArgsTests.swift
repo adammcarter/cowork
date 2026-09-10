@@ -220,14 +220,20 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
 }
 
 private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
+  /// What the row is actually handed: a row that cannot carry standing text has
+  /// cowork's denial rule in front of the caller's brief.
+  static func handed(_ stage: OwnerLaunchStage) -> String {
+    stage.row.standingArgs == nil ? DenialRule.ahead(of: stage.task) : stage.task
+  }
+
   static func checkInput(_ stage: OwnerLaunchStage, turn: Int) throws {
     let input = try Data(contentsOf: stage.capture("stdin", turn: turn))
     if stage.name == "claude" {
       let object = try #require(JSONSerialization.jsonObject(with: input) as? [String: Any])
       let message = try #require(object["message"] as? [String: Any])
-      #expect(message["content"] as? String == stage.task)
+      #expect(message["content"] as? String == handed(stage))
     } else {
-      #expect(input == (stage.name == "codex" ? Data(stage.task.utf8) : Data()))
+      #expect(input == (stage.name == "codex" ? Data(handed(stage).utf8) : Data()))
     }
   }
 
@@ -251,7 +257,7 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
     _ stage: OwnerLaunchStage, turn: Int, resume: String?,
   ) -> [String] {
     let name = stage.name
-    let task = stage.task
+    let task = handed(stage)
     let workspace = stage.workspace
     let base: [String]
     let tail: [String]

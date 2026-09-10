@@ -78,7 +78,9 @@ struct ProviderLauncher: Launching {
           provider,
           model: model,
           task: request.invocation.task,
-          standing: request.standingText,
+          // The endpoint's system slot is where standing prose already goes,
+          // so cowork's own rule goes in front of it there too.
+          standing: DenialRule.ahead(of: request.standingText),
         )
         await write(outcome, of: request.id, settlement: settlement)
       } catch {

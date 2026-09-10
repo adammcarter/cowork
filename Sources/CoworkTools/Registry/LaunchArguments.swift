@@ -52,6 +52,7 @@ enum LaunchArguments {
       workspaceSpecified: arguments.values["workspace"] != nil,
       requireProvenInheritance: resume,
       role: role,
+      approval: approval(arguments),
     )
     try request.validateTags()
     return request
@@ -79,6 +80,16 @@ enum LaunchArguments {
           + "this is \(text.utf8.count)",
       )
     }
+  }
+
+  /// The one posture a caller may state. Everything else a row declares for
+  /// itself, so a dispatch asking for `auto` would be asking for nothing.
+  private static func approval(_ arguments: ReadArguments) throws -> ApprovalPosture? {
+    guard arguments.values["approval"] != nil else { return nil }
+    let word = try WriteArguments.choice(arguments, "approval", allowed: [
+      ApprovalPosture.bypass.rawValue,
+    ])
+    return ApprovalPosture(rawValue: word)
   }
 
   private static func workspace(_ arguments: ReadArguments, required: Bool) throws -> String? {

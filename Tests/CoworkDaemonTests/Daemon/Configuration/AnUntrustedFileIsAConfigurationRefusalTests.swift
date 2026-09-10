@@ -62,6 +62,7 @@ private extension AnUntrustedFileIsAConfigurationRefusalTests {
   static let valid = """
   schema = 1
   [cli.c]
+  approval = "auto"
   executable = "/bin/c"
   args = ["{task}"]
   task_delivery = "argv"

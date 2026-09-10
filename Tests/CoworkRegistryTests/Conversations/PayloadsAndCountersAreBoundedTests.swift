@@ -36,7 +36,7 @@ struct PayloadsAndCountersAreBoundedTests {
     try journal.apply(.ask(String(repeating: "x", count: 65536)))
     #expect(journal.pending?.text.utf8.count == 65536)
     var full = ConversationJournal()
-    full.messages = Array(repeating: "", count: 4096)
+    full.messages = Array(repeating: ConversationMessage(text: ""), count: 4096)
     #expect(throws: ConversationFailure.capacity) { try full.apply(.message("one too many")) }
   }
 }

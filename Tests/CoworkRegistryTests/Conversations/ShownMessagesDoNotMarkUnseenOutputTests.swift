@@ -22,6 +22,23 @@ struct ShownMessagesDoNotMarkUnseenOutputTests {
     #expect(try await conversations(records: stage.records).view(id).unreadMessages == 2)
   }
 
+  @Test func `a denial counts as an unread message like anything else the worker said`(
+  ) async throws {
+    let stage = WaitStage()
+    let id = await stage.started()
+    let service = conversations(records: stage.records)
+    _ = try await service.perform(.message("first"), for: id)
+    _ = try await service.perform(
+      .denied(tool: "Bash", reason: "policy: this sandbox forbids Bash"), for: id,
+    )
+    #expect(try await service.view(id).unreadMessages == 2)
+    let journal = try await service.view(id).journal
+    #expect(journal.messages.last?.kind == .denied)
+    #expect(journal.messages.last?.tool == "Bash")
+    try await service.showedTheCaller(id, count: 2)
+    #expect(try await service.view(id).unreadMessages == 0)
+  }
+
   @Test func `independent callers have independent read marks`() async throws {
     let stage = WaitStage()
     let id = await stage.started()

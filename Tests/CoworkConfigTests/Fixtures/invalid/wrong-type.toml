@@ -1,5 +1,6 @@
 schema = 1
 [cli.c]
+approval = "auto"
 executable = "/bin/c"
 args = "not a list"
 task_delivery = "argv"

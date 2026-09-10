@@ -10,15 +10,17 @@ import TestSupport
 
 @Suite("daemon.configuration.configured_retention_trims_real_worker_output")
 struct ConfiguredRetentionTrimsRealWorkerOutputTests {
+  /// A worker now prints cowork's denial rule ahead of the brief, so a ceiling
+  /// meant to sit ABOVE the whole output is spelled as one; `nil` keeps it all.
   @Test(arguments: [
     ("live_bytes_per_source = 0", 0),
     ("live_bytes_per_source = 4", 4),
-    ("live_bytes_per_source = 64", 10),
+    ("live_bytes_per_source = 4096", nil),
     ("live_bytes_total = 4", 4),
-    ("", 10),
-  ])
+    ("", nil),
+  ] as [(String, Int?)])
   func `startup retention trims a real workers output on disk`(
-    setting: String, kept: Int,
+    setting: String, ceiling: Int?,
   ) async throws {
     let root = try TemporaryRoot()
     let stage = try DaemonStage(at: root.configuration)
@@ -40,8 +42,10 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
     await stage.signals.deliverStop()
     #expect(await running.value == .stopped)
     let captured = try await output.read(.stdout, of: DaemonStage.id(1))
-    #expect(captured.bytes == Data("0123456789".utf8.suffix(kept)))
-    #expect(captured.droppedBytes == 10 - kept)
+    let printed = DenialRule.ahead(of: "0123456789").utf8
+    let kept = ceiling ?? printed.count
+    #expect(captured.bytes == Data(printed.suffix(kept)))
+    #expect(captured.droppedBytes == printed.count - kept)
     #expect(try await records.read(DaemonStage.id(1))?.state == .succeeded)
     let file = recordsRoot.appending(path: "dispatches/\(DaemonStage.id(1).value)/stdout.log")
     #expect(try Data(contentsOf: file).count == kept)
@@ -97,6 +101,7 @@ private extension ConfiguredRetentionTrimsRealWorkerOutputTests {
     try """
     schema = 1
     [cli.c]
+    approval = "auto"
     executable = "/usr/bin/printf"
     args = ["{task}"]
     task_delivery = "argv"

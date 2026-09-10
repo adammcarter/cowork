@@ -108,8 +108,9 @@ private extension OwnerLaunchStage {
         + Self.quote(capture("carrier", turn: turn).path) + " || exit 71\n"
     }
     if let standing = standingCarrier(turn: turn) {
+      // Cowork's own denial rule stands in front of the caller's prose.
       program += "test \"$(/bin/cat " + Self.quote(standing)
-        + ")\" = " + Self.quote("standing 雪") + " || exit 72\n"
+        + ")\" = " + Self.quote(DenialRule.ahead(of: "standing 雪")) + " || exit 72\n"
       // Nothing of the caller's prose may be anywhere under the workspace.
       program += "! /usr/bin/grep -rqlF " + Self.quote("standing 雪") + " "
         + Self.quote(workspace) + " || exit 73\n"

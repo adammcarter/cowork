@@ -40,7 +40,8 @@ struct TheFileIsRereadForEverySessionTests {
         await (try? output.read(.stdout, of: DaemonStage.id(number)))?.sealed == true
       })
       #expect(try await records.read(DaemonStage.id(number))?.state == .succeeded)
-      let expected = number == 1 ? "before:prompt" : "after:prompt"
+      let brief = DenialRule.ahead(of: "prompt")
+      let expected = (number == 1 ? "before:" : "after:") + brief
       #expect(try await output.read(.stdout, of: DaemonStage.id(number))
         .bytes == Data(expected.utf8))
       let edit = number == 1 ? before
@@ -57,7 +58,7 @@ struct TheFileIsRereadForEverySessionTests {
       await (try? output.read(.stdout, of: DaemonStage.id(4)))?.sealed == true
     })
     #expect(try await output.read(.stdout, of: DaemonStage.id(4))
-      .bytes == Data("before:prompt".utf8))
+      .bytes == Data(("before:" + DenialRule.ahead(of: "prompt")).utf8))
     try await Self.checkSnapshots(sessions, records: records)
     await stage.signals.deliverStop()
     #expect(await running.value == .stopped)
@@ -226,6 +227,7 @@ private extension TheFileIsRereadForEverySessionTests {
   schema = 1
 
   [cli.before]
+  approval = "auto"
   executable = "/bin/c"
   args = ["-p", "{task}"]
   task_delivery = "argv"

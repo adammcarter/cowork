@@ -33,7 +33,8 @@ struct InteractiveRequiresASelectedDriverTests {
     row.session = Session(protocolName: .streamJSON, args: ["session-only"])
     let stage = LaunchStage(row: row)
     _ = try await stage.launch().settled()
-    #expect(await stage.spawner.specs.first?.arguments == ["-p", "do the thing"])
+    #expect(await stage.spawner.specs.first?.arguments
+      == ["-p", DenialRule.ahead(of: "do the thing")])
   }
 }
 

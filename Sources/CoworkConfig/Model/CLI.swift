@@ -23,6 +23,9 @@ public struct CLI: CLIDescribing {
   public var timeoutSeconds: Int?
   public var attachment: Attachment?
   public var taskDelivery: TaskDelivery
+  /// The safe posture until a loaded row says otherwise. Configuration must
+  /// declare it; a row built in code can never reach `bypass` by omission.
+  public var approval: ApprovalPosture = .auto
   public var standingFile: String?
   public var standingArgs: [String]?
   public var output: OutputMode

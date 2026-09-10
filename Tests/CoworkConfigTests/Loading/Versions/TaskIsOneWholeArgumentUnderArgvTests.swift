@@ -25,6 +25,7 @@ struct TaskIsOneWholeArgumentUnderArgvTests {
   @Test func `stdin delivery does not need {task} in args`() {
     let document = Self.document(cli: Self.row([
       "args": .array([.string("-p")]), "task_delivery": .string("stdin_raw"),
+      "approval": .string("auto"),
     ]))
     #expect(loader.load(document).refusals.isEmpty)
   }
@@ -39,6 +40,7 @@ private extension TaskIsOneWholeArgumentUnderArgvTests {
       "executable": .string("/bin/c"),
       "args": .array([.string("{task}")]),
       "task_delivery": .string("argv"),
+      "approval": .string("auto"),
       "output": .string("raw"),
       "verdict": .string("exit_code"),
     ]

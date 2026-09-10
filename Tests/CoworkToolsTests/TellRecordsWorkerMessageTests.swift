@@ -54,7 +54,7 @@ struct TellRecordsWorkerMessageTests {
     ])
     .value["isError"] == false)
     #expect(try await rig.stage.records.read(ToolsRig.record.id)?.conversation?
-      .messages == ["info: Progress"])
+      .messages == [ConversationMessage(text: "info: Progress")])
     await rig.close()
   }
 

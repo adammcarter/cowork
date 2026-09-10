@@ -74,6 +74,11 @@ enum StatusProjection {
       fields["workspace-semantics"] = "cwd_only"
     }
     fields["current-fingerprint"] = .string(facts.backendFingerprint)
+    // Two separate facts: what the row said it does, and what this dispatch
+    // asked for. Collapsing them would hide which of the two consented.
+    fields["approval-declared"] = facts.approvalDeclared.map(JSON.string) ?? .null
+    fields["approval-requested"] = facts.approvalRequested.map(JSON.string) ?? .null
+    fields["standing-rule"] = facts.standingRule.map(JSON.string) ?? .null
     if let role = facts.role {
       fields["role"] = .string(role.name)
       fields["role-origin"] = role.origin.map(JSON.string) ?? .null

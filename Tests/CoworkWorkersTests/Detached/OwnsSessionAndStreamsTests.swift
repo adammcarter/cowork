@@ -17,7 +17,7 @@ struct OwnsSessionAndStreamsTests {
     #expect(FileManager.default.fileExists(atPath: stage.stream("stdout").path))
     #expect(try await handle.settled().state == .succeeded)
     #expect(try await stage.output.read(.stdout, of: stage.id)
-      .bytes == Data("task 雪\n$(not code)".utf8))
+      .bytes == Data(DenialRule.ahead(of: "task 雪\n$(not code)").utf8))
     #expect(try await stage.output.read(.stderr, of: stage.id).bytes == Data("err".utf8))
   }
 

@@ -29,6 +29,7 @@ private extension EveryLoaderFaultIsReportedTogetherTests {
       "executable": .string("/bin/c"),
       "args": .array([.string("{task}")]),
       "task_delivery": .string("argv"),
+      "approval": .string("auto"),
       "output": .string("raw"),
       "verdict": .string("exit_code"),
     ]

@@ -10,8 +10,6 @@ public extension LaunchRequest {
     endpoint: Bool = false,
   ) throws -> Record {
     try validateChoices(in: configuration, row: endpoint ? "" : backend)
-    let digest = try fingerprints.fingerprint(backend, in: configuration)
-    let snapshot = try fingerprints.snapshot(backend, in: configuration)
     let request = self
     var record = Record(
       id: request.id,
@@ -26,7 +24,33 @@ public extension LaunchRequest {
     record.outputRule = endpoint ? nil : configuration.clis[backend]?.output.rawValue
     record.predecessorInheritanceProven = request.predecessorInheritanceProven
     record.tags = request.tags ?? []
-    record.launchFacts = LaunchFacts(
+    record.launchFacts = try launchFacts(
+      backend: backend,
+      configuration: configuration,
+      fingerprints: fingerprints,
+      endpoint: endpoint,
+    )
+    if request.conversation == .streamJSON {
+      var journal = ConversationJournal()
+      journal.turn = 1
+      journal.phase = .running
+      record.conversation = journal
+    }
+    return record
+  }
+
+  /// Everything frozen at admission that a later reader may need with nothing
+  /// but the file in hand.
+  private func launchFacts(
+    backend: String,
+    configuration: any ConfigurationDescribing,
+    fingerprints: any BackendFingerprinting,
+    endpoint: Bool,
+  ) throws -> LaunchFacts {
+    let digest = try fingerprints.fingerprint(backend, in: configuration)
+    let snapshot = try fingerprints.snapshot(backend, in: configuration)
+    let request = self
+    return LaunchFacts(
       model: request.invocation.model,
       effort: request.invocation.effort,
       workspace: request.invocation.workspace,
@@ -48,13 +72,10 @@ public extension LaunchRequest {
       continuationAttempt: request.continuationAttempt,
       continuationWitness: request.inheritedContinuationWitness ?? .proven,
       role: request.role,
+      approvalDeclared: endpoint ? nil : configuration.clis[backend]?.approval.rawValue,
+      approvalRequested: request.approval?.rawValue,
+      standingRule: endpoint ? nil : configuration.clis[backend]
+        .map { StandingRule.of($0).rawValue },
     )
-    if request.conversation == .streamJSON {
-      var journal = ConversationJournal()
-      journal.turn = 1
-      journal.phase = .running
-      record.conversation = journal
-    }
-    return record
   }
 }

@@ -49,3 +49,39 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: tools.backends.backends_report_the_declared_approval_posture
+    title: "backend_list says which approval posture each CLI row declared"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, security, approval]
+    actor: "An orchestrator choosing a backend"
+    intent: "See, before dispatching, which rows run under approval and which bypass it."
+    preconditions:
+      - "A loaded configuration with CLI rows of differing approval postures, and a provider row."
+    trigger: "backend_list is called, with and without a backend filter."
+    scenarios:
+      - id: tools.backends.backends_report_the_declared_approval_posture.golden
+        kind: steps
+        steps:
+          - "List every backend and read the approval field of each CLI row."
+      - id: tools.backends.backends_report_the_declared_approval_posture.edge
+        kind: steps
+        steps:
+          - "A provider row has no CLI approval declaration and reports null rather than a guess."
+    observable_outcomes:
+      - "Each CLI entry carries approval with the exact word the row declared."
+      - "A provider entry's approval is null; no posture is invented for an endpoint."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

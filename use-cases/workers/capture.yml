@@ -1,0 +1,61 @@
+schema_version: 1
+feature:
+  id: workers.capture
+  name: "Reading what the worker said"
+  summary: >-
+    Cowork reads a worker's own stream and records what it said. A permission or
+    approval the tool reported as denied becomes a message the caller can see;
+    nothing about a denial is ever inferred from an exit status.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: workers.capture.a_reported_denial_becomes_a_worker_message
+    title: "A denial the CLI reported in its stream becomes a worker message of kind denied"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, security, approval]
+    actor: "An orchestrator who is not watching the worker's transcript"
+    intent: "Find out that a worker was blocked, and by what, without reading its output."
+    preconditions:
+      - "A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation."
+    trigger: "The worker's stream reports a permission denial."
+    scenarios:
+      - id: workers.capture.a_reported_denial_becomes_a_worker_message.golden
+        kind: steps
+        steps:
+          - "Feed a claude stream-json run whose result message carries permission_denials."
+          - "Feed a denied tool_result frame carrying is_error and the refusal text."
+          - "Feed a codex item whose command failed on sandbox or approval."
+      - id: workers.capture.a_reported_denial_becomes_a_worker_message.bad
+        kind: steps
+        steps:
+          - "A worker that exits non-zero having reported no denial produces no denial message."
+          - "A tool_result carrying is_error for an ordinary failure is not a denial."
+      - id: workers.capture.a_reported_denial_becomes_a_worker_message.edge
+        kind: steps
+        steps:
+          - "The same denial named by both a tool_result and the result array is recorded once."
+          - "A denial with no reason text still records its tool."
+      - id: workers.capture.a_reported_denial_becomes_a_worker_message.stress
+        kind: steps
+        steps:
+          - "Many denials in one stream are all recorded, in order."
+    observable_outcomes:
+      - "Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave."
+      - "The denial counts towards unread messages on dispatch_wait and dispatch_status, and is rendered in messages."
+      - "No exit status, on its own, ever produces a denial message."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

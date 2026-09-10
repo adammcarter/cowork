@@ -57,6 +57,13 @@ struct WorkerCapture: Sendable {
     parser?.boundaries ?? 0
   }
 
+  /// What the stream has said it was refused since the last ask. Empty for a
+  /// row cowork was never told to parse: an unparsed stream is not evidence of
+  /// no denial, and cowork does not invent one from the exit status.
+  mutating func takeDenials() -> [StreamDenial] {
+    parser?.takeDenials() ?? []
+  }
+
   var continuation: String? {
     guard let value = parser?.continuation else { return nil }
     // A credential echoed as a continuation is not a usable public handle.

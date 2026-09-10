@@ -31,6 +31,7 @@ enum LegacyTranslation {
       "stop_reason",
     ]
     var found: [Refusal] = []
+    let translatable = document["schema"] == nil || document["schema"] == .integer(1)
     for (name, value) in (document["cli"]?.table ?? [:]).sorted(by: { $0.key < $1.key }) {
       guard let row = value.table else { continue }
       if let destination = row["credential_env"] {
@@ -53,6 +54,19 @@ enum LegacyTranslation {
       }
       if row["verdict"]?.string == "stop_reason" {
         found.append(.unsupported(at: "cli.\(name).verdict.stop_reason"))
+      }
+      // Output and verdict have one obvious legacy meaning and are filled in.
+      // The approval posture has none: only the row's author knows what its
+      // flags buy, so a legacy row is told what to add rather than given one.
+      //
+      // Only for a document this translation would actually touch: a file
+      // naming a version cowork does not know is refused by its version, and a
+      // missing key in it is a fact about a schema nobody here can read.
+      if translatable, row["approval"] == nil {
+        found.append(.mustDeclare(
+          at: "cli.\(name).approval",
+          allowed: ApprovalPosture.allCases.map(\.rawValue),
+        ))
       }
     }
     return found

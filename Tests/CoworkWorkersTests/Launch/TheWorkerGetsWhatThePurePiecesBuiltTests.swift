@@ -24,7 +24,8 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
     _ = try await (stage.launch(request)).settled()
     let spec = try #require(await stage.spawner.specs.first)
     #expect(spec.executable == "/bin/c")
-    #expect(spec.arguments == ["-p", "line\nbreak $(x)", "--model", "opus"])
+    #expect(spec.arguments
+      == ["-p", DenialRule.ahead(of: "line\nbreak $(x)"), "--model", "opus"])
     #expect(spec.environment == [
       "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "QUIET": "1", "AGENT": "opus", "C_KEY": "k",
     ])
@@ -40,7 +41,7 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
     _ = try await (stage.launch(stage.request(task: "the task"))).settled()
     let spec = try #require(await stage.spawner.specs.first)
     #expect(spec.arguments == ["-p"])
-    #expect(spec.stdin == Data("the task".utf8))
+    #expect(spec.stdin == Data(DenialRule.ahead(of: "the task").utf8))
   }
 
   @Test func `on a real process the recording harness confirms the same`() async throws {
@@ -74,7 +75,7 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
     let ending = try await (launcher.launch(request, as: "c")).settled()
     #expect(ending.state == .succeeded)
     let recording = try harness.recording()
-    #expect(recording.arguments == ["-p", "λ 🙂"])
+    #expect(recording.arguments == ["-p", DenialRule.ahead(of: "λ 🙂")])
     #expect(recording.environment["FROM_ROW"] == "yes")
     #expect(recording.environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin")
   }

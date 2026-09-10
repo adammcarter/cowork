@@ -92,7 +92,8 @@ struct ContinuationLaunchesANewDispatchTests {
     )
     let handle = try await launcher.launch(prepared.request, as: prepared.row)
     #expect(try await handle.settled().state == .succeeded)
-    #expect(try await output.read(.stdout, of: prepared.request.id).bytes == Data(task.utf8))
+    #expect(try await output.read(.stdout, of: prepared.request.id).bytes
+      == Data(DenialRule.ahead(of: task).utf8))
   }
 
   @Test func `fresh launch request`() async throws {
@@ -153,7 +154,7 @@ private extension ContinuationLaunchesANewDispatchTests {
     task=$(/bin/cat)
     if [ "$1" = resume ]; then
       [ -f "$CODEX_HOME/rollout" ] || { echo 'no rollout found' >&2; exit 42; }
-      if [ "$task" = retain ]; then echo '{"thread_id":"thread-one"}'; fi
+      case "$task" in *retain) echo '{"thread_id":"thread-one"}';; esac
     else
       echo rollout > "$CODEX_HOME/rollout"
       echo '{"thread_id":"thread-one"}'

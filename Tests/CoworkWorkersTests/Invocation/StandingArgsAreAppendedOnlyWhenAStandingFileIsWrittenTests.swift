@@ -28,19 +28,31 @@ struct StandingArgsAreAppendedOnlyWhenAStandingFileIsWrittenTests {
     ])
   }
 
-  @Test func `without standing text no standing args are appended and no path is carried`() throws {
-    let line = try InvocationBuilder().build(row(), for: InvocationRequest(task: "t"))
+  @Test func `with no caller prose the carrier is still named, because cowork writes one`(
+  ) throws {
+    let line = try InvocationBuilder().build(
+      row(), for: InvocationRequest(task: "t", standingDirectory: "/records/standing/d"),
+    )
+    #expect(line.standingFile == "/records/standing/d/.cowork-standing.md")
+    #expect(line.arguments.last == "/records/standing/d/.cowork-standing.md")
+  }
+
+  @Test func `a row that cannot carry standing text is never told to read one`() throws {
+    let line = try InvocationBuilder().build(
+      LaunchStage.minimalRow(),
+      for: InvocationRequest(task: "t", standingDirectory: "/records/standing/d"),
+    )
     #expect(line.standingFile == nil)
     #expect(line.arguments == ["-p", "t"])
   }
 
-  @Test func `the launcher asks for the standing file only when it has text to write`(
-  ) async throws {
+  @Test func `the launcher writes the file it tells the program to read`() async throws {
     let stage = LaunchStage(row: row())
     _ = try await (stage.launch(stage.request())).settled()
     let spec = try #require(await stage.spawner.specs.first)
-    #expect(spec.arguments == ["-p", "do the thing"])
-    #expect(stage.files.written(for: stage.id).isEmpty)
+    let carrier = stage.files.standingDirectory(for: stage.id) + "/.cowork-standing.md"
+    #expect(spec.arguments == ["-p", "do the thing", "--append-system-prompt-file", carrier])
+    #expect(stage.files.written(for: stage.id)[carrier] != nil)
   }
 }
 

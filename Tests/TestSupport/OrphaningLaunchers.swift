@@ -30,10 +30,13 @@ public actor OrphaningLaunchers: LauncherMaking, Launching, ProcessSpawning {
     _ request: LaunchRequest,
     as row: String,
   ) async throws(LaunchRefusal) -> any LaunchHandle {
+    // The duration is this fixture's own argument, not the worker's brief:
+    // cowork puts its denial rule in front of a task, and a sleep whose only
+    // argument was the task would be handed prose instead of a number.
     let cli = CLI(
-      executable: script == nil ? "/bin/sleep" : "/bin/sh",
-      args: script.map { ["-c", $0] } ?? ["{task}"],
-      taskDelivery: .argv,
+      executable: "/bin/sh",
+      args: script.map { ["-c", $0] } ?? ["-c", "exec sleep \(request.invocation.task)"],
+      taskDelivery: .stdinRaw,
       output: .raw,
       verdict: .exitCode,
     )
