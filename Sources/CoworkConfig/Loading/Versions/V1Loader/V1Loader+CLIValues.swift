@@ -11,6 +11,7 @@ extension V1Loader {
       output: OutputMode(rawValue: row["output"]?.string ?? "") ?? .raw,
       verdict: VerdictRule(rawValue: row["verdict"]?.string ?? "") ?? .exitCode,
     )
+    cli.approval = ApprovalPosture(rawValue: row["approval"]?.string ?? "") ?? .auto
     cli.modelArgs = row["model_args"]?.strings
     cli.effortArgs = row["effort_args"]?.strings
     cli.workspaceArgs = row["workspace_args"]?.strings

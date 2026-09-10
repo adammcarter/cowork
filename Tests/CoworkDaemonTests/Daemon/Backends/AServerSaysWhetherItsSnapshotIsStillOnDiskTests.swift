@@ -85,6 +85,7 @@ private extension AServerSaysWhetherItsSnapshotIsStillOnDiskTests {
   task_delivery = "argv"
   output = "raw"
   verdict = "exit_code"
+  approval = "auto"
 
   """
 

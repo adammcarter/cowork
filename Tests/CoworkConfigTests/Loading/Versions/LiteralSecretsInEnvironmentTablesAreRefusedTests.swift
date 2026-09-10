@@ -57,6 +57,7 @@ private extension LiteralSecretsInEnvironmentTablesAreRefusedTests {
       row["executable"] = .string("/bin/tool")
       row["args"] = .array([.string("{task}")])
       row["task_delivery"] = .string("argv")
+      row["approval"] = .string("auto")
       row["output"] = .string("raw")
       row["verdict"] = .string("exit_code")
     }

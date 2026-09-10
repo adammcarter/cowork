@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory(prefix='cd-', dir='/tmp') as temporary:
     config = temp / 'config.toml'
     config.write_text('''schema = 1
 [cli.echo]
+approval = "auto"
 executable = "/bin/sh"
 args = ["-c", "/bin/sleep 3; printf survived; printf errors >&2"]
 task_delivery = "stdin_raw"

@@ -7,6 +7,8 @@ protocol StreamParsing: Sendable {
   var continuation: String? { get }
   var answer: String? { get }
   var diagnostics: [String] { get }
+  /// Denials reported since the last drain, in the order the stream said them.
+  mutating func takeDenials() -> [StreamDenial]
   mutating func consume(_ bytes: Data)
   mutating func finish()
 }

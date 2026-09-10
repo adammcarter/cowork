@@ -1,7 +1,7 @@
 /// Durable exchange facts; caller read marks and live input ownership are deliberately absent.
 public struct ConversationJournal: Codable, Equatable, Sendable {
   public var questions: [QuestionExchange] = []
-  public var messages: [String] = []
+  public var messages: [ConversationMessage] = []
   public var turn = 0
   public var phase: ConversationPhase = .idle
   public var inputFailed = false
@@ -21,7 +21,10 @@ public struct ConversationJournal: Codable, Equatable, Sendable {
     case let .answer(number, text): try answer(number, text)
     case let .message(text):
       guard messages.count < 4096 else { throw .capacity }
-      messages.append(text)
+      messages.append(ConversationMessage(text: text))
+    case let .denied(tool, reason):
+      guard messages.count < 4096 else { throw .capacity }
+      messages.append(.denial(tool: tool, reason: reason))
     case .inputFailed: inputFailed = true
     default: try applyTurn(command)
     }

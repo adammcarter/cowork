@@ -16,6 +16,7 @@ kind     = "anthropic"
 base_url = "https://api.anthropic.com"
 
 [cli.c]
+approval = "auto"
 executable         = "~/.local/bin/c"
 args               = ["-p", "{task}", "--flag"]
 model_args         = ["--model", "{model}"]
@@ -57,6 +58,7 @@ mcp_env_args       = ["--env", "{mcp_env_key}={mcp_env_value}"]
   total_seconds      = 3600
 
 [cli.f]
+approval = "auto"
 executable      = "/opt/f"
 args            = ["run", "{task}"]
 task_delivery   = "argv"

@@ -253,6 +253,7 @@ extension Daemon {
       standingReason: StandingWiring.reason(row),
       declaredServers: source.servers.keys.sorted(),
       warnings: sessionWarnings(row),
+      approval: row.approval.rawValue,
     )
   }
 }

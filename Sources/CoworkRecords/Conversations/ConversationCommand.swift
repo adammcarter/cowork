@@ -3,6 +3,9 @@ public enum ConversationCommand: Codable, Equatable, Sendable {
   case ask(String)
   case answer(number: Int, text: String)
   case message(String)
+  /// A denial the worker's own stream reported: which tool, and why. Never
+  /// composed from an exit status.
+  case denied(tool: String, reason: String)
   case inputFailed
   case begin
   case awaitTurn(Int)
@@ -12,6 +15,9 @@ public enum ConversationCommand: Codable, Equatable, Sendable {
   public func validate() throws(ConversationFailure) {
     switch self {
     case let .ask(text), let .message(text): try Self.text(text)
+    case let .denied(tool, reason):
+      try Self.text(tool)
+      try Self.text(reason)
     case let .answer(number, text), let .reply(number, text):
       try Self.number(number)
       try Self.text(text)

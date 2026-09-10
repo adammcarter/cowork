@@ -22,13 +22,13 @@ struct TheCarrierPathIsClaimedByOneDispatchAndNeverSharedTests {
     // A is still running while B exists: this is the finding itself.
     let aFirst = try stage.read(first)
     let bFirst = try stage.read(second)
-    #expect(aFirst == "rules for A")
-    #expect(bFirst == "rules for B")
+    #expect(aFirst == DenialRule.ahead(of: "rules for A"))
+    #expect(bFirst == DenialRule.ahead(of: "rules for B"))
 
     await beside.cancel()
     _ = try await beside.settled()
     let aAgain = try stage.read(first)
-    #expect(aAgain == "rules for A")
+    #expect(aAgain == DenialRule.ahead(of: "rules for A"))
     #expect(!FileManager.default.fileExists(atPath: stage.carrier(second).path))
     await running.cancel()
     _ = try await running.settled()
@@ -54,7 +54,7 @@ struct TheCarrierPathIsClaimedByOneDispatchAndNeverSharedTests {
     #expect(Set(ids.map { stage.carrier($0).path }).count == ids.count)
     for id in ids {
       let prose = try stage.read(id)
-      #expect(prose == "rules " + id.value)
+      #expect(prose == DenialRule.ahead(of: "rules " + id.value))
     }
     for (_, handle) in handles {
       await handle.cancel()

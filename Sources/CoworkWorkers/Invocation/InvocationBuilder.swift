@@ -39,7 +39,10 @@ public struct InvocationBuilder: InvocationBuilding {
     // A granted workspace the row cannot name in args is where the process starts.
     let workingDirectory = (row.workspaceArgs == nil ? request.workspace : nil)
       ?? request.fallbackWorkingDirectory
-    let standingFile = try request.hasStandingText
+    // The carrier exists for every dispatch on a row that can carry one: cowork
+    // has its own line to put in front of the caller's, and there may be no
+    // caller prose at all.
+    let standingFile = try StandingRule.of(row) == .carrier
       ? standing(row, request, &values, &arguments) : nil
     arguments = filler.fill(arguments, with: values)
     continuationArguments = filler.fill(continuationArguments, with: values)

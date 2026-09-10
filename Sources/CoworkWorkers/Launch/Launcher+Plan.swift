@@ -12,12 +12,7 @@ extension Launcher {
   ) async throws(LaunchRefusal) -> LaunchPlan {
     try demandAnAbsoluteImage(row)
     try demandTheAdmittedImage(row)
-    // The carrier's directory is cowork's own, decided once and carried on the
-    // request, so every later turn of a session resolves the same path.
-    let carrier = files.standingDirectory(for: request.id)
-    let request = request.updating {
-      $0.invocation = $0.invocation.updating { $0.standingDirectory = carrier }
-    }
+    let request = addressed(request, to: row)
     let values = tokens(request)
 
     let servers: ToolServerHandover
@@ -93,6 +88,28 @@ extension Launcher {
     }
   }
 
+  /// What this row is actually handed, as distinct from what the caller asked
+  /// for.
+  ///
+  /// The carrier's directory is cowork's own, decided once here and carried on
+  /// the request, so every later turn of a session resolves the same path. And
+  /// a row that cannot carry standing text still has to hear cowork's denial
+  /// rule, so it goes in front of the task instead — the record keeps the
+  /// caller's brief as the caller wrote it, and this is the copy the worker
+  /// gets. An empty task stays empty, and is refused as it always was.
+  func addressed(_ request: LaunchRequest, to row: any CLIDescribing) -> LaunchRequest {
+    let carrier = files.standingDirectory(for: request.id)
+    let rule = StandingRule.of(row)
+    return request.updating {
+      $0.invocation = $0.invocation.updating {
+        $0.standingDirectory = carrier
+        if rule == .task, !$0.task.isEmpty {
+          $0.task = DenialRule.ahead(of: $0.task)
+        }
+      }
+    }
+  }
+
   func tokens(_ request: LaunchRequest) -> TokenValues {
     var values = TokenValues()
     values[.model] = request.invocation.model
@@ -157,13 +174,16 @@ extension Launcher {
     )
   }
 
+  /// The carrier holds cowork's rule and then the caller's prose. It is written
+  /// for every dispatch on a row that can carry one, prose or no prose: the
+  /// rule is cowork's to state, not the caller's to supply.
   private func standingNotes(_ invocation: Invocation, request: LaunchRequest)
     async throws(LaunchRefusal) -> [String]
   {
     var carrierNotes: [String] = []
-    if let standing = invocation.standingFile, let text = request.standingText {
+    if let standing = invocation.standingFile {
       do { try await files.write(
-        text,
+        DenialRule.ahead(of: request.standingText),
         to: standing,
         for: request.id,
         role: .standing,

@@ -35,7 +35,7 @@ use_cases:
         steps:
           - "Launch the same prose with no workspace at all; a nested template name; a Unicode name."
     observable_outcomes:
-      - "The carrier is at <records>/standing/<dispatch-id>/<name>, and its bytes are the caller's prose."
+      - "The carrier is at <records>/standing/<dispatch-id>/<name>, holding cowork's denial rule and then the caller's prose."
       - "Not one file is written anywhere under the granted workspace, whatever its name."
       - "The absolute carrier path is the argument that follows the row's standing flag in the spawned argv."
       - "The carrier's directory is 0700 and the carrier is 0600."
@@ -75,7 +75,7 @@ use_cases:
           - "Eight dispatches on one row, at once."
     observable_outcomes:
       - "The two carriers are different absolute paths, each under its own dispatch's standing directory."
-      - "A's carrier still holds A's prose byte for byte after B has been launched."
+      - "A's carrier still holds A's own prose byte for byte after B has been launched."
       - "Each settlement removes only its own carrier; the other survives untouched."
       - "Every dispatch in the stress arm gets a distinct carrier path holding its own prose."
     host_applicability:
@@ -116,7 +116,7 @@ use_cases:
       - "A carrier the worker deleted settles as already_absent — neither a removal cowork performed nor an attempt that failed."
       - "A pathname the worker replaced settles as already_absent, and the worker's file survives byte for byte: cowork removes the identity it created, never the name."
       - "A carrier cowork could not unlink settles as failed, and the dispatch still completes rather than faulting."
-      - "A dispatch that carried no standing prose has no cleanup word at all."
+      - "A row that cannot carry standing text has no cleanup word at all; a row that can gets a carrier holding cowork's rule, and it is removed like any other."
       - "The three words are distinct in the record and in the status answer, so nothing collapses two observations into one."
     host_applicability:
       - host_surface: claude.cli
@@ -154,7 +154,7 @@ use_cases:
     observable_outcomes:
       - "An interactive dispatch is not refused standing prose."
       - "Every turn's argv carries the row's standing flag with the same carrier path after it."
-      - "The carrier still holds the caller's prose byte for byte after the second turn's process has been spawned."
+      - "The carrier still holds the caller's own prose byte for byte after the second turn's process has been spawned."
       - "The carrier is gone once the session settles, and the settlement says removed."
     host_applicability:
       - host_surface: claude.cli

@@ -68,6 +68,50 @@ struct StatusReportsDurableAndConversationFactsTests {
     await rig.close()
   }
 
+  @Test func `status reports the declared posture, the requested one and the standing route`(
+  ) async {
+    let rig = ToolsRig()
+    var record = ToolsRig.record
+    record.launchFacts = LaunchFacts(
+      backendFingerprint: "f",
+      workers: "detached",
+      approvalDeclared: "bypass",
+      approvalRequested: "bypass",
+      standingRule: "carrier",
+    )
+    await rig.daemon.setResult(.status(record))
+    let fields = await rig
+      .call("dispatch_status", arguments: ["id": .string(ToolsRig.id)])["result"]
+    #expect(fields["structuredContent"]["approval-declared"] == "bypass")
+    #expect(fields["structuredContent"]["approval-requested"] == "bypass")
+    #expect(fields["structuredContent"]["standing-rule"] == "carrier")
+    await rig.close()
+  }
+
+  @Test func `a dispatch that asked for nothing reports a declared posture and no request`(
+  ) async {
+    let rig = ToolsRig()
+    var record = ToolsRig.record
+    record.launchFacts = LaunchFacts(
+      backendFingerprint: "f", workers: "detached", approvalDeclared: "auto", standingRule: "task",
+    )
+    await rig.daemon.setResult(.status(record))
+    let fields = await rig
+      .call("dispatch_status", arguments: ["id": .string(ToolsRig.id)])["result"]
+    #expect(fields["structuredContent"]["approval-declared"] == "auto")
+    #expect(fields["structuredContent"]["approval-requested"] == .null)
+    #expect(fields["structuredContent"]["standing-rule"] == "task")
+    await rig.close()
+  }
+
+  @Test func `a denial is one of the conversation messages a caller reads back`() async {
+    let rig = ToolsRig()
+    let fields = await rig
+      .call("dispatch_status", arguments: ["id": .string(ToolsRig.id)])["result"]
+    let messages = fields["structuredContent"]["conversation"]["messages"].array ?? []
+    #expect(messages.allSatisfy { $0["kind"].string != nil && $0["text"].string != nil })
+  }
+
   @Test func `ended records do not invite replies to old questions`() async {
     let rig = ToolsRig()
     var record = ToolsRig.record

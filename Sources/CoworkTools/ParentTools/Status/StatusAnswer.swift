@@ -68,7 +68,18 @@ enum StatusAnswer {
       "turn": .integer(Int64(journal.turn)), "phase": .string(journal.phase.rawValue),
       "unread-messages": .integer(Int64(view.unreadMessages)),
       "observed-messages": .integer(Int64(journal.messages.count)),
-      "messages": .array(journal.messages.map(JSON.string)),
+      "messages": .array(journal.messages.map { message in
+        var fields: [String: JSON] = [
+          "kind": .string(message.kind.rawValue), "text": .string(message.text),
+        ]
+        if let tool = message.tool {
+          fields["tool"] = .string(tool)
+        }
+        if let reason = message.reason {
+          fields["reason"] = .string(reason)
+        }
+        return .object(fields)
+      }),
       "questions": .array(journal.questions.map {
         [
           "number": .integer(Int64($0.number)),

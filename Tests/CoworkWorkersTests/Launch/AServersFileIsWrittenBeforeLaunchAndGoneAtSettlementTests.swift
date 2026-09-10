@@ -138,7 +138,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
     let spec = try #require(await stage.spawner.specs.first)
     let path = stage.files.toolServerConfigPath(for: stage.id)
     #expect(spec.arguments == [
-      "-p", "do the thing", "--mcp-config", path,
+      "-p", DenialRule.ahead(of: "do the thing"), "--mcp-config", path,
       "--allowed-tools", "mcp__worker", "--allowed-tools", "mcp__xcode",
     ])
     #expect(stage.files.written(for: stage.id)[path]?.contains("mcpServers") == true)

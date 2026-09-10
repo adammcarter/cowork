@@ -35,7 +35,7 @@ struct FallbackCwdIsNotAWorkspaceGrantTests {
     let configured = LaunchStage(row: row)
     _ = try await configured.launch(stamped).settled()
     let spec = try #require(await configured.spawner.specs.first)
-    #expect(spec.arguments == ["-p", "brief"])
+    #expect(spec.arguments == ["-p", DenialRule.ahead(of: "brief")])
     #expect(spec.workingDirectory == "/session/cwd")
     #expect(await configured.records.read(stage.id)?.launchFacts?.workspace == nil)
   }

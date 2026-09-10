@@ -44,6 +44,9 @@ public enum Refusal: Equatable, Sendable {
   case protectedCredential(at: String, variable: String)
   /// Configuration env tables hold ordinary literals, never inline secrets.
   case literalSecret(at: String)
+  /// A choice cowork will not make on the author's behalf: it must be written
+  /// down, and no value is invented for a document that leaves it out.
+  case mustDeclare(at: String, allowed: [String])
 
   /// The dotted path this refusal is about; empty for the file as a whole.
   public var path: String {
@@ -61,7 +64,8 @@ public enum Refusal: Equatable, Sendable {
          let .requires(at: path, _), let .conflicts(at: path, _), let .notPositive(at: path, _),
          let .negativeBound(at: path, _),
          let .protectedVariable(at: path), let .protectedCredential(at: path, _),
-         let .literalSecret(at: path), let .invalidEnvironmentVariable(at: path):
+         let .literalSecret(at: path), let .invalidEnvironmentVariable(at: path),
+         let .mustDeclare(at: path, _):
       path
     }
   }
@@ -121,6 +125,10 @@ public enum Refusal: Equatable, Sendable {
       "`\(path)` must name an environment variable matching [A-Z_][A-Z0-9_]*."
     case let .protectedVariable(at: path):
       "`\(path)` would change how the program itself runs, and cowork refuses to set it."
+    case let .mustDeclare(at: path, allowed):
+      "`\(path)` must be declared, one of "
+        + allowed.map { "`\($0)`" }.joined(separator: ", ")
+        + "; cowork will not choose one for you."
     }
   }
 }

@@ -124,8 +124,8 @@ struct OneFaultEarnsOneRefusalAndManyEarnThemAllTests {
     }
     let document = try reader.read(text)
     let refusals = KnownSchemas.shipped.refusals(in: document)
-    // Each row: executable wrong type, plus four required keys missing.
-    #expect(refusals.count == 5000)
+    // Each row: executable wrong type, plus five required keys missing.
+    #expect(refusals.count == 6000)
   }
 }
 

@@ -26,7 +26,7 @@ struct WaitingQuestionHeartbeatsTests {
     clock.advance(by: .seconds(1))
     #expect(await eventually {
       await (try? rig.stage.records.read(ToolsRig.record.id))?.conversation?.messages
-        .contains(where: { $0.contains("waiting") }) == true
+        .contains(where: { $0.text.contains("waiting") }) == true
     })
     waiting.cancel()
     _ = await waiting.result

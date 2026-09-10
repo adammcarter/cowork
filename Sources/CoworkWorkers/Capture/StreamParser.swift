@@ -12,6 +12,7 @@ struct StreamParser: StreamParsing {
   private(set) var boundaries = 0
   private let field: String?
   private var itemTurn = StreamItemTurn()
+  private var denied = StreamDenials()
   private var pending = Data()
   private var abandoning = false
   private var document = Data()
@@ -29,6 +30,10 @@ struct StreamParser: StreamParsing {
     self.sessionProtocol = sessionProtocol
     self.mode = mode
     self.field = field
+  }
+
+  mutating func takeDenials() -> [StreamDenial] {
+    denied.take()
   }
 
   mutating func consume(_ bytes: Data) {
@@ -96,6 +101,7 @@ struct StreamParser: StreamParsing {
       result = nil
       itemTurn = StreamItemTurn()
     }
+    denied.consume(object)
     rememberContinuation(object)
     if let sessionProtocol, StreamTurnBoundary.matches(object, protocolName: sessionProtocol) {
       boundaries += 1

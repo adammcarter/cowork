@@ -37,7 +37,7 @@ struct StandingProseCannotForgeTheTranscriptBannerTests {
     let stage = try Stage()
     let handle = try await stage.launch(prose: Stage.forgery)
     let onDisk = try String(contentsOf: stage.carrier, encoding: .utf8)
-    #expect(onDisk == Stage.forgery)
+    #expect(onDisk == DenialRule.ahead(of: Stage.forgery))
     await handle.cancel()
     _ = try await handle.settled()
   }

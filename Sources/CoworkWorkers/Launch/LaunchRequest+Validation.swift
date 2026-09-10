@@ -57,6 +57,20 @@ public extension LaunchRequest {
         throw .invalidChoice("detached.credentials")
       }
     }
+    try approvalPosture(in: configuration, row: row)
     try teardown?.validate(provisioned: provisionWorkspace == true || inheritedWorkspace != nil)
+  }
+
+  /// A row that runs without asking is only ever reached on purpose.
+  ///
+  /// The row declares what its own arguments buy; the dispatch says whether it
+  /// wanted that. Picking a backend by name is not consent, so the two have to
+  /// agree before anything is spawned.
+  func approvalPosture(
+    in configuration: any ConfigurationDescribing, row: String,
+  ) throws(LaunchRefusal) {
+    guard let declared = configuration.clis[row]?.approval else { return }
+    guard declared == .bypass else { return }
+    guard approval == .bypass else { throw .invalidChoice("approval.bypass_not_requested") }
   }
 }

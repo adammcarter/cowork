@@ -93,6 +93,11 @@ public struct SchemaV1: SchemaDescribing {
         "workers", .oneOf(["attached", "detached"]),
         meaning: "Overrides [general] workers.attachment for this row.",
       ),
+      Key(
+        "approval", .oneOf(ApprovalPosture.allCases.map(\.rawValue)), .required,
+        meaning: "The approval posture this row's args implement. A bypass row is refused "
+          + "unless the dispatch itself asks to bypass.",
+      ),
       // The task and the standing text.
       Key(
         "task_delivery", .oneOf(["argv", "stdin_raw", "stdin_json_stream_user"]), .required,

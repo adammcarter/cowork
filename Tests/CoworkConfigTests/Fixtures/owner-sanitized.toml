@@ -19,6 +19,7 @@ base_url   = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mod
 credential = "env:ALIBABA_TOKEN_PLAN_API_KEY"
 
 [cli.claude]
+approval = "auto"
 executable         = "~/.local/bin/claude"
 args               = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--allowed-tools", "Read", "Write", "Edit", "Bash", "--strict-mcp-config"]
 model_args         = ["--model", "{model}"]
@@ -36,6 +37,7 @@ mcp_server_args    = ["--allowed-tools", "mcp__{mcp_name}"]
 
 
 [cli.codex]
+approval = "auto"
 executable         = "~/.local/bin/codex"
 args               = ["exec", "--json", "--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
 model_args         = ["-m", "{model}"]
@@ -58,6 +60,7 @@ mcp_env_args       = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_v
 
 
 [cli.cursor]
+approval = "auto"
 executable         = "~/.local/bin/cursor-agent"
 args               = ["-p", "{task}", "--output-format", "stream-json", "--force", "--approve-mcps"]
 model_args         = ["--model", "{model}"]
@@ -76,6 +79,7 @@ mcp_file_format    = "mcp_servers_json"
 
 
 [cli.grok]
+approval = "auto"
 executable         = "/opt/homebrew/bin/grok"
 args               = ["-p", "{task}", "--output-format", "streaming-messages-json", "--no-auto-update", "--always-approve", "--trust"]
 model_args         = ["-m", "{model}"]
@@ -97,6 +101,7 @@ mcp_file_format    = "mcp_servers_toml"
 
 
 [cli.opencode]
+approval = "auto"
 executable         = "/opt/homebrew/bin/opencode"
 args               = ["run", "--format", "json", "--auto", "{task}"]
 model_args         = ["-m", "{model}"]

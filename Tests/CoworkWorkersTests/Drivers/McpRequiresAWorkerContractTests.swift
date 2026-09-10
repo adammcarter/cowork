@@ -29,6 +29,7 @@ struct McpRequiresAWorkerContractTests {
     let doc = try TOMLDocumentReader().read("""
     schema = 1
     [cli.worker]
+    approval = "auto"
     executable = "/bin/cat"
     args = []
     task_delivery = "stdin_raw"

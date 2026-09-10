@@ -60,6 +60,9 @@ public struct BackendDescription: Codable, Sendable {
   /// caller reads was quietly cut.
   public let truncated: Bool
 
+  /// The posture the row declared, or nil for an endpoint, which has no
+  /// `[cli]` row and therefore no posture to report.
+  public let approval: String?
   public init(
     id: String,
     kind: String,
@@ -80,9 +83,11 @@ public struct BackendDescription: Codable, Sendable {
     declaredServers: [String]? = nil,
     warnings: [String]? = nil,
     truncated: Bool = false,
+    approval: String? = nil,
   ) {
     let rendered = BackendRendering.display(id)
     let shownEndpoint = (observation?.endpoint ?? endpoint).map(BackendRendering.display)
+    self.approval = approval
     self.id = id
     idDisplay = rendered.value
     self.kind = kind

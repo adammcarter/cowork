@@ -29,7 +29,7 @@ struct NoForeignTextCanForgeALineTests {
   func `a workers words cannot open a line of the monitors own`(json: Bool) async throws {
     var record = Self.settled(backend: "stub/tiny")
     var journal = ConversationJournal()
-    journal.messages = [Self.forgery]
+    journal.messages = [ConversationMessage(text: Self.forgery)]
     record.conversation = journal
     let source = FakeMonitor([[record]])
     _ = try await RecordMonitor(source: source, output: source).run(
@@ -68,7 +68,7 @@ struct NoForeignTextCanForgeALineTests {
   func `no hostile value ends a line`(hostile: String) async throws {
     var record = Self.settled(backend: hostile)
     var journal = ConversationJournal()
-    journal.messages = [hostile]
+    journal.messages = [ConversationMessage(text: hostile)]
     record.conversation = journal
     for json in [true, false] {
       let source = FakeMonitor([[record]])

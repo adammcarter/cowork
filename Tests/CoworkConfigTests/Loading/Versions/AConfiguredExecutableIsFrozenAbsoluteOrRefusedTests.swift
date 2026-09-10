@@ -45,6 +45,7 @@ struct AConfiguredExecutableIsFrozenAbsoluteOrRefusedTests {
       "task_delivery": .string("argv"),
       "output": .string("raw"),
       "verdict": .string("exit_code"),
+      "approval": .string("auto"),
     ])
     document["cli"] = .table(clis)
     let outcome = loader.load(document)
@@ -75,6 +76,7 @@ private extension AConfiguredExecutableIsFrozenAbsoluteOrRefusedTests {
           "task_delivery": .string("argv"),
           "output": .string("raw"),
           "verdict": .string("exit_code"),
+          "approval": .string("auto"),
         ]),
       ]),
     ]

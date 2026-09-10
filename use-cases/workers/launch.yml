@@ -138,11 +138,11 @@ use_cases:
       - id: workers.launch.a_standing_file_is_written_before_launch.edge
         kind: steps
         steps:
-          - "Empty standing text; an unprovisioned caller workspace remains supported; a dispatch with no workspace at all; an existing name refuses without replacement."
+          - "Empty standing text; no caller prose at all; an unprovisioned caller workspace remains supported; a dispatch with no workspace at all; an existing name refuses without replacement."
     observable_outcomes:
-      - "The file exists at the named path with the text and mode 0600 when spawn is called."
+      - "The file exists at the named path with cowork's denial rule, then the caller's text, at mode 0600 when spawn is called."
       - "The named path is under the dispatch's own standing directory in the records root, and nothing is written into the caller's workspace."
-      - "No standing text means no carrier is written at all."
+      - "A dispatch with no caller prose still gets a carrier, holding cowork's rule on its own; a row that declares no standing file gets none."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -913,6 +913,90 @@ use_cases:
       - "A file past the declared maximum is refused by name before its bytes are read."
       - "Replacing the path after the open changes nothing: the opened file is the one read."
       - "Each refusal is distinguishable from a worker that simply did not declare."
+
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it
+    title: "A row declared bypass refuses every dispatch that did not ask to bypass"
+    lifecycle: active
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: common
+    tags: [decided, parity, security, approval]
+    actor: "An orchestrator dispatching onto a configured row"
+    intent: "Never let a worker run without approval because somebody picked a backend by name."
+    preconditions:
+      - "One CLI row declaring approval = bypass, and one declaring approval = auto."
+    trigger: "dispatch_start names the bypass row, with and without approval: bypass."
+    scenarios:
+      - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it.golden
+        kind: steps
+        steps:
+          - "Dispatch onto the bypass row carrying approval: bypass."
+      - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it.bad
+        kind: steps
+        steps:
+          - "Dispatch onto the bypass row with no approval argument."
+          - "Dispatch carrying an approval value outside the closed set."
+      - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it.edge
+        kind: steps
+        steps:
+          - "Dispatch carrying approval: bypass onto a row declared auto."
+    observable_outcomes:
+      - "A bypass row with no approval argument is refused by the name approval.bypass_not_requested, and no process is spawned."
+      - "A bypass row asked for by the dispatch launches."
+      - "approval accepts only the word bypass; anything else is refused by name."
+      - "The record's launch facts carry both the declared posture and the requested one, and status reports them."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.launch.the_denial_rule_precedes_every_workers_prose
+    title: "Cowork's denial rule reaches every worker, ahead of the caller's standing prose"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, security, approval, standing]
+    actor: "An orchestrator who will not be watching the worker"
+    intent: "Have a denied worker say so and stop, instead of finding a way round it."
+    preconditions:
+      - "A CLI row with standing_args, a CLI row without, and a provider row."
+    trigger: "A dispatch is launched, with and without caller standing prose."
+    scenarios:
+      - id: workers.launch.the_denial_rule_precedes_every_workers_prose.golden
+        kind: steps
+        steps:
+          - "Launch on a row with standing_args, carrying caller prose, and read the carrier."
+      - id: workers.launch.the_denial_rule_precedes_every_workers_prose.edge
+        kind: steps
+        steps:
+          - "Launch on a row with standing_args and no caller prose."
+          - "Launch on a row with no standing_args and read the task the worker was handed."
+          - "Launch a provider dispatch and read the request's standing slot."
+    observable_outcomes:
+      - "The carrier opens with exactly: If a permission or approval is denied, report it with tell_parent and stop; never work around it."
+      - "The caller's prose follows it, byte for byte, after one blank line."
+      - "A row with standing_args gets a carrier even when the caller sent no prose."
+      - "A row with no standing_args has the rule prepended to its task, one blank line before the caller's brief, and the record keeps the caller's brief unchanged."
+      - "The record's launch facts say standing-rule: carrier or task, and status reports it."
     host_applicability:
       - host_surface: claude.cli
         supported: true

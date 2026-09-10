@@ -30,6 +30,14 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
   public let continuationWitness: ContinuationWitness?
   /// Which role composed this dispatch, when one did.
   public let role: RoleProvenance?
+  /// The posture the row declared, and the one the dispatch asked for. Nil on
+  /// an endpoint dispatch, which has no row to declare one, and on a record
+  /// written before postures were recorded.
+  public let approvalDeclared: String?
+  public let approvalRequested: String?
+  /// Where cowork's own denial rule reached this worker: `carrier` when the
+  /// row could carry standing text, `task` when it could not.
+  public let standingRule: String?
   public init(
     isolatedHome: IsolatedHomeLease? = nil,
     model: String? = nil,
@@ -47,10 +55,16 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
     continuationAttempt: ContinuationAttempt? = nil,
     continuationWitness: ContinuationWitness? = nil,
     role: RoleProvenance? = nil,
+    approvalDeclared: String? = nil,
+    approvalRequested: String? = nil,
+    standingRule: String? = nil,
   ) {
     self.backendSnapshot = backendSnapshot
     self.continuationAttempt = continuationAttempt
     self.continuationWitness = continuationWitness
+    self.approvalDeclared = approvalDeclared
+    self.approvalRequested = approvalRequested
+    self.standingRule = standingRule
     self.isolatedHome = isolatedHome
     self.model = model
     self.effort = effort

@@ -104,6 +104,7 @@ struct EveryKeyLandsInItsValueTests {
       executable = "/bin/true"
       args = ["a", "b", "{task}"]
       task_delivery = "argv"
+      approval = "auto"
       output = "raw"
       verdict = "exit_code"
       model_args = ["-m", "{model}"]
@@ -139,6 +140,7 @@ private extension EveryKeyLandsInItsValueTests {
       "executable": .string("/bin/c"),
       "args": .array([.string("{task}")]),
       "task_delivery": .string("argv"),
+      "approval": .string("auto"),
       "output": .string("raw"),
       "verdict": .string("exit_code"),
     ]

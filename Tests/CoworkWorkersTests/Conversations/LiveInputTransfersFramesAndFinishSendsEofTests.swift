@@ -50,7 +50,8 @@ struct LiveInputTransfersFramesAndFinishSendsEofTests {
     _ = try await handle.settled()
     let spec = try #require(await stage.spawner.specs.first)
     #expect(spec.keepInputOpen)
-    #expect(spec.stdin == Data("{\"turn\":1,\"message\":\"first\"}\n".utf8))
+    let framed = try ConversationFrame(turn: 1, message: DenialRule.ahead(of: "first")).bytes()
+    #expect(spec.stdin == framed)
     #expect(await stage.records.read(stage.id)?.conversation?.turn == 1)
   }
 }

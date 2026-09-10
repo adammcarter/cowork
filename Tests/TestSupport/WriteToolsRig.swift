@@ -26,7 +26,12 @@ public struct WriteToolsRig: Sendable {
   }
 
   public static func open(ceilings: OutputCeilings = .none) async throws -> WriteToolsRig {
-    let stage = try DaemonStage(ceilings: ceilings)
+    try await open(stage: DaemonStage(ceilings: ceilings))
+  }
+
+  /// The same rig over a stage a test built itself, for a suite that needs the
+  /// daemon to be reading a particular configuration.
+  public static func open(stage: DaemonStage) async throws -> WriteToolsRig {
     let rig = DaemonRig(stage: stage)
     let (running, _) = rig.start()
     let pair = SocketPair()
