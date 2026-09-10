@@ -23,11 +23,11 @@ use_cases:
       - id: tools.surface2.attachment_provenance.golden
         kind: steps
         steps:
-          - "Fresh, settled, resumed credentialed dispatches succeed through public tools"
+          - "Fresh, settled, resumed credentialed dispatches succeed through public tools; an explicit workers: detached start on the credentialed row launches and settles (decision 10, amended)"
       - id: tools.surface2.attachment_provenance.bad
         kind: steps
         steps:
-          - "Explicit detached credentials still refuse"
+          - "An explicit detached interactive conversation still refuses; a credentialed detached start does not"
       - id: tools.surface2.attachment_provenance.edge
         kind: steps
         steps:

@@ -64,6 +64,7 @@ extension Daemon {
       await lost(record)
       return
     }
+    let sealSecrets = await sealSecrets(for: record)
     let handle = AdoptedLaunch(
       record: record,
       pid: pid,
@@ -73,6 +74,7 @@ extension Daemon {
       identifying: identifying,
       clock: clock,
       wall: wall,
+      sealSecrets: sealSecrets,
     )
     await handle.follow()
     await attachments.launched(HeldDispatch(record: record, handle: handle))
@@ -143,5 +145,27 @@ extension Daemon {
             await !attachments.isLaunching(dispatch.id) else { continue }
       await finished(dispatch.id)
     }
+  }
+}
+
+extension Daemon {
+  /// What a successor can still redact from an adopted worker's kernel
+  /// streams: the credential values the current configuration names for the
+  /// record's row and its fronted provider, resolved from the credential file.
+  /// The session that launched it is gone with its environment, so a value that
+  /// lived only there is not recoverable here and is said nowhere.
+  func sealSecrets(for record: Record) async -> Set<String> {
+    guard let configuration = await lastGood.current else { return [] }
+    let credentials = ResolvedCredentials(file: credentialFile, environment: [:])
+    var references: [CredentialReference] = []
+    if let provider = record.launchFacts?.provider,
+       let reference = configuration.providers[provider]?.credential
+    {
+      references.append(reference)
+    }
+    if let reference = configuration.clis[record.backend]?.credential {
+      references.append(reference)
+    }
+    return Set(references.compactMap { try? credentials.value(for: $0) })
   }
 }

@@ -51,37 +51,40 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.drivers.detached_refuses_resolved_credentials
-    title: "Detached rows without credentials launch"
+    title: "A row holding a credential detaches, and what is sealed is redacted"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [decided, parity]
+    tags: [decided, parity, credentials, detached]
     actor: "Dispatch caller"
-    intent: "Detached rows without credentials launch"
+    intent: "Detach work on any row, and never find the row's credential in the sealed transcript."
     preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+      - "An isolated test configuration and records store; a row whose credential resolves."
+    trigger: "An explicit workers: detached launch."
     scenarios:
       - id: workers.drivers.detached_refuses_resolved_credentials.golden
         kind: steps
         steps:
-          - "Detached rows without credentials launch"
+          - "Detach a row with no credential; detach a row whose credential resolves and whose worker echoes the value."
       - id: workers.drivers.detached_refuses_resolved_credentials.bad
         kind: steps
         steps:
-          - "Detached interactive and CLI or provider credential delivery refused by name"
+          - "Detach an interactive conversation."
       - id: workers.drivers.detached_refuses_resolved_credentials.edge
         kind: steps
         steps:
-          - "Attached credential delivery remains supported"
+          - "A fronted provider's credential on a detached row; a successor daemon sealing an adopted detached worker."
       - id: workers.drivers.detached_refuses_resolved_credentials.stress
         kind: steps
         steps:
           - "Concurrent independent dispatches retain independent state and cleanup."
     observable_outcomes:
-      - "Detached rows without credentials launch"
-      - "Detached interactive and CLI or provider credential delivery refused by name"
+      - "Rows with and without a credential detach (v1 parity: the row's own choice of secret never costs it detachment)."
+      - "A detached interactive conversation is refused by name (detachedConversation)."
+      - "The sealed stdout and stderr of a credentialed detached worker carry [cowork-redacted-credential] where the value was, and the value nowhere; the same for a fronted provider's key."
+      - "A successor daemon that adopts a detached worker seals with every credential the credential file can still resolve for that row and provider; a value that lived only in the vanished session's environment is not recoverable and is not claimed."
+      - "Until seal, the kernel-written streams are private (0600 under the records root) and unredacted, as decision 10 records."
     host_applicability:
       - host_surface: claude.cli
         supported: true

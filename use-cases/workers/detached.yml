@@ -79,7 +79,7 @@ use_cases:
         steps:
           - "Seal large streams with bounded buffers and enforce retained-byte accounting."
     observable_outcomes:
-      - "Detached live output is private but unredacted and disk use is unbounded until seal because no process sits in the byte path. Explicit detached credential resolution remains refused."
+      - "Detached live output is private but unredacted and disk use is unbounded until seal because no process sits in the byte path. A credentialed row detaches like any other; the seal redacts the values the launch resolved."
       - "Seal redacts the whole stream before tail retention and permissions; a successor performs the same finalization."
     host_applicability:
       - host_surface: claude.cli

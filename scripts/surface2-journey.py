@@ -103,7 +103,9 @@ credential = "env:SURFACE2_TOKEN"
             if mode=='attachment':
                 facts=json.loads((records/'dispatches'/current['id']/'record.json').read_text())['launchFacts']
                 assert facts['attachmentProvenance']=='resolvedDefault',facts
-                call(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='refuse',workers='detached'),False)
+                # A credentialed row detaches like any other (decision 10, amended): it launches and settles.
+                detached=call(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='detached',workers='detached'))
+                wait(p,detached)
                 attached=call(p,'dispatch_resume',dict(id=current['id'],task='override',intent='attached',workers='attached'))
                 wait(p,attached)
             else:

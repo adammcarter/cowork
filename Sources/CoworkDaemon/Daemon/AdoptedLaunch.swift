@@ -38,10 +38,13 @@ actor AdoptedLaunch: LaunchHandle {
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     clock: any Clock<Duration> = ContinuousClock(),
     wall: any WallClock = SystemClock(),
+    sealSecrets: Set<String> = [],
   ) {
     id = record.id
     self.pid = pid
-    settlement = Settlements.recording(record.id, records: records, output: output)
+    settlement = Settlements.recording(
+      record.id, records: records, output: output, sealSecrets: sealSecrets,
+    )
     self.observing = observing
     self.identifying = identifying
     birth = record.processStartTime

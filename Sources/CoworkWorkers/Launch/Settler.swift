@@ -16,6 +16,9 @@ actor Settler: Settling {
   /// Whoever ages transcripts when a seal happens. Nil for a caller that has no
   /// configured retention of its own.
   private let sealObserver: (any OutputSealObserving)?
+  /// The resolved credential values this dispatch's kernel streams are
+  /// redacted against at seal. Empty until the launch says otherwise.
+  private var sealSecrets: Set<String>
   private var reserved: Ending?
   private var durable: Ending?
   private var persisting = false
@@ -31,7 +34,9 @@ actor Settler: Settling {
     homes: (any IsolatedHomeProviding)? = nil,
     workspaceCleanup: (any WorkspaceCleaning)? = nil,
     sealObserver: (any OutputSealObserving)? = nil,
+    sealSecrets: Set<String> = [],
   ) {
+    self.sealSecrets = sealSecrets
     self.sealObserver = sealObserver
     self.homes = homes
     self.workspaceCleanup = workspaceCleanup
@@ -40,6 +45,12 @@ actor Settler: Settling {
     self.output = output
     self.files = files
     self.watching = watching
+  }
+
+  /// What the seal redacts. Said by the launch once the environment is built,
+  /// so the same values the pipe redactor knows reach the kernel-stream seal.
+  func redactAtSeal(_ secrets: Set<String>) {
+    sealSecrets.formUnion(secrets)
   }
 
   func cleanup(using cleanup: any WorkspaceCleaning) {
@@ -115,7 +126,8 @@ actor Settler: Settling {
   private func seal() async throws(SettlementFault) {
     do {
       if let kernel = output as? any KernelOutputStoring {
-        try await kernel.finalize(id, transforming: { DetachedRedactor() })
+        let secrets = sealSecrets
+        try await kernel.finalize(id, transforming: { DetachedRedactor(secrets: secrets) })
       } else {
         try await output.finalize(id)
       }

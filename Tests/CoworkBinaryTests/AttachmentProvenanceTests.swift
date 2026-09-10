@@ -34,13 +34,8 @@ struct AttachmentProvenanceTests {
       invocation: InvocationRequest(task: "work"),
     )
     #expect(request.provenance(in: config, row: "c") == .explicit)
-    if attachment == .detached {
-      #expect(throws: LaunchRefusal.invalidChoice("detached.credentials")) {
-        try request.validateChoices(in: config, row: "c")
-      }
-    } else {
-      try request.validateChoices(in: config, row: "c")
-    }
+    // A credential never costs a row its detachment (decision 10, amended).
+    try request.validateChoices(in: config, row: "c")
   }
 
   @Test func `historical provenance is unrecorded`() throws {

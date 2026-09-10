@@ -42,20 +42,15 @@ public extension LaunchRequest {
     throws(LaunchRefusal)
   {
     try validateTags()
-    // The two detached refusals guard an EXPLICIT request for a worker that
+    // The detached refusal guards an EXPLICIT request for a worker that
     // outlives its session; the resolved default (a hang-up leaves work
-    // running, the daemon holds it) is not that request.
+    // running, the daemon holds it) is not that request. A row holding a
+    // credential detaches like any other: its kernel streams are redacted at
+    // seal with the secrets the launch resolved (v1 parity, decision 10).
     let explicitlyDetached = attachment(in: configuration, row: row) == .detached
       && provenance(in: configuration, row: row) == .explicit
     if explicitlyDetached, conversation != nil {
       throw .invalidChoice("detachedConversation")
-    }
-    if explicitlyDetached {
-      let credential = provider.flatMap { configuration.providers[$0]?.credential }
-        ?? (provider == nil ? configuration.clis[row]?.credential : nil)
-      if credential != nil {
-        throw .invalidChoice("detached.credentials")
-      }
     }
     try approvalPosture(in: configuration, row: row)
     try teardown?.validate(provisioned: provisionWorkspace == true || inheritedWorkspace != nil)
