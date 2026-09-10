@@ -18,7 +18,9 @@ public struct BinaryPaths: Sendable, Equatable {
     )
     self.records = try Self.absolute(
       records ?? environment["COWORK_RECORDS"]
-        ?? home + "/.cowork/dispatches",
+        // cowork's own root. The legacy tree's `dispatches` is readable history,
+        // never a place this build writes.
+        ?? home + "/.cowork/records",
       directory: directory,
     )
   }

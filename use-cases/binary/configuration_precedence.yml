@@ -31,7 +31,7 @@ use_cases:
       - id: binary.paths.configuration_precedence.edge
         kind: steps
         steps:
-          - "No overrides gives the two legacy home paths; spaces remain path data."
+          - "No overrides gives ~/.cowork/config.toml and ~/.cowork/records — cowork's own root, never the legacy `dispatches` tree it may only read; spaces remain path data."
     observable_outcomes:
       - "Resolve explicit config before environment before home; normalize relative paths without following the final config symlink."
     host_applicability:

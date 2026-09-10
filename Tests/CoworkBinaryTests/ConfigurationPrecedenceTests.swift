@@ -31,7 +31,7 @@ struct ConfigurationPrecedenceTests {
       directory: "/work",
     )
     #expect(defaults.configuration == "/home/.cowork/config.toml")
-    #expect(defaults.records == "/home/.cowork/dispatches")
+    #expect(defaults.records == "/home/.cowork/records")
     #expect(throws: (any Error).self) {
       try BinaryPaths(config: "", records: nil, environment: [:], home: "/home", directory: "/")
     }
