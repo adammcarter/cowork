@@ -33,6 +33,7 @@ use_cases:
         steps:
           - "Tokens and session are mutually exclusive; duration units are required."
     observable_outcomes:
+      - "With no --records, monitor and history use the daemon's own default root (COWORK_RECORDS, then ~/.cowork/records); an explicit --records still wins."
       - "Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs."
     host_applicability:
       - host_surface: claude.cli

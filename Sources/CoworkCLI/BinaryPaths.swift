@@ -25,6 +25,18 @@ public struct BinaryPaths: Sendable, Equatable {
     )
   }
 
+  /// The records root a verb uses when none is said: environment, then home.
+  /// Empty when the environment names an empty path, which the caller refuses.
+  public static func defaultRecords() -> String {
+    (try? BinaryPaths(
+      config: nil,
+      records: nil,
+      environment: ProcessInfo.processInfo.environment,
+      home: NSHomeDirectory(),
+      directory: FileManager.default.currentDirectoryPath,
+    ).records) ?? ""
+  }
+
   public static func requireWritableRecords(_ path: String) throws {
     do { try LegacyRecordRoot(root: URL(filePath: path)).requireNative() } catch {
       throw BinaryFailure(

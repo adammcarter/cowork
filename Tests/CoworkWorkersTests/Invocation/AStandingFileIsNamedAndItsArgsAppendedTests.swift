@@ -33,6 +33,23 @@ struct AStandingFileIsNamedAndItsArgsAppendedTests {
     #expect(line.workingDirectory == "/private/var/w")
   }
 
+  @Test func `no prose and no directory means no carrier; prose without one is refused`(
+  ) throws {
+    var row = Self.row()
+    row.standingFile = "{workspace}/.cowork-standing.md"
+    row.standingArgs = ["--append-system-prompt-file", "{standing_file}"]
+    // A capability proof supplies no standing directory and no prose.
+    let proof = try builder.build(row, for: InvocationRequest(task: "t", workspace: "/w"))
+    #expect(proof.standingFile == nil)
+    #expect(!proof.arguments.contains("--append-system-prompt-file"))
+    #expect(throws: InvocationRefusal.standingCarrierUnavailable) {
+      try builder.build(
+        row,
+        for: InvocationRequest(task: "t", workspace: "/w", hasStandingText: true),
+      )
+    }
+  }
+
   @Test func `an unconfined dispatch still names its carrier`() throws {
     var row = Self.row()
     row.standingFile = "{workspace}/nested/指示.md"

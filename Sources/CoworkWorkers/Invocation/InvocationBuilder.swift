@@ -132,7 +132,15 @@ public struct InvocationBuilder: InvocationBuilding {
   ) throws(InvocationRefusal) -> String? {
     guard let template = row.standingFile, let standingArgs = row.standingArgs else { return nil }
     guard let name = StandingFileTemplate(template) else { throw .standingFileNotATemplate }
-    guard let directory = request.standingDirectory else { throw .standingCarrierUnavailable }
+    // A caller that supplied no directory and no prose — a capability proof —
+    // gets no carrier at all rather than a refusal: there is nothing to carry.
+    // Prose with nowhere to put it is the refusal.
+    guard let directory = request.standingDirectory else {
+      if request.hasStandingText {
+        throw .standingCarrierUnavailable
+      }
+      return nil
+    }
     let path = URL(filePath: directory).appending(path: name.relativePath).path
     values[.standingFile] = path
     arguments += standingArgs

@@ -39,6 +39,22 @@ struct StatusReportsDurableAndConversationFactsTests {
     await rig.close()
   }
 
+  @Test func `an explicitly detached record serves its transcript whatever the row's rule`() async {
+    var record = ToolsRig.record
+    record.outputRule = "stream_json_result"
+    record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "detached")
+    let rig = ToolsRig()
+    await rig.daemon.setResult(.status(record))
+    let result = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
+    #expect(result["result"]["structuredContent"]["served"] == "transcript")
+    #expect(result["result"]["structuredContent"]["extractor"] == .null)
+    record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "attached")
+    await rig.daemon.setResult(.status(record))
+    let attached = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
+    #expect(attached["result"]["structuredContent"]["served"] == "extracted")
+    await rig.close()
+  }
+
   @Test func `record and conversation are read without showed`() async {
     let rig = ToolsRig()
     let result = await rig.call("dispatch_status", arguments: ["id": JSON.string(ToolsRig.id)])

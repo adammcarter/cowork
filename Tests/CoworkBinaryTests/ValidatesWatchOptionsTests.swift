@@ -30,6 +30,14 @@ struct ValidatesWatchOptionsTests {
     }
   }
 
+  @Test func `no --records means the daemon's own default root, for monitor and history`() throws {
+    let expected = ProcessInfo.processInfo.environment["COWORK_RECORDS"]
+      ?? NSHomeDirectory() + "/.cowork/records"
+    #expect(try MonitorCommand.parse(["id"]).records == expected)
+    #expect(try HistoryCommand.parse([]).records == expected)
+    #expect(try HistoryCommand.parse(["--records", "/r"]).records == "/r")
+  }
+
   @Test(arguments: ["--records", "--session", "--for", "--every", "--include", "--emit"])
   func `duplicate options are refused`(flag: String) {
     #expect(throws: (any Error).self) {
