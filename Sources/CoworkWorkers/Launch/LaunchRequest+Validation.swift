@@ -70,7 +70,17 @@ public extension LaunchRequest {
     in configuration: any ConfigurationDescribing, row: String,
   ) throws(LaunchRefusal) {
     guard let declared = configuration.clis[row]?.approval else { return }
-    guard declared == .bypass else { return }
-    guard approval == .bypass else { throw .invalidChoice("approval.bypass_not_requested") }
+    switch (declared, approval) {
+    case (.bypass, .bypass), (.auto, nil), (.allowList, nil):
+      return
+    case (.bypass, _):
+      throw .invalidChoice("approval.bypass_not_requested")
+    case (_, .bypass):
+      // A row cannot provide what it did not declare, and accepting the request
+      // would let the caller believe it had.
+      throw .invalidChoice("approval.bypass_not_declared: row declares \(declared.rawValue)")
+    default:
+      return
+    }
   }
 }
