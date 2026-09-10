@@ -137,6 +137,7 @@ private extension Launcher {
   }
 
   func configureCleanup(_ settler: Settler, secrets: Set<String>) async {
+    await settler.redactAtSeal(secrets)
     if let workspaces {
       await settler.cleanup(using: WorkspaceCleanup(
         records: records,

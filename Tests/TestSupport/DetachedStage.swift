@@ -10,7 +10,12 @@ public struct DetachedStage: Sendable {
   public let id = WaitStage.mint(seed: 901)
   public let launcher: Launcher
 
-  public init(script: String, ceilings: OutputCeilings = .none) throws {
+  public init(
+    script: String,
+    ceilings: OutputCeilings = .none,
+    credential: CredentialReference? = nil,
+    shell: [String: String] = [:],
+  ) throws {
     root = try TemporaryRoot()
     records = FileRecordStore(root: root.url)
     output = FileOutputStore(root: root.url, ceilings: ceilings)
@@ -18,12 +23,13 @@ public struct DetachedStage: Sendable {
     row.executable = "/bin/sh"
     row.args = ["-c", script]
     row.taskDelivery = .stdinRaw
+    row.credential = credential
     launcher = Launcher(
       configuration: ScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: ProcessSpawner(),
-      credentials: EnvironmentCredentials([:]),
+      credentials: EnvironmentCredentials(shell),
       coworkExecutable: "/unused",
     )
   }

@@ -8,17 +8,24 @@ import TestSupport
 
 @Suite("workers.drivers.detached_refuses_resolved_credentials")
 struct DetachedRefusesResolvedCredentialsTests {
-  @Test func `detached credential refused`() async throws {
-    var row = LaunchStage.minimalRow()
-    row.credential = CredentialReference(variable: "KEY")
-    row.attachment = .detached
-    let stage = LaunchStage(row: row, shell: ["KEY": "secret-for-test"])
-    do {
-      let handle = try await stage.launch()
-      _ = try await handle.settled()
-      Issue.record("detached worker received a cowork credential")
-    } catch { #expect(String(describing: error).contains("detached.credentials")) }
-    #expect(await stage.spawner.specs.isEmpty)
+  @Test func `a credentialed row detaches and the value it echoed is redacted at seal`()
+    async throws
+  {
+    let secret = "secret-value-for-test-0123456789"
+    let stage = try DetachedStage(
+      script: "printf \"%s\" \"$KEY\"; printf \"err %s\" \"$KEY\" >&2",
+      credential: CredentialReference(variable: "KEY"),
+      shell: ["KEY": secret],
+    )
+    let handle = try await stage.launch()
+    #expect(try await handle.settled().state == .succeeded)
+    let out = try await stage.output.read(.stdout, of: stage.id)
+    let err = try await stage.output.read(.stderr, of: stage.id)
+    #expect(out.sealed && err.sealed)
+    #expect(String(decoding: out.bytes, as: UTF8.self) == "[cowork-redacted-credential]")
+    #expect(String(decoding: err.bytes, as: UTF8.self) == "err [cowork-redacted-credential]")
+    #expect(out.bytes.range(of: Data(secret.utf8)) == nil)
+    #expect(err.bytes.range(of: Data(secret.utf8)) == nil)
   }
 
   @Test func `detached without credential runs`() async throws {
@@ -44,7 +51,9 @@ struct DetachedRefusesResolvedCredentialsTests {
     }
   }
 
-  @Test func `fronted provider credential is refused`() async throws {
+  @Test func `a fronted provider's key detaches too, and settlement holds it for the seal`()
+    async throws
+  {
     var row = LaunchStage.minimalRow()
     row.attachment = .detached
     row.providers = ["p"]
@@ -57,12 +66,11 @@ struct DetachedRefusesResolvedCredentialsTests {
           credential: CredentialReference(variable: "KEY"),
         ),
       ],
-      shell: ["KEY": "credential-for-test"],
+      shell: ["KEY": "credential-for-test-0123456789"],
     )
-    await #expect(throws: LaunchRefusal.invalidChoice("detached.credentials")) {
-      try await stage.launch(stage.request(provider: "p"))
-    }
-    #expect(await stage.spawner.specs.isEmpty)
+    let handle = try await stage.launch(stage.request(provider: "p"))
+    #expect(try await handle.settled().state == .succeeded)
+    #expect(await stage.spawner.specs.count == 1)
   }
 }
 
