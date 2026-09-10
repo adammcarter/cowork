@@ -12,14 +12,15 @@ public struct HistoryCommand: AsyncParsableCommand {
   )
   @Option(name: .customLong("records"), parsing: .unconditionalSingleValue)
   private var recordRoots: [String] = []
+  /// `--records` when said; otherwise the daemon's own default root.
   public var records: String {
-    recordRoots.first ?? ""
+    recordRoots.first ?? BinaryPaths.defaultRecords()
   }
 
   public init() {}
 
   public mutating func validate() throws {
-    guard recordRoots.count == 1,
+    guard recordRoots.count <= 1,
           !records.isEmpty else { throw ValidationError("Name a nonempty --records root.") }
   }
 

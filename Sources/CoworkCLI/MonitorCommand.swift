@@ -20,8 +20,11 @@ public struct MonitorCommand: AsyncParsableCommand {
   private var includeSpellings: [String] = []
   @Option(name: .customLong("emit"), parsing: .unconditionalSingleValue)
   private var emitSpellings: [String] = []
+  /// `--records` when said; otherwise the same root the daemon serves by
+  /// default (COWORK_RECORDS, then ~/.cowork/records), so a person at the
+  /// keyboard does not have to know where cowork keeps its own records.
   public var records: String {
-    recordsSpellings.first ?? ""
+    recordsSpellings.first ?? BinaryPaths.defaultRecords()
   }
 
   public var session: String? {

@@ -218,6 +218,7 @@ use_cases:
         steps:
           - "Build with a standing file and a workspace, and again with no workspace at all."
     observable_outcomes:
+      - "A request with no standing prose and no standing directory (a capability proof) builds with no carrier and no standing args; prose with no directory to carry it is refused as standingCarrierUnavailable."
       - "The path is the carrier's absolute path under the dispatch's own standing directory, never a path inside the workspace."
       - "{standing_file} in standing_args is filled with that absolute path, wherever it appears in the argument; the path is carried for the launcher to write."
       - "A row whose standing_file is not a valid template is refused by name rather than launched with a guessed path."

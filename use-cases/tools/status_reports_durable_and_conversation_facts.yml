@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Repeated conversation status leaves journal and showed unchanged"
     observable_outcomes:
+      - "An explicitly detached record reports served: transcript with no extractor whatever the row's output rule (decision 10: kernel streams are redacted at seal, never extracted); an attached record on an extracting row reports extracted."
       - "Isolated-home discovery compares recorded directory identity with current existence."
       - "Status reads record and conversation view without marking messages shown"
     host_applicability:

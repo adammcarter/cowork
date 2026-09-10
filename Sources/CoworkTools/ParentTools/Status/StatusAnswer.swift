@@ -29,7 +29,11 @@ enum StatusAnswer {
     // One vocabulary across both read surfaces. `status` serves what the row
     // asked cowork to keep — the transcript, or the answer an extractor pulled
     // out of it — and says which, always, so its absence is never the claim.
-    let extractor = record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
+    // An explicitly detached worker writes kernel streams cowork redacts at
+    // seal and never extracts from (decision 10), so its answer is the
+    // transcript whatever the row's rule says.
+    let detached = record.launchFacts?.workers == "detached"
+    let extractor = detached ? nil : record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
     fields["served"] = .string(extractor == nil ? "transcript" : "extracted")
     fields["extractor"] = extractor.map(JSON.string) ?? .null
     if let pid = record.pid {
