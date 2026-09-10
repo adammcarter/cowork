@@ -954,6 +954,7 @@ use_cases:
     observable_outcomes:
       - "A bypass row with no approval argument is refused by the name approval.bypass_not_requested, and no process is spawned."
       - "A bypass row asked for by the dispatch launches."
+      - "A dispatch asking for bypass onto a row declared auto or allow_list is refused by the name approval.bypass_not_declared, naming the row's posture, and no record is left: a row cannot provide what it did not declare, and accepting the request would let a caller believe it had."
       - "approval accepts only the word bypass; anything else is refused by name."
       - "The record's launch facts carry both the declared posture and the requested one, and status reports them."
     host_applicability:

@@ -43,16 +43,18 @@ struct ABypassRowIsRefusedUnlessTheDispatchAsksForItTests {
     #expect(await daemon.recordedAsks.isEmpty, "a refused word never reaches the daemon")
   }
 
-  @Test func `a row declared auto launches with or without the argument`() async throws {
-    let rig = try await Self.rig(declaring: .auto)
+  @Test(arguments: [ApprovalPosture.auto, .allowList])
+  func `a row that cannot bypass refuses a dispatch that asks for it, by name`(
+    posture: ApprovalPosture,
+  ) async throws {
+    let rig = try await Self.rig(declaring: posture)
     let plain = try await Self.start(rig, arguments: [:])
     #expect(plain.value["isError"] == false, Comment(rawValue: Self.text(plain)))
     let asked = try await Self.start(rig, arguments: ["approval": "bypass"])
-    #expect(asked.value["isError"] == false, Comment(rawValue: Self.text(asked)))
-    let id = try #require(asked.value["structuredContent"]["id"].string.flatMap(DispatchID.init))
-    let facts = try #require(try await rig.stage.records.read(id)?.launchFacts)
-    #expect(facts.approvalDeclared == "auto")
-    #expect(facts.approvalRequested == "bypass")
+    #expect(asked.value["isError"] == true, Comment(rawValue: Self.text(asked)))
+    #expect(Self.text(asked).contains("approval.bypass_not_declared"))
+    #expect(Self.text(asked).contains(posture.rawValue))
+    #expect(try await rig.stage.records.list().count == 1, "the refused dispatch left no record")
     await rig.close()
   }
 }
