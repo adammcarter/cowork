@@ -18,6 +18,12 @@ public enum PackageRoot {
     url.appending(path: "scripts").appending(path: name).path(percentEncoded: false)
   }
 
+  /// An absolute path to a file under `Tests/`, for a fixture that sits beside
+  /// the suite that uses it rather than in `scripts/`.
+  public static func testFile(_ path: String) -> String {
+    url.appending(path: "Tests").appending(path: path).path(percentEncoded: false)
+  }
+
   /// An absolute path to a built executable, or nil if it has not been built.
   ///
   /// The test bundle's own directory comes first: that is where every build

@@ -11,7 +11,7 @@ import TestSupport
 @Suite("binary.install.installs_separate_binary")
 struct InstallsSeparateBinaryTests {
   @Test func `the installer declares cowork as its destination and renames`() throws {
-    let text = try String(contentsOfFile: "scripts/install.sh", encoding: .utf8)
+    let text = try String(contentsOfFile: PackageRoot.script("install.sh"), encoding: .utf8)
     #expect(text.contains(#"mv -f "$tmp" "$bin/cowork""#))
     #expect(!text.contains(#"cp "$tmp" "$bin/cowork""#))
     #expect(text.contains(#"mv "$bin/cowork" "$bin/cowork-v1""#))
@@ -64,7 +64,7 @@ private extension InstallsSeparateBinaryTests {
     let bin = prefix + "/bin"
     let tmp = bin + "/.cowork.incoming"
     try fakeBinary(at: tmp, version: version)
-    let text = try String(contentsOfFile: "scripts/install.sh", encoding: .utf8)
+    let text = try String(contentsOfFile: PackageRoot.script("install.sh"), encoding: .utf8)
     let start = try #require(text.range(of: "version=\"$(\"$tmp\" --version)\""))
     let step = String(text[start.lowerBound...])
     let prelude = "set -euo pipefail\nsay() { :; }\ndie() { echo \"$*\" >&2; exit 1; }\n"

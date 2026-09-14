@@ -8,6 +8,8 @@ public struct TOMLDocumentReader: DocumentReading {
     // Depth is judged before the parser runs: the parser recurses, and a
     // hostile file could otherwise take the process down rather than be refused.
     try NestingGuard.check(text)
+    // Damaged bytes are refused before the parser too, for the same reason.
+    try ReplacementGuard.check(text)
     do {
       return try TOMLDecoder().decode([String: ConfigValue].self, from: text)
     } catch {
