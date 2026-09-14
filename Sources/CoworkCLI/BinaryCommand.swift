@@ -1,10 +1,11 @@
 import ArgumentParser
+import CoworkTools
 
 public struct BinaryCommand: AsyncParsableCommand {
   public static let configuration = CommandConfiguration(
     commandName: "cowork",
     abstract: "Dispatch work to other agents and watch it.",
-    version: "0.2.0",
+    version: CoworkVersion.current,
     subcommands: [
       ConnectCommand.self,
       StdioCommand.self,
