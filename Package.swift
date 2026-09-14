@@ -21,7 +21,6 @@ let package = Package(
   ],
   dependencies: [
     .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.0"),
-    // The one TOML reader, behind DocumentReading; nothing else imports it.
     .package(url: "https://github.com/mattt/swift-toml.git", from: "2.0.0"),
   ],
   targets: [

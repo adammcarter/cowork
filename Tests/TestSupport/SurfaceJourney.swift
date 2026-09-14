@@ -6,7 +6,7 @@ public enum SurfaceJourney {
   public static func run(_ mode: String) async throws -> String {
     let process = Process()
     process.executableURL = URL(filePath: "/usr/bin/python3")
-    process.arguments = ["scripts/surface2-journey.py", mode]
+    process.arguments = [PackageRoot.script("surface2-journey.py"), mode]
     let log = Pipe()
     process.standardOutput = log
     process.standardError = log

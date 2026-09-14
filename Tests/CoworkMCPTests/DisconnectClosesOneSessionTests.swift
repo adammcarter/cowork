@@ -80,8 +80,7 @@ struct DisconnectClosesOneSessionTests {
 
 private extension DisconnectClosesOneSessionTests {
   func spawnProbe() async throws -> any ProcessHandle {
-    let paths = [".build/out/Products/Debug/MCPProbe", ".build/debug/MCPProbe"]
-    let path = try #require(paths.first { FileManager.default.isExecutableFile(atPath: $0) })
+    let path = try #require(PackageRoot.product("MCPProbe"), "MCPProbe must be built")
     let frames: [JSON] = [
       ["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
         "protocolVersion": "2025-06-18", "capabilities": [:],
