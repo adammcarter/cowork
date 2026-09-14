@@ -73,20 +73,35 @@ struct WorkerCapture: Sendable {
     return value
   }
 
+  /// What this read is worth keeping, by the channel it belongs on.
+  ///
+  /// A raw row's stdout IS its answer, so it is kept once, on `stdout`. A row
+  /// with an extractor has two different things in one pipe — the answer the
+  /// caller asked for, and everything the worker said getting there — and they
+  /// go to different channels rather than one of them being thrown away.
+  ///
+  /// The redacted bytes serve both the transcript and the fallback, from the
+  /// same redactor, so a secret split across two reads is caught once and is
+  /// absent from both.
   mutating func consume(
     _ data: Data,
     stream: WorkerStream,
-  ) -> Data {
+  ) -> [WorkerStream: Data] {
     switch stream {
     case .stdout:
       parser?.consume(data)
       if mode == .raw {
-        return stdout.consume(data)
+        return [.stdout: stdout.consume(data)]
       }
-      retainFallback(rawRedactor.consume(data))
-      return Data()
+      let redacted = rawRedactor.consume(data)
+      retainFallback(redacted)
+      return [.transcript: redacted]
     case .stderr:
-      return stderr.consume(data)
+      return [.stderr: stderr.consume(data)]
+    // Never read from a pipe. A transcript is a destination this type chooses,
+    // so being handed one as a source is a caller's mistake, not a stream.
+    case .transcript:
+      return [:]
     }
   }
 
@@ -122,7 +137,12 @@ struct WorkerCapture: Sendable {
     guard !finished else { return [:] }
     finished = true
     parser?.finish()
-    retainFallback(rawRedactor.finish())
+    // Whatever the redactor was still holding back — a trailing line with no
+    // newline, or a prefix that might have begun a secret. It ends the
+    // transcript as well as the fallback, or a worker's last words are the ones
+    // nobody ever sees.
+    let held = rawRedactor.finish()
+    retainFallback(held)
     var out = Data()
     if mode != .raw, !emittedAnswer, needsFallback {
       out = fallback
@@ -133,7 +153,7 @@ struct WorkerCapture: Sendable {
       out = publish(answer)
     }
     out.append(stdout.finish())
-    return [.stdout: out, .stderr: stderr.finish()]
+    return [.stdout: out, .stderr: stderr.finish(), .transcript: held]
   }
 
   private var needsFallback: Bool {

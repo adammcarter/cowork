@@ -88,13 +88,12 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
     for await event in handle.events {
       switch event {
       case let .output(stream, data):
-        await append(
-          capture.consume(
-            data,
-            stream: stream,
-          ),
-          to: stream,
-        )
+        // The channel bytes are kept on is the capture's decision, not the
+        // pipe's: an extracted row's stdout becomes its transcript, and its
+        // answer arrives later on a channel of its own.
+        for (destination, kept) in capture.consume(data, stream: stream) {
+          await append(kept, to: destination)
+        }
         await saveContinuation()
         await publishDenials()
         if stream == .stdout {

@@ -38,7 +38,7 @@ public struct OutputCeilings: Equatable, Sendable {
   /// What one dispatch commits while it runs: a ring on each of its two
   /// channels. Nil where no ring was configured, which commits nothing.
   public var liveBytesPerDispatch: Int? {
-    liveBytesPerSource.map { $0 * WorkerStream.allCases.count }
+    liveBytesPerSource.map { $0 * WorkerStream.pipes.count }
   }
 
   public init() {

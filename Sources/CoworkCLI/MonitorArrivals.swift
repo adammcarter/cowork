@@ -25,7 +25,8 @@ struct MonitorArrivals {
   ) async throws {
     var written = 0
     var faulted = false
-    for stream in WorkerStream.allCases {
+    // As the mirror: the worker's own two channels, never cowork's copy.
+    for stream in WorkerStream.pipes {
       let key = record.id.value + "/" + stream.rawValue
       guard let size = try await size(stream, of: record, source: source, events: events) else {
         faulted = true

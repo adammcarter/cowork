@@ -122,6 +122,10 @@ private extension StdinIsFedWholeAndClosedTests {
         if drained.ending != nil {
           drained.endingWasLast = false
         }
+      // A pipe reader names only the two channels it reads. A transcript is a
+      // destination chosen after the bytes are in hand, never a source.
+      case .output(.transcript, _):
+        break
       case .exited, .signalled:
         drained.ending = event
       }

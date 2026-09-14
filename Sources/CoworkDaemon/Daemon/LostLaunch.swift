@@ -27,7 +27,9 @@ struct LostLaunch: LaunchHandle {
   func settled() async throws(SettlementFault) -> Ending {
     // Nobody was reading these channels when their owner went away, so neither
     // reached an end-of-file anybody saw.
-    for stream in WorkerStream.allCases {
+    // An ending belongs to a pipe that stopped. Nothing closes a transcript
+    // but the seal.
+    for stream in WorkerStream.pipes {
       try? await output.recordEnding(.lostOwner, for: stream, of: id)
     }
     await settlement.settle(

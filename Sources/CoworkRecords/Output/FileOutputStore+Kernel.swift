@@ -30,7 +30,7 @@ public extension FileOutputStore {
     let ledger = try readLedger(id)
     if ledger.writer == .kernel, ledger.sealedAt == nil {
       do {
-        for stream in WorkerStream.allCases {
+        for stream in WorkerStream.pipes {
           try transform(file(stream, id), using: transforming())
         }
       } catch { throw .unwritable(id, "\(error)") }
@@ -42,7 +42,7 @@ public extension FileOutputStore {
     throws(OutputStoreFailure)
   {
     var remaining = ceilings.liveBytesTotal
-    for stream in WorkerStream.allCases {
+    for stream in WorkerStream.pipes {
       let target = file(stream, id)
       let ceiling = min(ceilings.liveBytesPerSource ?? Int.max, remaining ?? Int.max)
       try ledger.drop(trim(target, to: ceiling, id), from: stream, of: id)

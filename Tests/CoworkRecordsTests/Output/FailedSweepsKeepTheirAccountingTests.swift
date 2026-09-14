@@ -7,7 +7,10 @@ import TestSupport
 
 @Suite("records.output.failed_sweeps_keep_their_accounting")
 struct FailedSweepsKeepTheirAccountingTests {
-  @Test(arguments: WorkerStream.allCases)
+  // The two files a worker's own process fills. Blocking the unlink of one
+  // of those is what this proves; the transcript is written by the capture,
+  // not the worker, and this fixture never fills one.
+  @Test(arguments: WorkerStream.pipes)
   func `failed unlink retains accounting and the next sweep retries`(
     blocked: WorkerStream,
   ) async throws {
@@ -18,7 +21,7 @@ struct FailedSweepsKeepTheirAccountingTests {
       root: root.url,
       ceilings: OutputCeilings(sealedBytesTotal: 0),
     )
-    for stream in WorkerStream.allCases {
+    for stream in WorkerStream.pipes {
       try await output.append(Data(repeating: 7, count: 10), to: stream, of: id)
     }
     try await output.seal(id)

@@ -30,7 +30,9 @@ struct CredentialsAreRedactedBeforeRetentionTests {
       ceiling: ceiling,
     )
     _ = try await stage.run()
-    for stream in WorkerStream.allCases {
+    // The two channels this worker wrote. A raw row has no extractor and so no
+    // transcript beside them; what it wrote to stdout already is its answer.
+    for stream in WorkerStream.pipes {
       let kept = await stage.output.read(
         stream,
         of: stage.id,
@@ -46,11 +48,11 @@ struct CredentialsAreRedactedBeforeRetentionTests {
     #expect(capture.consume(
       Data("private".utf8),
       stream: .stdout,
-    ) == Data("safe".utf8))
+    )[.stdout] == Data("safe".utf8))
     #expect(capture.consume(
       Data("private".utf8),
       stream: .stderr,
-    ) == Data("safe".utf8))
+    )[.stderr] == Data("safe".utf8))
     let final = capture.finish()
     #expect(final[.stdout] == Data("end".utf8))
     #expect(final[.stderr] == Data("end".utf8))
@@ -118,7 +120,9 @@ struct CredentialsAreRedactedBeforeRetentionTests {
       request,
       as: "c",
     ).settled().state == .succeeded)
-    for stream in WorkerStream.allCases {
+    // Both channels this worker wrote. A raw row has no extractor, so no
+    // transcript is kept beside them.
+    for stream in WorkerStream.pipes {
       let kept = try await output.read(
         stream,
         of: request.id,

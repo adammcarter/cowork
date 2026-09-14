@@ -19,7 +19,9 @@ struct MonitorMirror {
     enabled: Bool,
   ) async throws {
     guard enabled, !record.id.isLegacy else { return }
-    for stream in WorkerStream.allCases {
+    // The channels the worker itself wrote. A transcript is cowork's own copy
+    // of one of them, and echoing it would report every byte twice.
+    for stream in WorkerStream.pipes {
       let key = record.id.value + "/" + stream.rawValue
       repeat {
         let remaining = ceiling - (echoed[key] ?? 0)
