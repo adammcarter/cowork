@@ -8,14 +8,14 @@ import TestSupport
 struct LegacyHistoryTests {
   @Test(.soak) func `repeated public surface`() async throws {
     for _ in 0 ..< 3 {
-      let result = try await SurfaceJourney.run("history")
-      #expect(result.contains("surface2 history: green"), "\(result)")
+      let result = try await BinaryIdentityJourney.run("history")
+      #expect(result.contains("binary-identity history: green"), "\(result)")
     }
   }
 
   @Test func `public surface`() async throws {
-    let result = try await SurfaceJourney.run("history")
-    #expect(result.contains("surface2 history: green"), "\(result)")
+    let result = try await BinaryIdentityJourney.run("history")
+    #expect(result.contains("binary-identity history: green"), "\(result)")
   }
 
   @Test func `actual legacy bytes`() async throws {

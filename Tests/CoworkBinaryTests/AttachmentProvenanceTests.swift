@@ -11,14 +11,14 @@ import TestSupport
 struct AttachmentProvenanceTests {
   @Test(.soak) func `repeated public surface`() async throws {
     for _ in 0 ..< 3 {
-      let result = try await SurfaceJourney.run("attachment")
-      #expect(result.contains("surface2 attachment: green"), "\(result)")
+      let result = try await BinaryIdentityJourney.run("attachment")
+      #expect(result.contains("binary-identity attachment: green"), "\(result)")
     }
   }
 
   @Test func `public surface`() async throws {
-    let result = try await SurfaceJourney.run("attachment")
-    #expect(result.contains("surface2 attachment: green"), "\(result)")
+    let result = try await BinaryIdentityJourney.run("attachment")
+    #expect(result.contains("binary-identity attachment: green"), "\(result)")
   }
 
   @Test(arguments: [CoworkConfig.Attachment.attached, .detached])

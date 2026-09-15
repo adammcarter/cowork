@@ -8,14 +8,14 @@ import TestSupport
 struct CapabilityWarningsTests {
   @Test(.soak) func `repeated public surface`() async throws {
     for _ in 0 ..< 3 {
-      let result = try await SurfaceJourney.run("warnings")
-      #expect(result.contains("surface2 warnings: green"), "\(result)")
+      let result = try await BinaryIdentityJourney.run("warnings")
+      #expect(result.contains("binary-identity warnings: green"), "\(result)")
     }
   }
 
   @Test func `public surface`() async throws {
-    let result = try await SurfaceJourney.run("warnings")
-    #expect(result.contains("surface2 warnings: green"), "\(result)")
+    let result = try await BinaryIdentityJourney.run("warnings")
+    #expect(result.contains("binary-identity warnings: green"), "\(result)")
   }
 
   @Test(arguments: [

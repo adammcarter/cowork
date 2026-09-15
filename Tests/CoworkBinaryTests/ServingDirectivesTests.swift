@@ -6,14 +6,14 @@ import TestSupport
 struct ServingDirectivesTests {
   @Test(.soak) func `repeated public surface`() async throws {
     for _ in 0 ..< 3 {
-      let result = try await SurfaceJourney.run("directives")
-      #expect(result.contains("surface2 directives: green"), "\(result)")
+      let result = try await BinaryIdentityJourney.run("directives")
+      #expect(result.contains("binary-identity directives: green"), "\(result)")
     }
   }
 
   @Test func `public surface`() async throws {
-    let result = try await SurfaceJourney.run("directives")
-    #expect(result.contains("surface2 directives: green"), "\(result)")
+    let result = try await BinaryIdentityJourney.run("directives")
+    #expect(result.contains("binary-identity directives: green"), "\(result)")
   }
 }
 

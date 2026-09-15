@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='cs2-', dir='/tmp') as temporary:
     legacy.write_text('#!/bin/sh\necho WRONG-LEGACY >&2\nexit 99\n')
     legacy.chmod(0o755)
     env = dict(os.environ, PATH=str(temp)+':'+str(serving.parent)+':/usr/bin:/bin',
-               COWORK_SESSION='surface2', SURFACE2_TOKEN='synthetic-secret-long-enough')
+               COWORK_SESSION='binary-identity', SURFACE2_TOKEN='synthetic-secret-long-enough')
     config = temp / 'config.toml'
     records = temp / 'records'
     env.update(COWORK_CONFIG=str(config), COWORK_RECORDS=str(records))
@@ -71,10 +71,10 @@ credential = "env:SURFACE2_TOKEN"
         log=(temp/'server.log').open('ab')
         p=subprocess.Popen([str(serving),'connect'],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,bufsize=0)
         processes.append((p,log))
-        request(p,'initialize',dict(protocolVersion='2025-06-18',capabilities={},clientInfo=dict(name='surface2',version='1')))
+        request(p,'initialize',dict(protocolVersion='2025-06-18',capabilities={},clientInfo=dict(name='binary-identity',version='1')))
         return p
     def start(p, **extra):
-        return call(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='surface2',**extra))
+        return call(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='binary-identity',**extra))
     def wait(p, value):
         ending=call(p,'dispatch_wait',dict(id=value['id'],timeout_seconds=10))
         assert ending['completed'],ending
@@ -97,7 +97,7 @@ credential = "env:SURFACE2_TOKEN"
             wait(p, first)
             current=first
             for _ in range(2):
-                current=call(p,'dispatch_resume',dict(id=current['id'],task='follow up',intent='surface2 resume'))
+                current=call(p,'dispatch_resume',dict(id=current['id'],task='follow up',intent='binary-identity resume'))
                 if mode=='directives': directive(current)
                 wait(p,current)
             if mode=='attachment':
@@ -200,7 +200,7 @@ driver = "{driver}"
             record['state']=record['verdictState']='running'
             (directory/'record.json').write_text(json.dumps(record))
             assert run(['monitor',ident,'--records',str(records),'--for','0s','--include','state']).returncode==75
-        print('surface2 '+mode+': green')
+        print('binary-identity '+mode+': green')
     finally:
         for p,log in processes:
             if p.poll() is None:
