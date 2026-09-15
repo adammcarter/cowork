@@ -1,9 +1,6 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-/// A warning is an error, in every target, from the first line. A warning that
-/// is allowed to stand teaches everyone to stop reading them, and then the one
-/// that mattered is lost in the noise.
 let strict: [SwiftSetting] = [
   .treatAllWarnings(as: .error),
 ]
@@ -28,9 +25,7 @@ let package = Package(
     ]),
   ],
   dependencies: [
-    // Command verbs, flags and help, for the CLI surface.
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
-    // The one TOML reader, behind DocumentReading; nothing else imports it.
     .package(url: "https://github.com/mattt/swift-toml.git", exact: "2.0.0"),
   ],
   targets: [
