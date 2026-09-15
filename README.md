@@ -1,41 +1,31 @@
 # cowork
 
-**Cross-agent collaboration. Your agent hands work to other agents — local or
-remote — and watches it land.**
+## Cross-agent collaboration.
+
+Now your agents can work together across providers — local or remote — to work
+efficiently, spreading token usage, strengths and cost for a better output.
 
 ---
 
-## Your agents can't talk to each other
+## The problem
 
-Claude Code can't hand a task to Codex. Codex can't ask Cursor for a review.
-Different vendor, different CLI, different session format, different idea of what
-a turn is.
+Your agents don't talk to each other. Claude Code can't hand a task to Codex,
+and Codex can't ask Cursor to review something. Each is a separate CLI with its
+own session format and its own idea of what a turn is, so in practice whichever
+one you opened ends up doing all of it.
 
-So whichever agent you happened to open is the one that does everything — the
-architecture *and* the grep — whether or not it's the right tool for either.
+That's tolerable until you look at what you're paying for. A lot of agent work
+is just looking things up: reading files to find where something is defined,
+grepping, summarising a directory, working out which of six call sites is the
+one that matters. None of that needs a frontier model. It costs the same per
+token as the reasoning does, and it fills the context window you wanted for the
+actual problem.
 
-## Which means you pay frontier prices for grunt work
+## What cowork does
 
-Most of what an agent does isn't thinking. It's looking.
-
-Reading forty files to find where a thing is defined. Grepping. Summarising a
-directory. Working out which of six call sites matters. None of that needs a
-frontier model, and all of it costs exactly the same per token as the reasoning
-you actually wanted.
-
-Worse, it eats the context you were saving for the hard part. By the time your
-expensive model reaches the decision, half its window is full of file listings.
-
-The model that should be deciding is doing the fetching.
-
----
-
-## cowork
-
-One resident station per user, speaking MCP. Your agent dispatches work through
-it to **any** agent CLI or model endpoint you've declared — another vendor's
-agent, or a model running on your own machine — and gets told when that work
-asks something or finishes.
+It's an MCP server that runs once per user. Your agent connects to it, starts
+work on any other agent CLI or model endpoint you've configured, and gets
+notified when that work finishes or needs an answer.
 
 ```text
      orchestrator              cowork                    workers
@@ -47,65 +37,44 @@ asks something or finishes.
            ▲              └─────────────┘            │
            │                                         │
            └──── asks, reports, finishes ────────────┘
-
-   expensive context ──▶ decisions        cheap tokens ──▶ looking
 ```
 
-Claude orchestrates. A local model reads the codebase and reports back what
-matters. Codex implements. Cursor reviews. Each one does the part it's good at,
-and the expensive context stays spent on decisions.
+So Claude can send a local model off to read the codebase, get back a summary of
+what's relevant, and spend its own context on the decision rather than on forty
+file listings. Or hand the implementation to Codex and review it with Cursor.
 
 ---
 
-## What that gets you
+## Features
 
-### Hand off across vendors
+**Any CLI, no code.** cowork knows formats, not products. You describe how a
+program takes a task, where its answer ends up, what counts as success and how
+it resumes a session, and it becomes a backend. There are templates for Claude
+Code, Codex, Cursor, Grok and OpenCode in [`examples/`](examples); anything else
+is a block of TOML rather than a pull request.
 
-A dispatch names a backend, and the backend can be anything you've declared.
-Claude starting Codex is the same call as Claude starting Claude. No vendor
-special-cased, no adapter to write.
+**Local and hosted models side by side.** Any OpenAI-compatible endpoint works,
+including one running on your own machine, and they sit in the same config file
+as the CLI backends. Point the exploratory work at something cheap and keep the
+expensive model for decisions.
 
-### Send the cheap work to cheap models
+**Workers can talk back mid-run.** A dispatched agent can send a message up, ask
+a question and block on the answer, or declare what it delivered. You can steer
+it instead of waiting to see what comes out.
 
-Local models via any OpenAI-compatible endpoint sit beside hosted ones in the
-same config. Point exploration and summarising at a model on your own machine,
-keep the frontier model for the decisions, and the tokens you save are the
-expensive ones.
+**Work survives the terminal.** Start something, close the lid, come back later.
+It's still running, the transcript is still there, and there's a durable record
+of what was asked, which backend ran it and how it ended.
 
-### Bring your own agents
+**Parallel by default.** Run as many as you want. Filter by tag, backend,
+workspace or state. Output is paged, so reading a chatty worker won't flood the
+orchestrator's context.
 
-cowork knows **formats, not products**. Nothing is compiled in — you describe how
-a program takes a task, where its answer lives, what counts as success and how it
-resumes, and it becomes a backend.
-
-Templates for Claude Code, Codex, Cursor, Grok and OpenCode ship in
-[`examples/`](examples). A tool that isn't there yet is a block of TOML, not a
-pull request.
-
-### Workers report back
-
-A dispatched agent isn't a black box until it exits. It can send a message up,
-ask a question and wait for an answer, and declare what it actually delivered —
-so an orchestrator can steer it rather than just wait for it.
-
-### Work outlives the terminal
-
-Start something, close the lid, come back. It kept running and its transcript is
-still there. Every dispatch has a durable record of what it was asked, which
-backend ran it and how it ended.
-
-### Many at once, and you can tell them apart
-
-Run as many as you like, in parallel. Filter by tag, backend, workspace or state.
-Output is paged, so reading a noisy worker can't flood the orchestrator's
-context.
-
-### You say what each tool may do
-
-Every backend declares its own approval posture — `auto`, `allow_list` or
-`bypass`. cowork never infers it, and a dispatch that wants a bypass row has to
-ask. Credentials are references to environment variables, never values, and each
-reaches exactly one worker.
+**You declare what each backend may do.** Every row states its approval posture
+(`auto`, `allow_list`, `bypass`). cowork doesn't guess it from the flags, and a
+dispatch that wants a bypass row has to ask for it. Credentials are references
+to environment variables rather than values, and each one is placed in a single
+worker's environment.
 
 ---
 
