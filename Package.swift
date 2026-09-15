@@ -78,7 +78,7 @@ let package = Package(
         "TestSupport",
       ],
       exclude: [
-        "journey.py",
+        "Journeys/journey.py",
       ],
       swiftSettings: strict,
     ),

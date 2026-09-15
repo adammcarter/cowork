@@ -21,7 +21,7 @@ private extension RealStdioDispatchTests {
   static func prove() async throws {
     let process = Process()
     process.executableURL = URL(filePath: "/usr/bin/python3")
-    process.arguments = [PackageRoot.testFile("CoworkBinaryTests/journey.py")]
+    process.arguments = [PackageRoot.testFile("CoworkBinaryTests/Journeys/journey.py")]
     let log = Pipe()
     process.standardOutput = log
     process.standardError = log

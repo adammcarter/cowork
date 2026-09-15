@@ -7,11 +7,22 @@ import Foundation
 /// root, Xcode and CI start somewhere else entirely, and a test that assumes
 /// the first passes only under the first.
 public enum PackageRoot {
-  /// The package root, from this file at `Tests/TestSupport/PackageRoot.swift`.
-  public static let url = URL(filePath: #filePath)
-    .deletingLastPathComponent()
-    .deletingLastPathComponent()
-    .deletingLastPathComponent()
+  /// The package root: the nearest ancestor of this file holding Package.swift.
+  ///
+  /// Found rather than counted. A fixed number of `deletingLastPathComponent()`
+  /// calls encodes how deep this file happens to sit, and breaks silently the
+  /// day it moves — which is the same defect this type exists to remove.
+  public static let url: URL = {
+    var directory = URL(filePath: #filePath).deletingLastPathComponent()
+    while directory.path != "/" {
+      let manifest = directory.appending(path: "Package.swift")
+      if FileManager.default.fileExists(atPath: manifest.path(percentEncoded: false)) {
+        return directory
+      }
+      directory = directory.deletingLastPathComponent()
+    }
+    fatalError("PackageRoot: no Package.swift above \(#filePath)")
+  }()
 
   /// An absolute path to a file in `scripts/`.
   public static func script(_ name: String) -> String {

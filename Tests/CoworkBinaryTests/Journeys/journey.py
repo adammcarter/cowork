@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 
-root = Path(__file__).resolve().parents[2]
+root = Path(__file__).resolve().parents[3]
 candidates = [root / '.build/debug/cowork', root / '.build/out/Products/Debug/cowork']
 binary = next((p.resolve() for p in candidates if p.exists()), None)
 assert binary, 'build the cowork product first'
