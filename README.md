@@ -7,37 +7,27 @@ efficiently, spreading token usage, strengths and cost for a better output.
 
 ---
 
-## The bit where you pay Opus to run `grep`
+## You're paying Opus to run `grep`
 
-You ask Claude to add a feature. It starts reading.
+You ask Claude to add a feature. It reads forty files to find the three that
+matter.
 
-Forty files later it has found the three that matter. That search cost you
-frontier tokens, and it spent half the context window you wanted for the real
-problem on directory listings.
+That search burned frontier tokens and half the context window you wanted for
+the actual problem.
 
-There is a 30B model sitting idle on your own machine that could have done the
-reading. Not cheaper — free. It draws no credits, it has no rate limit, and it
-does not care that the answer took 200k tokens of file contents to reach. It
-just has no way to hand you the answer.
+A 30B model on your laptop could have done it. Not cheaper — free. No credits,
+no rate limit, no complaints about 200k tokens of file contents.
 
-That's most of what an agent's day is. Finding things. Summarising things.
-Working out which of six call sites is the one. None of it needs the expensive
-model, and all of it is billed like it does.
+It just has no way to hand you the answer.
 
-## A second opinion that isn't its own
+## One model can't review itself
 
-Move work between agents and something better than savings shows up.
+Claude writes the code. Ask Claude to check it and you get a model auditing
+itself with the same assumptions that made the bug.
 
-Claude writes the code. Codex reviews it. That is a different thing from asking
-Claude to check its own work, which is a model auditing itself using the same
-assumptions that produced the bug. It is blind in exactly the places it was
-blind ten minutes ago.
+Codex has different blind spots. So does a local model running the tests.
 
-Another model — trained differently, wrong about different things — is not.
-Neither is a third one running the tests and reporting what actually broke.
-
-You don't get that from a bigger context window. You get it from someone else
-looking.
+You don't get that from a bigger context window.
 
 ## cowork is the thing in the middle
 
@@ -53,43 +43,33 @@ looking.
            └──── asks, reports, finishes ────────────┘
 ```
 
-Same job, run again. The local model reads the codebase and hands back the three
-files that matter, for nothing. Claude spends its context on the decision and
-writes the change. Codex reviews it without Claude's blind spots. The local model
-summarises what came back.
-
-One conversation. The expensive model only did the expensive part, and the work
-got checked by something that wasn't the thing that wrote it.
+The local model reads the codebase, free. Claude decides and writes. Codex
+reviews. Nothing marks its own homework.
 
 ---
 
 ## What you get
 
-**Any CLI you can describe.** No adapters, no plugin API, no waiting for someone
-to add support for your tool. You write down how a program takes a task and
-where its answer comes out, and that's a backend. Claude Code, Codex, Cursor,
-Grok and OpenCode ship as templates in [`examples/`](examples). Anything else is
-about twenty lines of TOML.
+**Any CLI you can describe.** No adapters, no plugin API. Write down how a
+program takes a task and where its answer comes out — that's a backend. Five
+templates in [`examples/`](examples); anything else is twenty lines of TOML.
 
-**Local models are first-class.** Any OpenAI-compatible endpoint sits in the same
-config as the hosted CLIs, including the one on your own machine. No credits, no
-rate limit, and it doesn't matter how many tokens the reading took.
+**Local models are first-class.** Any OpenAI-compatible endpoint, including the
+one on your laptop. No credits, no rate limit.
 
-**Workers talk back while they run.** A dispatched agent can send you a message,
-ask a question and wait for the answer, or tell you what it actually delivered.
-You steer it instead of finding out at the end.
+**Workers talk back mid-run.** They can message you, ask a question and wait for
+the answer, or say what they delivered. Steer them instead of finding out at the
+end.
 
-**Close the lid.** Work outlives the terminal that started it. Come back
-tomorrow and it's still running, or finished, with a full transcript and a record
-of what was asked and how it ended.
+**Close the lid.** Work outlives the terminal. Come back tomorrow to a full
+transcript and a record of how it ended.
 
 **Run ten at once.** Filter by tag, backend, workspace or state. Output is paged,
-so a chatty worker can't flood the orchestrator's context with its own noise.
+so a chatty worker can't flood your context.
 
-**Nothing gets permissions by accident.** Every backend states what it may do —
-`auto`, `allow_list`, `bypass` — and cowork won't infer it from the flags. A
-dispatch that wants the dangerous one has to say so. Credentials are environment
-variable names, never values, and each lands in exactly one worker.
+**No accidental permissions.** Every backend declares what it may do — `auto`,
+`allow_list`, `bypass` — and cowork won't infer it. Credentials are env var
+names, never values, each landing in one worker.
 
 ---
 
