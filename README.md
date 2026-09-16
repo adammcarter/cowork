@@ -11,39 +11,55 @@ efficiently, spreading token usage, strengths and cost for a better output.
 
 You ask Claude to add a feature. It starts reading.
 
-Forty files later it has found the three that matter. Your context window is now
-half full of directory listings, you have paid frontier rates for what was
-essentially a search, and only now does the expensive model get to start on the
-actual problem — with half the room it started with.
+Forty files later it has found the three that matter. That search cost you
+frontier tokens, and it spent half the context window you wanted for the real
+problem on directory listings.
 
-Meanwhile Codex is sitting right there, and it is better at some of this. There
-is a 30B model on your own machine doing nothing at all. Neither of them can
-help, because they are separate CLIs with separate session formats and no idea
-the others exist.
+There is a 30B model sitting idle on your own machine that could have done the
+reading. Not cheaper — free. It draws no credits, it has no rate limit, and it
+does not care that the answer took 200k tokens of file contents to reach. It
+just has no way to hand you the answer.
 
-So you don't use them. You use the one you opened.
+That's most of what an agent's day is. Finding things. Summarising things.
+Working out which of six call sites is the one. None of it needs the expensive
+model, and all of it is billed like it does.
+
+## A second opinion that isn't its own
+
+Move work between agents and something better than savings shows up.
+
+Claude writes the code. Codex reviews it. That is a different thing from asking
+Claude to check its own work, which is a model auditing itself using the same
+assumptions that produced the bug. It is blind in exactly the places it was
+blind ten minutes ago.
+
+Another model — trained differently, wrong about different things — is not.
+Neither is a third one running the tests and reporting what actually broke.
+
+You don't get that from a bigger context window. You get it from someone else
+looking.
 
 ## cowork is the thing in the middle
 
 ```text
      orchestrator              cowork                    workers
    ┌──────────────┐       ┌─────────────┐
-   │   Claude     │──MCP──▶             │──▶  Codex     remote   implement
-   │   decides,   │       │ one station │──▶  Cursor    remote   review
-   │   delegates  │◀──────│ per user    │──▶  Qwen 30B  local    explore
-   └──────────────┘       │             │──▶  Codex     remote   test
+   │   Claude     │──MCP──▶             │──▶  Qwen 30B  local    read it
+   │   decides,   │       │ one station │──▶  Codex     remote   review it
+   │   delegates  │◀──────│ per user    │──▶  Cursor    remote   test it
+   └──────────────┘       │             │──▶  Qwen 30B  local    summarise
            ▲              └─────────────┘            │
            │                                         │
            └──── asks, reports, finishes ────────────┘
 ```
 
-Same job, run again. Claude sends the local model off to read the codebase. It
-comes back with the three files that matter and a summary of how they fit
-together. Claude spends its context on the decision instead of the search, hands
-the implementation to Codex, and has Cursor review it.
+Same job, run again. The local model reads the codebase and hands back the three
+files that matter, for nothing. Claude spends its context on the decision and
+writes the change. Codex reviews it without Claude's blind spots. The local model
+summarises what came back.
 
-Four agents, one conversation, and the expensive one only did the expensive
-part.
+One conversation. The expensive model only did the expensive part, and the work
+got checked by something that wasn't the thing that wrote it.
 
 ---
 
@@ -55,9 +71,9 @@ where its answer comes out, and that's a backend. Claude Code, Codex, Cursor,
 Grok and OpenCode ship as templates in [`examples/`](examples). Anything else is
 about twenty lines of TOML.
 
-**Local models count.** Any OpenAI-compatible endpoint, including one on your own
-machine, sits in the same config as the hosted CLIs. Send the reading and
-summarising somewhere cheap; keep the frontier model for the part that needs it.
+**Local models are first-class.** Any OpenAI-compatible endpoint sits in the same
+config as the hosted CLIs, including the one on your own machine. No credits, no
+rate limit, and it doesn't matter how many tokens the reading took.
 
 **Workers talk back while they run.** A dispatched agent can send you a message,
 ask a question and wait for the answer, or tell you what it actually delivered.
