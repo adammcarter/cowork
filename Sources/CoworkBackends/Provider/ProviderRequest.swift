@@ -11,8 +11,7 @@ enum ProviderRequest {
   ) throws -> URLRequest {
     guard !model.isEmpty, !task.isEmpty, task.utf8.count <= 65536,
           (standing?.utf8.count ?? 0) <= 65536 else { throw BackendFailure.malformedBody }
-    let path = provider
-      .chatPath ?? (provider.kind == .anthropic ? "/v1/messages" : "/v1/chat/completions")
+    let path = provider.chatPath ?? standardPath(for: provider.kind)
     let base = provider.baseURL.hasSuffix("/") ? String(provider.baseURL.dropLast()) : provider
       .baseURL
     let leaf = path.hasPrefix("/") ? String(path.dropFirst()) : path
@@ -28,14 +27,15 @@ enum ProviderRequest {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     var messages: [[String: String]] = []
     var payload: [String: Any] = ["model": model, "stream": false]
-    if provider.kind == .anthropic {
+    switch provider.kind {
+    case .anthropic:
       payload["max_tokens"] = 4096
       payload["system"] = standing
       request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
       if let secret {
         request.setValue(secret, forHTTPHeaderField: "x-api-key")
       }
-    } else {
+    case .openAICompatible:
       if let standing {
         messages.append(["role": "system", "content": standing])
       }
@@ -47,5 +47,17 @@ enum ProviderRequest {
     payload["messages"] = messages
     request.httpBody = try JSONSerialization.data(withJSONObject: payload)
     return request
+  }
+
+  /// The path a dialect answers on when the row names none.
+  ///
+  /// Switched rather than tested, and with no `default`: a wire format added
+  /// later is a compile error here instead of being posted to whichever
+  /// dialect's endpoint happened to be on the far side of a ternary.
+  private static func standardPath(for kind: ProviderKind) -> String {
+    switch kind {
+    case .anthropic: "/v1/messages"
+    case .openAICompatible: "/v1/chat/completions"
+    }
   }
 }

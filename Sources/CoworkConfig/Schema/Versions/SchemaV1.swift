@@ -22,7 +22,8 @@ public struct SchemaV1: SchemaDescribing {
 
   private static let general = Table("general", keys: [
     Key(
-      "workers.attachment", .oneOf(["attached", "detached"]), .optional(default: "detached"),
+      "workers.attachment", .oneOf(Attachment.allCases.map(\.rawValue)),
+      .optional(default: "detached"),
       meaning: "Whether a worker dies with the session that started it, or survives to be "
         + "adopted by the next cowork.",
     ),
@@ -30,7 +31,7 @@ public struct SchemaV1: SchemaDescribing {
 
   private static let provider = Table("provider", kind: .keyed, keys: [
     Key(
-      "kind", .oneOf(["openai_compatible", "anthropic"]), .required,
+      "kind", .oneOf(ProviderKind.allCases.map(\.rawValue)), .required,
       meaning: "Which wire shape the endpoint speaks.",
     ),
     Key("base_url", .url, .required, meaning: "The origin, with no trailing path."),
@@ -90,7 +91,7 @@ public struct SchemaV1: SchemaDescribing {
         meaning: "The only clock. Absent, the worker runs until it ends or is cancelled.",
       ),
       Key(
-        "workers", .oneOf(["attached", "detached"]),
+        "workers", .oneOf(Attachment.allCases.map(\.rawValue)),
         meaning: "Overrides [general] workers.attachment for this row.",
       ),
       Key(
@@ -100,7 +101,7 @@ public struct SchemaV1: SchemaDescribing {
       ),
       // The task and the standing text.
       Key(
-        "task_delivery", .oneOf(["argv", "stdin_raw", "stdin_json_stream_user"]), .required,
+        "task_delivery", .oneOf(TaskDelivery.allCases.map(\.rawValue)), .required,
         meaning: "Where the task goes. argv requires {task} to be a whole element of args.",
       ),
       Key(
@@ -114,11 +115,11 @@ public struct SchemaV1: SchemaDescribing {
       ),
       // Reading the answer and judging it.
       Key(
-        "output", .oneOf(["raw", "json_field", "stream_json_result"]), .required,
+        "output", .oneOf(OutputMode.allCases.map(\.rawValue)), .required,
         meaning: "How the answer is found in stdout.",
       ),
       Key(
-        "verdict", .oneOf(["exit_code", "declared_result", "stop_reason"]), .required,
+        "verdict", .oneOf(VerdictRule.allCases.map(\.rawValue)), .required,
         meaning: "How success is judged. declared_result and stop_reason need an output that "
           + "carries the field.",
       ),
@@ -148,7 +149,7 @@ public struct SchemaV1: SchemaDescribing {
           + "its servers from disk. Refused with mcp_args.",
       ),
       Key(
-        "mcp_file_format", .oneOf(["mcp_servers_json", "mcp_servers_toml"]),
+        "mcp_file_format", .oneOf(ToolServerFileFormat.allCases.map(\.rawValue)),
         meaning: "Required with mcp_file.",
       ),
       // The worker's environment.
@@ -161,7 +162,7 @@ public struct SchemaV1: SchemaDescribing {
     subtables: [
       Table("models", keys: [
         Key(
-          "source", .oneOf(["command_output", "stdio_jsonrpc_model_list"]), .required,
+          "source", .oneOf(ModelListSource.allCases.map(\.rawValue)), .required,
           meaning: "Run the executable and read lines, or speak JSON-RPC to it over stdio.",
         ),
         Key("args", .stringList, .required, meaning: "The arguments for that run."),
@@ -178,7 +179,7 @@ public struct SchemaV1: SchemaDescribing {
       ]),
       Table("session", keys: [
         Key(
-          "protocol", .oneOf(["stream_json", "mcp", "acp"]),
+          "protocol", .oneOf(SessionProtocol.allCases.map(\.rawValue)),
           meaning: "How turns are exchanged with a long-lived worker.",
         ),
         Key("args", .stringList, meaning: "Launch arguments for the session form."),

@@ -22,8 +22,15 @@ struct EndpointCompletion {
   let usage: EndpointUsage
 
   /// The word this dialect spells a completed generation with.
+  ///
+  /// Switched rather than tested, and with no `default`: a wire format added
+  /// later is a compile error here, at the one place that knows the answer,
+  /// instead of silently inheriting a dialect nobody chose for it.
   static func stopWord(for kind: ProviderKind) -> String {
-    kind == .anthropic ? "end_turn" : "stop"
+    switch kind {
+    case .anthropic: "end_turn"
+    case .openAICompatible: "stop"
+    }
   }
 
   static func validated(_ bytes: Data, kind: ProviderKind) -> Validation {
@@ -31,7 +38,10 @@ struct EndpointCompletion {
       return .violation("body_is_not_json")
     }
     guard !present(object["error"]) else { return .violation("provider_error_object") }
-    return kind == .anthropic ? anthropic(object) : openAI(object)
+    return switch kind {
+    case .anthropic: anthropic(object)
+    case .openAICompatible: openAI(object)
+    }
   }
 
   private static func openAI(_ object: [String: Any]) -> Validation {
