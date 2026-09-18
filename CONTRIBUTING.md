@@ -12,11 +12,18 @@ things.
 
 Once per clone or worktree. It points git at the versioned hooks in
 `.githooks/`, so pre-commit formats staged Swift with **swiftformat** and
-refuses the commit on any **swiftlint** finding. Both need to be installed:
+refuses the commit on any **swiftlint** finding.
+
+Both are pinned in `mise.toml`, because the gate runs `swiftlint --strict` and
+a different version of either tool disagrees about code nobody touched:
 
 ```bash
-brew install swiftformat swiftlint
+mise install                          # exactly the pinned versions
+brew install swiftformat swiftlint    # or your own, at your own risk
 ```
+
+`bootstrap.sh` says `differs` rather than `ok` when what you have is not what
+the tree was formatted against, so a confusing red gate has an obvious cause.
 
 Style is not reviewed by a person. The tools own it, and their configuration
 (`.swiftformat`, `.swiftlint.yml`) is the argument, not a reviewer's taste.
@@ -36,6 +43,7 @@ earlier one fails, so a single run tells you everything that is wrong:
 | `format` | `swiftformat --lint .` |
 | `lint` | `swiftlint lint --strict` |
 | `shape` | one top-level type per file |
+| `version` | a tagged commit reports the version it was tagged as |
 | `tests` | `swift test` |
 | `use-cases` | the behaviour matrix, if `uc` is installed — skipped otherwise |
 

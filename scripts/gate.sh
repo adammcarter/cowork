@@ -39,6 +39,7 @@ check "build" swift build --build-tests
 check "format" swiftformat --lint .
 check "lint" swiftlint lint --strict --quiet
 check "shape" scripts/one-type-per-file.sh
+check "version" scripts/version-matches-tag.sh
 
 # The suites. Soak cases carry the `.soak` trait and run only under
 # COWORK_STRESS=1, so every landing stays fast and the soak still exists.
