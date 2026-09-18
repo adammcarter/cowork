@@ -39,19 +39,22 @@ struct StatusReportsDurableAndConversationFactsTests {
     await rig.close()
   }
 
-  @Test func `an explicitly detached record serves its transcript whatever the row's rule`() async {
+  /// How a worker was attached decided what status claimed to be serving, so
+  /// one row described itself two ways depending on how it was launched. The
+  /// transcript is kept on both paths now, and both say so; the extractor is
+  /// named from the row's rule either way.
+  @Test func `a record serves its transcript however it was attached`() async {
     var record = ToolsRig.record
     record.outputRule = "stream_json_result"
-    record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "detached")
     let rig = ToolsRig()
-    await rig.daemon.setResult(.status(record))
-    let result = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
-    #expect(result["result"]["structuredContent"]["served"] == "transcript")
-    #expect(result["result"]["structuredContent"]["extractor"] == .null)
-    record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "attached")
-    await rig.daemon.setResult(.status(record))
-    let attached = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
-    #expect(attached["result"]["structuredContent"]["served"] == "extracted")
+    for workers in ["detached", "attached"] {
+      record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: workers)
+      await rig.daemon.setResult(.status(record))
+      let result = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
+      let content = result["result"]["structuredContent"]
+      #expect(content["served"] == "transcript", "\(workers)")
+      #expect(content["extractor"] == "stream_json_result", "\(workers)")
+    }
     await rig.close()
   }
 

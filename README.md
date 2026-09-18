@@ -1,35 +1,28 @@
-# cowork
+# Cowork
 
-## Cross-agent collaboration.
+Cowork is an MCP server that allows any model from any provider to work together directly.
 
-Now your agents can work together across providers — local or remote — to work
-efficiently, spreading token usage, strengths and cost for a better output.
+Your agents can finally now **work together**.
 
----
+## Frontier models are wasted.
 
-## You're paying Opus to run `grep`
+State of the art models are underachievers.
 
-You ask Claude to add a feature. It reads forty files to find the three that
-matter.
+Set out to fulfil their wildest dreams of changing the world on the hardest of problems but waking up to find you asking them to read large messy codebases of unshipped products, generate basic functions and tests that bore it, and perform the simplest of git commands repeatedly.
 
-That search burned frontier tokens and half the context window you wanted for
-the actual problem.
+They’re not happy with you.
 
-A 30B model on your laptop could have done it. Not cheaper — free. No credits,
-no rate limit, no complaints about 200k tokens of file contents.
+Enter, Cowork.
 
-It just has no way to hand you the answer.
+Cowork helps your agents achieve their dreams by delegating in three directions:
 
-## One model can't review itself
+1) **Delegating up:** simpler models can orchestrate while calling on state of the art models for their advanced reasoning like an advisor.
 
-Claude writes the code. Ask Claude to check it and you get a model auditing
-itself with the same assumptions that made the bug.
+2) **Delegate across:** swarm multiple models from different providers on to one problem to get a collection of unique takes and opinions.
 
-Codex has different blind spots. So does a local model running the tests.
+3) **Delegate down:** ask the simplest of models to explore, read and write where tokens are cheap or even free.
 
-You don't get that from a bigger context window.
-
-## cowork is the thing in the middle
+With Cowork you can delegate to **any model and provider** you have access to, **remote and local**.
 
 ```text
      orchestrator              cowork                    workers
@@ -44,36 +37,90 @@ You don't get that from a bigger context window.
 ```
 
 The local model reads the codebase, free. Claude decides and writes. Codex
-reviews. Nothing marks its own homework.
+reviews. Cursor tests it. 
+
+Nothing marks its own homework.
+
+## State of the art, meet local models.
+
+Local models have become incredibly powerful and can run on many prosumer machines including laptops, with models like Qwen having comparable ability to frontier models from only six months ago, like GPT 5 (<<confirm this>>).
+
+Local models are not only free to run, they are private. And small local models can be incredibly fast.
+
+The majority of tokens are spent exploring codebases and generating simple tokens in code like scaffolding and tests, or running CLI commands like git.
+
+<<stats to backup the above>>
+
+With Cowork you can easily pass tasks to these local models and save your frontier tokens for frontier tasks, whether those local models are small models running on your MacBook or larger models running on a dedicated server over your local network.
+
+## Talk down, talk up
+
+<TODO>
+
+Agents can ask their parents for more information without stopping with their own set of tools...
 
 ---
 
-## What you get
+# Recipes
 
-**Any CLI you can describe.** No adapters, no plugin API. Write down how a
-program takes a task and where its answer comes out — that's a backend. Five
-templates in [`examples/`](examples); anything else is twenty lines of TOML.
+## Claude with Codex
 
-**Local models are first-class.** Any OpenAI-compatible endpoint, including the
-one on your laptop. No credits, no rate limit.
+Use Claude Opus as orchestrator and Codex workers to do the grunt work, eg Luna or Terra.
 
-**Workers talk back mid-run.** They can message you, ask a question and wait for
-the answer, or say what they delivered. Steer them instead of finding out at the
-end.
+## Local with NVIDIA
 
-**Close the lid.** Work outlives the terminal. Come back tomorrow to a full
-transcript and a record of how it ended.
-
-**Run ten at once.** Filter by tag, backend, workspace or state. Output is paged,
-so a chatty worker can't flood your context.
-
-**No accidental permissions.** Every backend declares what it may do — `auto`,
-`allow_list`, `bypass` — and cowork won't infer it. Credentials are env var
-names, never values, each landing in one worker.
+Use local models as the orchestrator and call up to free remote providers such as NVIDIA’s API key when larger or more advanced reasoning is needed.
 
 ---
 
-<br>
+# MCP tools
+
+<!--TODO: Generate this section dynamically from the actual tools/list-->
+
+**Starting and steering**
+
+| Tool | Purpose |
+|---|---|
+| `dispatch_start` | Launch work on a backend |
+| `dispatch_resume` | Launch a successor; omitted choices are inherited |
+| `dispatch_reply` | Send a message, or answer a worker's question |
+| `dispatch_finish` | Finish an interactive dispatch |
+| `dispatch_cancel` | Cancel a dispatch |
+
+**Reading**
+
+| Tool | Purpose |
+|---|---|
+| `dispatch_status` | Durable status of one dispatch |
+| `dispatch_wait` | Block until something happens, with a timeout |
+| `dispatch_list` | List dispatches by scope, with exact filters |
+| `dispatch_tags` | List tags in use |
+| `dispatch_output` | Read bounded pages of stdout, stderr or teardown |
+
+**Describing the installation**
+
+| Tool | Purpose |
+|---|---|
+| `backend_list` | What each configured backend is and can do |
+| `backend_models` | Model catalogues, asked of the programs themselves |
+| `backend_prove` | Run a capability proof against a backend |
+
+**Called by a worker, back to whoever started it**
+
+| Tool | Purpose |
+|---|---|
+| `tell_parent` | Send a message up at info, warn or error |
+| `ask_parent` | Ask a question and wait for the answer |
+| `finish` | Declare the outcome, a summary and deliverables |
+
+---
+
+# Security
+
+<TODO>
+
+---
+---
 
 # For agents: setup
 
@@ -187,44 +234,6 @@ printed.
 
 All take `--config` and `--records`, overriding `COWORK_CONFIG` and
 `COWORK_RECORDS`, which override the defaults.
-
-## MCP tools
-
-**Starting and steering**
-
-| Tool | Purpose |
-|---|---|
-| `dispatch_start` | Launch work on a backend |
-| `dispatch_resume` | Launch a successor; omitted choices are inherited |
-| `dispatch_reply` | Send a message, or answer a worker's question |
-| `dispatch_finish` | Finish an interactive dispatch |
-| `dispatch_cancel` | Cancel a dispatch |
-
-**Reading**
-
-| Tool | Purpose |
-|---|---|
-| `dispatch_status` | Durable status of one dispatch |
-| `dispatch_wait` | Block until something happens, with a timeout |
-| `dispatch_list` | List dispatches by scope, with exact filters |
-| `dispatch_tags` | List tags in use |
-| `dispatch_output` | Read bounded pages of stdout, stderr or teardown |
-
-**Describing the installation**
-
-| Tool | Purpose |
-|---|---|
-| `backend_list` | What each configured backend is and can do |
-| `backend_models` | Model catalogues, asked of the programs themselves |
-| `backend_prove` | Run a capability proof against a backend |
-
-**Called by a worker, back to whoever started it**
-
-| Tool | Purpose |
-|---|---|
-| `tell_parent` | Send a message up at info, warn or error |
-| `ask_parent` | Ask a question and wait for the answer |
-| `finish` | Declare the outcome, a summary and deliverables |
 
 ## Where things live
 

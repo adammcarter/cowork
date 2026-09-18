@@ -59,3 +59,90 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it
+    title: "The transcript is written as the worker writes it, under every output rule"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [workers, capture, output]
+    actor: "Anyone watching a dispatch that is still running"
+    intent: "See what a worker is doing while it does it, not once it has finished."
+    preconditions:
+      - "A configured row and isolated stores."
+    trigger: "The worker writes to stdout over the life of a run."
+    scenarios:
+      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.golden
+        kind: steps
+        steps:
+          - "A worker emits in chunks; each chunk is readable from the store before the worker has ended, under every output rule and not only raw."
+      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.bad
+        kind: steps
+        steps:
+          - "A stream that never yields a parseable answer still leaves its transcript behind, because the bytes were never being held for one."
+      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.edge
+        kind: steps
+        steps:
+          - "An extracting rule does not hold bytes back waiting for an answer, and does not append the answer it found on top of the bytes it found it in."
+          - "A redactor holding a partial secret prefix when the stream ends flushes it into the transcript rather than dropping it."
+      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.stress
+        kind: steps
+        steps:
+          - "Many chunks over a long run all arrive, in order, with nothing buffered until the ending."
+    observable_outcomes:
+      - "Bytes are readable from the store before the dispatch ends, whatever the row's output rule."
+      - "The transcript is the worker's own bytes; an extracted answer never replaces them."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.capture.a_real_backend_streams_its_transcript_live
+    title: "A real configured backend streams its transcript live and leaves its answer behind"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: rare
+    tags: [workers, capture, output, live]
+    actor: "Anyone watching a dispatch to a backend they actually configured"
+    intent: "Know that a real agent CLI — not a fake, not /bin/sh — reaches disk while it is still working."
+    preconditions:
+      - "The machine has the backend installed, authenticated, and declared in the configuration."
+      - "COWORK_LIVE=1, because this dispatch spends real tokens."
+    trigger: "Dispatch a short task to a configured backend and read the store while it runs."
+    scenarios:
+      - id: workers.capture.a_real_backend_streams_its_transcript_live.golden
+        kind: steps
+        steps:
+          - "Bytes are readable from the store at least once while the dispatch is still running, and the count grows before it ends."
+          - "When it ends, the record carries the extracted answer and the transcript still holds the frames it was taken from."
+      - id: workers.capture.a_real_backend_streams_its_transcript_live.bad
+        kind: steps
+        steps:
+          - "A backend that is not configured, not installed or not authenticated is named as such and the dispatch ends; it does not hang waiting for output that will never come."
+      - id: workers.capture.a_real_backend_streams_its_transcript_live.edge
+        kind: steps
+        steps:
+          - "Every backend the configuration declares is covered, because each speaks its own wire format and buffers on its own terms."
+    observable_outcomes:
+      - "A real backend's bytes reach the store before its dispatch ends."
+      - "Nothing about this depends on how the worker was attached."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

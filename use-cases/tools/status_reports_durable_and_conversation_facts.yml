@@ -37,7 +37,7 @@ use_cases:
         steps:
           - "Repeated conversation status leaves journal and showed unchanged"
     observable_outcomes:
-      - "An explicitly detached record reports served: transcript with no extractor whatever the row's output rule (decision 10: kernel streams are redacted at seal, never extracted); an attached record on an extracting row reports extracted."
+      - "Every record reports served: transcript, however it was attached, because the transcript is what is kept on every path. A record on an extracting row still names its extractor, which says how the answer was chosen and not that the bytes were replaced. This used to differ by attachment — a kernel-written stream was never extracted from (decision 10), a piped one was withheld until an extractor had an answer — so the same row described itself two ways depending on how it was launched."
       - "Isolated-home discovery compares recorded directory identity with current existence."
       - "Status reads record and conversation view without marking messages shown"
     host_applicability:

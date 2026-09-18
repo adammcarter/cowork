@@ -73,6 +73,7 @@ struct WorkerCapture: Sendable {
     return value
   }
 
+  //: @use-case:workers.capture.the_transcript_is_written_as_the_worker_writes_it#code
   mutating func consume(
     _ data: Data,
     stream: WorkerStream,
@@ -83,19 +84,35 @@ struct WorkerCapture: Sendable {
       if mode == .raw {
         return stdout.consume(data)
       }
-      retainFallback(rawRedactor.consume(data))
-      return Data()
+      // The transcript is what the worker wrote, as it writes it, whatever the
+      // row's output rule says. The rule decides what the ANSWER is — the
+      // parser above is still pulling it out — not whether anyone may watch
+      // the work happen. Holding these bytes back until the answer existed
+      // meant a monitor saw nothing for the whole of a long run, and a
+      // dispatch that ended without a parseable answer left nothing behind at
+      // all beyond a truncated fallback.
+      let bytes = rawRedactor.consume(data)
+      retainFallback(bytes)
+      return bytes
     case .stderr:
       return stderr.consume(data)
     }
+    //: @use-case:end workers.capture.the_transcript_is_written_as_the_worker_writes_it#code
   }
 
   /// A retained process keeps redactor state across turns; a boundary never exposes
   /// a secret prefix or discards bytes buffered behind it.
+  /// Nothing: a turn's bytes were written as the turn produced them.
+  ///
+  /// This used to publish the extracted answer at each boundary, because the
+  /// stream itself was being withheld and the boundary was the first moment
+  /// there was anything to write. Now that the transcript is live, publishing
+  /// here would write the answer a second time, after the bytes it was taken
+  /// from. Kept as a seam so the boundary still has somewhere to hang.
   mutating func turnOutput() -> Data {
-    guard mode != .raw, !emittedAnswer, let answer = result?.answer else { return Data() }
+    guard mode != .raw, !emittedAnswer, result?.answer != nil else { return Data() }
     emittedAnswer = true
-    return publish(answer)
+    return Data()
   }
 
   /// Relaunch resets parsers and redactors but keeps the transcript boundary.
@@ -122,16 +139,13 @@ struct WorkerCapture: Sendable {
     guard !finished else { return [:] }
     finished = true
     parser?.finish()
-    retainFallback(rawRedactor.finish())
-    var out = Data()
-    if mode != .raw, !emittedAnswer, needsFallback {
-      out = fallback
-    } else if mode != .raw, !emittedAnswer,
-              let answer = requiresDeclaration ? declaration?.answer : parser?.answer
-    {
-      // JSON escapes may hide exact bytes on the wire; redact the decoded answer too.
-      out = publish(answer)
-    }
+    // Whatever the redactor was holding back — a partial secret prefix waiting
+    // to see whether the next bytes completed it — belongs in the transcript
+    // now that there are no next bytes. The stream itself was already written
+    // as it arrived, so nothing is published a second time here: the answer
+    // the parser extracted is in those bytes, and appending it again would
+    // put it in the transcript twice.
+    var out = mode == .raw ? Data() : rawRedactor.finish()
     out.append(stdout.finish())
     return [.stdout: out, .stderr: stderr.finish()]
   }
@@ -177,6 +191,24 @@ struct WorkerCapture: Sendable {
       at: ending.at,
       exitStatus: ending.exitStatus,
       reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "),
+      answer: extractedAnswer,
     )
+  }
+
+  /// The answer an extractor found, redacted, for the record to keep.
+  ///
+  /// Nothing on a raw row: the transcript is the answer there, and copying it
+  /// into the record would store the same bytes twice. Redacted on its way
+  /// out because a JSON escape can hide a credential the raw stream showed
+  /// plainly, and this string is published beside the state.
+  private var extractedAnswer: String? {
+    guard mode != .raw else { return nil }
+    guard let answer = requiresDeclaration ? declaration?.answer : parser?.answer else {
+      return nil
+    }
+    var redactor = credentialRedactor(secrets: secrets)
+    var bytes = redactor.consume(Data(answer.utf8))
+    bytes.append(redactor.finish())
+    return String(decoding: bytes, as: UTF8.self)
   }
 }

@@ -26,15 +26,16 @@ enum StatusAnswer {
       // the result and, separately, whether to go hunting for a leak.
       "containment": .string(record.containment.description),
     ]
-    // One vocabulary across both read surfaces. `status` serves what the row
-    // asked cowork to keep — the transcript, or the answer an extractor pulled
-    // out of it — and says which, always, so its absence is never the claim.
-    // An explicitly detached worker writes kernel streams cowork redacts at
-    // seal and never extracts from (decision 10), so its answer is the
-    // transcript whatever the row's rule says.
-    let detached = record.launchFacts?.workers == "detached"
-    let extractor = detached ? nil : record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
-    fields["served"] = .string(extractor == nil ? "transcript" : "extracted")
+    // One vocabulary across both read surfaces. What is kept is the
+    // transcript — what the worker wrote, as it wrote it — on every path now,
+    // so `served` says so on every path. It used to depend on how the worker
+    // was attached: a kernel-written stream was never extracted from
+    // (decision 10), while a piped one was withheld until an extractor had an
+    // answer, so the same row told you different things depending on how it
+    // happened to be launched. `extractor` still names the rule that decides
+    // what the ANSWER is, because that rule has not changed.
+    let extractor = record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
+    fields["served"] = .string("transcript")
     fields["extractor"] = extractor.map(JSON.string) ?? .null
     if let pid = record.pid {
       fields["pid"] = .integer(Int64(pid))
@@ -52,6 +53,12 @@ enum StatusAnswer {
       }
       if let reason = ending.reason {
         fields["reason"] = .string(reason)
+      }
+      // What the extractor made of the transcript, when the row declared one.
+      // The transcript itself is read through `dispatch_output`; this is the
+      // one line a caller asked to have picked out of it.
+      if let answer = ending.answer {
+        fields["answer"] = .string(answer)
       }
     }
     if let fault = record.settlementFault {

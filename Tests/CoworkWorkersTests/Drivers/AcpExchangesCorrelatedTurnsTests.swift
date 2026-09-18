@@ -91,7 +91,13 @@ struct AcpExchangesCorrelatedTurnsTests {
     _ = try await rig.records.converse(rig.id, .finish(expected: 2))
     await input.closeInput()
     #expect(try await handle.settled().state == .succeeded)
-    #expect(try await rig.output.read(.stdout, of: rig.id).bytes == Data("雪\n雪".utf8))
+    // The transcript is the protocol the worker actually spoke, not the two
+    // answers lifted out of it — both prompts are in there, in their frames.
+    let transcript = try await String(
+      decoding: rig.output.read(.stdout, of: rig.id).bytes, as: UTF8.self,
+    )
+    #expect(transcript.contains("jsonrpc"))
+    #expect(transcript.components(separatedBy: "雪").count - 1 >= 2)
   }
 
   @Test(arguments: [

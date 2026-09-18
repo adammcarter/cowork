@@ -4,6 +4,10 @@ Cowork dispatches work to other agents and watches it. It knows FORMATS, never
 products: every concrete program, model, key and server is plugged in through
 `~/.cowork/config.toml`.
 
+## Use-case driven development
+
+yes — 2026-09-18
+
 ## Protocol-oriented
 
 This package is written protocol-first. A module's public face is a set of
