@@ -113,11 +113,12 @@ use_cases:
       - id: registry.ledger.listing_filters_exact_metadata.golden
         kind: steps
         steps:
-          - "Filter by id, state, backend and tag using conjunction; no filter includes all history in oldest-start order with id tie breaks."
+          - "Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks."
       - id: registry.ledger.listing_filters_exact_metadata.bad
         kind: steps
         steps:
           - "A mismatch in any predicate excludes the record."
+          - "Every predicate the tool advertises reaches the daemon and is answered: one refused before it is read is worse than one that does not exist, because the schema invited it. task and workspace were refused this way by a shape gate holding its own list of field names, which had fallen two behind the filter it guarded."
       - id: registry.ledger.listing_filters_exact_metadata.edge
         kind: steps
         steps:
@@ -127,8 +128,9 @@ use_cases:
         steps:
           - "Combine selective filters over many records without dropping matching history."
     observable_outcomes:
-      - "Filter by id, state, backend and tag using conjunction; no filter includes all history in oldest-start order with id tie breaks."
+      - "Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks."
       - "A mismatch in any predicate excludes the record."
+      - "A predicate named in the tool's schema is never refused by the wire as unreadable."
     host_applicability:
       - host_surface: claude.cli
         supported: true
