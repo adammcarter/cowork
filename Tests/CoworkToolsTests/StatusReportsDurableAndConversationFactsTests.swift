@@ -39,21 +39,32 @@ struct StatusReportsDurableAndConversationFactsTests {
     await rig.close()
   }
 
-  /// How a worker was attached decided what status claimed to be serving, so
-  /// one row described itself two ways depending on how it was launched. The
-  /// transcript is kept on both paths now, and both say so; the extractor is
-  /// named from the row's rule either way.
+  /// What is KEPT is the transcript however the worker was attached, so both
+  /// say so. What RAN is narrower: an explicitly detached worker's kernel
+  /// streams are never read through a parser, so no rule extracted its answer
+  /// and none is named. An attachment that merely resolved to detached is
+  /// parsed like any other, so its rule is named.
   @Test func `a record serves its transcript however it was attached`() async {
-    var record = ToolsRig.record
-    record.outputRule = "stream_json_result"
     let rig = ToolsRig()
-    for workers in ["detached", "attached"] {
-      record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: workers)
+    for (workers, provenance, extractor) in [
+      ("detached", AttachmentProvenance.explicit, JSON.null),
+      ("detached", .resolvedDefault, .string("stream_json_result")),
+      ("attached", .explicit, .string("stream_json_result")),
+      ("attached", .resolvedDefault, .string("stream_json_result")),
+    ] {
+      var record = ToolsRig.record
+      record.outputRule = "stream_json_result"
+      record.launchFacts = LaunchFacts(
+        backendFingerprint: "f",
+        workers: workers,
+        attachmentProvenance: provenance,
+      )
       await rig.daemon.setResult(.status(record))
       let result = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
       let content = result["result"]["structuredContent"]
-      #expect(content["served"] == "transcript", "\(workers)")
-      #expect(content["extractor"] == "stream_json_result", "\(workers)")
+      let where_ = "\(workers)/\(provenance)"
+      #expect(content["served"] == "transcript", "\(where_)")
+      #expect(content["extractor"] == extractor, "\(where_)")
     }
     await rig.close()
   }

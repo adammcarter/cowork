@@ -15,8 +15,10 @@ chmod +x "$root"/.githooks/*
 # are written down, so read the wanted version out of it rather than repeating
 # it here, and say plainly when what is installed is not what the tree was
 # formatted against — a different version disagrees about code nobody touched.
+# sed, not rg: bootstrap is the first thing a fresh clone runs, before the
+# contributor has installed anything at all.
 wanted() {
-    rg -o "^$1 = \"([^\"]+)\"" -r '$1' "$root/mise.toml" 2>/dev/null
+    sed -n "s/^$1 = \"\([^\"]*\)\".*/\1/p" "$root/mise.toml" 2>/dev/null | head -1
 }
 
 if command -v mise >/dev/null 2>&1; then

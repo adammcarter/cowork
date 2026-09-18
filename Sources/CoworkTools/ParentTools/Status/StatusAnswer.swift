@@ -26,15 +26,23 @@ enum StatusAnswer {
       // the result and, separately, whether to go hunting for a leak.
       "containment": .string(record.containment.description),
     ]
-    // One vocabulary across both read surfaces. What is kept is the
-    // transcript — what the worker wrote, as it wrote it — on every path now,
-    // so `served` says so on every path. It used to depend on how the worker
-    // was attached: a kernel-written stream was never extracted from
-    // (decision 10), while a piped one was withheld until an extractor had an
-    // answer, so the same row told you different things depending on how it
-    // happened to be launched. `extractor` still names the rule that decides
-    // what the ANSWER is, because that rule has not changed.
-    let extractor = record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
+    // One vocabulary across both read surfaces. What is KEPT is the transcript
+    // on every path now — what the worker wrote, as it wrote it — so `served`
+    // says so on every path. It used to depend on how the worker was attached,
+    // which made one row describe itself two ways depending on how it happened
+    // to be launched.
+    //
+    // `extractor` is narrower: it names a rule that RAN. An explicitly
+    // detached worker writes kernel streams cowork never reads through a
+    // parser (decision 10), so nothing extracted its answer whatever its row
+    // declared, and naming a rule there would credit an extraction that never
+    // happened. Provenance, not attachment, is the test — an attachment that
+    // merely resolved to detached is read through the parser like any other.
+    let kernelWritten = record.launchFacts?.workers == "detached"
+      && record.launchFacts?.attachmentProvenance == .explicit
+    let extractor = kernelWritten
+      ? nil
+      : record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
     fields["served"] = .string("transcript")
     fields["extractor"] = extractor.map(JSON.string) ?? .null
     if let pid = record.pid {

@@ -259,15 +259,54 @@ struct ConfiguredOutputIsExtractedTests {
     )
     let ending = try await stage.run()
     // The answer is decoded before it is redacted, so an escape cannot carry a
-    // credential past the redactor into the field callers read.
+    // credential past the redactor into the field a caller reads.
     #expect(ending.answer == "[cowork-redacted-credential]")
-    // The transcript is the bytes as they arrived. The escaped spelling is not
-    // the secret's bytes, so the stream redactor does not match it — the same
-    // is true of a kernel-written transcript, which is redacted at seal on the
-    // same literal comparison.
-    let transcript = await stage.output.read(.stdout, of: stage.id).bytes
-    #expect(!String(decoding: transcript, as: UTF8.self)
-      .contains("credential-abcdefghijklmnop"))
+
+    let transcript = await String(
+      decoding: stage.output.read(.stdout, of: stage.id).bytes, as: UTF8.self,
+    )
+    // Pinned because it is true, not because it is wanted. Redaction is a
+    // literal byte comparison, and `a` is not the bytes of `a`, so a
+    // credential a worker chose to escape survives in the transcript. A
+    // kernel-written transcript has always had this, redacted at seal on the
+    // same comparison; what changed is that every path keeps a transcript now,
+    // so every path carries it. Decoding arbitrary worker output to hunt for
+    // escaped secrets is the fix, and it is not a release-day change.
+    let escaped = try "credential-" + String(#require(UnicodeScalar(92))) + "u0061bcdefghijklmnop"
+    #expect(transcript.contains(escaped))
+    // The plain spelling is still caught, so the redactor is working on the
+    // bytes it can actually see.
+    #expect(!transcript.contains("credential-abcdefghijklmnop"))
+  }
+
+  /// The redactor's own guarantee, unescaped: what it can match, it replaces,
+  /// wherever in the stream it falls and however the reads are split.
+  @Test(arguments: [0, 7, 26, 40])
+  func `a plain credential is redacted wherever it is split`(split: Int) async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = .streamJSONResult
+    row.credential = CredentialReference(variable: "WORKER_KEY")
+    let secret = "credential-abcdefghijklmnop"
+    let text = #"{"type":"result","is_error":false,"subtype":"success","result":"# + "\"" + secret
+      + "\"}"
+    let bytes = Data(text.utf8)
+    let stage = try ParityStage(
+      row: row,
+      events: [
+        .output(.stdout, bytes.prefix(split)),
+        .output(.stdout, bytes.dropFirst(split)),
+        .exited(0),
+      ],
+      shell: ["WORKER_KEY": secret],
+    )
+
+    _ = try await stage.run()
+
+    let transcript = await String(
+      decoding: stage.output.read(.stdout, of: stage.id).bytes, as: UTF8.self,
+    )
+    #expect(!transcript.contains(secret), "split at \(split)")
+    #expect(transcript.contains("[cowork-redacted-credential]"), "split at \(split)")
   }
 
   @Test(arguments: [OutputMode.streamJSONResult, .jsonField])

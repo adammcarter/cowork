@@ -26,14 +26,15 @@ struct ARealBackendStreamsItsTranscriptLiveTests {
   /// worth having where it can actually reach a backend.
   @Test(.live) func `this machine can dispatch at least one real backend`() throws {
     let reachable = try Self.backends.filter { try LiveBackendStage(backend: $0) != nil }
-    #expect(
-      !reachable.isEmpty,
-      "none of \(Self.backends) is usable here, so nothing below proves anything",
-    )
+    #expect(!reachable.isEmpty, "none of \(Self.backends) is usable here")
   }
 
+  /// One dispatch per backend, both facts read from it: these cost money, so
+  /// asking the same question twice would double the bill for no more proof.
   @Test(.live, arguments: backends)
-  func `a real backend's bytes reach the store before it ends`(backend: String) async throws {
+  func `a real backend streams while it works and leaves its answer behind`(
+    backend: String,
+  ) async throws {
     // A backend this machine has not installed or not authenticated cannot be
     // dispatched at all; the case above is what stops that hiding the lot.
     guard let stage = try LiveBackendStage(backend: backend) else { return }
@@ -42,23 +43,14 @@ struct ARealBackendStreamsItsTranscriptLiveTests {
       task: "Reply with the single word READY and stop. Do not use any tools.",
     )
 
+    // The claim is not "bytes exist" — they would after any run, including one
+    // that wrote everything at the very end. It is that bytes existed at a
+    // moment this dispatch had not finished.
     #expect(
-      run.bytesWhileRunning > 0,
-      "\(backend): nothing on disk for the whole run — \(run.samples)",
+      run.sawBytesBeforeEnding,
+      "\(backend): no bytes on disk before the ending; state \(run.state)",
     )
-    #expect(
-      run.sealedBytes >= run.bytesWhileRunning,
-      "\(backend): the transcript shrank after the run ended",
-    )
-  }
-
-  @Test(.live, arguments: backends)
-  func `a real backend leaves its answer behind`(backend: String) async throws {
-    guard let stage = try LiveBackendStage(backend: backend) else { return }
-
-    let run = try await stage.dispatch(
-      task: "Reply with the single word READY and stop. Do not use any tools.",
-    )
+    #expect(run.bytesWhenFirstSeen > 0)
 
     // A raw row has no extractor, so its transcript IS its answer and the
     // record keeps none; every other row must have picked one out.
@@ -66,7 +58,7 @@ struct ARealBackendStreamsItsTranscriptLiveTests {
       let answer = try #require(run.answer, "\(backend): no answer on the record")
       #expect(!answer.isEmpty)
     }
-    #expect(run.sealedBytes > 0, "\(backend): no transcript at all")
+    #expect(run.sealedBytes >= run.bytesWhenFirstSeen, "\(backend): the transcript shrank")
   }
 
   /// Refused at launch rather than spawned and waited on: there is no process

@@ -209,6 +209,8 @@ private extension AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     )
     #expect(transcript.contains("READY"))
     #expect(transcript.contains("APPLE") == (turn == 2))
+    // What it used to be: the extracted answers alone, joined by a newline.
+    #expect(transcript != (turn == 1 ? "READY" : "READY\nAPPLE"))
     await session.ask(.conversation(
       request: "advance-\(turn)",
       id: id,

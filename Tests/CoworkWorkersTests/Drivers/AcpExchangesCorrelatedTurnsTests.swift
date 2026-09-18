@@ -98,6 +98,10 @@ struct AcpExchangesCorrelatedTurnsTests {
     )
     #expect(transcript.contains("jsonrpc"))
     #expect(transcript.components(separatedBy: "雪").count - 1 >= 2)
+    // The exact shape the transcript used to have, pinned as absent: two
+    // extracted answers and nothing else. Reverting would produce it again.
+    #expect(transcript != "雪\n雪")
+    #expect(!transcript.hasPrefix("雪"))
   }
 
   @Test(arguments: [
