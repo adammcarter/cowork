@@ -26,8 +26,6 @@ struct RetainedOutputEndsTheTurnTests {
       transcript.append(capture.consume(end.dropFirst(split), stream: .stdout))
       #expect(capture.boundaries == 1)
       #expect(transcript == Data(message.utf8) + end)
-      // Nothing is added at the boundary: the answer is in the bytes above.
-      #expect(capture.turnOutput().isEmpty)
 
       let late = Data(message.replacingOccurrences(of: "雪", with: "late").utf8)
       transcript.append(capture.consume(late, stream: .stdout))
@@ -36,8 +34,11 @@ struct RetainedOutputEndsTheTurnTests {
 
       capture.beginTurn()
       #expect(capture.boundaries == 0)
-      _ = capture.consume(end, stream: .stdout)
-      #expect(capture.turnOutput().isEmpty)
+      // A fresh turn counts its own boundary and adds nothing of its own to
+      // the transcript beyond the bytes that crossed it.
+      let next = capture.consume(end, stream: .stdout)
+      #expect(next == end)
+      #expect(capture.boundaries == 1)
     }
   }
 

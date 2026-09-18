@@ -12,10 +12,7 @@ struct WorkerCapture: Sendable {
   private var stdout: any Redacting
   private var stderr: any Redacting
   private let initialParser: (any StreamParsing)?
-  private var fallback = Data()
   private var rawRedactor: any Redacting
-  private var emittedAnswer = false
-  private var publishedAnswer = false
   private var parser: (any StreamParsing)?
   private var finished = false
 
@@ -89,50 +86,28 @@ struct WorkerCapture: Sendable {
       // parser above is still pulling it out — not whether anyone may watch
       // the work happen. Holding these bytes back until the answer existed
       // meant a monitor saw nothing for the whole of a long run, and a
-      // dispatch that ended without a parseable answer left nothing behind at
-      // all beyond a truncated fallback.
-      let bytes = rawRedactor.consume(data)
-      retainFallback(bytes)
-      return bytes
+      // dispatch that ended without a parseable answer left almost nothing
+      // behind at all.
+      return rawRedactor.consume(data)
     case .stderr:
       return stderr.consume(data)
     }
     //: @use-case:end workers.capture.the_transcript_is_written_as_the_worker_writes_it#code
   }
 
-  /// A retained process keeps redactor state across turns; a boundary never exposes
-  /// a secret prefix or discards bytes buffered behind it.
-  /// Nothing: a turn's bytes were written as the turn produced them.
+  /// A relaunched process starts from fresh parsers and redactors.
   ///
-  /// This used to publish the extracted answer at each boundary, because the
-  /// stream itself was being withheld and the boundary was the first moment
-  /// there was anything to write. Now that the transcript is live, publishing
-  /// here would write the answer a second time, after the bytes it was taken
-  /// from. Kept as a seam so the boundary still has somewhere to hang.
-  mutating func turnOutput() -> Data {
-    guard mode != .raw, !emittedAnswer, result?.answer != nil else { return Data() }
-    emittedAnswer = true
-    return Data()
-  }
-
-  /// Relaunch resets parsers and redactors but keeps the transcript boundary.
+  /// There used to be a boundary to preserve across this: the answer published
+  /// at the last turn decided whether the next one needed a separator in front
+  /// of it. The transcript is the worker's own bytes now, so a relaunch simply
+  /// carries on appending to what the previous process left.
   mutating func beginProcess(using fresh: WorkerCapture) {
-    let published = publishedAnswer
     self = fresh
-    publishedAnswer = published
-  }
-
-  private mutating func publish(_ answer: String) -> Data {
-    let separator = publishedAnswer ? "\n" : ""
-    publishedAnswer = true
-    return stdout.consume(Data((separator + answer).utf8))
   }
 
   mutating func beginTurn() {
     declaration = nil
-    fallback.removeAll(keepingCapacity: true)
     parser = initialParser
-    emittedAnswer = false
   }
 
   mutating func finish() -> [WorkerStream: Data] {
@@ -148,18 +123,6 @@ struct WorkerCapture: Sendable {
     var out = mode == .raw ? Data() : rawRedactor.finish()
     out.append(stdout.finish())
     return [.stdout: out, .stderr: stderr.finish()]
-  }
-
-  private var needsFallback: Bool {
-    if requiresDeclaration {
-      return declaration == nil
-    }
-    return parser?
-      .answer == nil || (parser?.diagnostics.contains { $0.contains("oversized") } ?? false)
-  }
-
-  private mutating func retainFallback(_ bytes: Data) {
-    fallback.append(bytes.prefix(max(0, 65536 - fallback.count)))
   }
 
   func judge(_ ending: Ending) -> Ending {

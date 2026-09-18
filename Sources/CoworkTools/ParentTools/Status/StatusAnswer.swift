@@ -55,11 +55,11 @@ enum StatusAnswer {
         fields["reason"] = .string(reason)
       }
       // What the extractor made of the transcript, when the row declared one.
-      // The transcript itself is read through `dispatch_output`; this is the
-      // one line a caller asked to have picked out of it.
-      if let answer = ending.answer {
-        fields["answer"] = .string(answer)
-      }
+      // Held to the same budget as the task, and for the same reason: it is a
+      // worker's own words, of no fixed length, and one row in a page must not
+      // be able to spend the whole page's ceiling. A caller that wants every
+      // byte reads the transcript through `dispatch_output`.
+      fields.merge(answerFields(ending.answer, preview: preview)) { _, new in new }
     }
     if let fault = record.settlementFault {
       fields["settlement-fault"] = .string(fault)
@@ -71,6 +71,33 @@ enum StatusAnswer {
     let projected = StatusProjection.fields(record, fullTask: fullTask, preview: preview)
     fields.merge(projected) { _, new in new }
     return fields
+  }
+
+  /// The extracted answer, rendered under the same budget the task is held to.
+  ///
+  /// Always present as a key, `null` when the row named no extractor or its
+  /// stream yielded nothing — an absent key would leave a caller unable to tell
+  /// "no answer" from "this build does not report one".
+  private static func answerFields(_ answer: String?, preview: Bool) -> [String: JSON] {
+    guard let answer else {
+      return [
+        "answer-display": .null,
+        "answer-bytes": .null,
+        "answer-truncated": .bool(false),
+        "answer-bound-by": "unavailable",
+      ]
+    }
+    let rendered = RenderedField(
+      answer,
+      characters: StatusProjection.taskCharacters,
+      within: preview ? StatusProjection.taskPreviewBytes : StatusProjection.taskHeadBytes,
+    )
+    return [
+      "answer-display": rendered.display,
+      "answer-bytes": .integer(Int64(rendered.rawBytes)),
+      "answer-truncated": .bool(rendered.truncated),
+      "answer-bound-by": .string(rendered.boundBy.rawValue),
+    ]
   }
 
   static func conversation(_ view: ConversationView, active: Bool) -> JSON {

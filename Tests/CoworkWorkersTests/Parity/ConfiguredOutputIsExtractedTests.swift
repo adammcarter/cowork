@@ -31,8 +31,6 @@ struct ConfiguredOutputIsExtractedTests {
       frames.append(frame)
 
       transcript.append(capture.consume(frame, stream: .stdout))
-      // The boundary has nothing left to add: the bytes are already through.
-      #expect(capture.turnOutput().isEmpty)
       #expect(transcript == frames)
 
       capture.beginTurn()
