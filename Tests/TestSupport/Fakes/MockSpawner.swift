@@ -41,11 +41,22 @@ public actor MockSpawner: ProcessSpawning {
   public private(set) var handles: [MockHandle] = []
   private var scripts: [Script]
   private let fallback: Script
+  private let clock: any Clock<Duration>
 
   /// Spawns answer the scripts in order, then `fallback` for every spawn after.
-  public init(scripts: [Script] = [], fallback: Script = Script()) {
+  ///
+  /// The clock is the one a script's `lingers` runs on, so a test holding a
+  /// ManualClock decides when a scripted process ends rather than waiting for
+  /// it. It defaults to the wall clock, which is what a test that does not care
+  /// about timing already gets.
+  public init(
+    scripts: [Script] = [],
+    fallback: Script = Script(),
+    clock: any Clock<Duration> = ContinuousClock(),
+  ) {
     self.scripts = scripts
     self.fallback = fallback
+    self.clock = clock
   }
 
   public func spawn(_ spec: ProcessSpec) async throws(SpawnFailure) -> any ProcessHandle {
@@ -54,7 +65,7 @@ public actor MockSpawner: ProcessSpawning {
     if let refusal = script.refusal {
       throw refusal
     }
-    let handle = MockHandle(pid: Int32(1000 + handles.count), script: script)
+    let handle = MockHandle(pid: Int32(1000 + handles.count), script: script, clock: clock)
     handles.append(handle)
     return handle
   }

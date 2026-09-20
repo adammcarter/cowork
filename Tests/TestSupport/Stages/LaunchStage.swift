@@ -37,7 +37,7 @@ public struct LaunchStage: Sendable {
   ) {
     self.records = records
     output = MemoryOutputStore(records: records)
-    spawner = MockSpawner(fallback: script)
+    spawner = MockSpawner(fallback: script, clock: clock)
     files = MemoryLaunchFiles()
     var random = SeededGenerator(seed: 1)
     id = DispatchID(minting: &random, at: 1)

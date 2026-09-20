@@ -11,10 +11,16 @@ struct ALaunchCannotBeSettledTwiceTests {
   @Test func `a timeout firing after a cancel is ignored`() async throws {
     var row = LaunchStage.minimalRow()
     row.timeoutSeconds = 1
-    let stage = LaunchStage(row: row, script: .init(lingers: .seconds(60)))
+    let clock = ManualClock()
+    let stage = LaunchStage(row: row, script: .init(lingers: .seconds(60)), clock: clock)
     let handle = try await stage.launch()
     await handle.cancel()
-    try await Task.sleep(for: .milliseconds(1500))
+
+    // Past the one-second timeout, so it fires with the cancel already in. The
+    // dial is turned rather than waited out: this used to sleep for a second
+    // and a half of real time to be sure the timeout had had its chance.
+    clock.advance(by: .seconds(2))
+
     #expect(try await handle.settled().state == .cancelled)
     #expect(await stage.records.read(stage.id)?.state == .cancelled)
   }
@@ -45,7 +51,8 @@ struct ALaunchCannotBeSettledTwiceTests {
   }
 
   @Test func `an exit arriving after a cancel does not end the store a second time`() async throws {
-    let stage = LaunchStage(script: .init(lingers: .milliseconds(300)))
+    let clock = ManualClock()
+    let stage = LaunchStage(script: .init(lingers: .milliseconds(300)), clock: clock)
     let observer = MockOrderedStorage(records: stage.records, output: stage.output, id: stage.id)
     let launcher = Launcher(
       configuration: Configuration(
@@ -62,9 +69,14 @@ struct ALaunchCannotBeSettledTwiceTests {
     )
     let handle = try await launcher.launch(stage.request(), as: "c")
     await handle.cancel()
-    try await Task.sleep(for: .milliseconds(600))
-    #expect(await observer.order == ["end", "seal"])
+
+    // Past the scripted exit, so it lands with the cancel already recorded.
+    // Turning the dial gives the late exit its chance at once; the six hundred
+    // milliseconds this replaces were real ones, spent on every run.
+    clock.advance(by: .seconds(1))
+
     #expect(try await handle.settled().state == .cancelled)
+    #expect(await observer.order == ["end", "seal"])
   }
 }
 

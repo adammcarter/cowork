@@ -30,7 +30,7 @@ public final class MockHandle: ProcessHandle, Sendable {
     return containment
   }
 
-  init(pid: Int32, script: MockSpawner.Script) {
+  init(pid: Int32, script: MockSpawner.Script, clock: any Clock<Duration> = ContinuousClock()) {
     self.pid = pid
     containment = script.containment
     let (events, continuation) = AsyncStream<ProcessEvent>.makeStream()
@@ -42,9 +42,14 @@ public final class MockHandle: ProcessHandle, Sendable {
     if !script.stderr.isEmpty {
       continuation.yield(.output(.stderr, script.stderr))
     }
+    // The linger runs on the caller's clock, not the wall. A scripted process
+    // that "runs for sixty seconds" is how a test reaches a timeout or a late
+    // exit, and sleeping for real made the test wait for it — which is why
+    // several of them sat on a bare Task.sleep long enough to be sure. Given a
+    // ManualClock the same script resolves the moment the dial is turned.
     let lingering = Task { [weak self] in
       if script.lingers > .zero {
-        try? await Task.sleep(for: script.lingers)
+        try? await clock.sleep(for: script.lingers)
       }
       self?.end(with: script.ending)
     }
