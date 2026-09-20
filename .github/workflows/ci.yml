@@ -14,7 +14,7 @@ on:
 
 jobs:
   gate:
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - uses: actions/checkout@v4
@@ -33,9 +33,9 @@ jobs:
         # and drop those, and pinning one means a green pipeline breaks on
         # somebody else's schedule.
         run: |
-          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
-          [ -n "$xcode" ] || { echo "no Xcode 26 on this runner"; exit 1; }
-          sudo xcode-select -s "$xcode"
+          find /Applications -maxdepth 1 -name 'Xcode*.app' | sort -V
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_2[6-9]*.app' | sort -V | tail -1)"
+          [ -n "$xcode" ] && sudo xcode-select -s "$xcode"
           swift --version
           xcodebuild -version
 
