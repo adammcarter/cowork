@@ -18,32 +18,27 @@ struct OneLoopServesEveryDescriptorTests {
     ))
     let readiness = Readiness()
     let waiters = [Waiter(), Waiter()]
-    let observed = Mutex<[Ready]>([])
-    // The task needs the pid, not the handle. Capturing the handle made this
-    // a closure the compiler could not prove safe to send — and capturing an
-    // existential to read one Int off it was never the intent.
+    // The task needs the pid, not the handle, and it RETURNS what it waited
+    // for rather than writing into shared state. A Mutex here made the closure
+    // share a region the test body touches afterwards, which Swift 6.3 refuses
+    // to send — and it was never needed: a Task already carries a value back.
     let pid = process.pid
-    var tasks: [Task<Void, Never>] = []
+    var tasks: [Task<Ready, Never>] = []
     for waiter in waiters {
-      // Bound to a local first. In argument position the closure is inferred
-      // as plain `() async -> Void` and refused as a sending value; bound to a
-      // `let`, the same closure is inferred `@Sendable` and accepted.
-      let task = Task {
-        let ready = await readiness.exit(of: pid, as: waiter)
-        observed.withLock { $0.append(ready) }
-      }
-      tasks.append(task)
+      tasks.append(Task { [readiness, pid, waiter] in
+        await readiness.exit(of: pid, as: waiter)
+      })
     }
     #expect(await eventually { await readiness.waitingCount == 2 })
     await process.stop(gracePeriod: .zero)
+    var outcomes: [Ready] = []
     for task in tasks {
-      await task.value
+      await outcomes.append(task.value)
     }
-    #expect(observed.withLock { $0.count == 2 })
+    #expect(outcomes.count == 2)
     for waiter in waiters {
       await readiness.forget(waiter)
     }
-    let outcomes = observed.withLock { $0 }
     #expect(outcomes.count == 2)
     #expect(outcomes.first == outcomes.last)
     for outcome in outcomes {
@@ -61,54 +56,46 @@ struct OneLoopServesEveryDescriptorTests {
     ))
     let readiness = Readiness()
     let waiters = [Waiter(), Waiter()]
-    let outcomes = Mutex<[Int: Ready]>([:])
     let pid = process.pid
-    var tasks: [Task<Void, Never>] = []
+    var tasks: [Task<Ready, Never>] = []
     for index in 0 ..< 2 {
       let waiter = waiters[index]
-      let task = Task {
-        let result = await readiness.exit(of: pid, as: waiter)
-        outcomes.withLock { $0[index] = result }
-      }
-      tasks.append(task)
+      tasks.append(Task { [readiness, pid, waiter] in
+        await readiness.exit(of: pid, as: waiter)
+      })
       #expect(await eventually { await readiness.waitingCount == index + 1 })
     }
     tasks[cancelled].cancel()
-    await tasks[cancelled].value
-    #expect(outcomes.withLock { $0[cancelled] == .abandoned })
+    #expect(await tasks[cancelled].value == .abandoned)
     await process.stop(gracePeriod: .zero)
-    await tasks[1 - cancelled].value
-    #expect(outcomes.withLock { $0[1 - cancelled] != nil })
+    let survivor = await tasks[1 - cancelled].value
     for waiter in waiters {
       await readiness.forget(waiter)
     }
-    #expect(isExit(outcomes.withLock { $0[1 - cancelled] }))
+    #expect(isExit(survivor))
   }
 
   @Test func `one event resumes both waits on the same descriptor and filter`() async {
     let pair = SocketPair()
     let readiness = Readiness()
-    let outcomes = Mutex<[Ready]>([])
     let waiters = [Waiter(), Waiter()]
     let descriptor = pair.mine
-    var tasks: [Task<Void, Never>] = []
+    var tasks: [Task<Ready, Never>] = []
     for waiter in waiters {
-      let task = Task {
-        let outcome = await readiness.readable(descriptor, as: waiter)
-        outcomes.withLock { $0.append(outcome) }
-      }
-      tasks.append(task)
+      tasks.append(Task { [readiness, descriptor, waiter] in
+        await readiness.readable(descriptor, as: waiter)
+      })
     }
     #expect(await eventually { await readiness.waitingCount == 2 })
     await pair.theySay([1])
+    var outcomes: [Ready] = []
     for task in tasks {
-      await task.value
+      await outcomes.append(task.value)
     }
-    #expect(outcomes.withLock { $0.count == 2 })
     for waiter in waiters {
       await readiness.forget(waiter)
     }
-    #expect(outcomes.withLock { $0 } == [.ready, .ready])
+    #expect(outcomes == [.ready, .ready])
   }
 
   @Test func `forgetting the newer subscriber preserves the older registration`() async {
