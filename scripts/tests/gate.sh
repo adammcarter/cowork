@@ -8,7 +8,7 @@
 #   COWORK_STRESS=1 scripts/gate.sh     include the stress suite (slow, opt-in)
 set -uo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
 log="${TMPDIR:-/tmp}/cowork-gate-$$"
@@ -38,8 +38,8 @@ check "build" swift build --build-tests
 
 check "format" swiftformat --lint .
 check "lint" swiftlint lint --strict --quiet
-check "shape" scripts/one-type-per-file.sh
-check "version" scripts/version-matches-tag.sh
+check "shape" scripts/tests/one-type-per-file.sh
+check "version" scripts/tests/version-matches-tag.sh
 
 # The suites. Soak cases carry the `.soak` trait and run only under
 # COWORK_STRESS=1, so every landing stays fast and the soak still exists.
@@ -53,7 +53,7 @@ fi
 # their bindings; a repo with none has nothing to check yet, and says so.
 if command -v uc >/dev/null 2>&1 && compgen -G "use-cases/*/*.yml" >/dev/null; then
   check "use-cases validate" uc matrix validate --json
-  check "use-cases scan" scripts/matrix-proven.sh
+  check "use-cases scan" scripts/tests/matrix-proven.sh
 else
   skip "use-cases" "no rows yet"
 fi

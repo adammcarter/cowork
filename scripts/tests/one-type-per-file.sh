@@ -5,7 +5,7 @@
 # helpers live in its private extension, and a nested type is indented.
 # Exits non-zero and names every file with more than one.
 set -uo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 bad=0
 while IFS= read -r file; do
   n=$(grep -cE '^(public |package |internal |private |fileprivate )?(final |indirect )?(struct|class|actor|enum|protocol) [A-Z]' "$file" || true)

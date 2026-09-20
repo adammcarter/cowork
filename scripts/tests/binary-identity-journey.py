@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 binary = next(p.resolve() for p in [root / '.build/debug/cowork', root / '.build/out/Products/Debug/cowork'] if p.exists())
 mode = sys.argv[1]
 with tempfile.TemporaryDirectory(prefix='cs2-', dir='/tmp') as temporary:

@@ -3,7 +3,7 @@
 # its verdict is in the JSON — and on 2026-09-07 three drifted rows went
 # through a green gate that way. This reads the verdict.
 set -uo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 uc scan --json 2>/dev/null | python3 -c '
 import json, sys
 d = json.load(sys.stdin)["data"]["status"]

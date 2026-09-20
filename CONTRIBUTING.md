@@ -31,7 +31,7 @@ Style is not reviewed by a person. The tools own it, and their configuration
 ## The gate
 
 ```bash
-./scripts/gate.sh
+./scripts/tests/gate.sh
 ```
 
 One command, and the only thing that means green. Every check runs even after an
@@ -47,7 +47,7 @@ earlier one fails, so a single run tells you everything that is wrong:
 | `tests` | `swift test` |
 | `use-cases` | the behaviour matrix, if `uc` is installed — skipped otherwise |
 
-`COWORK_STRESS=1 ./scripts/gate.sh` adds the soak suites. They carry the `.soak`
+`COWORK_STRESS=1 ./scripts/tests/gate.sh` adds the soak suites. They carry the `.soak`
 trait and are otherwise skipped, which is what keeps the normal gate at well
 under a minute.
 

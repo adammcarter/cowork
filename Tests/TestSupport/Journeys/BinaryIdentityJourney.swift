@@ -6,7 +6,7 @@ public enum BinaryIdentityJourney {
   public static func run(_ mode: String) async throws -> String {
     let process = Process()
     process.executableURL = URL(filePath: "/usr/bin/python3")
-    process.arguments = [PackageRoot.script("binary-identity-journey.py"), mode]
+    process.arguments = [PackageRoot.script("tests/binary-identity-journey.py"), mode]
     let log = Pipe()
     process.standardOutput = log
     process.standardError = log

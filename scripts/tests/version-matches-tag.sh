@@ -14,7 +14,7 @@
 # is nothing yet to disagree with.
 set -uo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
 source_file="Sources/CoworkTools/CoworkVersion.swift"

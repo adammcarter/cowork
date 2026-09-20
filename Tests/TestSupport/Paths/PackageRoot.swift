@@ -24,7 +24,11 @@ public enum PackageRoot {
     fatalError("PackageRoot: no Package.swift above \(#filePath)")
   }()
 
-  /// An absolute path to a file in `scripts/`.
+  /// An absolute path to a file in `scripts/`, subpath included.
+  ///
+  /// `scripts/` holds the one thing a person runs — `install.sh` — and
+  /// `scripts/tests/` holds everything the gate and this suite drive, so the
+  /// directory does not read as a menu of equal choices. Callers say which.
   public static func script(_ name: String) -> String {
     url.appending(path: "scripts").appending(path: name).path(percentEncoded: false)
   }
