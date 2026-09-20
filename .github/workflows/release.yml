@@ -34,6 +34,15 @@ jobs:
         # a runner without these versions is a red gate for no reason.
         uses: jdx/mise-action@v2
 
+      - name: Toolchain
+        # Printed every run, not just failing ones: when a build behaves
+        # differently here than on a laptop, this is the first question and the
+        # answer is never in the failure.
+        run: |
+          swift --version
+          xcodebuild -version
+          ls -d /Applications/Xcode*.app
+
       - name: Gate
         # Nothing ships that would not have landed. This also runs
         # version-matches-tag.sh, which is the whole reason the trigger is a
@@ -43,6 +52,17 @@ jobs:
         # plugin this repository does not vendor, and the gate steps over them
         # when it is absent. They are covered by the gate run before tagging.
         run: ./scripts/tests/gate.sh
+
+      - name: Gate logs
+        # The gate keeps each step's output in a temp directory and prints only
+        # the paths. On a laptop you open them; on a runner they vanish with the
+        # machine, so a red gate here said "build failed" and nothing else.
+        if: failure()
+        run: |
+          for log in "${TMPDIR:-/tmp}"/cowork-gate-*/*.log; do
+            echo "───────── $(basename "$log")"
+            cat "$log"
+          done
 
       - name: Stage the installation
         run: |
