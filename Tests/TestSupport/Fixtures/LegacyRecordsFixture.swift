@@ -1,6 +1,6 @@
 import Foundation
 
-/// Synthetic legacy Stored JSON; never reads the owner's installation.
+/// Synthetic legacy Stored JSON; never reads the developer's installation.
 public struct LegacyRecordsFixture {
   public let root: TemporaryRoot
   public static let id = "d_12345678-1234-4321-ABCD-123456789ABC"

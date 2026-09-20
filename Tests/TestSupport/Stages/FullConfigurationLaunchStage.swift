@@ -4,8 +4,8 @@ import CoworkRegistry
 import CoworkWorkers
 import Foundation
 
-/// Real fake-shell launches preserve the owner's argument declarations, without vendor calls.
-public struct OwnerLaunchStage: Sendable {
+/// Real fake-shell launches preserve the configuration's argument declarations, without vendor calls.
+public struct FullConfigurationLaunchStage: Sendable {
   public let root: TemporaryRoot
   public let row: CLI
   public let records: FileRecordStore
@@ -20,7 +20,7 @@ public struct OwnerLaunchStage: Sendable {
   public init(name: String) throws {
     self.name = name
     root = try TemporaryRoot()
-    let loaded = try OwnerConfiguration.load()
+    let loaded = try FullConfiguration.load()
     guard var row = loaded.clis[name] as? CLI else { throw CocoaError(.fileReadCorruptFile) }
     row.executable = root.url.appending(path: "fake-cli").path
     row.credential = nil
@@ -53,7 +53,7 @@ public struct OwnerLaunchStage: Sendable {
   public func run(turn: Int, transcript: URL) async throws -> Ending {
     let request = LaunchRequest(
       id: WaitStage.mint(seed: UInt64(turn)),
-      intent: "owner argv",
+      intent: "configured argv",
       origin: Origin(session: "s"),
       invocation: InvocationRequest(
         task: task,
@@ -98,7 +98,7 @@ public struct OwnerLaunchStage: Sendable {
   }
 }
 
-private extension OwnerLaunchStage {
+private extension FullConfigurationLaunchStage {
   func writeScript(turn: Int, transcript: URL) throws {
     var program = "#!/bin/sh\nprintf '%s\\0' \"$@\" > " + Self
       .quote(capture("argv", turn: turn).path)

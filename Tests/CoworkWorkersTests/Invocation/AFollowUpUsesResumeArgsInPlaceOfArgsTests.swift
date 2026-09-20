@@ -20,9 +20,9 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
     "grok",
     "opencode",
   ])
-  func `owner shapes execute exact fresh and followup argv`(_ name: String) async throws {
-    let stage = try OwnerLaunchStage(name: name)
-    #expect(stage.row.session == nil, "No session is declared by this owner row")
+  func `configured shapes execute exact fresh and followup argv`(_ name: String) async throws {
+    let stage = try FullConfigurationLaunchStage(name: name)
+    #expect(stage.row.session == nil, "No session is declared by this configured row")
     let transcript = try #require(Bundle.module.url(
       forResource: name, withExtension: "jsonl", subdirectory: "Fixtures/Streams",
     ))
@@ -31,7 +31,7 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       #expect(try await stage.run(turn: turn, transcript: transcript).state == .succeeded)
       let actual = try Data(contentsOf: stage.capture("argv", turn: turn)).split(separator: 0)
         .map { String(decoding: $0, as: UTF8.self) }
-      #expect(actual == Self.ownerArguments(
+      #expect(actual == Self.configuredArguments(
         stage,
         turn: turn,
         resume: turn == 2 ? name + "-thread" : nil,
@@ -52,8 +52,8 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
     "grok",
     "opencode",
   ])
-  func `owner full choice support is explicit`(_ name: String) throws {
-    let row = try #require(OwnerConfiguration.load().clis[name])
+  func `configured full choice support is explicit`(_ name: String) throws {
+    let row = try #require(FullConfiguration.load().clis[name])
     let request = InvocationRequest(
       task: "task",
       model: "chosen",
@@ -222,11 +222,11 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
 private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
   /// What the row is actually handed: a row that cannot carry standing text has
   /// cowork's denial rule in front of the caller's brief.
-  static func handed(_ stage: OwnerLaunchStage) -> String {
+  static func handed(_ stage: FullConfigurationLaunchStage) -> String {
     stage.row.standingArgs == nil ? DenialRule.ahead(of: stage.task) : stage.task
   }
 
-  static func checkInput(_ stage: OwnerLaunchStage, turn: Int) throws {
+  static func checkInput(_ stage: FullConfigurationLaunchStage, turn: Int) throws {
     let input = try Data(contentsOf: stage.capture("stdin", turn: turn))
     if stage.name == "claude" {
       let object = try #require(JSONSerialization.jsonObject(with: input) as? [String: Any])
@@ -237,7 +237,7 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
     }
   }
 
-  static func checkCarrier(_ stage: OwnerLaunchStage, turn: Int) throws {
+  static func checkCarrier(_ stage: FullConfigurationLaunchStage, turn: Int) throws {
     guard let carrier = stage.carrier(turn: turn) else { return }
     let materialized = try String(contentsOf: stage.capture("carrier", turn: turn), encoding: .utf8)
     if stage.name == "grok" {
@@ -253,8 +253,8 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
     #expect(!FileManager.default.fileExists(atPath: carrier))
   }
 
-  static func ownerArguments(
-    _ stage: OwnerLaunchStage, turn: Int, resume: String?,
+  static func configuredArguments(
+    _ stage: FullConfigurationLaunchStage, turn: Int, resume: String?,
   ) -> [String] {
     let name = stage.name
     let task = handed(stage)
@@ -358,7 +358,7 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       "-c",
       "mcp_servers.x.args=[\"hello\"]",
     ]
-    // CONFIG finding: the unchanged owner row lacks the required stdin '-' tail.
+    // CONFIG finding: the unchanged configured row lacks the required stdin '-' tail.
   }
 
   static func grokArguments(task: String, workspace: String) -> [String] {

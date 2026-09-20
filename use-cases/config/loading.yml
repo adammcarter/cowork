@@ -33,7 +33,7 @@ use_cases:
     observable_outcomes:
       - "Every key lands in its value: args, model_args, credential as a reference, providers, timeout, workers, standing file, mcp keys, env, models, isolate, session."
       - "Nothing is invented for an absent optional key."
-      - "Every valid fixture loads, the owner's live file included."
+      - "Every valid fixture loads, the complete real-world configuration included."
     host_applicability:
       - host_surface: claude.cli
         supported: true
