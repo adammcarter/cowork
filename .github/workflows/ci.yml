@@ -1,0 +1,54 @@
+# The gate, on every push. Separate from release.yml because they answer
+# different questions: this asks whether the tree is good, that asks whether a
+# tag can ship.
+#
+# Running the gate only at tag time meant the first machine to compile this
+# package with anything but the newest Swift was the release itself — which is
+# how a file that built on one laptop and nowhere else reached a tag, twice.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gate:
+    runs-on: macos-15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pinned tooling
+        # mise.toml pins swiftformat and swiftlint, and the gate runs both with
+        # --strict. An unpinned install disagrees about code nobody touched.
+        uses: jdx/mise-action@v2
+
+      - name: Toolchain
+        # The runner defaults to Xcode 16.4, which is Swift 6.1.2, and this
+        # package declares swift-tools-version 6.2 — the default toolchain
+        # cannot read the manifest. Xcode 26 is on the image, unselected.
+        #
+        # Newest 26 present rather than a pinned point release: the images add
+        # and drop those, and pinning one means a green pipeline breaks on
+        # somebody else's schedule.
+        run: |
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
+          [ -n "$xcode" ] || { echo "no Xcode 26 on this runner"; exit 1; }
+          sudo xcode-select -s "$xcode"
+          swift --version
+          xcodebuild -version
+
+      - name: Gate
+        run: ./scripts/tests/gate.sh
+
+      - name: Gate logs
+        # The gate keeps each step's output in a temp directory and prints only
+        # the paths. On a laptop you open them; on a runner they vanish with the
+        # machine, so a red gate said "build failed" and nothing else.
+        if: failure()
+        run: |
+          for log in "${TMPDIR:-/tmp}"/cowork-gate-*/*.log; do
+            echo "───────── $(basename "$log")"
+            cat "$log"
+          done
