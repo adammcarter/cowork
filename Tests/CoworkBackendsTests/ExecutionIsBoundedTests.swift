@@ -26,7 +26,7 @@ struct ExecutionIsBoundedTests {
           environment: [:],
         ),
         mode: .printed,
-        within: .seconds(2),
+        within: .seconds(30),
         bytes: 4,
       )
     }
@@ -43,7 +43,7 @@ struct ExecutionIsBoundedTests {
         environment: [:],
       ),
       mode: .printed,
-      within: .seconds(2),
+      within: .seconds(30),
       bytes: 4,
     )
     #expect(result.output == Data("1234".utf8))

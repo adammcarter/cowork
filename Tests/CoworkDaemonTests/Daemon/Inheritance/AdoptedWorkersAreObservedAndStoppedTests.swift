@@ -83,13 +83,14 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
   @Test(arguments: [false, true])
   func `a second daemon observes or stops a real inherited sleep`(stop: Bool) async throws {
     let stage = try DaemonStage()
-    let launches = OrphaningLaunchers(records: stage.records, output: stage.output)
+    let release = stage.root.url.appending(path: "release-adopted-worker")
+    let launches = makeLaunchers(stage, stop: stop, release: release)
     let old = DaemonRig(stage: stage, launchers: launches)
     let (one, _) = old.start()
     let session = await old.attach()
     #expect(await eventually { await session.greeting != nil })
     await session.ask(.start(
-      stage.request(1, task: stop ? "600" : "0.4", workspace: stage.root.url.path()),
+      stage.request(1, task: "600", workspace: stage.root.url.path()),
       row: "c",
     ))
     #expect(await eventually { await launches.handles.count == 1 })
@@ -98,12 +99,16 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     // The predecessor's settlement path remains disconnected. Only its locks
     // disappear, as they would when its process dies.
     await stage.lock.abandonAll()
-    let successor = DaemonRig(stage: stage)
+    let readiness = Readiness()
+    let successor = DaemonRig(stage: stage, observing: readiness)
     let (two, _) = successor.start()
     let nextSession = await successor.attach()
     #expect(await eventually { await nextSession.greeting != nil })
-    let held = await successor.daemon.attachments.holding(DaemonStage.id(1))
-    #expect(held?.handle != nil, "adoption must create a process handle")
+    await expectLiveAdoption(
+      successor,
+      readiness: readiness,
+      process: process,
+    )
     if stop {
       await successor.stop(two)
       #expect(
@@ -111,7 +116,8 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
         "successor stop must end the real pid",
       )
     } else {
-      #expect(await eventually {
+      try Data().write(to: release)
+      #expect(await eventually(within: .seconds(30)) {
         await (try? stage.records.read(DaemonStage.id(1)))?.ending != nil
       }, "successor must write the unobserved natural ending")
       let ending = try #require(try await stage.records.read(DaemonStage.id(1))?.ending)
@@ -128,6 +134,32 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
 }
 
 private extension AdoptedWorkersAreObservedAndStoppedTests {
+  func makeLaunchers(
+    _ stage: DaemonStage,
+    stop: Bool,
+    release: URL,
+  ) -> OrphaningLaunchers {
+    let script = stop ? nil : "while [ ! -f \(shellLiteral(release.path)) ]; do sleep 0.01; done"
+    return OrphaningLaunchers(records: stage.records, output: stage.output, script: script)
+  }
+
+  func expectLiveAdoption(
+    _ successor: DaemonRig,
+    readiness: Readiness,
+    process: any ProcessHandle,
+  ) async {
+    let held = await successor.daemon.attachments.holding(DaemonStage.id(1))
+    #expect(held?.handle != nil, "adoption must create a process handle")
+    #expect(await eventually(within: .seconds(30)) {
+      await readiness.waitingCount == 1
+    }, "adoption must register its process-exit observation")
+    #expect(kill(process.pid, 0) == 0, "adoption must observe a live process")
+  }
+
+  func shellLiteral(_ value: String) -> String {
+    "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+  }
+
   func childPID(_ process: any ProcessHandle) async -> Int32? {
     for await event in process.events {
       if case let .output(.stdout, bytes) = event {

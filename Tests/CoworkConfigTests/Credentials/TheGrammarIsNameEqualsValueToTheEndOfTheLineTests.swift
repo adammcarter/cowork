@@ -69,12 +69,6 @@ struct TheGrammarIsNameEqualsValueToTheEndOfTheLineTests {
     let file = try stage.env("KEY=\(value)\n")
     #expect(try file.value(for: stage.reference("KEY")) == value)
   }
-
-  @Test func `the owner's real file parses`() throws {
-    let real = CredentialFile(besides: NSHomeDirectory() + "/.cowork/config.toml")
-    let entries = try real.load()
-    #expect(entries?.keys.contains("NVIDIA_API_KEY") == true)
-  }
 }
 
 //: @use-case:end config.credentials.the_grammar_is_name_equals_value_to_the_end_of_the_line

@@ -60,15 +60,24 @@ public struct ToolsRig: Sendable {
     }
   }
 
-  public func response(id: JSON) async -> JSON {
-    _ = await eventually { messages.contains { $0["id"] == id && $0["method"] == nil } }
+  public func response(
+    id: JSON,
+    within bound: Duration = .seconds(5),
+  ) async -> JSON {
+    _ = await eventually(within: bound) {
+      messages.contains { $0["id"] == id && $0["method"] == nil }
+    }
     return messages.first { $0["id"] == id && $0["method"] == nil } ?? .null
   }
 
-  public func request(_ method: String, params: JSON = [:]) async -> JSON {
+  public func request(
+    _ method: String,
+    params: JSON = [:],
+    within bound: Duration = .seconds(5),
+  ) async -> JSON {
     let id = JSON.string(UUID().uuidString)
     await send(["jsonrpc": "2.0", "id": id, "method": .string(method), "params": params])
-    return await response(id: id)
+    return await response(id: id, within: bound)
   }
 
   public func initialize(version: String = "2025-06-18") async -> JSON {
@@ -79,10 +88,16 @@ public struct ToolsRig: Sendable {
     ])
   }
 
-  public func call(_ tool: String, arguments: JSON = [:], meta: JSON = [:]) async -> JSON {
+  public func call(
+    _ tool: String,
+    arguments: JSON = [:],
+    meta: JSON = [:],
+    within bound: Duration = .seconds(5),
+  ) async -> JSON {
     await request(
       "tools/call",
       params: ["name": .string(tool), "arguments": arguments, "_meta": meta],
+      within: bound,
     )
   }
 

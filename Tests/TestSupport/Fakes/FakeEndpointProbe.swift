@@ -10,20 +10,25 @@ import Foundation
 public actor FakeEndpointProbe: EndpointProbing {
   public private(set) var requests: [URLRequest] = []
   public private(set) var bounds: [Duration] = []
+  public private(set) var mostConcurrent = 0
   private var answers: [String: EndpointReach]
   private let fallback: EndpointReach
   /// How long each probe pretends to take, so a hanging endpoint can be
   /// measured without one.
   private let delay: [String: Duration]
+  private let gate: Suspension?
+  private var running = 0
 
   public init(
     answers: [String: EndpointReach] = [:],
     fallback: EndpointReach = .answered(status: 200),
     delay: [String: Duration] = [:],
+    gate: Suspension? = nil,
   ) {
     self.answers = answers
     self.fallback = fallback
     self.delay = delay
+    self.gate = gate
   }
 
   /// Changes what one host says from here on, so two calls can observe an
@@ -35,6 +40,10 @@ public actor FakeEndpointProbe: EndpointProbing {
   public func probe(_ request: URLRequest, within bound: Duration) async -> EndpointReach {
     requests.append(request)
     bounds.append(bound)
+    running += 1
+    mostConcurrent = max(mostConcurrent, running)
+    defer { running -= 1 }
+    await gate?.wait()
     let host = request.url?.host ?? ""
     if let wait = delay[host] {
       try? await Task.sleep(for: min(wait, bound))

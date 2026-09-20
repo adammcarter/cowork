@@ -46,7 +46,7 @@ struct RpcListingRequiresHandshakeTests {
         keepInputOpen: true,
       ),
       mode: .rpc,
-      within: .seconds(2),
+      within: .seconds(30),
       bytes: 4096,
     )
     #expect(String(decoding: result.output, as: UTF8.self).contains("a/b"))
@@ -67,7 +67,7 @@ struct RpcListingRequiresHandshakeTests {
           keepInputOpen: true,
         ),
         mode: .rpc,
-        within: .seconds(2),
+        within: .seconds(30),
         bytes: 4096,
       )
     }

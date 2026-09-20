@@ -123,6 +123,7 @@ private extension TheAgeSweepRunsAtEverySealTests {
         launchers: nil,
         credentialFile: CredentialFile(besides: root.configuration),
         clock: stage.clock,
+        wall: stage.clock,
       )
     }
 
@@ -148,7 +149,9 @@ private extension TheAgeSweepRunsAtEverySealTests {
     /// A sealed transcript from some earlier run, aged by its own ledger.
     func put(_ number: Int, sealedAgo: Double, completion: Completion?) async throws -> DispatchID {
       try await fixture.put(
-        number, sealedAt: Date().addingTimeInterval(-sealedAgo), completion: completion,
+        number,
+        sealedAt: stage.clock.date.addingTimeInterval(-sealedAgo),
+        completion: completion,
       )
     }
 

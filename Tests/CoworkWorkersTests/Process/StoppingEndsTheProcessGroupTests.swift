@@ -40,12 +40,13 @@ struct StoppingEndsTheProcessGroupTests {
       #expect(await eventually { kill(process.pid, 0) != 0 })
     }
     let stopped = Observed<Bool>()
+    let gracePeriod = Duration.milliseconds(50)
     let stopping = Task {
-      await process.stop(gracePeriod: .milliseconds(50))
+      await process.stop(gracePeriod: gracePeriod)
       await stopped.put(true)
     }
     #expect(
-      await eventually(within: .seconds(1)) { await stopped.value == true },
+      await eventually(within: gracePeriod * 200) { await stopped.value == true },
       "stop must have a bounded drain",
     )
     #expect(

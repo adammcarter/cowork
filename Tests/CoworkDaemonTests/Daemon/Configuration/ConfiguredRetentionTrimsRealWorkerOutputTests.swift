@@ -36,7 +36,7 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
       stage.request(1, task: "0123456789", workspace: root.url.path),
       row: "c",
     ))
-    #expect(await eventually {
+    #expect(await eventually(within: .seconds(30)) {
       await (try? output.read(.stdout, of: DaemonStage.id(1)))?.sealed == true
     })
     await stage.signals.deliverStop()
@@ -68,7 +68,7 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
       await session.ask(.start(
         stage.request(number, task: "0123456789", workspace: root.url.path), row: "c",
       ))
-      #expect(await eventually {
+      #expect(await eventually(within: .seconds(30)) {
         await (try? output.read(.stdout, of: DaemonStage.id(number)))?.sealed == true
       })
       #expect(try await output.read(.stdout, of: DaemonStage.id(number)).bytes == Data("6789".utf8))

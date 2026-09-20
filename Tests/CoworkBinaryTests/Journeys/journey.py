@@ -29,6 +29,7 @@ verdict = "exit_code"
     config.chmod(0o600)
     records = temp / 'records'
     env = dict(os.environ, COWORK_CONFIG=str(config), COWORK_RECORDS=str(records), COWORK_SESSION='binary-journey')
+    env.pop('COWORK_DISPATCH_ID', None)
     args = [str(binary)]
     processes = []
     pid = None
