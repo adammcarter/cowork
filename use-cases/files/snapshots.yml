@@ -1,0 +1,124 @@
+schema_version: 1
+feature:
+  id: files.snapshots
+  name: "What issued a handle is measured, compared exactly, and every difference is shown"
+  summary: >-
+    A continuation handle is an opaque string and means nothing without its issuer, so cowork records every stable input that decides what the issuing process IS and compares it exactly at follow-up. No precedence, no field decided to be cosmetic, and both ends of anything that moved.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: files.snapshots.an_issuer_is_compared_exactly_field_by_field
+    title: "Two snapshots agree only when every field agrees, and anything added, removed or moved is one named difference"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, files, snapshots]
+    actor: "Cowork, following up on a conversation it started earlier"
+    intent: "Tell whether the thing answering now is the thing that answered before."
+    preconditions:
+      - "A snapshot was taken when the handle was issued."
+    trigger: "A second snapshot is compared to it at follow-up."
+    scenarios:
+      - id: files.snapshots.an_issuer_is_compared_exactly_field_by_field.golden
+        kind: steps
+        steps:
+          - "Compare a snapshot to itself."
+      - id: files.snapshots.an_issuer_is_compared_exactly_field_by_field.bad
+        kind: steps
+        steps:
+          - "Compare two snapshots where exactly one field's value moved."
+      - id: files.snapshots.an_issuer_is_compared_exactly_field_by_field.edge
+        kind: steps
+        steps:
+          - "Compare snapshots where a field was added; where one was removed; where several moved at once; where the same fields arrive in a different order."
+    observable_outcomes:
+      - "Identical snapshots differ nowhere."
+      - "One moved field yields exactly one difference, naming that field."
+      - "A field present on one side only is a difference, whichever side it is on."
+      - "Several changes at once yield one difference each, none of them swallowed by another."
+      - "Differences arrive in a fixed order, so one change reads the same way twice."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: files.snapshots.a_fingerprint_cannot_be_read_back
+    title: "The fingerprint names an issuer without carrying any field it was made from"
+    lifecycle: active
+    value_tier: core
+    journey_role: negative
+    usage_frequency: common
+    tags: [decided, files, snapshots, security]
+    actor: "Anyone reading a fingerprint cowork handed out"
+    intent: "Let a fingerprint travel into a caller's logs without becoming a disclosure channel."
+    preconditions:
+      - "A snapshot holds fields, some of them commitments to secrets."
+    trigger: "Its fingerprint is taken."
+    scenarios:
+      - id: files.snapshots.a_fingerprint_cannot_be_read_back.bad
+        kind: steps
+        steps:
+          - "Hold a fingerprint and try to recover any field it was made from."
+      - id: files.snapshots.a_fingerprint_cannot_be_read_back.edge
+        kind: steps
+        steps:
+          - "Fingerprint two different field sets whose names and values concatenate to the same text."
+    observable_outcomes:
+      - "The fingerprint is a digest: no field name, value or length is readable from it."
+      - "The encoding is typed and length-delimited, so no value can masquerade as structure and two different field sets never fingerprint alike."
+      - "The same fields fingerprint the same way in another process and on another day."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: files.snapshots.a_difference_ranks_nothing
+    title: "A difference states both ends and never decides which changes matter"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, files, snapshots]
+    actor: "Cowork, refusing a follow-up whose issuer moved"
+    intent: "Hand the caller a question they can put to their user, rather than a verdict cowork invented."
+    preconditions:
+      - "Two snapshots differ in at least one field."
+    trigger: "The differences are rendered for a refusal."
+    scenarios:
+      - id: files.snapshots.a_difference_ranks_nothing.golden
+        kind: steps
+        steps:
+          - "Render a difference where a field moved; render one where a field appeared; render one where a field vanished."
+    observable_outcomes:
+      - "Each difference names its field and states both ends of it, where both ends may be shown."
+      - "A field that is absent on one side says so, rather than being rendered as an empty value."
+      - "Nothing is ranked, excused or marked cosmetic: which changes are acceptable is the person's decision, and the difference does not make it."
+      - "A field whose value is a commitment names the field and prints NEITHER end: a commitment in a diagnostic would be a disclosure channel for the thing it exists to keep out of one. It reads `committed` before and `moved` after."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

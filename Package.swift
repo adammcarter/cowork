@@ -85,6 +85,19 @@ let package = Package(
     /// else may depend on it.
     .target(name: "CoworkFiles", path: "Sources/CoworkFiles", swiftSettings: strict),
 
+    /// Proves the account boundary every other target inherits: what a lock
+    /// file must be before it is held, that a published file appears whole,
+    /// that a commitment compares without disclosing, and that a refusal names
+    /// the rule and never the contents.
+    .testTarget(
+      name: "CoworkFilesTests",
+      dependencies: [
+        "CoworkFiles",
+      ],
+      path: "Tests/CoworkFilesTests",
+      swiftSettings: strict,
+    ),
+
     /// Typed configuration and versioned loading: the schema every key in
     /// `~/.cowork/config.toml` is validated against, the v1 loader, and the
     /// refusals a bad file earns. Config sits low because everything above it

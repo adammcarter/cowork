@@ -1,0 +1,54 @@
+schema_version: 1
+feature:
+  id: files.publishing
+  name: "A written file appears whole or not at all"
+  summary: >-
+    Durable files are written under a temporary name and then moved into place in one step, so a reader sees the old file or the complete new one and never a half-written one. The move goes through a directory descriptor already held, so the directory cannot be swapped underneath it.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: files.publishing.a_written_inode_is_published_through_a_held_directory
+    title: "A temporary file is moved into place through a held directory, replacing or refusing by name"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, files, publishing]
+    actor: "Cowork, writing a file something else will read"
+    intent: "Let a reader see a whole file, never a partial one."
+    preconditions:
+      - "The bytes are already written under a temporary name in the target directory."
+      - "A descriptor for that directory is held."
+    trigger: "The temporary file is published under its final name."
+    scenarios:
+      - id: files.publishing.a_written_inode_is_published_through_a_held_directory.golden
+        kind: steps
+        steps:
+          - "Publish a temporary file under a name nothing holds; publish over a name that already exists."
+      - id: files.publishing.a_written_inode_is_published_through_a_held_directory.bad
+        kind: steps
+        steps:
+          - "Publish exclusively under a name that already exists."
+      - id: files.publishing.a_written_inode_is_published_through_a_held_directory.edge
+        kind: steps
+        steps:
+          - "Publish a temporary name that is not there."
+    observable_outcomes:
+      - "The final name holds the published bytes, and the temporary name is gone."
+      - "Publishing over an existing name replaces it in one step: no moment exists where the name is absent."
+      - "Publishing exclusively over a name that exists refuses, and leaves what was already there untouched."
+      - "A temporary name that is not there refuses rather than creating an empty file."
+      - "The move is made through the held directory descriptor, so a directory replaced after it was opened does not receive the file."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

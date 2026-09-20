@@ -11,6 +11,7 @@ public struct SecureLockFile {
     self.inspecting = inspecting
   }
 
+  //: @use-case:files.locking.a_lock_file_is_pinned_to_a_trusted_inode#code
   public func open() throws -> Int32 {
     let url = URL(filePath: path)
     let parent = url.deletingLastPathComponent()

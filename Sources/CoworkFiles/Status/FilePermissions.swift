@@ -3,6 +3,7 @@ import Foundation
 
 /// The account boundary shared by every filesystem creator. Never changes umask.
 public enum FilePermissions {
+  //: @use-case:files.status.an_extended_acl_is_detected_and_stripped#code
   public static func hasACL(_ descriptor: Int32) throws -> Bool {
     guard let acl = acl_get_fd(descriptor) else {
       // Darwin returns ENOENT when an existing inode has no extended ACL.
@@ -21,6 +22,8 @@ public enum FilePermissions {
     return false
   }
 
+  //: @use-case:end files.status.an_extended_acl_is_detected_and_stripped#code
+
   public static func stripACL(_ descriptor: Int32) throws {
     guard let acl = acl_init(0) else { throw failure() }
     defer { acl_free(UnsafeMutableRawPointer(acl)) }
@@ -35,6 +38,7 @@ public enum FilePermissions {
     guard acl_set_file(path, ACL_TYPE_EXTENDED, acl) == 0 else { throw failure() }
   }
 
+  //: @use-case:files.status.only_new_directories_are_created_and_they_are_private#code
   /// Only newly created directories are changed; existing workspaces stay theirs.
   public static func createDirectories(at url: URL) throws {
     var status = stat()
@@ -47,6 +51,8 @@ public enum FilePermissions {
       // Another creator won; callers validate any directory they rely on.
     }
   }
+
+  //: @use-case:end files.status.only_new_directories_are_created_and_they_are_private#code
 
   public static func createDirectory(at url: URL) throws {
     guard mkdir(url.path, 0o700) == 0 else {
