@@ -81,10 +81,10 @@ private extension TheCarrierPathIsClaimedByOneDispatchAndNeverSharedTests {
       row.standingFile = "{workspace}/standing.md"
       row.standingArgs = ["--rules", "{standing_file}"]
       launcher = Launcher(
-        configuration: ScriptedConfiguration.oneRow(row),
+        configuration: MockScriptedConfiguration.oneRow(row),
         records: records,
         output: FileOutputStore(root: recordsRoot),
-        spawner: FakeSpawner(fallback: .init(lingers: .seconds(120))),
+        spawner: MockSpawner(fallback: .init(lingers: .seconds(120))),
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: LaunchFileWriter(records: records),

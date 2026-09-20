@@ -16,7 +16,7 @@ struct PrintedListingPreservesTranscriptTests {
     "a\n\n東京/model\n",
     "  * model (default)\n",
   ]) func exact(text: String) async throws {
-    let runner = FakeBackendProgram { _ in BackendFixtures.reply(text) }
+    let runner = MockBackendProgram { _ in BackendFixtures.reply(text) }
     let rows = try await BackendFixtures.service(programs: runner).models(
       BackendFixtures.config(),
       backend: "c",
@@ -34,7 +34,7 @@ struct PrintedListingPreservesTranscriptTests {
   }
 
   @Test func `invalid UTF 8`() async throws {
-    let runner = FakeBackendProgram { _ in BackendProgramResult(
+    let runner = MockBackendProgram { _ in BackendProgramResult(
       output: Data([255]),
       ending: "exit:0",
     ) }
@@ -46,7 +46,7 @@ struct PrintedListingPreservesTranscriptTests {
   }
 
   @Test func `failed exit`() async throws {
-    let runner = FakeBackendProgram { _ in
+    let runner = MockBackendProgram { _ in
       BackendFixtures.reply("pretend-model", ending: "exit:7")
     }
     let rows = try await BackendFixtures.service(programs: runner).models(
@@ -61,7 +61,7 @@ struct PrintedListingPreservesTranscriptTests {
       for index in 0 ..< 100 {
         group.addTask {
           let text = "model-\(index)"
-          let programs = FakeBackendProgram { _ in BackendFixtures.reply(text) }
+          let programs = MockBackendProgram { _ in BackendFixtures.reply(text) }
           return try await BackendFixtures.service(programs: programs).models(
             BackendFixtures.config(), backend: "c",
           ).first?.transcript == [text]

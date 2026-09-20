@@ -23,7 +23,7 @@ private extension WatchesDurableCompletionTests {
     record.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
     let pending = record
     record.completion = Completion(at: Date(), processObserved: true)
-    let source = FakeMonitor([[pending], [record]])
+    let source = MockMonitor([[pending], [record]])
     let result = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -34,7 +34,7 @@ private extension WatchesDurableCompletionTests {
     #expect(result == 0)
     // The boundary notice, this dispatch's header, then the one ending.
     #expect(await source.lines.count == 3)
-    let held = FakeMonitor([[pending]])
+    let held = MockMonitor([[pending]])
     #expect(try await RecordMonitor(source: held, output: held).run(
       tokens: [record.id.value],
       session: nil,

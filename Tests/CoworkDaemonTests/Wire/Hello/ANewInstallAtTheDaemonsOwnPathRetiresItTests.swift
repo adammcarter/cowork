@@ -110,7 +110,7 @@ private extension ANewInstallAtTheDaemonsOwnPathRetiresItTests {
     /// bytes actually at its path right now.
     func stating(at path: String? = nil) -> SessionHello {
       Introduction(
-        of: StatedProcess(
+        of: MockStatedProcess(
           environment: ["COWORK_SESSION": "s_installer"], executablePath: path ?? binary,
         ),
       ).hello(recordsPath: DaemonStage.recordsPath, configurationPath: root.configuration)

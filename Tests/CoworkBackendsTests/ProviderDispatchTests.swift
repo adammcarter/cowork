@@ -11,7 +11,7 @@ import TestSupport
 @Suite("backends.parity.provider_dispatch")
 struct ProviderDispatchTests {
   @Test func `sends and redacts`() async throws {
-    let http = FakeCatalogueHTTP { _ in
+    let http = MockCatalogueHTTP { _ in
       CatalogueHTTPReply(
         status: 200,
         body: Data(#"{"choices":[{"message":{"content":"answer secret-value"}}]}"#.utf8),
@@ -50,7 +50,7 @@ struct ProviderDispatchTests {
 
   @Test(arguments: [401, 500, 200]) func `refuses invalid replies`(_ status: Int) async throws {
     let relay = providerRelay(
-      http: FakeCatalogueHTTP { _ in
+      http: MockCatalogueHTTP { _ in
         CatalogueHTTPReply(status: status, body: Data("invalid".utf8))
       },
       credentials: EnvironmentCredentials([:]),
@@ -71,12 +71,12 @@ struct ProviderDispatchTests {
   ]) func `durable provider launch`(_ attachment: CoworkConfig.Attachment) async throws {
     let records = MemoryRecordStore()
     let output = MemoryOutputStore(records: records)
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(#"{"choices":[{"message":{"content":"completed"}}]}"#.utf8),
     ) }
     let config = BackendFixtures.provider()
-    let cli = ControlledLaunchers(records: records)
+    let cli = MockControlledLaunchers(records: records)
     let launcher = routedLauncher(
       configuration: config,
       cli: cli,
@@ -116,7 +116,7 @@ struct ProviderDispatchTests {
   }
 
   @Test func `proof deadline does not terminate task`() async throws {
-    let http = FakeCatalogueHTTP { _ in
+    let http = MockCatalogueHTTP { _ in
       try await Task.sleep(for: .milliseconds(30))
       return CatalogueHTTPReply(
         status: 200,
@@ -140,7 +140,7 @@ struct ProviderDispatchTests {
   @Test func `observation expiry leaves provider running`() async throws {
     let records = MemoryRecordStore()
     let config = BackendFixtures.provider()
-    let http = FakeCatalogueHTTP { _ in
+    let http = MockCatalogueHTTP { _ in
       try await Task.sleep(for: .milliseconds(100))
       return CatalogueHTTPReply(
         status: 200,
@@ -172,7 +172,7 @@ struct ProviderDispatchTests {
   @Test func `oversized and cancelled`() async {
     let provider = Provider(kind: .openAICompatible, baseURL: "https://example.invalid")
     let oversized = providerRelay(
-      http: FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+      http: MockCatalogueHTTP { _ in CatalogueHTTPReply(
         status: 200,
         body: Data(repeating: 65, count: 300_000),
       ) },
@@ -185,7 +185,7 @@ struct ProviderDispatchTests {
       standing: nil,
     ) }
     let relay = providerRelay(
-      http: FakeCatalogueHTTP { _ in try await Task.sleep(for: .seconds(100))
+      http: MockCatalogueHTTP { _ in try await Task.sleep(for: .seconds(100))
         return CatalogueHTTPReply(status: 200, body: Data())
       },
       credentials: EnvironmentCredentials([:]),
@@ -196,7 +196,7 @@ struct ProviderDispatchTests {
   }
 
   @Test(.soak) func `concurrent relays`() async throws {
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8),
     ) }

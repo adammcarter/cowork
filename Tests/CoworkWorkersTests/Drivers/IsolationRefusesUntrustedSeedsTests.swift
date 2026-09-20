@@ -24,7 +24,7 @@ struct IsolationRefusesUntrustedSeedsTests {
     let records = FileRecordStore(root: root.url)
     let stage = LaunchStage()
     try await records.create(stage.request().admittedRecord(
-      backend: "c", configuration: ScriptedConfiguration.oneRow(LaunchStage.minimalRow()),
+      backend: "c", configuration: MockScriptedConfiguration.oneRow(LaunchStage.minimalRow()),
     ))
     let homes = FileIsolatedHomes(root: root.url)
     _ = try await homes.prepare(Isolation(variable: "TEST_HOME", seed: ""), for: stage.id)
@@ -33,7 +33,7 @@ struct IsolationRefusesUntrustedSeedsTests {
     let recovering = try FileIsolatedHomes(
       root: root.url,
       inspecting: kind == "foreign"
-        ? ForeignFileStatus(at: home.path) : KernelFileStatus(),
+        ? MockForeignFileStatus(at: home.path) : KernelFileStatus(),
     )
     await #expect(throws: (any Error).self) {
       try await recovering.inherit(inherited, for: WaitStage.mint(seed: 2))
@@ -70,7 +70,7 @@ struct IsolationRefusesUntrustedSeedsTests {
     try Data("seed".utf8).write(to: seed)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: seed.path)
     #expect(throws: LaunchRefusal.invalidChoice("isolation.seed_untrusted")) {
-      try IsolationSeed(seed.path, inspecting: ForeignFileStatus(at: seed.path))
+      try IsolationSeed(seed.path, inspecting: MockForeignFileStatus(at: seed.path))
     }
   }
 

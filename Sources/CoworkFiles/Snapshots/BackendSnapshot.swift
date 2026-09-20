@@ -20,6 +20,7 @@ public struct BackendSnapshot: Sendable, Codable, Equatable {
     self.fields = fields
   }
 
+  //: @use-case:files.snapshots.a_fingerprint_cannot_be_read_back#code
   /// The one string an acknowledgement names this issuer by.
   ///
   /// A digest over a typed, length-delimited encoding rather than the fields'
@@ -40,6 +41,9 @@ public struct BackendSnapshot: Sendable, Codable, Equatable {
     return "cw-fp-" + SHA256.hash(data: Data(canonical)).map { String(format: "%02x", $0) }.joined()
   }
 
+  //: @use-case:end files.snapshots.a_fingerprint_cannot_be_read_back#code
+
+  //: @use-case:files.snapshots.an_issuer_is_compared_exactly_field_by_field#code
   /// Every field of this issuer that is not the same in `other`, in a fixed
   /// order so two refusals about one change read the same way twice.
   public func differences(to other: BackendSnapshot) -> [BackendDifference] {
@@ -54,6 +58,8 @@ public struct BackendSnapshot: Sendable, Codable, Equatable {
       .compactMap { difference($0.name, from: nil, to: $0) }
     return moved
   }
+
+  //: @use-case:end files.snapshots.an_issuer_is_compared_exactly_field_by_field#code
 
   /// A list encoded so that `["a", "bc"]` and `["ab", "c"]` cannot encode alike,
   /// and so a reader can see what actually moved.

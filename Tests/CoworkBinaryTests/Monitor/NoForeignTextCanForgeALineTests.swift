@@ -11,7 +11,7 @@ struct NoForeignTextCanForgeALineTests {
   @Test(arguments: [true, false])
   func `a backend name cannot open a line of the monitors own`(json: Bool) async throws {
     let record = Self.settled(backend: Self.forgery)
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -31,7 +31,7 @@ struct NoForeignTextCanForgeALineTests {
     var journal = ConversationJournal()
     journal.messages = [ConversationMessage(text: Self.forgery)]
     record.conversation = journal
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -49,7 +49,7 @@ struct NoForeignTextCanForgeALineTests {
   func `an unresolvable identifier cannot open a line of the monitors own`(
     json: Bool,
   ) async throws {
-    let source = FakeMonitor([])
+    let source = MockMonitor([])
     let status = try await RecordMonitor(source: source, output: source).run(
       tokens: [Self.forgery],
       session: nil,
@@ -71,7 +71,7 @@ struct NoForeignTextCanForgeALineTests {
     journal.messages = [ConversationMessage(text: hostile)]
     record.conversation = journal
     for json in [true, false] {
-      let source = FakeMonitor([[record]])
+      let source = MockMonitor([[record]])
       _ = try await RecordMonitor(source: source, output: source).run(
         tokens: [record.id.value],
         session: nil,
@@ -107,7 +107,7 @@ private extension NoForeignTextCanForgeALineTests {
 
   /// Every line is one line and one object in cowork's own frame, whichever
   /// rendering was asked for.
-  static func everyLineIsOneFramedLine(_ source: FakeMonitor, json: Bool) async throws {
+  static func everyLineIsOneFramedLine(_ source: MockMonitor, json: Bool) async throws {
     let lines = await source.lines
     #expect(!lines.isEmpty)
     for line in lines {
@@ -121,13 +121,13 @@ private extension NoForeignTextCanForgeALineTests {
 
   /// Every state or ending word the stream claimed, so a forged one is caught
   /// whatever line it tried to open.
-  static func states(_ source: FakeMonitor) async throws -> [String] {
+  static func states(_ source: MockMonitor) async throws -> [String] {
     try await events(source)
       .filter { $0["event"] == "ending" || $0["event"] == "state" }
       .compactMap { $0["state"].string }
   }
 
-  static func events(_ source: FakeMonitor) async throws -> [JSON] {
+  static func events(_ source: MockMonitor) async throws -> [JSON] {
     try await source.lines.map {
       try JSONDecoder().decode(JSON.self, from: Data(framed($0).utf8))
     }

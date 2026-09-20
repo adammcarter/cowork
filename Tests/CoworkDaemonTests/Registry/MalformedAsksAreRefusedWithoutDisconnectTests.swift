@@ -65,8 +65,8 @@ struct MalformedAsksAreRefusedWithoutDisconnectTests {
       255,
       10,
     ])
-    #expect(await eventually { await session.refusalCount == 1 })
-    #expect(await eventually { channel.lines.count == 1 })
+    #expect(await eventually(within: .seconds(30)) { channel.lines.count == 1 })
+    #expect(await session.refusalCount == 1)
     let bytes = try WireCoder().encode(SessionAsk.status(
       request: "after",
       id: DaemonStage.id(1).value,

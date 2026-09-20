@@ -98,7 +98,11 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
       nextOffset: 60,
       refusals: (61 ... 80).map { .unreadable(Self.id($0), huge) },
     ))
-    let response = await rig.call("dispatch_list", arguments: ["scope": "global"])
+    let response = await rig.call(
+      "dispatch_list",
+      arguments: ["scope": "global"],
+      within: .seconds(30),
+    )
     #expect(
       response["result"]["isError"] == false,
       "the page collapsed into an error that hides every dispatch in it",

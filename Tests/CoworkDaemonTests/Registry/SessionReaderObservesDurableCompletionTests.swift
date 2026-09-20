@@ -32,7 +32,7 @@ private extension SessionReaderObservesDurableCompletionTests {
     let root = stage.root.url.appending(path: "records")
     let records = FileRecordStore(root: root)
     let output = FileOutputStore(root: root)
-    let held = InterruptedStorage(records: records, output: output)
+    let held = MockInterruptedStorage(records: records, output: output)
     let address = try SocketAddress(forConfigurationAt: stage.configurationPath)
     let rig = makeRig(stage: stage, root: root, held: held, address: address)
     let (task, _) = rig.start()
@@ -165,7 +165,7 @@ private extension SessionReaderObservesDurableCompletionTests {
   func makeRig(
     stage: DaemonStage,
     root: URL,
-    held: InterruptedStorage,
+    held: MockInterruptedStorage,
     address: SocketAddress,
   ) -> DaemonRig {
     let acceptor = SocketAcceptor(at: address, over: UnixListener())

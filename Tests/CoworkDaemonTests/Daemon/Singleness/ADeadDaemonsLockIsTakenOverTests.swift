@@ -71,7 +71,7 @@ private extension ADeadDaemonsLockIsTakenOverTests {
       self.adopter = adopter
       root = try TemporaryRoot()
       path = root.url.appending(path: "config.toml").path(percentEncoded: false)
-      locking = adopter == .real ? FileLock() : StubLock()
+      locking = adopter == .real ? FileLock() : MockLock()
     }
 
     /// Litter: the lock file is there and nobody holds it, which is what an
@@ -93,7 +93,7 @@ private extension ADeadDaemonsLockIsTakenOverTests {
         let descriptor = open(paths.lock, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         close(descriptor)
       case .fake:
-        await (locking as? StubLock)?.leftByADeadCowork(for: path)
+        await (locking as? MockLock)?.leftByADeadCowork(for: path)
       }
     }
 

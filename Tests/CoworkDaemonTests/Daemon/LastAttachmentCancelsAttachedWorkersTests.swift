@@ -32,9 +32,9 @@ struct LastAttachmentCancelsAttachedWorkersTests {
     let hello = fixture.hello(session: "session")
     await attachments.attach(hello)
     await attachments.attach(hello)
-    let attached = ControlledLaunch(id: DaemonStage.id(1))
-    let detached = ControlledLaunch(id: DaemonStage.id(2))
-    let foreign = ControlledLaunch(id: DaemonStage.id(3))
+    let attached = MockControlledLaunch(id: DaemonStage.id(1))
+    let detached = MockControlledLaunch(id: DaemonStage.id(2))
+    let foreign = MockControlledLaunch(id: DaemonStage.id(3))
     await attachments.take(HeldDispatch(
       id: attached.id,
       session: "session",
@@ -61,7 +61,7 @@ struct LastAttachmentCancelsAttachedWorkersTests {
     let fixture = try DaemonStage()
     let hello = fixture.hello(session: "session")
     await attachments.attach(hello)
-    let handle = ControlledLaunch(id: DaemonStage.id(4))
+    let handle = MockControlledLaunch(id: DaemonStage.id(4))
     #expect(await attachments.reserve(handle.id, session: "session") == nil)
     await attachments.detach("session")
     await attachments.attach(hello)

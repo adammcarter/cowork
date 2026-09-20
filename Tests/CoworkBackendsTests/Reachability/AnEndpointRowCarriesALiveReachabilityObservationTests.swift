@@ -30,7 +30,7 @@ struct AnEndpointRowCarriesALiveReachabilityObservationTests {
   }
 
   @Test func `the probe is one GET to the models path, with no body`() async throws {
-    let probe = FakeEndpointProbe()
+    let probe = MockEndpointProbe()
     _ = await service(probe).reachability(
       BackendFixtures.endpoints(["p": BackendFixtures.endpoint(host: "one.invalid")]),
       endpoints: ["p"],
@@ -47,7 +47,7 @@ struct AnEndpointRowCarriesALiveReachabilityObservationTests {
   func `a Bearer header appears only where the row declares a credential`(
     declared: Bool,
   ) async {
-    let probe = FakeEndpointProbe()
+    let probe = MockEndpointProbe()
     let row = BackendFixtures.endpoint(
       host: "one.invalid",
       credential: declared ? CredentialReference(variable: "KEY") : nil,
@@ -61,7 +61,7 @@ struct AnEndpointRowCarriesALiveReachabilityObservationTests {
   }
 
   @Test func `the observation is fresh on every call and never served twice`() async {
-    let probe = FakeEndpointProbe(answers: ["one.invalid": .answered(status: 200)])
+    let probe = MockEndpointProbe(answers: ["one.invalid": .answered(status: 200)])
     let backend = service(probe)
     let snapshot = BackendFixtures.endpoints(["p": BackendFixtures.endpoint(host: "one.invalid")])
     let first = await backend.reachability(snapshot, endpoints: ["p"])["p"]
@@ -75,14 +75,14 @@ struct AnEndpointRowCarriesALiveReachabilityObservationTests {
 
 private extension AnEndpointRowCarriesALiveReachabilityObservationTests {
   func service(
-    _ probe: FakeEndpointProbe,
+    _ probe: MockEndpointProbe,
     credentials: [String: String] = [:],
   ) -> any BackendServing {
     BackendFixtures.service(probes: probe, credentials: EnvironmentCredentials(credentials))
   }
 
   func observe(status: Int) async -> EndpointObservation {
-    let probe = FakeEndpointProbe(fallback: .answered(status: status))
+    let probe = MockEndpointProbe(fallback: .answered(status: status))
     let rows = await service(probe).reachability(
       BackendFixtures.endpoints(["p": BackendFixtures.endpoint(host: "one.invalid")]),
       endpoints: ["p"],

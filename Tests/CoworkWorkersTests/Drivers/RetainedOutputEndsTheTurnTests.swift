@@ -129,10 +129,10 @@ struct RetainedOutputEndsTheTurnTests {
     record.conversation = journal
     try await stage.records.create(record)
     try await stage.output.create(stage.id)
-    let process = try await FakeSpawner(fallback: .init(lingers: .seconds(60))).spawn(
+    let process = try await MockSpawner(fallback: .init(lingers: .seconds(60))).spawn(
       ProcessSpec(executable: "/unused", arguments: [], environment: [:]),
     )
-    let driver = FakeSessionDriver()
+    let driver = MockSessionDriver()
     let run = Run(
       id: stage.id,
       handle: process,

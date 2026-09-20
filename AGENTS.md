@@ -46,6 +46,23 @@ What that means in practice, to be expanded as the code grows:
 ## Shape
 
 Every module is a direct target under Sources, with its tests under Tests.
+
+**A test folder is named for the use-case row it proves, not the source folder
+it exercises.** `Sources/CoworkTransport/Socket/` is proven by
+`Tests/CoworkTransportTests/Address/`, because those rows are `wire.address.*`.
+The usual rule is that tests mirror sources; here the matrix is the
+specification, so a row id walks straight to its tests and back to the code
+through the markers. One source folder's behaviour is also routinely proven
+across several test folders, and sometimes two targets, which a mirrored layout
+could not express at all. This is a decision, not drift.
+
+**A test double is `Mock<Something>`; a real thing used in a test keeps its own
+name.** `MockSpawner` starts no process and `MockOrderedStorage` records the
+order its wrapped stores were called in — those stand in for something. An
+in-memory store and a hand-turned clock do not: `MemoryRecordStore` really
+stores records and `ManualClock` really conforms to `Clock`, so a test using
+one is using the real object, which is the first choice rather than a
+concession. Naming them `Mock` would hide that.
 Cowork is the executable entry point; CoworkCLI owns the verbs and composes
 CoworkTools with the daemon and engine capabilities those verbs need.
 

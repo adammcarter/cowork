@@ -53,7 +53,7 @@ struct AHeldPipeIsACutoffNotAnEndingTests {
   @Test func `a channel still open has no ending to state`() async throws {
     let pipe = Pipe()
     let reader = try ProcessPipeReader(pipe.fileHandleForReading)
-    let output = HeldProcessOutput()
+    let output = MockHeldProcessOutput()
     try pipe.fileHandleForWriting.write(contentsOf: Data("hello".utf8))
     await reader.start(into: output, as: .stdout, completed: {})
     await output.waitUntilSending()
@@ -68,7 +68,7 @@ struct AHeldPipeIsACutoffNotAnEndingTests {
   @Test func `a closed writer is a clean end of file`() async throws {
     let pipe = Pipe()
     let reader = try ProcessPipeReader(pipe.fileHandleForReading)
-    let output = HeldProcessOutput()
+    let output = MockHeldProcessOutput()
     try pipe.fileHandleForWriting.close()
     await reader.start(into: output, as: .stdout, completed: {})
     await reader.joined()

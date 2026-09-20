@@ -183,7 +183,7 @@ use_cases:
     observable_outcomes:
       - "No group is empty; every valid file reads and loads; every malformed file is refused by the reader."
       - "Every invalid file and every semantic file earns exactly the refusal paths in the .refusals beside it."
-      - "The owner's live file is among the valid fixtures."
+      - "A complete real-world configuration is among the valid fixtures."
     host_applicability:
       - host_surface: claude.cli
         supported: true

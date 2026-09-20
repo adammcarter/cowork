@@ -21,7 +21,7 @@ struct ASuccessorServesWhileTheOldWorkersDrainTests {
     let stage = try DaemonStage()
     let root = stage.root.url.appending(path: "records").path()
     let address = try SocketAddress(forConfigurationAt: stage.configurationPath)
-    let launches = ControlledLaunchers(records: stage.records)
+    let launches = MockControlledLaunchers(records: stage.records)
     let old = try socketRig(stage, root: root, launchers: launches)
     let (one, oldDeparture) = old.start()
     let caller = try await Caller.waitingFor(address)
@@ -64,13 +64,13 @@ struct ASuccessorServesWhileTheOldWorkersDrainTests {
   @Test func `a successor takes the socket without taking the draining workers`() async throws {
     let stage = try DaemonStage()
     let root = stage.root.url.appending(path: "records").path()
-    let launches = ControlledLaunchers(records: stage.records)
+    let launches = MockControlledLaunchers(records: stage.records)
     let old = DaemonRig(
       stage: stage,
       recordsPath: root,
       locking: FileLock(),
       launchers: launches,
-      naming: NamedBuilds([DaemonStage.ownPath: "new-build"]),
+      naming: MockNamedBuilds([DaemonStage.ownPath: "new-build"]),
     )
     let (one, oldDeparture) = old.start()
     let session = await old.attach()
@@ -120,7 +120,7 @@ private extension ASuccessorServesWhileTheOldWorkersDrainTests {
       accepting: SocketAcceptor(at: address, over: UnixListener()),
       launchers: launchers,
       build: build,
-      naming: NamedBuilds([DaemonStage.ownPath: "new-build"]),
+      naming: MockNamedBuilds([DaemonStage.ownPath: "new-build"]),
     )
   }
 }

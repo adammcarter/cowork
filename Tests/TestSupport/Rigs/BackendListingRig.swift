@@ -15,17 +15,17 @@ public struct BackendListingRig: Sendable {
   public let stage: DaemonStage
   public let rig: DaemonRig
   public let client: any DaemonCalling
-  public let probe: FakeEndpointProbe
+  public let probe: MockEndpointProbe
   private let pair: SocketPair
   private let running: Task<Departure, Never>
 
   public static func open(
-    configuration: any ConfigurationDescribing = ScriptedConfiguration.oneRow(),
-    probe: FakeEndpointProbe = FakeEndpointProbe(),
+    configuration: any ConfigurationDescribing = MockScriptedConfiguration.oneRow(),
+    probe: MockEndpointProbe = MockEndpointProbe(),
     credentials: [String: String] = [:],
     /// What the file says on each read after the first. Left alone it keeps
     /// saying the same thing, which is the ordinary case.
-    afterwards: ScriptedConfiguration.Says? = nil,
+    afterwards: MockScriptedConfiguration.Says? = nil,
   ) async throws -> BackendListingRig {
     let stage = try DaemonStage(
       // The first read establishes the snapshot; `afterwards` is what the

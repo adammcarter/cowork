@@ -13,10 +13,10 @@ public struct CompletionCrashProof: Sendable {
   private let root: URL
   private let records: FileRecordStore
   private let output: FileOutputStore
-  private let owner: InterruptedStorage
-  private let locks = AbandonableLocks()
+  private let owner: MockInterruptedStorage
+  private let locks = MockAbandonableLocks()
   private let files: LaunchFileWriter
-  private let launches: InterruptedLaunchers
+  private let launches: MockInterruptedLaunchers
   private let cut: CompletionCut
   private let id = DaemonStage.id(1)
 
@@ -26,9 +26,9 @@ public struct CompletionCrashProof: Sendable {
     root = stage.root.url.appending(path: "records")
     records = FileRecordStore(root: root)
     output = FileOutputStore(root: root)
-    owner = InterruptedStorage(records: records, output: output)
+    owner = MockInterruptedStorage(records: records, output: output)
     files = LaunchFileWriter(records: owner, scratch: stage.root.url.path)
-    launches = InterruptedLaunchers(
+    launches = MockInterruptedLaunchers(
       owner: owner,
       files: files,
       stops: cut.stops,

@@ -34,7 +34,7 @@ struct DaemonSettlementReleasesRemoteWaitsTests {
   @Test(arguments: DispatchState.allCases.filter(\.isEnding))
   func `settlement during held lookup`(_ state: DispatchState) async throws {
     let stage = try DaemonStage()
-    let held = HeldStorage()
+    let held = MockHeldStorage()
     let rig = DaemonRig(stage: stage, records: held)
     let (task, _) = rig.start()
     let session = await rig.attach()

@@ -64,13 +64,13 @@ private extension AReaderRefusedRowIsNotAttemptedTests {
   /// The answer and the two things that record whether anything happened.
   struct Attempted {
     let proof: CapabilityProof
-    let runner: FakeBackendProgram
-    let files: FakeProofFiles
+    let runner: MockBackendProgram
+    let files: MockProofFiles
   }
 
   func prove(_ backend: String) async throws -> Attempted {
-    let files = FakeProofFiles()
-    let runner = FakeBackendProgram { _ in BackendFixtures.reply("", ending: "exit:1") }
+    let files = MockProofFiles()
+    let runner = MockBackendProgram { _ in BackendFixtures.reply("", ending: "exit:1") }
     let proof = try await BackendFixtures.service(programs: runner, files: files)
       .prove(Self.snapshot(), backend: backend)
     return Attempted(proof: proof, runner: runner, files: files)

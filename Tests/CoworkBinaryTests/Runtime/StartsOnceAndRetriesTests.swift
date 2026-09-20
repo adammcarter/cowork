@@ -11,7 +11,7 @@ import TestSupport
 @Suite("binary.connection.starts_once_and_retries")
 struct StartsOnceAndRetriesTests {
   @Test func `starts once`() async throws {
-    let host = FakeBinaryConnection(absences: 2)
+    let host = MockBinaryConnection(absences: 2)
     let hello = Introduction().hello(recordsPath: "/records", configurationPath: "/config")
     let client = try await SessionConnector(host: host, delay: .zero, attempts: 5).connect(hello)
     #expect(await host.starts == 1)
@@ -20,7 +20,7 @@ struct StartsOnceAndRetriesTests {
   }
 
   @Test func `refusal keeps status`() async {
-    let host = FakeBinaryConnection(greeting: .refused(message: "bad config", status: 78))
+    let host = MockBinaryConnection(greeting: .refused(message: "bad config", status: 78))
     do {
       _ = try await SessionConnector(host: host, delay: .zero, attempts: 2)
         .connect(Introduction().hello(recordsPath: "/records", configurationPath: "/config"))
@@ -29,7 +29,7 @@ struct StartsOnceAndRetriesTests {
   }
 
   @Test func `retirement reconnects`() async throws {
-    let host = FakeBinaryConnection(greetings: [.retiring(reason: "new build")])
+    let host = MockBinaryConnection(greetings: [.retiring(reason: "new build")])
     let hello = ToolsRig.hello
     let client = try await SessionConnector(host: host, delay: .zero, attempts: 3).connect(hello)
     #expect(await host.daemon.hellos == [hello])
@@ -38,7 +38,7 @@ struct StartsOnceAndRetriesTests {
   }
 
   @Test(arguments: [Int32(74), 78]) func `startup failure`(status: Int32) async {
-    let host = FakeBinaryConnection(absences: 10, exitStatus: status)
+    let host = MockBinaryConnection(absences: 10, exitStatus: status)
     do {
       _ = try await SessionConnector(host: host, delay: .zero, attempts: 3).connect(ToolsRig.hello)
       Issue.record("startup failure accepted")
@@ -47,7 +47,7 @@ struct StartsOnceAndRetriesTests {
   }
 
   @Test func `unavailable is bounded`() async {
-    let host = FakeBinaryConnection(absences: 10)
+    let host = MockBinaryConnection(absences: 10)
     do {
       _ = try await SessionConnector(host: host, delay: .zero, attempts: 2).connect(ToolsRig.hello)
       Issue.record("unavailable accepted")
@@ -59,7 +59,7 @@ struct StartsOnceAndRetriesTests {
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0 ..< 128 {
         group.addTask {
-          let host = FakeBinaryConnection(absences: 2)
+          let host = MockBinaryConnection(absences: 2)
           let client = try await SessionConnector(host: host, delay: .zero, attempts: 5)
             .connect(ToolsRig.hello)
           #expect(await host.starts == 1)

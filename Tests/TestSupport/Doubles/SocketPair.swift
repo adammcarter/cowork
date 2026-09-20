@@ -73,9 +73,12 @@ public final class SocketPair: Sendable {
   /// then "is it still open" answers yes about somebody else's connection.
   /// A read of zero bytes is the kernel saying the peer has gone, and nothing
   /// else says it.
-  public func sawTheirEnd(gone descriptor: Int32, within seconds: Double = 2) async -> Bool {
+  public func sawTheirEnd(
+    gone descriptor: Int32,
+    within bound: Duration = .default,
+  ) async -> Bool {
     let waiter = waiter
-    return await within(.seconds(seconds)) {
+    return await within(bound) {
       guard await Readiness.shared.readable(descriptor, as: waiter) == .ready else { return false }
       var byte: UInt8 = 0
       return Darwin.recv(descriptor, &byte, 1, MSG_PEEK) == 0

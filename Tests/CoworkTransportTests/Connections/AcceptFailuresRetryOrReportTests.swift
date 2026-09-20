@@ -12,7 +12,7 @@ struct AcceptFailuresRetryOrReportTests {
     let root = try TemporaryRoot()
     let pair = SocketPair()
     let clock = ManualClock()
-    let calls = ScriptedAccept([.failed(code), .accepted(dup(pair.mine))])
+    let calls = MockScriptedAccept([.failed(code), .accepted(dup(pair.mine))])
     let listener = UnixListener(clock: clock, accepting: calls)
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     let channels = await listener.connections()
@@ -35,7 +35,7 @@ struct AcceptFailuresRetryOrReportTests {
   @Test(arguments: [EBADF, EINVAL])
   func `fatal kernel accept errors finish with a named refusal`(_ code: Int32) async throws {
     let root = try TemporaryRoot()
-    let listener = UnixListener(accepting: ScriptedAccept([.failed(code)]))
+    let listener = UnixListener(accepting: MockScriptedAccept([.failed(code)]))
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     for await channel in await listener.connections() {
       await channel.letGo()
@@ -48,7 +48,7 @@ struct AcceptFailuresRetryOrReportTests {
     let root = try TemporaryRoot()
     let pair = SocketPair()
     let clock = ManualClock()
-    let calls = ScriptedAccept([.failed(EINTR), .accepted(dup(pair.mine))])
+    let calls = MockScriptedAccept([.failed(EINTR), .accepted(dup(pair.mine))])
     let listener = UnixListener(clock: clock, accepting: calls)
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     let received = Observed<Bool>()
@@ -67,7 +67,7 @@ struct AcceptFailuresRetryOrReportTests {
   @Test func `release joins a resource pause without advancing its clock`() async throws {
     let root = try TemporaryRoot()
     let clock = ManualClock()
-    let listener = UnixListener(clock: clock, accepting: ScriptedAccept([.failed(EMFILE)]))
+    let listener = UnixListener(clock: clock, accepting: MockScriptedAccept([.failed(EMFILE)]))
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     _ = await listener.connections()
     #expect(await eventually { clock.sleeping == 1 })

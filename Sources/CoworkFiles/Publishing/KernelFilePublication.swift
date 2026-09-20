@@ -4,6 +4,7 @@ import Foundation
 public struct KernelFilePublication: FilePublishing {
   public init() {}
 
+  //: @use-case:files.publishing.a_written_inode_is_published_through_a_held_directory#code
   public func publish(
     _ temporary: String,
     in directory: Int32,

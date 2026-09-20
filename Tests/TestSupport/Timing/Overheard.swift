@@ -28,7 +28,8 @@ public struct Overheard: Sendable {
     let room = buffer.count
     let deadline = ContinuousClock.now + .seconds(seconds)
     while said.count < wanted {
-      let read = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, room) }
+      let reading = descriptor
+      let read = buffer.withUnsafeMutableBytes { Darwin.read(reading, $0.baseAddress, room) }
       if read > 0 {
         for framed in frames.take(buffer[..<read]) {
           guard case let .message(one) = framed else { continue }

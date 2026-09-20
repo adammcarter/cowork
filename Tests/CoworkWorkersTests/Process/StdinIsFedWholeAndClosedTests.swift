@@ -44,9 +44,13 @@ struct StdinIsFedWholeAndClosedTests {
     }
     #expect(await eventually { await output.value == true })
     let peer = try #require(Self.pipeInfo(handle.pid, 0)?.pipeinfo.pipe_peerhandle)
-    let writer = try #require((0 ..< Int32(1024)).first {
+    // The whole descriptor table, not the first thousand of it. A runner with
+    // more open than this process usually has puts the write end past 1024,
+    // and the search then finds nothing and blames the product.
+    let table = Int32(getdtablesize())
+    let writer = try #require((0 ..< table).first {
       Self.pipeInfo(getpid(), $0)?.pipeinfo.pipe_handle == peer
-    })
+    }, "no descriptor in 0..<\(table) is the write end of the child's stdin")
     #expect(fcntl(writer, F_GETFL) & O_NONBLOCK != 0, "stdin must never block an executor")
     if stopped {
       await handle.stop(gracePeriod: .zero)

@@ -96,15 +96,15 @@ struct LegacyTranslationTests {
     #expect(config.clis["worker"]?.session?.args == (args == "[]" ? [] : ["--explicit"]))
   }
 
-  @Test func `owner fixture`() throws {
+  @Test func `a complete configuration loads`() throws {
     let url = try #require(Bundle.module.url(
-      forResource: "owner-sanitized",
+      forResource: "a-full-configuration",
       withExtension: "toml",
       subdirectory: "Fixtures",
     ))
     let doc = try TOMLDocumentReader().read(String(contentsOf: url, encoding: .utf8))
     guard case let .loaded(config) = CompatibleLoader().load(doc) else {
-      Issue.record("Owner fixture refused")
+      Issue.record("Complete configuration refused")
       return
     }
     #expect(config.clis.count == 5)

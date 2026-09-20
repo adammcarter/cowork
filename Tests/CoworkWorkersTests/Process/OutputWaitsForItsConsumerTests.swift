@@ -55,7 +55,12 @@ struct OutputWaitsForItsConsumerTests {
       await process.stop(gracePeriod: .zero)
       await finished.put(true)
     }
-    #expect(await eventually(within: .seconds(1)) { await finished.value == true })
+    // What this proves is that the stop RETURNS at all while a consumer is
+    // stalled — without it the stop waits on that consumer forever. So the
+    // bound only has to be finite, and one second was a number from an idle
+    // machine: under the whole suite, with three streams still pouring out,
+    // the stop lands a little later and the test called the product broken.
+    #expect(await eventually { await finished.value == true })
     var bytes = 0
     var ending: ProcessEvent?
     for await event in process.events {

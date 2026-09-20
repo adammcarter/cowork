@@ -39,6 +39,7 @@ check "build" swift build --build-tests
 check "format" swiftformat --lint .
 check "lint" swiftlint lint --strict --quiet
 check "shape" scripts/tests/one-type-per-file.sh
+check "neutral" scripts/tests/nothing-personal.sh
 check "version" scripts/tests/version-matches-tag.sh
 
 # The suites. Soak cases carry the `.soak` trait and run only under

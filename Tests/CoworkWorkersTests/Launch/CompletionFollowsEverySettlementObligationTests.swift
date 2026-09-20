@@ -8,7 +8,7 @@ import TestSupport
 @Suite("workers.launch.completion_follows_every_settlement_obligation")
 struct CompletionFollowsEverySettlementObligationTests {
   @Test func `completion follows seal and cleanup`() async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     await store.hold("seal")
@@ -28,7 +28,7 @@ struct CompletionFollowsEverySettlementObligationTests {
   }
 
   @Test func `an already sealed output can finish settlement`() async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     let ending = Ending(state: .cancelled, at: Date())
@@ -42,7 +42,7 @@ struct CompletionFollowsEverySettlementObligationTests {
 
   @Test(arguments: ["ending", "seal", "cleanup", "complete", "faultWrite"])
   func `faults leave durable uncompleted work`(step: String) async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     let files = MemoryLaunchFiles()

@@ -1,4 +1,4 @@
-"""Read-only legacy fixtures and public tools; never uses the owner's installation."""
+"""Read-only legacy fixtures and public tools; never uses the developer's installation."""
 import hashlib
 import json
 import os

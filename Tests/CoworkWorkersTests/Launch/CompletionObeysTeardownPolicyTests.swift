@@ -65,7 +65,7 @@ struct CompletionObeysTeardownPolicyTests {
   @Test func `timed out hook still reclaims`() async throws {
     let stage = LaunchChoicesStage()
     let record = try await stage.predecessor(tornDown: true)
-    let spawner = FakeSpawner(fallback: .init(lingers: .seconds(10)))
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(10)))
     let cleanup = workspaceCleanup(
       records: stage.records,
       workspaces: stage.workspaces,

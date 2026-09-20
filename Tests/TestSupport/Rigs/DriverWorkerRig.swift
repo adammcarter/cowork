@@ -20,14 +20,14 @@ public struct DriverWorkerRig: Sendable {
     records = FileRecordStore(root: root.url)
     output = FileOutputStore(root: root.url)
     launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
       clock: clock,
-      identifying: StatedProcessIdentity(nil),
+      identifying: MockStatedProcessIdentity(nil),
     )
   }
 

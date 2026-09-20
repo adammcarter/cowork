@@ -13,7 +13,7 @@ struct TeardownAfterARunWaitsForContainmentAndSaysSoTests {
   @Test func `a clean survey tears down as declared`() async throws {
     let stage = LaunchChoicesStage()
     let record = try await stage.predecessor(tornDown: true)
-    let spawner = FakeSpawner()
+    let spawner = MockSpawner()
     let notes = try await Self.clean(stage, spawner: spawner, record: record, containment: .clean)
     #expect(notes == ["teardown hook exit: 0", "provisioned workspace reclaimed"])
     #expect(await stage.workspaces.reclaimed.count == 1)
@@ -30,7 +30,7 @@ struct TeardownAfterARunWaitsForContainmentAndSaysSoTests {
   ) async throws {
     let stage = LaunchChoicesStage()
     let record = try await stage.predecessor(tornDown: true)
-    let spawner = FakeSpawner()
+    let spawner = MockSpawner()
     let notes = try await Self.clean(
       stage,
       spawner: spawner,
@@ -93,7 +93,7 @@ struct TeardownAfterARunWaitsForContainmentAndSaysSoTests {
     let cleanup = workspaceCleanup(
       records: stage.records,
       workspaces: stage.workspaces,
-      spawner: FakeSpawner(),
+      spawner: MockSpawner(),
     )
     let notes = try await cleanup.clean(
       id,
@@ -109,7 +109,7 @@ struct TeardownAfterARunWaitsForContainmentAndSaysSoTests {
 private extension TeardownAfterARunWaitsForContainmentAndSaysSoTests {
   static func clean(
     _ stage: LaunchChoicesStage,
-    spawner: FakeSpawner,
+    spawner: MockSpawner,
     record: Record,
     containment: Containment,
   ) async throws -> [String] {

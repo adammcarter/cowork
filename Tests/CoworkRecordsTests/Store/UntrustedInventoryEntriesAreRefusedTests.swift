@@ -27,7 +27,10 @@ struct UntrustedInventoryEntriesAreRefusedTests {
     let target = kind.hasPrefix("parent") ? parent : kind.hasPrefix("directory") ? directory : file
     let reading: any RecordStoring
     if kind.hasSuffix("owner") {
-      reading = try FileRecordStore(root: root.url, inspecting: ForeignFileStatus(at: target.path))
+      reading = try FileRecordStore(
+        root: root.url,
+        inspecting: MockForeignFileStatus(at: target.path),
+      )
     } else {
       reading = records
       if kind == "parent-mode" {

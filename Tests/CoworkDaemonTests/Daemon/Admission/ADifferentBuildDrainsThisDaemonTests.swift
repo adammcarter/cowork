@@ -52,7 +52,8 @@ struct ADifferentBuildDrainsThisDaemonTests {
   @Test func `a different build at the daemon's own path retires it and frees the way in`()
     async throws
   {
-    let stage = try DaemonStage(naming: NamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]))
+    let stage =
+      try DaemonStage(naming: MockNamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]))
     let running = stage.start()
     #expect(await eventually { await stage.journal.noted("accept") })
 
@@ -67,7 +68,8 @@ struct ADifferentBuildDrainsThisDaemonTests {
   }
 
   @Test func `the session is told what is left to finish`() async throws {
-    let stage = try DaemonStage(naming: NamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]))
+    let stage =
+      try DaemonStage(naming: MockNamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]))
     let inherited = try await InheritedWorkers(
       (1 ... 3).map { stage.leftRunning($0) },
       records: stage.records,

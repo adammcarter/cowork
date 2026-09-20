@@ -24,6 +24,7 @@ public struct KeyedCommitment: ValueCommitting {
     self.key = key
   }
 
+  //: @use-case:files.commitment.a_value_is_comparable_without_being_written_down#code
   public func commitment(to value: String?, named name: String) -> String {
     guard let value else { return "absent" }
     var message = Array("cw-commitment-v1|".utf8)

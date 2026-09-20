@@ -19,7 +19,7 @@ struct StructuredListingRefusesAmbiguityTests {
     #"{"data":[{"id":"a","id":"b"}]}"#,
     #"{"data":[}"#,
   ]) func malformed(body: String) async throws {
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(status: 200, body: Data(body.utf8)) }
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(status: 200, body: Data(body.utf8)) }
     let rows = try await BackendFixtures.service(http: http).models(
       BackendFixtures.provider(),
       backend: "p",
@@ -28,7 +28,7 @@ struct StructuredListingRefusesAmbiguityTests {
   }
 
   @Test func pagination() async throws {
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(#"{"data":[],"has_more":true}"#.utf8),
     ) }
@@ -36,7 +36,7 @@ struct StructuredListingRefusesAmbiguityTests {
       BackendFixtures.provider(),
       backend: "p",
     ).first?.fault == .incompleteListing)
-    let runner = FakeBackendProgram { _ in
+    let runner = MockBackendProgram { _ in
       BackendFixtures.reply(#"{"result":{"data":[],"nextCursor":""}}"#)
     }
     #expect(try await BackendFixtures.service(programs: runner).models(BackendFixtures.config(
@@ -53,7 +53,7 @@ struct StructuredListingRefusesAmbiguityTests {
     #"{"result":{"data":[],"nextCursor":"x","nextCursor":null}}"#,
   ])
   func `invalid RPC`(body: String) async throws {
-    let runner = FakeBackendProgram { _ in BackendFixtures.reply(body) }
+    let runner = MockBackendProgram { _ in BackendFixtures.reply(body) }
     let rows = try await BackendFixtures.service(programs: runner).models(BackendFixtures.config(
       cli: BackendFixtures.cli(source: .stdioJSONRPCModelList),
     ), backend: "c")
@@ -62,7 +62,7 @@ struct StructuredListingRefusesAmbiguityTests {
 
   @Test(.soak) func `hostile nesting`() async throws {
     let body = String(repeating: "[", count: 4000) + String(repeating: "]", count: 4000)
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(status: 200, body: Data(body.utf8)) }
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(status: 200, body: Data(body.utf8)) }
     for _ in 0 ..< 100 {
       #expect(try await BackendFixtures.service(http: http).models(
         BackendFixtures.provider(),

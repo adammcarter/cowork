@@ -9,7 +9,7 @@ import TestSupport
 @Suite("binary.monitor.a_quiet_worker_is_not_a_store_fault")
 struct AQuietWorkerIsNotAStoreFaultTests {
   @Test func `a worker that has written nothing is said to be normal`() async throws {
-    let source = FakeMonitor([[Self.running]])
+    let source = MockMonitor([[Self.running]])
     let status = try await RecordMonitor(source: source, output: source).run(
       tokens: [Self.running.id.value],
       session: nil,
@@ -32,7 +32,7 @@ struct AQuietWorkerIsNotAStoreFaultTests {
     let record = WaitStage.record(WaitStage.mint())
     try await FileRecordStore(root: root.url).create(record)
     try await FileOutputStore(root: root.url).create(record.id)
-    let sink = FakeMonitor([])
+    let sink = MockMonitor([])
     let status = try await RecordMonitor(
       source: localMonitorSource(root: root.url),
       output: sink,
@@ -51,7 +51,7 @@ struct AQuietWorkerIsNotAStoreFaultTests {
   }
 
   @Test func `a transcript cowork cannot read is said to be coworks own fault`() async throws {
-    let source = FakeMonitor([[Self.running], [Self.settled]])
+    let source = MockMonitor([[Self.running], [Self.settled]])
     await source.breakReads(of: .stdout)
     await source.wrote(4, to: .stderr)
     let status = try await RecordMonitor(source: source, output: source).run(
@@ -104,7 +104,7 @@ private extension AQuietWorkerIsNotAStoreFaultTests {
     events.filter { $0["event"] == "output" }.compactMap { $0["source"].string }.sorted()
   }
 
-  static func events(_ source: FakeMonitor) async throws -> [JSON] {
+  static func events(_ source: MockMonitor) async throws -> [JSON] {
     try await source.lines.map {
       try JSONDecoder().decode(JSON.self, from: Data($0.utf8))
     }

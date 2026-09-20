@@ -15,7 +15,7 @@ struct McpRequiresAWorkerContractTests {
     var row = LaunchStage.minimalRow()
     row.session = Session(protocolName: .mcp, args: [], driver: driver)
     #expect(sessionWarnings(row).contains { $0.contains("unsupported_driver: mcp") })
-    let spawner = FakeSpawner()
+    let spawner = MockSpawner()
     let rig = SessionDriverRig(row: row, spawner: spawner)
     do {
       _ = try await rig.launch()

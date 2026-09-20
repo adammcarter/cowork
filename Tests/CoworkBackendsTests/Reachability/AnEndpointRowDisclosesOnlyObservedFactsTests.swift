@@ -10,7 +10,7 @@ struct AnEndpointRowDisclosesOnlyObservedFactsTests {
   @Test func `a redirect is carried verbatim and its Location host is not contacted`()
     async throws
   {
-    let probe = FakeEndpointProbe(answers: ["hostile.invalid": .answered(status: 302)])
+    let probe = MockEndpointProbe(answers: ["hostile.invalid": .answered(status: 302)])
     let observed = try #require(await rows(probe)["p"])
     #expect(observed.reachability == .reachable)
     #expect(observed.status == 302)
@@ -21,7 +21,7 @@ struct AnEndpointRowDisclosesOnlyObservedFactsTests {
   @Test func `the endpoint is scheme, host and port and nothing else the URL carried`()
     async throws
   {
-    let observed = try #require(await rows(FakeEndpointProbe())["p"])
+    let observed = try #require(await rows(MockEndpointProbe())["p"])
     let endpoint = try #require(observed.endpoint)
     #expect(endpoint == "https://hostile.invalid")
     for leaked in ["/v1", "?", "#", "token", "leaked"] {
@@ -41,7 +41,7 @@ struct AnEndpointRowDisclosesOnlyObservedFactsTests {
   @Test func `nothing the endpoint wrote, and no credential, reaches the observation`()
     async throws
   {
-    let probe = FakeEndpointProbe(answers: ["hostile.invalid": .answered(status: 401)])
+    let probe = MockEndpointProbe(answers: ["hostile.invalid": .answered(status: 401)])
     let observed = try #require(await rows(probe, credential: "s3cret-value")["p"])
     let encoded = try String(
       data: JSONEncoder().encode(observed), encoding: .utf8,
@@ -57,7 +57,7 @@ private extension AnEndpointRowDisclosesOnlyObservedFactsTests {
   /// A URL with everything a hostile configuration puts in one: a path, a query
   /// carrying a secret-shaped value, and a fragment.
   func rows(
-    _ probe: FakeEndpointProbe,
+    _ probe: MockEndpointProbe,
     credential: String = "s3cret-value",
   ) async -> [String: EndpointObservation] {
     let row = Provider(

@@ -11,7 +11,7 @@ struct JournalSealsTheTurnTests {
   @Test func `launches receive distinct tokens without losing arguments`() async throws {
     var tokens: Set<String> = []
     for _ in 0 ..< 2 {
-      let spawner = FakeSpawner(fallback: .init(lingers: .seconds(60)))
+      let spawner = MockSpawner(fallback: .init(lingers: .seconds(60)))
       let rig = try DriverWorkerRig(row: row(script: "unused"), spawner: spawner)
       let handle = try await rig.launch()
       let spec = try #require(await spawner.specs.first)
@@ -59,7 +59,7 @@ struct JournalSealsTheTurnTests {
 
   @Test func `driver uses the journal protocol fake`() async throws {
     let result = SessionTurnResult(turn: 1, succeeded: false)
-    let journal = FakeTurnJournal([result])
+    let journal = MockTurnJournal([result])
     let driver: any SessionDriving = JournalSessionDriver(journal: journal)
     let source = try #require(driver as? any SessionResultReading)
     #expect(try await source.poll(turn: 1) == result)
@@ -174,7 +174,10 @@ struct JournalSealsTheTurnTests {
   ])
   func `exit consumes final seal and refuses missing success`(_ outcome: String) async throws {
     let command = outcome == "absent" ? ":" : seal(outcome: outcome)
-    let rig = try DriverWorkerRig(row: row(script: "read -r line\n\(command)"))
+    let rig = try DriverWorkerRig(
+      row: row(script: "read -r line\n\(command)"),
+      clock: ManualClock(),
+    )
     let handle = try await rig.launch()
     #expect(try await handle.settled().state == (outcome == "succeeded" ? .succeeded : .failed))
   }

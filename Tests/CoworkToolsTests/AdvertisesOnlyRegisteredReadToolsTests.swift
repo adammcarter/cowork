@@ -30,7 +30,7 @@ struct AdvertisesOnlyRegisteredReadToolsTests {
     let empty = ToolsRig(custom: [])
     #expect(await empty.request("tools/list")["result"]["tools"] == JSON.array([]))
     await empty.close()
-    let extra = ToolsRig(custom: [EchoTool()])
+    let extra = ToolsRig(custom: [MockEchoTool()])
     #expect(await extra
       .call("echo", arguments: ["value": "hello"])["result"]["structuredContent"]["value"] ==
       "hello")

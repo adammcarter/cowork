@@ -102,7 +102,8 @@ public final class Caller: Sendable {
     let room = buffer.count
     let deadline = ContinuousClock.now + .seconds(seconds)
     while true {
-      let read = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, room) }
+      let reading = descriptor
+      let read = buffer.withUnsafeMutableBytes { Darwin.read(reading, $0.baseAddress, room) }
       if read > 0 {
         for framed in frames.take(buffer[..<read]) {
           guard case let .message(said) = framed else { continue }
@@ -135,7 +136,8 @@ public final class Caller: Sendable {
     var buffer = [UInt8](repeating: 0, count: bytes)
     var got: [UInt8] = []
     while true {
-      let read = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, bytes) }
+      let reading = descriptor
+      let read = buffer.withUnsafeMutableBytes { Darwin.read(reading, $0.baseAddress, bytes) }
       guard read > 0 else { break }
       got.append(contentsOf: buffer[..<read])
     }

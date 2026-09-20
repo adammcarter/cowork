@@ -53,7 +53,7 @@ struct LaunchFileCleanupSurvivesItsWriterTests {
 
   @Test func `manifest precedes materialization`() async throws {
     let root = try TemporaryRoot()
-    let records = HeldStorage()
+    let records = MockHeldStorage()
     let id = WaitStage.mint()
     try await records.create(WaitStage.record(id))
     await records.hold("launchFile")

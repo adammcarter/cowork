@@ -198,6 +198,7 @@ struct PagesStayWithTheirSnapshotTests {
       offset: offsets[variant],
       limit: variant == 3 ? 0 : 1,
     ))
+    #expect(await eventually(within: .seconds(30)) { await session.answers.count == 1 })
     if case .listed = await session.answer(for: "r")?
       .result
     {

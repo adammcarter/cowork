@@ -22,7 +22,7 @@ struct RawBytesPauseAtTheWaterMarksTests {
       await pair.theySay(sent)
       _ = shutdown(pair.theirs, SHUT_WR)
     }
-    #expect(await eventually { await channel.queuedByteCount == limit })
+    #expect(await eventually(within: .seconds(30)) { await channel.queuedByteCount == limit })
     #expect(await channel.peakQueuedByteCount == limit)
     var received: [UInt8] = []
     for await chunk in stream {

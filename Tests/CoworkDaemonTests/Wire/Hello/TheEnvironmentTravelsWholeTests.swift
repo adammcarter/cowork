@@ -46,7 +46,7 @@ struct TheEnvironmentTravelsWholeTests {
 
   @Test func `the environment is the session's own, never the reading process's`() {
     let hello = Introduction(
-      of: StatedProcess(environment: ["ONLY": "this"]), naming: NamedBuilds(),
+      of: MockStatedProcess(environment: ["ONLY": "this"]), naming: MockNamedBuilds(),
     ).hello(recordsPath: "/records", configurationPath: "/config.toml")
 
     #expect(hello.environment == ["ONLY": "this"])
@@ -64,7 +64,7 @@ private extension TheEnvironmentTravelsWholeTests {
   func roundTripped(_ environment: [String: String]) async throws -> [String: String] {
     let pair = SocketPair()
     let said = Introduction(
-      of: StatedProcess(environment: environment), naming: NamedBuilds(otherwise: "sha"),
+      of: MockStatedProcess(environment: environment), naming: MockNamedBuilds(otherwise: "sha"),
     ).hello(recordsPath: "/records", configurationPath: "/config.toml")
     let line = try StatedHello.line(said)
     let session = SocketSession(over: DescriptorChannel(descriptor: pair.mine))

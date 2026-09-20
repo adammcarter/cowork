@@ -13,14 +13,14 @@ struct SettlementFailuresAreFaultsTests {
     "sealed",
   ])
   func `append failures reach every settlement observer`(kind: String) async throws {
-    let store = HeldStorage()
-    let watcher = SettlementProbe()
+    let store = MockHeldStorage()
+    let watcher = MockSettlementProbe()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     let fault: OutputStoreFailure = kind == "sealed" ? .alreadySealed(id) :
       kind == "unreadable" ? .unreadable(id, "corrupt ledger") : .unwritable(id, "append refused")
     await store.fail(append: fault)
-    let process = try await FakeSpawner(fallback: .init(stdout: Data("lost".utf8)))
+    let process = try await MockSpawner(fallback: .init(stdout: Data("lost".utf8)))
       .spawn(ProcessSpec(executable: "/bin/fake", arguments: [], environment: [:]))
     let run = Run(
       id: id,
@@ -49,8 +49,8 @@ struct SettlementFailuresAreFaultsTests {
     true,
   ])
   func `a failed ending or seal never publishes successful settlement`(seal: Bool) async throws {
-    let store = HeldStorage()
-    let watcher = SettlementProbe()
+    let store = MockHeldStorage()
+    let watcher = MockSettlementProbe()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     await store.fail(ending: !seal, seal: seal)

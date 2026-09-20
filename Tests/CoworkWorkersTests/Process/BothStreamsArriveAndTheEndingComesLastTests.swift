@@ -92,7 +92,7 @@ private extension BothStreamsArriveAndTheEndingComesLastTests {
           arguments: [],
           environment: [:],
         )
-        spawner = FakeSpawner(fallback: FakeSpawner.Script(
+        spawner = MockSpawner(fallback: MockSpawner.Script(
           stdout: Data((stdout ?? "").utf8),
           stderr: Data((stderr ?? "").utf8),
           ending: .exited(exit),

@@ -27,7 +27,7 @@ struct EndedUnknownAndStorageFaultsAreNamedTests {
   @Test func `unreadable is not unknown`() async throws {
     let stage = WaitStage()
     let id = await stage.started()
-    let service = conversations(records: ReadRefusingRecords(stage.records))
+    let service = conversations(records: MockReadRefusingRecords(stage.records))
     await #expect(throws: ConversationFailure.storage(.unreadable(id, "read refused"))) {
       try await service.perform(.ask("cannot read"), for: id)
     }

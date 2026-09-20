@@ -43,8 +43,8 @@ private extension TheAnsweredBackendIsTheFullAskedNameTests {
   func prove(_ backend: String) async throws -> CapabilityProof {
     var cli = BackendFixtures.cli()
     cli.modelArgs = ["--model", "{model}"]
-    let files = FakeProofFiles()
-    let runner = FakeBackendProgram { spec in
+    let files = MockProofFiles()
+    let runner = MockBackendProgram { spec in
       await files.write(task: spec.arguments.last ?? "")
       return BackendFixtures.reply("")
     }

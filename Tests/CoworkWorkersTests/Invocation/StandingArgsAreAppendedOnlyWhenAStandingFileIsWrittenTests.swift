@@ -5,7 +5,7 @@ import TestSupport
 @testable import CoworkWorkers
 
 /// Never tell a program to read a file cowork did not write. Measured on the
-/// owner's real claude row: with no standing text the args were appended
+/// a real claude row: with no standing text the args were appended
 /// anyway and claude exited 1 at once, "Append system prompt file not found".
 @Suite("workers.invocation.standing_args_are_appended_only_when_a_standing_file_is_written")
 struct StandingArgsAreAppendedOnlyWhenAStandingFileIsWrittenTests {

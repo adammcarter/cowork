@@ -18,7 +18,7 @@ struct DescendantPipesHaveADrainBoundTests {
   ) async throws {
     let pipe = Pipe()
     let reader = try ProcessPipeReader(pipe.fileHandleForReading)
-    let output = HeldProcessOutput()
+    let output = MockHeldProcessOutput()
     let prefix = Data(repeating: 97, count: count)
     let suffix = Data(repeating: 98, count: 4096)
     try pipe.fileHandleForWriting.write(contentsOf: prefix)

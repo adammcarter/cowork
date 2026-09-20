@@ -31,7 +31,7 @@ use_cases:
       - id: config.parity.legacy_translation.edge
         kind: steps
         steps:
-          - "Sanitized owner configuration loads without credentials"
+          - "A complete sanitized configuration loads without credentials"
       - id: config.parity.legacy_translation.stress
         kind: steps
         steps:

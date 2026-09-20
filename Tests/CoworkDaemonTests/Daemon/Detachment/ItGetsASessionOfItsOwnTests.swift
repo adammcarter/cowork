@@ -51,7 +51,7 @@ struct ItGetsASessionOfItsOwnTests {
     // Not merely that it was asked: what it answered has to be a session, so a
     // detacher that quietly did nothing cannot pass for one that detached.
     #expect(await stage.detacher.sessionsTaken == 1)
-    #expect(await RecordingDetacher(session: 4242).takeOwnSession() == 4242)
+    #expect(await MockRecordingDetacher(session: 4242).takeOwnSession() == 4242)
     await stage.stop(running)
   }
 }
@@ -79,7 +79,7 @@ private extension ItGetsASessionOfItsOwnTests {
         detaching = Detacher()
         sessionItIsIn = getpid()
       case .fake:
-        detaching = RecordingDetacher(session: 4242, serving: 4242)
+        detaching = MockRecordingDetacher(session: 4242, serving: 4242)
         sessionItIsIn = 4242
       }
     }

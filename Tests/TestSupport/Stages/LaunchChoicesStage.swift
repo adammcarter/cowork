@@ -6,7 +6,7 @@ import Foundation
 public struct LaunchChoicesStage: Sendable {
   public let records = MemoryRecordStore()
   public let workspaces = MemoryWorkspaces()
-  public let spawner: FakeSpawner
+  public let spawner: MockSpawner
   public let configuration: Configuration
   public var launcher: any Launching {
     Launcher(
@@ -24,7 +24,7 @@ public struct LaunchChoicesStage: Sendable {
   public init(
     row: CLI = LaunchChoicesStage.row(),
     general: Attachment = .detached,
-    script: FakeSpawner.Script = .init(),
+    script: MockSpawner.Script = .init(),
   ) {
     configuration = Configuration(
       schemaVersion: 1,
@@ -33,7 +33,7 @@ public struct LaunchChoicesStage: Sendable {
       clis: ["c": row],
       servers: [:],
     )
-    spawner = FakeSpawner(fallback: script)
+    spawner = MockSpawner(fallback: script)
   }
 
   public static func row() -> CLI {

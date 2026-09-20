@@ -9,17 +9,23 @@ import TestSupport
 @Suite("workers.detached.seals_kernel_streams")
 struct SealsKernelStreamsTests {
   @Test func `kernel bytes exceed ceilings until seal`() async throws {
+    let root = try TemporaryRoot()
+    let release = root.url.appending(path: "release-worker")
     let stage = try DetachedStage(
-      script: "printf 0123456789; /bin/sleep 1; printf tail",
+      script: "printf 0123456789; while [ ! -f \(shellLiteral(release.path)) ]; " +
+        "do sleep 0.01; done; printf tail",
+      root: root,
       ceilings: OutputCeilings(liveBytesPerSource: 4, liveBytesTotal: 8),
     )
     let handle = try await stage.launch()
-    #expect(await eventually {
+    defer { try? Data().write(to: release) }
+    #expect(await eventually(within: .seconds(30)) {
       await (try? stage.output.read(.stdout, of: stage.id).bytes.count) == 10
     })
     let live = try await stage.output.read(.stdout, of: stage.id)
     #expect(!live.sealed)
     #expect(live.droppedBytes == 0)
+    try Data().write(to: release)
     #expect(try await handle.settled().state == .succeeded)
     let sealed = try await FileOutputStore(root: stage.root.url).read(.stdout, of: stage.id)
     #expect(sealed.sealed)
@@ -103,6 +109,10 @@ struct SealsKernelStreamsTests {
 }
 
 private extension SealsKernelStreamsTests {
+  func shellLiteral(_ value: String) -> String {
+    "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+  }
+
   func prepare(_ stage: DetachedStage) async throws {
     try await stage.records.create(Record(
       id: stage.id,

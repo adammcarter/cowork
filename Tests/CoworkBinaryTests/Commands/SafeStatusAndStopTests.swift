@@ -11,14 +11,14 @@ import TestSupport
 @Suite("binary.daemon.safe_status_and_stop")
 struct SafeStatusAndStopTests {
   @Test func `no start`() async throws {
-    let control = FakeDaemonControl()
+    let control = MockDaemonControl()
     #expect(try await daemonStatus(using: control, socket: "/test") == "cowork: not running")
     try await stopDaemon(using: control, socket: "/test", delay: .zero)
     #expect(await control.signalled.isEmpty)
   }
 
   @Test func `addresses only peer`() async throws {
-    let control = FakeDaemonControl(pid: 4321)
+    let control = MockDaemonControl(pid: 4321)
     #expect(try await daemonStatus(using: control, socket: "/test") == "cowork: running (pid 4321)")
     #expect(await control.signalled.isEmpty)
     try await stopDaemon(using: control, socket: "/test", delay: .zero)

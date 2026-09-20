@@ -40,7 +40,7 @@ struct GlobalRoleTrustTests {
     let root = try TemporaryRoot()
     let path = try RoleFixture.write("foreign", in: root.url)
     _ = try RoleFixture.write("sound", in: root.url)
-    let files = try RoleFiles(inspecting: ForeignFileStatus(at: path.path))
+    let files = try RoleFiles(inspecting: MockForeignFileStatus(at: path.path))
     let snapshot = files.read(directory: root.url.path, project: false)
     #expect(snapshot.roles.map(\.toolName) == ["role_sound"])
     #expect(snapshot.warnings.contains { $0.contains("role.not-owned") })

@@ -14,7 +14,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
   @Test func `a reconnect can cancel a launch whose handle has not returned`() async throws {
     let stage = try DaemonStage()
     let gate = Suspension()
-    let launches = ControlledLaunchers(records: stage.records, returnGate: gate)
+    let launches = MockControlledLaunchers(records: stage.records, returnGate: gate)
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, _) = rig.start()
     let first = await rig.attach()
@@ -47,7 +47,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
   @Test func `a duplicate reservation cannot replace the original worker`() async throws {
     let stage = try DaemonStage()
     let gate = Suspension()
-    let launches = ControlledLaunchers(records: stage.records, launchGate: gate)
+    let launches = MockControlledLaunchers(records: stage.records, launchGate: gate)
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, _) = rig.start()
     let first = await rig.attach()
@@ -73,7 +73,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
     let launchGate = Suspension(open: afterSpawning)
     let returnGate = Suspension(open: !afterSpawning)
     let gate = afterSpawning ? returnGate : launchGate
-    let launches = ControlledLaunchers(
+    let launches = MockControlledLaunchers(
       records: stage.records,
       launchGate: launchGate,
       returnGate: returnGate,
@@ -111,7 +111,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
   @Test func `a refused launch releases its reservation`() async throws {
     let stage = try DaemonStage()
     let gate = Suspension()
-    let launches = ControlledLaunchers(records: stage.records, launchGate: gate, refuses: true)
+    let launches = MockControlledLaunchers(records: stage.records, launchGate: gate, refuses: true)
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, _) = rig.start()
     let session = await rig.attach()

@@ -38,7 +38,7 @@ struct AcpExchangesCorrelatedTurnsTests {
     let completion = Data(#"{"jsonrpc":"2.0","id":2,"result":{"stopReason":"end_turn"}}"#.utf8)
       + Data([10])
     for split in 0 ... completion.count {
-      let worker = ProtocolWorker()
+      let worker = MockProtocolWorker()
       let driver = ACPSessionDriver(task: "雪\nfirst", cwd: "/tmp")
       let source: any SessionResultReading = driver
       _ = try await source.receive(
@@ -65,7 +65,7 @@ struct AcpExchangesCorrelatedTurnsTests {
   }
 
   @Test func `permission cancels and unsupported methods return errors`() async throws {
-    let worker = ProtocolWorker()
+    let worker = MockProtocolWorker()
     let source: any SessionResultReading = ACPSessionDriver(task: "first", cwd: "/tmp")
     let requests = [
       #"{"jsonrpc":"2.0","id":"p","method":"session/request_permission","params":{}}"#,
@@ -80,7 +80,7 @@ struct AcpExchangesCorrelatedTurnsTests {
   }
 
   @Test func `real acp negotiates and completes two prompts`() async throws {
-    let rig = try DriverWorkerRig(row: row())
+    let rig = try DriverWorkerRig(row: row(), clock: ManualClock())
     let handle = try await rig.launch()
     let input = try #require(handle as? any ConversationInput)
     #expect(await rig.awaiting())
@@ -112,7 +112,7 @@ struct AcpExchangesCorrelatedTurnsTests {
     "oversized",
   ])
   func `protocol faults fail`(_ fault: String) async throws {
-    let rig = try DriverWorkerRig(row: row(fault: fault))
+    let rig = try DriverWorkerRig(row: row(fault: fault), clock: ManualClock())
     let handle = try await rig.launch()
     #expect(try await handle.settled().state == .failed)
   }

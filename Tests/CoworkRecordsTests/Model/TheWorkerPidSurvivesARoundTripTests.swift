@@ -11,8 +11,8 @@ struct TheWorkerPidSurvivesARoundTripTests {
   @Test func `a refused pid write stops the already spawned process`() async throws {
     let stage = LaunchStage(script: .init(lingers: .seconds(600)))
     let launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(),
-      records: RefusingProcessRecords(records: stage.records),
+      configuration: MockScriptedConfiguration.oneRow(),
+      records: MockRefusingProcessRecords(records: stage.records),
       output: stage.output,
       spawner: stage.spawner,
       credentials: EnvironmentCredentials([:]),
@@ -33,7 +33,7 @@ struct TheWorkerPidSurvivesARoundTripTests {
 
   @Test func `launch persists the worker pid rather than its session pid`() async throws {
     let birth = ProcessStartTime(seconds: 1_700_000_000, microseconds: 999_999)
-    let identity = StatedProcessIdentity(birth)
+    let identity = MockStatedProcessIdentity(birth)
     let stage = LaunchStage(script: .init(lingers: .seconds(600)), identifying: identity)
     let handle = try await stage.launch()
     let record = try #require(await stage.records.read(stage.id))

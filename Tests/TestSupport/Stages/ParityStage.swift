@@ -28,14 +28,14 @@ public struct ParityStage: Sendable {
       ),
     )
     launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
-      spawner: ChunkedProcess(events),
+      spawner: MockChunkedProcess(events),
       credentials: EnvironmentCredentials(shell),
       coworkExecutable: "/unused",
       files: MemoryLaunchFiles(),
-      identifying: StatedProcessIdentity(nil),
+      identifying: MockStatedProcessIdentity(nil),
     )
   }
 

@@ -61,7 +61,7 @@ private extension BackendsReportTheDeclaredApprovalPostureTests {
     var row = LaunchStage.minimalRow()
     row.approval = posture
     return try await WriteToolsRig.open(stage: DaemonStage(
-      afterwards: .loads(ScriptedConfiguration.oneRow(row, providers: providers)),
+      afterwards: .loads(MockScriptedConfiguration.oneRow(row, providers: providers)),
     ))
   }
 

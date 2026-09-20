@@ -153,20 +153,25 @@ Run it by path; adding it to `PATH` is optional.
 
 ## 2. Configure one backend
 
-Copy the [example for the CLI you installed](examples/). cowork will not create
-the configuration for you.
+Copy [the starter configuration](templates/config.toml.template) and fill in
+every `CHANGE ME` in it. cowork will not create the configuration for you.
 
 ```bash
 mkdir -p ~/.cowork
-cp examples/claude.toml ~/.cowork/config.toml
+cp templates/config.toml.template ~/.cowork/config.toml
 chmod 600 ~/.cowork/config.toml
 ```
+
+It works as it stands once those are filled; nothing in it needs uncommenting.
+It ships with one backend live, and [`templates/`](templates/) holds a file per
+CLI, provider and MCP server for when you want another — paste the block in
+beside the first.
 
 Keep one `schema = 1` line when combining CLI blocks. Set `executable` to a
 real absolute or `~/`-relative executable, never a bare program name: cowork
 does not search `PATH` for a backend.
 
-When the example has `credential = "env:NAME"`, put `NAME=value` in
+When a block has `credential = "env:NAME"`, put `NAME=value` in
 `~/.cowork/.env` and make that file mode `0600` (or `0400`). Do not put a
 secret in `config.toml`. cowork reads this protected file before its own
 environment, so an export in this terminal alone is not a reliable credential.

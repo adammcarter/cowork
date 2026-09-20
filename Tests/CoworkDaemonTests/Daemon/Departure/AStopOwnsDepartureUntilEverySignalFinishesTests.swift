@@ -14,7 +14,7 @@ struct AStopOwnsDepartureUntilEverySignalFinishesTests {
   @Test func `retirement joins the stop while its first signal is suspended`() async throws {
     let stage = try DaemonStage()
     let cancel = Suspension()
-    let launches = ControlledLaunchers(records: stage.records, cancellation: cancel)
+    let launches = MockControlledLaunchers(records: stage.records, cancellation: cancel)
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, departed) = rig.start()
     let session = await rig.attach()

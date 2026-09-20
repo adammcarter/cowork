@@ -16,7 +16,7 @@ struct WaitingForRoomNeverBlocksThePoolTests {
     let journal = WireJournal()
     let channel = MemoryChannel(room: .atMost(8), journal: journal)
     let wire = ConnectionWire(
-      over: channel, through: JournalledSerialiser(journal: journal),
+      over: channel, through: MockJournalledSerialiser(journal: journal),
     )
 
     try await wire.send(Array("a message that needs several pushes".utf8))
@@ -24,8 +24,8 @@ struct WaitingForRoomNeverBlocksThePoolTests {
     #expect(
       journal.always(
         ["channel.push", "channel.wait"],
-        between: JournalledSerialiser.begins,
-        and: JournalledSerialiser.ends,
+        between: MockJournalledSerialiser.begins,
+        and: MockJournalledSerialiser.ends,
       ),
       "nothing blocking ever runs on the calling task",
     )
@@ -35,7 +35,7 @@ struct WaitingForRoomNeverBlocksThePoolTests {
     let journal = WireJournal()
     let channel = MemoryChannel(room: .none, journal: journal)
     let wire = ConnectionWire(
-      over: channel, through: JournalledSerialiser(journal: journal),
+      over: channel, through: MockJournalledSerialiser(journal: journal),
     )
 
     async let sent: Void = wire.send(Array("waiting".utf8))
@@ -47,8 +47,8 @@ struct WaitingForRoomNeverBlocksThePoolTests {
     #expect(
       journal.always(
         ["channel.wait"],
-        between: JournalledSerialiser.begins,
-        and: JournalledSerialiser.ends,
+        between: MockJournalledSerialiser.begins,
+        and: MockJournalledSerialiser.ends,
       ),
     )
   }

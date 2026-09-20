@@ -66,12 +66,18 @@ struct ADispatchThatHasAlreadyEndedAnswersAtOnceTests {
     try await records.create(WaitStage.record(id))
     let ending = Ending(state: .succeeded, at: Date())
     try await records.end(id, with: ending)
-    let fresh = Waits(records: FileRecordStore(root: root.url))
+    let clock = ManualClock()
+    let fresh = Waits(records: FileRecordStore(root: root.url), clock: clock)
     let answer = Observed<Waited>()
     let waiting = Task { await answer.put(fresh.wait(for: id, bound: .seconds(2))) }
-    try await Task.sleep(for: .milliseconds(30))
+    #expect(await eventually(within: .seconds(30)) { await fresh.parkedCount == 1 })
     #expect(await answer.value == nil)
     try await records.complete(id, with: Completion(at: Date(), processObserved: true))
+    let arrived = await eventually(within: .seconds(30)) { await answer.value != nil }
+    #expect(arrived)
+    if !arrived {
+      waiting.cancel()
+    }
     await waiting.value
     #expect(await answer.value == .ended(ending))
   }

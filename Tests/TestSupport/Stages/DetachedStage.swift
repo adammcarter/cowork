@@ -12,11 +12,12 @@ public struct DetachedStage: Sendable {
 
   public init(
     script: String,
+    root suppliedRoot: TemporaryRoot? = nil,
     ceilings: OutputCeilings = .none,
     credential: CredentialReference? = nil,
     shell: [String: String] = [:],
   ) throws {
-    root = try TemporaryRoot()
+    root = try suppliedRoot ?? TemporaryRoot()
     records = FileRecordStore(root: root.url)
     output = FileOutputStore(root: root.url, ceilings: ceilings)
     var row = LaunchStage.minimalRow()
@@ -25,7 +26,7 @@ public struct DetachedStage: Sendable {
     row.taskDelivery = .stdinRaw
     row.credential = credential
     launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: ProcessSpawner(),

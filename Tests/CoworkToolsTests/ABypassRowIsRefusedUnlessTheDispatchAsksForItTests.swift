@@ -66,7 +66,7 @@ private extension ABypassRowIsRefusedUnlessTheDispatchAsksForItTests {
     var row = LaunchStage.minimalRow()
     row.approval = posture
     return try await WriteToolsRig.open(stage: DaemonStage(
-      afterwards: .loads(ScriptedConfiguration.oneRow(row)),
+      afterwards: .loads(MockScriptedConfiguration.oneRow(row)),
     ))
   }
 

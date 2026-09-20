@@ -22,7 +22,7 @@ struct TeardownOutputIsRetainedTests {
     )
     try await records.create(record)
     let secret = "credential-secret-value"
-    let spawner = FakeSpawner(fallback: .init(
+    let spawner = MockSpawner(fallback: .init(
       stdout: Data((secret + String(repeating: "a", count: 70000)).utf8),
       stderr: Data(secret.utf8),
       ending: .exited(7),

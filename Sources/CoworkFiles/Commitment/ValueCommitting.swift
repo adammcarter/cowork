@@ -1,3 +1,4 @@
+//: @use-case:files.commitment.a_commitment_discloses_nothing_about_its_value#code
 /// Commits to a value cowork may COMPARE and may not write down.
 ///
 /// A configured secret decides what a process is — one account's key at the
@@ -15,3 +16,5 @@ public protocol ValueCommitting: Sendable {
   /// nothing answers commits to its own absence.
   func commitment(to value: String?, named name: String) -> String
 }
+
+//: @use-case:end files.commitment.a_commitment_discloses_nothing_about_its_value#code

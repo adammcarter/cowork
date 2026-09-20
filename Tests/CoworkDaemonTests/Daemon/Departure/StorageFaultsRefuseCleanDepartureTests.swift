@@ -15,9 +15,9 @@ struct StorageFaultsRefuseCleanDepartureTests {
     _ failed: [Int],
   ) async throws {
     let stage = try DaemonStage()
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let cancellation = Suspension()
-    let launches = ControlledLaunchers(records: store, cancellation: cancellation)
+    let launches = MockControlledLaunchers(records: store, cancellation: cancellation)
     let rig = DaemonRig(stage: stage, records: store, launchers: launches)
     let (task, departed) = rig.start()
     let session = await rig.attach()
@@ -49,7 +49,7 @@ struct StorageFaultsRefuseCleanDepartureTests {
 
   @Test func `an inherited ending write failure refuses clean shutdown`() async throws {
     let stage = try DaemonStage()
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = DaemonStage.id(1)
     try await store.create(stage.leftRunning(1))
     await store.fail(ending: true)
@@ -67,7 +67,7 @@ struct StorageFaultsRefuseCleanDepartureTests {
 
   @Test func `an unsealed worker cannot disappear as cleanly settled`() async throws {
     let stage = try DaemonStage(script: .init(lingers: .milliseconds(150)))
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     await store.fail(seal: true)
     let daemon = make(stage, store)
     let running = Task { await daemon.run() }
@@ -91,7 +91,7 @@ private extension StorageFaultsRefuseCleanDepartureTests {
     return false
   }
 
-  func make(_ stage: DaemonStage, _ store: HeldStorage) -> Daemon {
+  func make(_ stage: DaemonStage, _ store: MockHeldStorage) -> Daemon {
     Daemon(
       configurationPath: stage.configurationPath,
       recordsPath: DaemonStage.recordsPath,

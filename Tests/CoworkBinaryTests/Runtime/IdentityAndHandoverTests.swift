@@ -33,7 +33,7 @@ private extension IdentityAndHandoverTests {
       coworkExecutable: "/bin/cowork-next",
       workerRouting: ["COWORK_CONFIG": "/temp/config", "COWORK_RECORDS": "/temp/records"],
       files: stage.files,
-      identifying: StatedProcessIdentity(nil),
+      identifying: MockStatedProcessIdentity(nil),
     )
     let handle = try await launcher.launch(stage.request(), as: "c")
     _ = try await handle.settled()

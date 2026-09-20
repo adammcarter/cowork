@@ -14,7 +14,7 @@ struct AtomicWritesRejectRedirectedParentsTests {
     try Data("untouched".utf8).write(to: victim)
     #expect(chmod(victim.path, 0o640) == 0)
     let target = root.url.appending(path: "record.json")
-    let publication = ReplacedPublication(victim: victim.path)
+    let publication = MockReplacedPublication(victim: victim.path)
     try AtomicRecordFile(url: target, publishing: publication).write(
       Data("ours".utf8),
       exclusively: exclusive,

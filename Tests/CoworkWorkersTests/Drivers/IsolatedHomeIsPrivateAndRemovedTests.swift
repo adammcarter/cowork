@@ -11,7 +11,7 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
   @Test func `cleanup waits for another live home claimant`() async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)
-    let configuration = ScriptedConfiguration.oneRow(LaunchStage.minimalRow())
+    let configuration = MockScriptedConfiguration.oneRow(LaunchStage.minimalRow())
     let first = LaunchStage().request()
     let next = LaunchRequest(
       id: WaitStage.mint(seed: 2),
@@ -47,7 +47,7 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
   @Test func `failed unspawned successor preserves retained predecessor home`() async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)
-    let configuration = ScriptedConfiguration.oneRow(LaunchStage.minimalRow())
+    let configuration = MockScriptedConfiguration.oneRow(LaunchStage.minimalRow())
     let first = LaunchStage().request()
     let next = LaunchRequest(
       id: WaitStage.mint(seed: 20),
@@ -79,9 +79,9 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
     row.isolation = Isolation(variable: "TEST_HOME", seed: seed.path)
     let records = FileRecordStore(root: root.url)
     let output = FileOutputStore(root: root.url)
-    let spawner = FakeSpawner(fallback: .init(lingers: .seconds(60)))
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(60)))
     let launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: spawner,
@@ -113,7 +113,7 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
     row.session = Session(protocolName: .streamJSON, args: [])
     row.isolation = Isolation(variable: "TEST_HOME", seed: "")
     let homes = MemoryIsolatedHomes()
-    let spawner = FakeSpawner(fallback: .init(refusal: .failed("refused")))
+    let spawner = MockSpawner(fallback: .init(refusal: .failed("refused")))
     let rig = SessionDriverRig(row: row, spawner: spawner, homes: homes)
     do {
       _ = try await rig.launch()
@@ -138,9 +138,9 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
     var row = LaunchStage.minimalRow()
     row.isolation = Isolation(variable: "TEST_HOME", seed: "")
     let records = FileRecordStore(root: root.url)
-    let spawner = FakeSpawner(fallback: .init(lingers: .seconds(60)))
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(60)))
     let launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: FileOutputStore(root: root.url),
       spawner: spawner,

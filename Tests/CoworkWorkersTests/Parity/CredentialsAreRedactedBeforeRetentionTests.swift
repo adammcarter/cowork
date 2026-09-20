@@ -42,7 +42,7 @@ struct CredentialsAreRedactedBeforeRetentionTests {
   }
 
   @Test func `the redaction protocol owns both publication paths`() {
-    var capture = WorkerCapture(redactor: FakeRedactor())
+    var capture = WorkerCapture(redactor: MockRedactor())
     #expect(capture.consume(
       Data("private".utf8),
       stream: .stdout,
@@ -106,7 +106,7 @@ struct CredentialsAreRedactedBeforeRetentionTests {
     ]
     row.credential = CredentialReference(variable: "WORKER_KEY")
     let launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: ProcessSpawner(),

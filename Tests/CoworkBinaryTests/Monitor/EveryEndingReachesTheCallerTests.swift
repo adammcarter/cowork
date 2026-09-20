@@ -14,7 +14,7 @@ struct EveryEndingReachesTheCallerTests {
     json: Bool,
   ) async throws {
     let record = Self.settled(state)
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     let status = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -31,7 +31,7 @@ struct EveryEndingReachesTheCallerTests {
   @Test(arguments: ["none", "state", "output", "mirror", "state,output,mirror"])
   func `no selection a caller can make silences an ending`(include: String) async throws {
     let record = Self.settled(.cancelled)
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     let status = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -45,7 +45,7 @@ struct EveryEndingReachesTheCallerTests {
   }
 
   @Test func `an expired bound and an unresolvable token are not endings`() async throws {
-    let running = FakeMonitor([[Self.running]])
+    let running = MockMonitor([[Self.running]])
     #expect(try await RecordMonitor(source: running, output: running).run(
       tokens: [Self.running.id.value],
       session: nil,
@@ -54,7 +54,7 @@ struct EveryEndingReachesTheCallerTests {
       rendering: MonitorRendering(include: "none", json: true),
     ) == 75)
     #expect(try await Self.events(running).allSatisfy { $0["event"] != "ending" })
-    let unknown = FakeMonitor([])
+    let unknown = MockMonitor([])
     #expect(try await RecordMonitor(source: unknown, output: unknown).run(
       tokens: ["d_00000000000000000000000009"],
       session: nil,
@@ -83,7 +83,7 @@ private extension EveryEndingReachesTheCallerTests {
     return record
   }
 
-  static func events(_ source: FakeMonitor) async throws -> [JSON] {
+  static func events(_ source: MockMonitor) async throws -> [JSON] {
     try await source.lines.map {
       let prefix = "monitor: "
       let text = $0.hasPrefix(prefix) ? String($0.dropFirst(prefix.count)) : $0

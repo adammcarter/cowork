@@ -9,10 +9,10 @@ import TestSupport
 struct CancellationCoversSuspendedLookupsTests {
   @Test(arguments: ["read", "question"])
   func `the caller returns while its lookup is still held`(operation: String) async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
-    let questions = HeldQuestions()
+    let questions = MockHeldQuestions()
     let clock = ManualClock()
     if operation == "read" {
       await store.hold("read")

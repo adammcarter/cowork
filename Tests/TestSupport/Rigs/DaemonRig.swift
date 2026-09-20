@@ -9,7 +9,7 @@ import CoworkWorkers
 public struct DaemonRig: Sendable {
   public let stage: DaemonStage
   public let daemon: Daemon
-  public let signals = HandSignals()
+  public let signals = MockHandSignals()
   public let acceptor = MemoryAcceptor()
   public let recordsPath: String
   private let build: String

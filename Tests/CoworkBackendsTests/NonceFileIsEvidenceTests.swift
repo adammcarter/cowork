@@ -17,8 +17,8 @@ struct NonceFileIsEvidenceTests {
     true,
     false,
   ]) func file(correct: Bool) async throws {
-    let files = FakeProofFiles()
-    let runner = FakeBackendProgram { spec in
+    let files = MockProofFiles()
+    let runner = MockBackendProgram { spec in
       await files.write(task: spec.arguments.last ?? "", correct: correct)
       return BackendFixtures.reply("", ending: "exit:9")
     }
@@ -32,7 +32,7 @@ struct NonceFileIsEvidenceTests {
   }
 
   @Test func `stdout is not proof`() async throws {
-    let proof = try await BackendFixtures.service(programs: FakeBackendProgram { spec in
+    let proof = try await BackendFixtures.service(programs: MockBackendProgram { spec in
       BackendFixtures.reply(spec.arguments.last ?? "")
     }).prove(BackendFixtures.config(), backend: "c")
     #expect(!proof.proven)
@@ -50,8 +50,8 @@ struct NonceFileIsEvidenceTests {
       "{model}",
     ]
     cli.taskDelivery = .stdinRaw
-    let files = FakeProofFiles()
-    let runner = FakeBackendProgram { spec in
+    let files = MockProofFiles()
+    let runner = MockBackendProgram { spec in
       #expect(spec.arguments == [
         "--model",
         "p/model",
@@ -83,8 +83,8 @@ struct NonceFileIsEvidenceTests {
     var cli = BackendFixtures.cli()
     cli.args = []
     cli.taskDelivery = .stdinJSONStreamUser
-    let files = FakeProofFiles()
-    let programs = FakeBackendProgram { spec in
+    let files = MockProofFiles()
+    let programs = MockBackendProgram { spec in
       let object = try JSONDecoder().decode(JSON.self, from: spec.stdin ?? Data())
       #expect(object["type"].string == "user")
       await files.write(task: object["message"]["content"].string ?? "")
@@ -96,7 +96,7 @@ struct NonceFileIsEvidenceTests {
   }
 
   @Test(.soak) func `unique nonces`() async throws {
-    let programs = FakeBackendProgram()
+    let programs = MockBackendProgram()
     let service = BackendFixtures.service(programs: programs)
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0 ..< 40 {

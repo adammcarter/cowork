@@ -52,7 +52,7 @@ struct ADenialIsItsOwnEventTests {
     var ended = record
     ended.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
     ended.completion = Completion(at: Date(), processObserved: true)
-    let events = try await Self.run(FakeMonitor([[record], [record], [ended]]), bound: nil)
+    let events = try await Self.run(MockMonitor([[record], [record], [ended]]), bound: nil)
     #expect(events.filter { $0["event"] == "denied" }.count == 1)
   }
 }
@@ -67,10 +67,10 @@ private extension ADenialIsItsOwnEventTests {
     var ended = record
     ended.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
     ended.completion = Completion(at: Date(), processObserved: true)
-    return try await run(FakeMonitor([[record], [ended]]), bound: nil)
+    return try await run(MockMonitor([[record], [ended]]), bound: nil)
   }
 
-  static func run(_ source: FakeMonitor, bound: Double?) async throws -> [JSON] {
+  static func run(_ source: MockMonitor, bound: Double?) async throws -> [JSON] {
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [ToolsRig.record.id.value],
       session: nil,

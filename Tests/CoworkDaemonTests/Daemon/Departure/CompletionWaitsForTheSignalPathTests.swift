@@ -10,13 +10,13 @@ import TestSupport
 @Suite("daemon.departure.completion_waits_for_the_signal_path")
 struct CompletionWaitsForTheSignalPathTests {
   @Test func `adopted group cleanup precedes completion`() async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     let process = try await ProcessSpawner().spawn(ProcessSpec(
       executable: "/bin/sleep", arguments: ["600"], environment: [:],
     ))
     let birth = try #require(SystemProcessIdentity().startTime(of: process.pid))
-    let identity = HeldProcessIdentity(birth, holdAt: 2)
+    let identity = MockHeldProcessIdentity(birth, holdAt: 2)
     var record = WaitStage.record(id)
     record.pid = process.pid
     record.processStartTime = birth
@@ -33,7 +33,7 @@ struct CompletionWaitsForTheSignalPathTests {
     await handle.follow()
     let stopping = Task { await handle.cancel() }
     let settled = Task { try await handle.settled() }
-    #expect(await eventually { await identity.gate.entered })
+    #expect(await eventually(within: .seconds(30)) { await identity.gate.entered })
     #expect(await store.records.read(id)?.ending?.state == .cancelled)
     #expect(await store.records.read(id)?.completion == nil)
     #expect(await store.output.read(.stdout, of: id).sealed == false)
@@ -45,7 +45,7 @@ struct CompletionWaitsForTheSignalPathTests {
   }
 
   @Test func `a refused decision does not signal and its fault is answerable`() async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     let process = try await ProcessSpawner().spawn(ProcessSpec(
       executable: "/bin/sleep", arguments: ["600"], environment: [:],

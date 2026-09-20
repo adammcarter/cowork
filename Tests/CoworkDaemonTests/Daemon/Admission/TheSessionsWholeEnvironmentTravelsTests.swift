@@ -33,7 +33,7 @@ struct TheSessionsWholeEnvironmentTravelsTests {
   @Test func `a credential the row names is answered from the session's own shell`() async throws {
     var row = LaunchStage.minimalRow()
     row.credential = CredentialReference(variable: "SESSION_KEY")
-    let stage = try DaemonStage(afterwards: .loads(ScriptedConfiguration.oneRow(row)))
+    let stage = try DaemonStage(afterwards: .loads(MockScriptedConfiguration.oneRow(row)))
     let running = stage.start()
     let session = await stage.attach(
       stage.hello(environment: ["SESSION_KEY": "from-their-shell"]),
@@ -52,7 +52,7 @@ struct TheSessionsWholeEnvironmentTravelsTests {
   {
     var row = LaunchStage.minimalRow()
     row.credential = CredentialReference(variable: "SESSION_KEY")
-    let stage = try DaemonStage(afterwards: .loads(ScriptedConfiguration.oneRow(row)))
+    let stage = try DaemonStage(afterwards: .loads(MockScriptedConfiguration.oneRow(row)))
     let running = stage.start()
     let one = await stage.attach(
       stage.hello(session: "s_one", environment: ["SESSION_KEY": "theirs"]),

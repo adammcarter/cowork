@@ -45,7 +45,7 @@ struct ConversationCommandsCrossTheDaemonSurfaceTests {
 
   @Test func `daemon journal and follow up`() async throws {
     let stage = try DaemonStage()
-    let launchers = ControlledLaunchers(records: stage.records)
+    let launchers = MockControlledLaunchers(records: stage.records)
     let rig = DaemonRig(stage: stage, launchers: launchers)
     let (task, _) = rig.start()
     let session = await rig.attach()

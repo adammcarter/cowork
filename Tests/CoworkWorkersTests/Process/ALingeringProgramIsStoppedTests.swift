@@ -21,12 +21,17 @@ struct ALingeringProgramIsStoppedTests {
 
   @Test(arguments: Adopter.allCases)
   func `a program that lingers is stopped and ends by signal`(adopter: Adopter) async throws {
-    let stage = try Stage(adopter, lingerSeconds: 30)
+    let lingerSeconds = 30
+    let stage = try Stage(adopter, lingerSeconds: lingerSeconds)
     let handle = try await stage.spawner.spawn(stage.spec)
     let started = ContinuousClock.now
     await handle.stop(gracePeriod: .milliseconds(100))
     let ending = await drain(handle).ending
-    #expect(ContinuousClock.now - started < .seconds(5))
+    // Measured against the linger, not the clock. What this proves is that the
+    // stop ended the program rather than the test outlasting it, so the bound
+    // only has to be comfortably short of thirty seconds — five was a figure
+    // from one fast machine, and a slower one took 5.9.
+    #expect(ContinuousClock.now - started < .seconds(lingerSeconds / 2))
     if case .signalled = ending {} else {
       Issue.record("expected a signal ending, got \(String(describing: ending))")
     }
@@ -78,7 +83,7 @@ private extension ALingeringProgramIsStoppedTests {
           arguments: [],
           environment: [:],
         )
-        spawner = FakeSpawner(fallback: FakeSpawner.Script(
+        spawner = MockSpawner(fallback: MockSpawner.Script(
           stdout: Data((stdout ?? "").utf8),
           stderr: Data((stderr ?? "").utf8),
           ending: .exited(exit),

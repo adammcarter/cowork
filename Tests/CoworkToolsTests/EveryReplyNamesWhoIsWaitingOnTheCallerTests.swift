@@ -110,7 +110,7 @@ private extension EveryReplyNamesWhoIsWaitingOnTheCallerTests {
   /// the listing and each conversation view separately.
   struct Stage {
     let channel = MemoryChannel()
-    let daemon = WaitingWorkersDaemon()
+    let daemon = MockWaitingWorkersDaemon()
     private let cache = ToolMessageCache()
     private let running: Task<Void, Never>
 

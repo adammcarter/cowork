@@ -67,7 +67,7 @@ private extension TheCarrierLivesInCoworksOwnRecordsAndNeverInTheUsersTreeTests 
     let records: FileRecordStore
     /// Cowork's own records root, spelled here rather than asked of the code.
     let recordsRoot: URL
-    let spawner = FakeSpawner(fallback: .init(lingers: .seconds(120)))
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(120)))
     let workspace: URL
     let id = WaitStage.mint(seed: 7)
     private let launcher: Launcher
@@ -82,7 +82,7 @@ private extension TheCarrierLivesInCoworksOwnRecordsAndNeverInTheUsersTreeTests 
       row.standingFile = "{workspace}/" + name
       row.standingArgs = ["--rules", "{standing_file}"]
       launcher = Launcher(
-        configuration: ScriptedConfiguration.oneRow(row),
+        configuration: MockScriptedConfiguration.oneRow(row),
         records: records,
         output: FileOutputStore(root: recordsRoot),
         spawner: spawner,

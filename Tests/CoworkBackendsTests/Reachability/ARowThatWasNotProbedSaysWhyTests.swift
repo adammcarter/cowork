@@ -10,7 +10,7 @@ struct ARowThatWasNotProbedSaysWhyTests {
   @Test func `a credential that resolves to nothing is not probed, and names its reference`()
     async throws
   {
-    let probe = FakeEndpointProbe()
+    let probe = MockEndpointProbe()
     let rows = await BackendFixtures.service(
       probes: probe,
       credentials: EnvironmentCredentials([:]),
@@ -30,7 +30,7 @@ struct ARowThatWasNotProbedSaysWhyTests {
   }
 
   @Test func `a row with no models path is not probed`() async throws {
-    let probe = FakeEndpointProbe()
+    let probe = MockEndpointProbe()
     let rows = await BackendFixtures.service(probes: probe).reachability(
       BackendFixtures.endpoints(["p": BackendFixtures.endpoint(host: "one.invalid", path: nil)]),
       endpoints: ["p"],
@@ -52,7 +52,7 @@ struct ARowThatWasNotProbedSaysWhyTests {
   @Test func `a reachable listener beside a stopped row is still not contacted for it`()
     async
   {
-    let probe = FakeEndpointProbe(fallback: .answered(status: 200))
+    let probe = MockEndpointProbe(fallback: .answered(status: 200))
     let rows = await BackendFixtures.service(
       probes: probe,
       credentials: EnvironmentCredentials([:]),
