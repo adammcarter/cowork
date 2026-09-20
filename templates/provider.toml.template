@@ -1,0 +1,44 @@
+# WHAT: one HTTP endpoint block, and the harness `providers` line that fronts it.
+# WHEN: adding a model endpoint — a local model server, or a hosted inference API.
+# WHERE: the block goes in ~/.cowork/config.toml; the line goes in a harness CLI.
+
+# Claude, Codex, Cursor and Grok as CLI are self-contained: each brings its own
+# model access, so a provider adds nothing for them. Do not use this for those.
+
+# A provider can be reached two ways, and it is worth knowing which you want.
+#
+#   1. DIRECTLY. The block alone is enough — dispatch `example/<model-id>`.
+#      A model id is always required; a provider has no default model.
+#
+#   2. THROUGH A HARNESS, which is usually what you want. A harness CLI such as
+#      OpenCode drives your endpoint while bringing its own tooling and prompts,
+#      including compaction and permissions and tools.
+#      Add this line inside [cli.opencode] as well as the block below:
+#
+#          providers = ["example"]
+#
+#      then dispatch `opencode/example/<model-id>`.
+
+[provider.example]
+# The common case is an OpenAI-compatible endpoint. Use "anthropic" only when
+# the endpoint speaks Anthropic's Messages wire format.
+kind = "openai_compatible"
+
+# CHANGE ME: use the endpoint origin only, with no /v1 path or trailing slash.
+base_url = "https://api.example.com"
+
+# Cowork uses /v1/chat/completions for this kind. Change this only when the
+# provider documents a non-standard chat path.
+# chat_path = "/v1/chat/completions"
+
+# Keep this standard path so cowork can list models. CHANGE ME only if the
+# provider documents a different models endpoint.
+models_path = "/v1/models"
+
+# CHANGE ME: export this variable before starting cowork, or change its name to
+# the variable that holds this provider's key. A literal key in TOML is refused.
+credential = "env:YOUR_PROVIDER_API_KEY"
+
+# To discover model IDs instead of guessing, after replacing base_url and
+# exporting the key run:
+# curl -H "Authorization: Bearer $YOUR_PROVIDER_API_KEY" https://api.example.com/v1/models

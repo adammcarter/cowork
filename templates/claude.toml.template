@@ -1,0 +1,57 @@
+# WHAT: one [cli.claude] block for a self-contained Claude backend.
+# WHEN: adding Claude as a backend.
+# WHERE: paste this block into ~/.cowork/config.toml.
+
+# Claude supplies its own model access; it does not need a [provider.*] block.
+
+[cli.claude]
+# CHANGE ME: replace this with the absolute result of: command -v claude
+# Cowork deliberately refuses a bare program name, so the worker cannot launch
+# a different program just because its PATH differs from yours.
+executable = "/path/to/claude"
+
+# This is Claude's non-interactive streaming mode. Keep the input/output pair:
+# cowork needs the result frame to preserve turns and follow-ups.
+args = [
+  "-p",
+  "--input-format", "stream-json",
+  "--output-format", "stream-json",
+  "--verbose",
+  "--allowed-tools", "Read", "Write", "Edit", "Bash",
+  "--strict-mcp-config",
+]
+
+# These flags allow only the named built-in tools without another prompt.
+# Change both this value and the flags above together if your approval policy
+# is different; "allow_list" describes what the command line actually grants.
+approval = "allow_list"
+task_delivery = "stdin_json_stream_user"
+output = "stream_json_result"
+verdict = "declared_result"
+
+# These are added only when a dispatch names a model or effort.
+model_args = ["--model", "{model}"]
+effort_args = ["--effort", "{effort}"]
+
+# Follow-ups replace args with this command and the session ID from Claude's
+# result. Keep these two fields together.
+continuation_field = "session_id"
+resume_args = ["--resume", "{resume}"]
+
+# CHANGE ME: export this variable before starting cowork, or replace its name
+# with the variable you already export. Never put the token itself in TOML.
+credential = "env:YOUR_CLAUDE_CODE_TOKEN"
+
+# Cowork writes standing instructions outside the project, then gives Claude
+# the generated path. The placeholder is required; do not hard-code a path.
+standing_file = "{workspace}/.cowork-standing.md"
+standing_args = ["--append-system-prompt-file", "{standing_file}"]
+
+# When a dispatch names MCP servers, cowork creates one config file and lets
+# Claude use each named server. See mcp.toml.template for the server declaration.
+mcp_args = ["--mcp-config", "{mcp_config}"]
+mcp_server_args = ["--allowed-tools", "mcp__{mcp_name}"]
+
+  [cli.claude.session]
+  protocol = "stream_json"
+  driver = "resume-per-turn"

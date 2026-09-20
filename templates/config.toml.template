@@ -1,0 +1,119 @@
+# WHAT: a whole working configuration, and the shape of the parts you may add.
+# WHEN: first run — copy it, fill in every CHANGE ME, and it works as it stands.
+# WHERE: ~/.cowork/config.toml.
+
+# One self-contained CLI below is live. Everything commented out is optional:
+# do not uncomment anything to get started. It is here so you can see the shape
+# of a full configuration and where each kind of thing goes.
+
+# Every section below has a template of its own carrying the full detail, in
+# the cowork repository under `templates/`. Read the one you need rather than
+# guessing at its keys — this file shows the shape, those show the options.
+
+schema = 1
+
+# ─────────────────────────────────────────────────────────────
+# ────────────────────────── General ──────────────────────────
+# ─────────────────────────────────────────────────────────────
+# Settings for the whole file rather than one backend.
+
+[general]
+# Whether a worker dies with the session that started it, or survives to be
+# adopted by the next cowork. `detached` is the default and is written here
+# because it decides something surprising: close your terminal and detached
+# workers keep going, then reattach when cowork next runs.
+#
+# Use "attached" when a worker should never outlive the session that asked for
+# it. A single CLI block can override this for itself.
+workers.attachment = "detached"
+
+# ─────────────────────────────────────────────────────────────
+# ──────────────────────────── CLI ────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# A backend is something that can run work. This one is a CLI you already have
+# installed. Codex, Claude, Cursor and Grok are self-contained: each brings its
+# own model access, so each needs nothing else in this file.
+#
+# One backend is enough to start. For the others, see <name>.toml.template and
+# paste the block in beside this one.
+
+[cli.codex]
+# CHANGE ME: replace this with the absolute result of: command -v codex
+executable = "/path/to/codex"
+
+# Codex's non-interactive JSONL interface. Keep these flags together.
+args = [
+  "exec",
+  "--json",
+  "--ignore-user-config",
+  "--skip-git-repo-check",
+]
+
+approval = "auto"
+task_delivery = "stdin_raw"
+workspace_args = ["-C", "{workspace}"]
+output = "stream_json_result"
+verdict = "exit_code"
+model_args = ["-m", "{model}"]
+effort_args = ["-c", "model_reasoning_effort={effort}"]
+
+# ─────────────────────────────────────────────────────────────
+# ──────────────────────── Credentials ────────────────────────
+# ─────────────────────────────────────────────────────────────
+# A backend that needs a key names the VARIABLE holding it, never the key
+# itself — a literal secret in this file is refused:
+#
+#     credential = "env:YOUR_PROVIDER_API_KEY"
+#
+# Put the value in a `.env` file NEXT TO THIS ONE, at ~/.cowork/.env:
+#
+#     YOUR_PROVIDER_API_KEY=...
+#
+# Then lock it down, or it is ignored:
+#
+#     chmod 600 ~/.cowork/.env
+#
+# Cowork reads that file only when it is owned by you, is a real file rather
+# than a symlink, and is mode 0400 or 0600 EXACTLY. Any other mode and the key
+# simply reads as absent, with nothing else appearing to be wrong. It is the
+# commonest setup mistake and the hardest to see.
+#
+# This file beats the shell environment on purpose, so that whichever terminal
+# started cowork never decides which key works.
+
+# ─────────────────────────────────────────────────────────────
+# ────────────────────────── Provider ─────────────────────────
+# ─────────────────────────────────────────────────────────────
+# A provider is an HTTP model endpoint — a local model server, or a hosted
+# inference API. You do NOT need one for the CLI above.
+#
+# Reach for it when you want to run models the CLIs do not supply. Full detail
+# in provider.toml.template.
+#
+# [provider.example]
+# kind = "openai_compatible"
+# base_url = "https://api.example.com"
+# credential = "env:YOUR_PROVIDER_API_KEY"
+#
+# Dispatch it directly as `example/<model-id>`; a model id is always required.
+# Or front it with a harness CLI such as OpenCode, which drives your endpoint
+# while bringing its own tooling — see opencode.toml.template.
+
+# ─────────────────────────────────────────────────────────────
+# ───────────────────────── MCP Tools ─────────────────────────
+# ─────────────────────────────────────────────────────────────
+# An MCP server gives a worker tools it would not otherwise have. Workers run
+# without any, which is fine for most work. Full detail in mcp.toml.template.
+#
+# Declaring a server is only half of it: each backend is handed its servers
+# differently, so the matching handoff line goes in the CLI block above.
+#
+# [mcp.example]
+# command = "/path/to/your-mcp-server"
+# args = ["--stdio"]
+
+# ─────────────────────────────────────────────────────────────
+# ────────────────────────── Other ────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# Retention, logging and the rest have working defaults. Add them when you have
+# a reason to; an empty section is not a setting.
