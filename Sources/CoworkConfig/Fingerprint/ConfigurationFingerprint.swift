@@ -148,14 +148,30 @@ private extension ConfigurationFingerprint {
 
   static func session(_ session: (any SessionDescribing)?) -> String {
     guard let session else { return "absent" }
-    return BackendSnapshot.list([session.protocolName.rawValue]
-      + session.args
-      + [
-        list(session.resumeArgs),
-        session.driver ?? "absent",
-        session.turnSeconds.map(String.init) ?? "absent",
-        session.inputWaitSeconds.map(String.init) ?? "absent",
-        session.totalSeconds.map(String.init) ?? "absent",
-      ])
+    // Built in named steps rather than one `+` chain. `String.init` carries
+    // dozens of overloads, and three of them inside a concatenation of three
+    // arrays was more than the type checker would solve: Swift 6.1 and 6.2
+    // both refused this file outright with "unable to type-check in
+    // reasonable time", while a newer compiler happened to get through it.
+    // The value is unchanged — this is a fingerprint, and a different string
+    // here would make every backend look as though it had been edited.
+    let seconds: [String] = [
+      Self.number(session.turnSeconds),
+      Self.number(session.inputWaitSeconds),
+      Self.number(session.totalSeconds),
+    ]
+    var fields: [String] = [session.protocolName.rawValue]
+    fields += session.args
+    fields.append(list(session.resumeArgs))
+    fields.append(session.driver ?? "absent")
+    fields += seconds
+    return BackendSnapshot.list(fields)
+  }
+
+  /// One spelling for an optional count, so the call sites carry no overload
+  /// resolution of their own.
+  private static func number(_ value: Int?) -> String {
+    guard let value else { return "absent" }
+    return String(value)
   }
 }
