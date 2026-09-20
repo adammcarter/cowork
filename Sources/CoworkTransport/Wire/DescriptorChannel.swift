@@ -119,7 +119,8 @@ public actor DescriptorChannel: ByteChannel {
 
   public func push(_ bytes: ArraySlice<UInt8>) throws(WireFault) -> Int {
     guard !letGone else { throw .theWireHasBeenLetGo }
-    let written = bytes.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
+    let writing = descriptor
+    let written = bytes.withUnsafeBytes { Darwin.write(writing, $0.baseAddress, $0.count) }
     guard written < 0 else { return written }
     switch errno {
     /// No room and an interrupted write are both a WAIT AND A RETRY: zero
@@ -202,7 +203,8 @@ public actor DescriptorChannel: ByteChannel {
       }
       guard !letGone, identity.still(describes: descriptor) else { break }
       let room = min(buffer.count, inboundBudget - queuedByteCount)
-      let count = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, room) }
+      let reading = descriptor
+      let count = buffer.withUnsafeMutableBytes { Darwin.read(reading, $0.baseAddress, room) }
       if count == 0 {
         break
       }
