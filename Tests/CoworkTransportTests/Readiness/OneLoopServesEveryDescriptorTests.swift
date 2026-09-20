@@ -18,24 +18,23 @@ struct OneLoopServesEveryDescriptorTests {
     ))
     let readiness = Readiness()
     let waiters = [Waiter(), Waiter()]
-    // The task needs the pid, not the handle, and it RETURNS what it waited
-    // for rather than writing into shared state. A Mutex here made the closure
-    // share a region the test body touches afterwards, which Swift 6.3 refuses
-    // to send — and it was never needed: a Task already carries a value back.
+    // The task wants the pid, not the handle. A group rather than an array of
+    // tasks: both subscribers are started, the exit is provoked while they are
+    // parked, and their results come back as values — no shared state to
+    // collect into, which is what the waits are being asked about anyway.
     let pid = process.pid
-    var tasks: [Task<Ready, Never>] = []
-    for waiter in waiters {
-      tasks.append(Task { [readiness, pid, waiter] in
-        await readiness.exit(of: pid, as: waiter)
-      })
+    let outcomes = await withTaskGroup(of: Ready.self) { group in
+      for waiter in waiters {
+        group.addTask { await readiness.exit(of: pid, as: waiter) }
+      }
+      #expect(await eventually { await readiness.waitingCount == 2 })
+      await process.stop(gracePeriod: .zero)
+      var collected: [Ready] = []
+      for await outcome in group {
+        collected.append(outcome)
+      }
+      return collected
     }
-    #expect(await eventually { await readiness.waitingCount == 2 })
-    await process.stop(gracePeriod: .zero)
-    var outcomes: [Ready] = []
-    for task in tasks {
-      await outcomes.append(task.value)
-    }
-    #expect(outcomes.count == 2)
     for waiter in waiters {
       await readiness.forget(waiter)
     }
@@ -56,6 +55,9 @@ struct OneLoopServesEveryDescriptorTests {
     ))
     let readiness = Readiness()
     let waiters = [Waiter(), Waiter()]
+    // Unstructured tasks here, unlike the two tests either side of this one:
+    // the point is cancelling ONE subscriber and leaving the other registered,
+    // and a task group cancels its children together or not at all.
     let pid = process.pid
     var tasks: [Task<Ready, Never>] = []
     for index in 0 ..< 2 {
@@ -80,17 +82,17 @@ struct OneLoopServesEveryDescriptorTests {
     let readiness = Readiness()
     let waiters = [Waiter(), Waiter()]
     let descriptor = pair.mine
-    var tasks: [Task<Ready, Never>] = []
-    for waiter in waiters {
-      tasks.append(Task { [readiness, descriptor, waiter] in
-        await readiness.readable(descriptor, as: waiter)
-      })
-    }
-    #expect(await eventually { await readiness.waitingCount == 2 })
-    await pair.theySay([1])
-    var outcomes: [Ready] = []
-    for task in tasks {
-      await outcomes.append(task.value)
+    let outcomes = await withTaskGroup(of: Ready.self) { group in
+      for waiter in waiters {
+        group.addTask { await readiness.readable(descriptor, as: waiter) }
+      }
+      #expect(await eventually { await readiness.waitingCount == 2 })
+      await pair.theySay([1])
+      var collected: [Ready] = []
+      for await outcome in group {
+        collected.append(outcome)
+      }
+      return collected
     }
     for waiter in waiters {
       await readiness.forget(waiter)
