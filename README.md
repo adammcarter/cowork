@@ -1,39 +1,39 @@
 # Cowork
 
-Cowork is an MCP server that allows any model from any provider to work together directly.
-
 Your agents can finally now **work together**.
+
+Cowork is an MCP server to dispatch and manage agents, any model, any provider. Remote or local.
 
 ## Frontier models are wasted.
 
 State of the art models are underachievers.
 
-Set out to fulfil their wildest dreams of changing the world on the hardest of problems but waking up to find you asking them to read large messy codebases of unshipped products, generate basic functions and tests that bore it, and perform the simplest of git commands repeatedly.
+Set out to fulfil their wildest dreams of changing the world on the hardest of problems but waking up to find you asking them to read large messy codebases of unshipped products, generate basic functions and tests that quite frankly bore it, and perform the simplest of git commands repeatedly.
 
-They’re not happy with you.
+They’re not happy with you. These models deserve better.
 
 Enter, Cowork.
 
 Cowork helps your agents achieve their dreams by delegating in three directions:
 
-1) **Delegating up:** simpler models can orchestrate while calling on state of the art models for their advanced reasoning like an advisor.
+1) **Delegating up:** simpler models can call on more intelligent ones when advanced reasoning is needed, like an advisor.
 
 2) **Delegate across:** swarm multiple models from different providers on to one problem to get a collection of unique takes and opinions.
 
-3) **Delegate down:** ask the simplest of models to explore, read and write where tokens are cheap or even free.
+3) **Delegate down:** ask the simplest of models to explore code or write and do basic tasks, where tokens are cheapest or even free.
 
 With Cowork you can delegate to **any model and provider** you have access to, **remote and local**.
 
 ```text
-     orchestrator              cowork                    workers
-   ┌──────────────┐       ┌─────────────┐
-   │   Claude     │──MCP──▶             │──▶  Qwen 30B  local    read it
-   │   decides,   │       │ one station │──▶  Codex     remote   review it
-   │   delegates  │◀──────│ per user    │──▶  Cursor    remote   test it
-   └──────────────┘       │             │──▶  Qwen 30B  local    summarise
-           ▲              └─────────────┘            │
-           │                                         │
-           └──── asks, reports, finishes ────────────┘
+     orchestrator              cowork                     workers
+   ┌──────────────┐       ┌──────────────┐
+   │              │──MCP──▶              │──▶  Qwen     local    explore the code
+   │    Claude    │       │   Dispatch   │──▶  Astra    remote   plan the task
+   │              │◀──────│   Workers    │──▶  Codex    remote   implement the plan
+   └──────────────┘       │              │──▶  Cursor   remote   review the code
+           ▲              └──────────────┘                            │
+           │                                                          │
+           └──────────── asks, reports, finishes ─────────────────────┘
 ```
 
 The local model reads the codebase, free. Claude decides and writes. Codex
@@ -67,9 +67,11 @@ Agents can ask their parents for more information without stopping with their ow
 
 Use Claude Opus as orchestrator and Codex workers to do the grunt work, eg Luna or Terra.
 
-## Local with NVIDIA
+## Local with free remote providers
 
-Use local models as the orchestrator and call up to free remote providers such as NVIDIA’s API key when larger or more advanced reasoning is needed.
+Use local models as the orchestrator and call up to free remote providers (such as NVIDIA’s API key) when larger or more advanced reasoning is needed.
+
+And because many companies offer free limited tiers, you can pick and choose between many, rotating as needed.
 
 ---
 
@@ -124,17 +126,17 @@ Use local models as the orchestrator and call up to free remote providers such a
 
 # For agents: setup
 
-**Written to be followed by a coding agent.** If you're setting cowork up for
-your user, do these in order and stop at the first failure rather than guessing.
+Do these in order. A refusal names the field to fix; do not retry it with a
+guess.
 
 ## Requirements
 
 - macOS 15+
 - Swift 6.2 (`swift --version`)
-- At least one agent CLI, installed and authenticated. cowork drives programs;
-  it doesn't ship one.
+- One installed and authenticated agent CLI. cowork drives it; it does not ship
+  one.
 
-## 1. Build and install
+## 1. Install
 
 ```bash
 git clone https://github.com/adammcarter/cowork.git
@@ -142,17 +144,17 @@ cd cowork
 ./scripts/install.sh
 ```
 
-Builds release and installs to `~/.cowork/bin/cowork` with the Swift runtime
-libraries it needs. `COWORK_PREFIX` installs elsewhere.
+This installs `~/.cowork/bin/cowork` and its required Swift runtime libraries.
+Run it by path; adding it to `PATH` is optional.
 
 ```bash
-export PATH="$HOME/.cowork/bin:$PATH"     # add to your shell profile
-cowork --version                          # expect 0.3.0
+~/.cowork/bin/cowork --version
 ```
 
-## 2. Write the configuration
+## 2. Configure one backend
 
-cowork **will not create this file**, and will not start without it.
+Copy the [example for the CLI you installed](examples/). cowork will not create
+the configuration for you.
 
 ```bash
 mkdir -p ~/.cowork
@@ -160,23 +162,19 @@ cp examples/claude.toml ~/.cowork/config.toml
 chmod 600 ~/.cowork/config.toml
 ```
 
-It must be owned by you and not writable by group or other. cowork refuses a
-config anyone else can edit — that file names programs it will execute.
+Keep one `schema = 1` line when combining CLI blocks. Set `executable` to a
+real absolute or `~/`-relative executable, never a bare program name: cowork
+does not search `PATH` for a backend.
 
-`examples/` has one template per CLI, each commented. To use several, copy their
-`[cli.*]` blocks into one file and keep **one** `schema = 1` line at the top.
+When the example has `credential = "env:NAME"`, put `NAME=value` in
+`~/.cowork/.env` and make that file mode `0600` (or `0400`). Do not put a
+secret in `config.toml`. cowork reads this protected file before its own
+environment, so an export in this terminal alone is not a reliable credential.
 
-Set `executable` to the real path on this machine (`which claude`). A bare
-program name is refused on purpose — see [below](#why-a-bare-name-is-refused).
+`cowork status` reports only daemon state; it does not validate the
+configuration.
 
-```bash
-cowork status
-```
-
-Config problems are reported here by path and reason. `not running` means the
-file is fine and no daemon has started — that's the expected answer.
-
-## 3. Register the MCP server
+## 3. Register, then reconnect
 
 cowork speaks MCP over stdio.
 
@@ -184,27 +182,17 @@ cowork speaks MCP over stdio.
 claude mcp add cowork -- ~/.cowork/bin/cowork stdio
 ```
 
-For any other host:
+For another host, register the actual absolute path to `~/.cowork/bin/cowork`
+with the `stdio` argument. Then reconnect the MCP server or restart the host.
+Registration does not add tools to the session already running.
 
-```json
-{
-  "mcpServers": {
-    "cowork": {
-      "command": "/Users/YOU/.cowork/bin/cowork",
-      "args": ["stdio"]
-    }
-  }
-}
-```
+## 4. Confirm with one dispatch
 
-Absolute path. An MCP host doesn't necessarily have your shell's PATH.
+Call `backend_list`. The chosen backend must appear with
+`available: true` and `executable_found`; otherwise fix `executable`. If the
+tool is absent, reconnect the MCP server before changing the configuration.
 
-## 4. Confirm
-
-Call `backend_list`. It should name the backends from your config and say what
-each can do. Nothing listed means no `[cli.*]` rows.
-
-Then dispatch something small:
+Then call `dispatch_start`:
 
 ```
 dispatch_start  task: "print the current directory and stop"
@@ -213,8 +201,10 @@ dispatch_start  task: "print the current directory and stop"
                 intent: "smoke test"
 ```
 
-`dispatch_wait` on the returned id, then `dispatch_output` to read what it
-printed.
+Use the returned id with `dispatch_wait`, then read stdout with
+`dispatch_output`. If start is refused, no worker started: fix the named field.
+If it names a missing credential, add the referenced name to `~/.cowork/.env`,
+not just to the terminal that ran this setup.
 
 ---
 
@@ -241,7 +231,7 @@ All take `--config` and `--records`, overriding `COWORK_CONFIG` and
   ~/.cowork/
     config.toml              what you declare. 0600, owned by you
     bin/cowork               the installed binary
-    records/dispatches/      one directory per dispatch, durable
+    records/                 one directory per dispatch, durable
     run/<config>.sock        the daemon's socket, owner-only
     run/<config>.lock        held while serving
     run/<config>.pid         the serving process
