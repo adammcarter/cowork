@@ -16,7 +16,7 @@ struct LiveMirrorTests {
     let store = FileOutputStore(root: root.url)
     try await store.append(Data("already redacted".utf8), to: .stdout, of: record.id)
     try await store.seal(record.id)
-    let sink = FakeMonitor([])
+    let sink = MockMonitor([])
     let monitor = RecordMonitor(source: localMonitorSource(root: root.url), output: sink)
     #expect(try await monitor.run(
       tokens: [record.id.value],
@@ -35,7 +35,7 @@ struct LiveMirrorTests {
     try await FileRecordStore(root: root.url).create(record)
     let store = FileOutputStore(root: root.url)
     try await store.create(record.id)
-    let sink = FakeMonitor([])
+    let sink = MockMonitor([])
     let clock = ManualClock()
     let monitor = RecordMonitor(
       source: localMonitorSource(root: root.url),
@@ -77,7 +77,7 @@ struct LiveMirrorTests {
     try await FileRecordStore(root: root.url).create(record)
     let store = FileOutputStore(root: root.url)
     try await store.append(Data(repeating: 65, count: 2 * 1024 * 1024), to: .stdout, of: record.id)
-    let sink = FakeMonitor([])
+    let sink = MockMonitor([])
     let monitor = RecordMonitor(source: localMonitorSource(root: root.url), output: sink)
     _ = try await monitor.run(
       tokens: [record.id.value],

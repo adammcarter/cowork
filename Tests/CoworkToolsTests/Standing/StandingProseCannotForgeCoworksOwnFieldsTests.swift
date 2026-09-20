@@ -62,10 +62,10 @@ private extension StandingProseCannotForgeCoworksOwnFieldsTests {
       row.standingFile = "{workspace}/standing.md"
       row.standingArgs = ["--rules", "{standing_file}"]
       launcher = Launcher(
-        configuration: ScriptedConfiguration.oneRow(row),
+        configuration: MockScriptedConfiguration.oneRow(row),
         records: records,
         output: FileOutputStore(root: recordsRoot),
-        spawner: FakeSpawner(fallback: .init(ending: .exited(9))),
+        spawner: MockSpawner(fallback: .init(ending: .exited(9))),
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: WatchingLaunchFiles(

@@ -60,7 +60,7 @@ struct DisconnectCancelsOnlyConnectionWaitsTests {
     true,
   ]) func `held lookup cannot hold teardown`(_ waiting: Bool) async throws {
     let stage = try DaemonStage()
-    let held = HeldStorage()
+    let held = MockHeldStorage()
     let rig = DaemonRig(stage: stage, records: held)
     let (task, _) = rig.start()
     let session = await rig.attach()

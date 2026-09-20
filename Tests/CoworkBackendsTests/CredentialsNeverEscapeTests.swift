@@ -14,7 +14,7 @@ struct CredentialsNeverEscapeTests {
   @Test func `reflected secret`() async throws {
     var cli = BackendFixtures.cli()
     cli.credential = CredentialReference(variable: "KEY")
-    let runner = FakeBackendProgram { spec in
+    let runner = MockBackendProgram { spec in
       BackendFixtures.reply(spec.environment["KEY"] ?? "missing")
     }
     let rows = try await BackendFixtures.service(
@@ -32,7 +32,7 @@ struct CredentialsNeverEscapeTests {
 
   @Test func `escaped secret`() async throws {
     let secret = "key/\"value"
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(#"{"data":[{"id":"key\/\"value"}]}"#.utf8),
     ) }
@@ -53,7 +53,7 @@ struct CredentialsNeverEscapeTests {
   }
 
   @Test func `source failure is closed`() async throws {
-    let credentials = RefusingBackendCredentials()
+    let credentials = MockRefusingBackendCredentials()
     let rows = try await BackendFixtures.service(credentials: credentials).models(
       BackendFixtures.provider(credential: CredentialReference(variable: "KEY")), backend: "p",
     )
@@ -83,7 +83,7 @@ struct CredentialsNeverEscapeTests {
         group.addTask {
           var cli = BackendFixtures.cli()
           cli.credential = CredentialReference(variable: "KEY")
-          let programs = FakeBackendProgram { spec in
+          let programs = MockBackendProgram { spec in
             BackendFixtures.reply(spec.environment["KEY"] ?? "")
           }
           let service = BackendFixtures.service(

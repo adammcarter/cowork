@@ -54,7 +54,7 @@ struct SessionDeadlinesBoundEachPhaseTests {
       inputWaitSeconds: 100,
       totalSeconds: 9,
     )
-    let spawner = FakeSpawner(fallback: .init(stdout: Data("{\"session_id\":\"handle\"}\n".utf8)))
+    let spawner = MockSpawner(fallback: .init(stdout: Data("{\"session_id\":\"handle\"}\n".utf8)))
     let rig = SessionDriverRig(row: row, spawner: spawner, clock: clock)
     let handle = try await rig.launch()
     #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
@@ -82,7 +82,7 @@ struct SessionDeadlinesBoundEachPhaseTests {
       turnSeconds: 3,
       inputWaitSeconds: 20,
     )
-    let spawner = FakeSpawner(scripts: [
+    let spawner = MockSpawner(scripts: [
       .init(stdout: Data("{\"session_id\":\"handle\"}\n".utf8)),
       .init(lingers: .seconds(60)),
     ])

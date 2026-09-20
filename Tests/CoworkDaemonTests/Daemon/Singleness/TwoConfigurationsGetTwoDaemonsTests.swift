@@ -67,7 +67,7 @@ struct TwoConfigurationsGetTwoDaemonsTests {
 
 private extension TwoConfigurationsGetTwoDaemonsTests {
   static func locking(_ adopter: Adopter) throws -> any Locking {
-    adopter == .real ? FileLock() : StubLock()
+    adopter == .real ? FileLock() : MockLock()
   }
 
   /// A name a file can actually have: no separator, no terminator, not empty

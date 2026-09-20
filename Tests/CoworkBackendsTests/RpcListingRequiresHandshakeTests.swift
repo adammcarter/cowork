@@ -14,7 +14,7 @@ import TestSupport
 @Suite("backends.catalogue.rpc_listing_requires_handshake")
 struct RpcListingRequiresHandshakeTests {
   @Test func metadata() async throws {
-    let runner = FakeBackendProgram { _ in
+    let runner = MockBackendProgram { _ in
       BackendFixtures
         .reply(#"{"id":1,"result":{"data":[{"id":"p/東京","isDefault":true,"supportedReason"# +
           #"ingEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high""# +
@@ -74,7 +74,7 @@ struct RpcListingRequiresHandshakeTests {
   }
 
   @Test func `fragmented conversation`() async throws {
-    let spawner = FakeCatalogueSpawner()
+    let spawner = MockCatalogueSpawner()
     let result = try await backendProgramRunner(spawner: spawner).run(
       ProcessSpec(executable: "/fake", arguments: [], environment: [:]),
       mode: .rpc,

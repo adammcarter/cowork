@@ -24,7 +24,7 @@ struct QuestionsReleaseExistingAndNewWaitsTests {
   }
 
   @Test func `external journal publication releases parked wait`() async throws {
-    let records = HeldStorage()
+    let records = MockHeldStorage()
     let id = WaitStage.mint()
     try await records.create(WaitStage.record(id))
     let service = conversations(records: records)

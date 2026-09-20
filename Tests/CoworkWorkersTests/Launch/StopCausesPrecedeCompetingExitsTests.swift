@@ -18,12 +18,12 @@ struct StopCausesPrecedeCompetingExitsTests {
     timeout: Bool,
     event: ProcessEvent,
   ) async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
-    let process = CompetingStopHandle(ending: event)
+    let process = MockCompetingStopHandle(ending: event)
     let clock = ManualClock()
-    let watcher = SettlementProbe()
+    let watcher = MockSettlementProbe()
     let settler = Settler(
       id: id,
       records: store,

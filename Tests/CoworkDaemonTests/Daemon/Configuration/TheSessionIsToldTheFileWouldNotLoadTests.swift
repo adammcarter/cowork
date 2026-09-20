@@ -14,7 +14,7 @@ struct TheSessionIsToldTheFileWouldNotLoadTests {
     async throws
   {
     let stage = try DaemonStage(
-      configuration: [.loads(ScriptedConfiguration.oneRow())],
+      configuration: [.loads(MockScriptedConfiguration.oneRow())],
       afterwards: .willNotLoad("line 3: `cli.c.exec` is not a key cowork knows."),
     )
     let running = stage.start()
@@ -34,7 +34,7 @@ struct TheSessionIsToldTheFileWouldNotLoadTests {
 
   @Test func `the session is still served, and its work still starts`() async throws {
     let stage = try DaemonStage(
-      configuration: [.loads(ScriptedConfiguration.oneRow())],
+      configuration: [.loads(MockScriptedConfiguration.oneRow())],
       afterwards: .willNotLoad("unreadable"),
     )
     let running = stage.start()

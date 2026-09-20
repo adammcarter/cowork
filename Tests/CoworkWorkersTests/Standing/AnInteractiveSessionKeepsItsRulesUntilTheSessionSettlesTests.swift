@@ -50,7 +50,7 @@ private extension AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
     let records: FileRecordStore
     /// Cowork's own records root, spelled here rather than asked of the code.
     let recordsRoot: URL
-    let spawner = FakeSpawner(fallback: .init(stdout: Data("{\"session_id\":\"h\"}\n".utf8)))
+    let spawner = MockSpawner(fallback: .init(stdout: Data("{\"session_id\":\"h\"}\n".utf8)))
     let id = WaitStage.mint(seed: 5)
     private let launcher: Launcher
 
@@ -69,14 +69,14 @@ private extension AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
         driver: "resume-per-turn",
       )
       launcher = Launcher(
-        configuration: ScriptedConfiguration.oneRow(row),
+        configuration: MockScriptedConfiguration.oneRow(row),
         records: records,
         output: FileOutputStore(root: recordsRoot),
         spawner: spawner,
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: LaunchFileWriter(records: records),
-        identifying: StatedProcessIdentity(nil),
+        identifying: MockStatedProcessIdentity(nil),
       )
     }
 

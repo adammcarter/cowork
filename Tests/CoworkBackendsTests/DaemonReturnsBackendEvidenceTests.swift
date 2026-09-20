@@ -13,7 +13,7 @@ import TestSupport
 struct DaemonReturnsBackendEvidenceTests {
   @Test func `catalogue tool`() async throws {
     let longID = String(repeating: "東京/", count: 100)
-    let http = FakeCatalogueHTTP { _ in try CatalogueHTTPReply(
+    let http = MockCatalogueHTTP { _ in try CatalogueHTTPReply(
       status: 200,
       body: JSONSerialization.data(withJSONObject: ["data": [["id": longID]]]),
     ) }
@@ -46,8 +46,8 @@ struct DaemonReturnsBackendEvidenceTests {
   }
 
   @Test func `real socket`() async throws {
-    let files = FakeProofFiles()
-    let programs = FakeBackendProgram { spec in
+    let files = MockProofFiles()
+    let programs = MockBackendProgram { spec in
       if let task = spec.arguments.last {
         await files.write(task: task)
       }

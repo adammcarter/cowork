@@ -117,7 +117,7 @@ struct RouteResolutionTests {
   @Test func `routing preserves every populated launch field`() throws {
     let original = Self.populatedRequest()
     let route = try RouteResolver().resolve(
-      "c/after", in: ScriptedConfiguration.oneRow(BackendFixtures.cli()),
+      "c/after", in: MockScriptedConfiguration.oneRow(BackendFixtures.cli()),
     )
     let routed = RoutedRequest.make(original, route: route)
     let encoder = JSONEncoder()
@@ -220,8 +220,8 @@ struct RouteResolutionTests {
       providers: ["p": Provider(kind: .openAICompatible, baseURL: "https://example.invalid")],
       clis: ["front": row],
     )
-    let cli = ControlledLaunchers(records: MemoryRecordStore())
-    let provider = ControlledLaunchers(records: MemoryRecordStore())
+    let cli = MockControlledLaunchers(records: MemoryRecordStore())
+    let provider = MockControlledLaunchers(records: MemoryRecordStore())
     let launcher = routedLauncher(configuration: config, cli: cli, provider: provider)
     let handle = try await launcher.launch(
       LaunchRequest(

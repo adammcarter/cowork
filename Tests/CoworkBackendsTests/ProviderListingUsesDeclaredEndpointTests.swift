@@ -12,7 +12,7 @@ import TestSupport
 @Suite("backends.catalogue.provider_listing_uses_declared_endpoint")
 struct ProviderListingUsesDeclaredEndpointTests {
   @Test func request() async throws {
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(#"{"data":[{"id":"p/東京"}]}"#.utf8),
     ) }
@@ -34,7 +34,7 @@ struct ProviderListingUsesDeclaredEndpointTests {
     401,
     500,
   ]) func status(code: Int) async throws {
-    let http = FakeCatalogueHTTP { _ in
+    let http = MockCatalogueHTTP { _ in
       CatalogueHTTPReply(status: code, body: Data("secret".utf8))
     }
     let rows = try await BackendFixtures.service(http: http).models(
@@ -45,7 +45,7 @@ struct ProviderListingUsesDeclaredEndpointTests {
   }
 
   @Test func `transport failure and empty`() async throws {
-    let http = FakeCatalogueHTTP { _ in throw URLError(.cannotConnectToHost) }
+    let http = MockCatalogueHTTP { _ in throw URLError(.cannotConnectToHost) }
     #expect(try await BackendFixtures.service(http: http).models(
       BackendFixtures.provider(),
       backend: "p",
@@ -55,7 +55,7 @@ struct ProviderListingUsesDeclaredEndpointTests {
   }
 
   @Test(.soak) func `concurrent HTTP`() async throws {
-    let http = FakeCatalogueHTTP()
+    let http = MockCatalogueHTTP()
     let service = BackendFixtures.service(http: http)
     try await withThrowingTaskGroup(of: Bool.self) { group in
       for _ in 0 ..< 100 {

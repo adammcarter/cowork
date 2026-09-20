@@ -73,7 +73,7 @@ struct TheStartingTerminalTakesNothingWithItTests {
   }
 
   @Test func `a daemon that cannot detach says so and never serves anybody`() async throws {
-    let refusing = RecordingDetacher(
+    let refusing = MockRecordingDetacher(
       refusing: .couldNotSayWhoIsServing(path: "/nowhere/cowork.pid", reason: "no such directory"),
     )
     let stage = try DaemonStage(detaching: refusing)

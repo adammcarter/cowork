@@ -22,7 +22,7 @@ public actor EndpointStage {
   public let id: DispatchID
   public let records: MemoryRecordStore
   public let output: MemoryOutputStore
-  public let http: FakeCatalogueHTTP
+  public let http: MockCatalogueHTTP
   /// Held closed by a suite that wants the answer kept back until it says so.
   public let holding: Suspension
   private let kind: ProviderKind
@@ -47,7 +47,7 @@ public actor EndpointStage {
     self.holding = holding
     output = MemoryOutputStore(records: records)
     configuration = BackendFixtures.provider()
-    http = FakeCatalogueHTTP { _ in
+    http = MockCatalogueHTTP { _ in
       await holding.wait()
       // A receive that has been torn down produces nothing, exactly as the
       // real one does. Without this the station answers a cancelled task

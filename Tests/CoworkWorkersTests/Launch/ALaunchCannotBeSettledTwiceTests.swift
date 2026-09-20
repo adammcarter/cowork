@@ -22,7 +22,7 @@ struct ALaunchCannotBeSettledTwiceTests {
   @Test func `two cancels at once produce one ending, and the store is ended exactly once`(
   ) async throws {
     let stage = LaunchStage(script: .init(lingers: .seconds(60)))
-    let observer = OrderObserver(records: stage.records, output: stage.output, id: stage.id)
+    let observer = MockOrderedStorage(records: stage.records, output: stage.output, id: stage.id)
     let launcher = Launcher(
       configuration: Configuration(
         schemaVersion: 1,
@@ -46,7 +46,7 @@ struct ALaunchCannotBeSettledTwiceTests {
 
   @Test func `an exit arriving after a cancel does not end the store a second time`() async throws {
     let stage = LaunchStage(script: .init(lingers: .milliseconds(300)))
-    let observer = OrderObserver(records: stage.records, output: stage.output, id: stage.id)
+    let observer = MockOrderedStorage(records: stage.records, output: stage.output, id: stage.id)
     let launcher = Launcher(
       configuration: Configuration(
         schemaVersion: 1,

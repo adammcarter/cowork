@@ -17,7 +17,7 @@ public struct SessionDriverRig: Sendable {
   ) {
     output = MemoryOutputStore(records: records)
     launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: spawner,
@@ -25,7 +25,7 @@ public struct SessionDriverRig: Sendable {
       coworkExecutable: "/unused",
       files: MemoryLaunchFiles(),
       clock: clock,
-      identifying: StatedProcessIdentity(nil),
+      identifying: MockStatedProcessIdentity(nil),
       homes: homes,
     )
   }

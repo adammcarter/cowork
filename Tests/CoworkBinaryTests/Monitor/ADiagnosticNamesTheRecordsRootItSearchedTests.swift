@@ -12,7 +12,7 @@ struct ADiagnosticNamesTheRecordsRootItSearchedTests {
   func `a token that will not resolve names the token and the root, then exits 66`(
     json: Bool,
   ) async throws {
-    let source = FakeMonitor([], recordsRoot: "/roots/one")
+    let source = MockMonitor([], recordsRoot: "/roots/one")
     let status = try await RecordMonitor(source: source, output: source).run(
       tokens: ["d_00000000000000000000000009"],
       session: nil,
@@ -29,7 +29,7 @@ struct ADiagnosticNamesTheRecordsRootItSearchedTests {
   }
 
   @Test func `the token and the root are framed values, never lines of coworks own`() async throws {
-    let source = FakeMonitor([], recordsRoot: "/roots/\"quoted\"\nsecond")
+    let source = MockMonitor([], recordsRoot: "/roots/\"quoted\"\nsecond")
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: ["tok\nen"],
       session: nil,
@@ -48,7 +48,7 @@ struct ADiagnosticNamesTheRecordsRootItSearchedTests {
 
   @Test func `a real root that holds nothing is named as searched`() async throws {
     let root = try TemporaryRoot()
-    let sink = FakeMonitor([])
+    let sink = MockMonitor([])
     let status = try await RecordMonitor(
       source: localMonitorSource(root: root.url),
       output: sink,
@@ -70,7 +70,7 @@ struct ADiagnosticNamesTheRecordsRootItSearchedTests {
     var record = ToolsRig.record
     record.ending = Ending(state: .succeeded, at: Date(timeIntervalSince1970: 1), exitStatus: 0)
     record.completion = Completion(at: Date(timeIntervalSince1970: 1), processObserved: true)
-    let source = FakeMonitor([[record]], recordsRoot: "/roots/one")
+    let source = MockMonitor([[record]], recordsRoot: "/roots/one")
     #expect(try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,

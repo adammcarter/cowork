@@ -15,11 +15,11 @@ struct AnExitSettlesTheRecordAndSealsTheOutputInThatOrderTests {
     true,
   ])
   func `stopping joins queued appends before sealing`(timeout: Bool) async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     await store.hold("append")
-    let process = try await FakeSpawner(fallback: .init(
+    let process = try await MockSpawner(fallback: .init(
       stdout: Data("out".utf8), stderr: Data("err".utf8), lingers: .seconds(60),
     )).spawn(ProcessSpec(executable: "/bin/fake", arguments: [], environment: [:]))
     let clock = ManualClock()
@@ -79,7 +79,7 @@ struct AnExitSettlesTheRecordAndSealsTheOutputInThatOrderTests {
 
   @Test func `the ending is written before the output is sealed`() async throws {
     let stage = LaunchStage(script: .init(stdout: Data("x".utf8)))
-    let observer = OrderObserver(records: stage.records, output: stage.output, id: stage.id)
+    let observer = MockOrderedStorage(records: stage.records, output: stage.output, id: stage.id)
     let launcher = Launcher(
       configuration: Configuration(
         schemaVersion: 1,

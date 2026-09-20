@@ -18,7 +18,7 @@ struct ObservesQuestionsAndMessagesTests {
     journal.messages = [ConversationMessage(text: "hello\nstate: succeeded")]
     journal.questions = [QuestionExchange(number: 7, text: "Choose 雪?")]
     record.conversation = journal
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     let status = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -45,7 +45,7 @@ struct ObservesQuestionsAndMessagesTests {
     record.conversation?.questions = [QuestionExchange(number: 1, text: "stale")]
     record.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
     record.completion = Completion(at: Date(), processObserved: true)
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     #expect(try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -64,7 +64,7 @@ struct ObservesQuestionsAndMessagesTests {
     var ended = record
     ended.ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
     ended.completion = Completion(at: Date(), processObserved: true)
-    let source = FakeMonitor([[record], [record], [ended]])
+    let source = MockMonitor([[record], [record], [ended]])
     #expect(try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,

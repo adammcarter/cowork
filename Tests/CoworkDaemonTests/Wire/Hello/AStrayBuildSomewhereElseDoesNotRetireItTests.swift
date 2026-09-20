@@ -113,7 +113,7 @@ private extension AStrayBuildSomewhereElseDoesNotRetireItTests {
 
     func stating(at path: String? = nil) -> SessionHello {
       Introduction(
-        of: StatedProcess(
+        of: MockStatedProcess(
           environment: ["COWORK_SESSION": "s_stray"], executablePath: path ?? binary,
         ),
       ).hello(recordsPath: DaemonStage.recordsPath, configurationPath: root.configuration)

@@ -8,9 +8,9 @@ import TestSupport
 @Suite("backends.proof.a_failed_probe_is_never_a_permanent_verdict")
 struct AFailedProbeIsNeverAPermanentVerdictTests {
   @Test func `a second call re-runs rather than serving the first call's failure`() async throws {
-    let files = FakeProofFiles()
+    let files = MockProofFiles()
     let working = Working()
-    let runner = FakeBackendProgram { spec in
+    let runner = MockBackendProgram { spec in
       guard await working.isWorking else { return BackendFixtures.reply("", ending: "exit:1") }
       await files.write(task: spec.arguments.last ?? "")
       return BackendFixtures.reply("")
@@ -30,8 +30,8 @@ struct AFailedProbeIsNeverAPermanentVerdictTests {
   }
 
   @Test func `two failing calls each stand on their own attempts`() async throws {
-    let runner = FakeBackendProgram { _ in BackendFixtures.reply("", ending: "exit:1") }
-    let backend = BackendFixtures.service(programs: runner, files: FakeProofFiles())
+    let runner = MockBackendProgram { _ in BackendFixtures.reply("", ending: "exit:1") }
+    let backend = BackendFixtures.service(programs: runner, files: MockProofFiles())
     let first = try await backend.prove(BackendFixtures.config(), backend: "c")
     let second = try await backend.prove(BackendFixtures.config(), backend: "c")
     #expect(first.hands == "not_proven")

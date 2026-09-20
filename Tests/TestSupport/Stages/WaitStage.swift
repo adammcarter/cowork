@@ -7,13 +7,13 @@ import Foundation
 /// directory or the wall clock.
 public struct WaitStage: Sendable {
   public let records: MemoryRecordStore
-  public let questions: StatedQuestions
+  public let questions: MockStatedQuestions
   public let clock: ManualClock
   public let waits: Waits
 
   public init() {
     records = MemoryRecordStore()
-    questions = StatedQuestions()
+    questions = MockStatedQuestions()
     clock = ManualClock()
     waits = Waits(records: records, questions: questions, clock: clock)
   }

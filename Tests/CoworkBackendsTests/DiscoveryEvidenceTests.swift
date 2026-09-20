@@ -35,7 +35,7 @@ struct DiscoveryEvidenceTests {
       profiles: ["safe": Profile(models: ["p/allowed"])],
     )
     let selected = try ProjectSelection().apply(["profiles": .array([.string("safe")])], to: config)
-    let http = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+    let http = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(#"{"data":[{"id":"allowed"},{"id":"hidden"}]}"#.utf8),
     ) }

@@ -12,8 +12,8 @@ import TestSupport
 @Suite("backends.services.recipes_are_required")
 struct RecipesAreRequiredTests {
   @Test func `no side effects`() async throws {
-    let runner = FakeBackendProgram()
-    let http = FakeCatalogueHTTP()
+    let runner = MockBackendProgram()
+    let http = MockCatalogueHTTP()
     let service = BackendFixtures.service(programs: runner, http: http)
     await #expect(throws: BackendFailure.unknownBackend) {
       try await service.models(BackendFixtures.config(), backend: "missing")
@@ -69,7 +69,7 @@ struct RecipesAreRequiredTests {
   }
 
   @Test(.soak) func `repeated refusals`() async throws {
-    let programs = FakeBackendProgram()
+    let programs = MockBackendProgram()
     let service = BackendFixtures.service(programs: programs)
     for _ in 0 ..< 100 {
       await #expect(throws: BackendFailure.modelsUnavailable) {

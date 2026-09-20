@@ -103,7 +103,7 @@ private extension AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
     let records = MemoryRecordStore()
     let output: MemoryOutputStore
     let launcher: Launcher
-    let spawner = RecordingSpawner()
+    let spawner = MockRecordingSpawner()
     let id: DispatchID
     let release: URL?
 

@@ -105,7 +105,7 @@ struct ProcessPerTurnResumesTheHandleTests {
       ],
       driver: "resume-per-turn",
     )
-    let spawner = FakeSpawner(fallback: .init(
+    let spawner = MockSpawner(fallback: .init(
       stdout: failed ? Data("{\"session_id\":\"handle\"}\n".utf8) : Data(),
       ending: .exited(failed ? 1 : 0),
     ))
@@ -180,12 +180,12 @@ struct ProcessPerTurnResumesTheHandleTests {
       "{model}",
     ]
     let memory = MemoryRecordStore()
-    let records = ConversationFaultRecords(memory, turn: turn)
+    let records = MockConversationFaultRecords(memory, turn: turn)
     let output = MemoryOutputStore(records: memory)
-    let watching = SettlementProbe()
-    let spawner = FakeSpawner(fallback: .init(stdout: Data("{\"session_id\":\"handle\"}\n".utf8)))
+    let watching = MockSettlementProbe()
+    let spawner = MockSpawner(fallback: .init(stdout: Data("{\"session_id\":\"handle\"}\n".utf8)))
     let launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: spawner,

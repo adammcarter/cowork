@@ -11,15 +11,18 @@ import TestSupport
 @Suite("wire.hello.the_first_line_states_the_session")
 struct TheFirstLineStatesTheSessionTests {
   @Test func `every field is the session's own and none comes from this process`() {
-    let stated = StatedProcess(
+    let stated = MockStatedProcess(
       processID: 4242,
       workingDirectory: "/somewhere/else",
       environment: ["COWORK_SESSION": "s_stated", "PATH": "/nowhere"],
       executablePath: "/opt/elsewhere/cowork",
     )
 
-    let hello = Introduction(of: stated, naming: NamedBuilds(["/opt/elsewhere/cowork": "sha-x"]))
-      .hello(recordsPath: "/records", configurationPath: "/config/config.toml")
+    let hello = Introduction(
+      of: stated,
+      naming: MockNamedBuilds(["/opt/elsewhere/cowork": "sha-x"]),
+    )
+    .hello(recordsPath: "/records", configurationPath: "/config/config.toml")
 
     #expect(hello.processID == 4242)
     #expect(hello.workingDirectory == "/somewhere/else")
@@ -33,8 +36,8 @@ struct TheFirstLineStatesTheSessionTests {
   @Test func `what is read back over a real connection is what was said`() async throws {
     let pair = SocketPair()
     let said = Introduction(
-      of: StatedProcess(processID: 77, workingDirectory: "/work/theirs"),
-      naming: NamedBuilds(otherwise: "sha-theirs"),
+      of: MockStatedProcess(processID: 77, workingDirectory: "/work/theirs"),
+      naming: MockNamedBuilds(otherwise: "sha-theirs"),
     ).hello(recordsPath: "/their/records", configurationPath: "/their/config.toml")
     try await pair.theySay(StatedHello.line(said))
 

@@ -50,7 +50,7 @@ private extension ArrivalsMoveOnlyOnTheChannelThatSpokeTests {
     let root: TemporaryRoot
     let record: Record
     let store: FileOutputStore
-    let sink: FakeMonitor
+    let sink: MockMonitor
     let clock: ManualClock
   }
 
@@ -64,7 +64,7 @@ private extension ArrivalsMoveOnlyOnTheChannelThatSpokeTests {
       root: root,
       record: record,
       store: store,
-      sink: FakeMonitor([]),
+      sink: MockMonitor([]),
       clock: ManualClock(),
     )
   }
@@ -108,7 +108,7 @@ private extension ArrivalsMoveOnlyOnTheChannelThatSpokeTests {
       }
   }
 
-  static func events(_ sink: FakeMonitor) async throws -> [JSON] {
+  static func events(_ sink: MockMonitor) async throws -> [JSON] {
     try await sink.lines.map {
       try JSONDecoder().decode(JSON.self, from: Data($0.utf8))
     }

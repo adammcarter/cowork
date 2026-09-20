@@ -23,7 +23,7 @@ struct AdoptedCancelStaysWithTheDaemonTests {
     let stage = try DaemonStage()
     let record = stage.leftRunning(1)
     try await stage.records.create(record)
-    let rig = DaemonRig(stage: stage, identifying: StatedProcessIdentity(nil))
+    let rig = DaemonRig(stage: stage, identifying: MockStatedProcessIdentity(nil))
     let (task, _) = rig.start()
     let session = await rig.attach()
     #expect(await eventually { await session.greeting != nil })

@@ -10,7 +10,7 @@ import TestSupport
 struct SettlementFaultsNeverInventEndingsTests {
   @Test func `a waiter during sealing receives a seal fault rather than an early ending`(
   ) async throws {
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     await store.hold("seal")
@@ -55,7 +55,7 @@ struct SettlementFaultsNeverInventEndingsTests {
   @Test func `a persisted seal fault survives A fresh registry`() async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)
-    let failing = HeldStorage()
+    let failing = MockHeldStorage()
     let id = WaitStage.mint()
     try await records.create(WaitStage.record(id))
     await failing.fail(seal: true)

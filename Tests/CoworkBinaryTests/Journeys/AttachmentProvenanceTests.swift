@@ -26,7 +26,7 @@ struct AttachmentProvenanceTests {
     var row = LaunchStage.minimalRow()
     row.attachment = attachment
     row.credential = CredentialReference(variable: "KEY")
-    let config = ScriptedConfiguration.oneRow(row)
+    let config = MockScriptedConfiguration.oneRow(row)
     let request = LaunchRequest(
       id: DaemonStage.id(91),
       intent: "provenance",

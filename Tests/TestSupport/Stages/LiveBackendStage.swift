@@ -62,7 +62,7 @@ public struct LiveBackendStage: Sendable {
       var invented = LaunchStage.minimalRow()
       invented.executable = executable
       row = invented
-      configuration = ScriptedConfiguration.oneRow(invented, named: backend)
+      configuration = MockScriptedConfiguration.oneRow(invented, named: backend)
     } else {
       guard let declared = loaded.clis[backend] as? CLI else { return nil }
       let image = (declared.executable as NSString).expandingTildeInPath
@@ -77,7 +77,7 @@ public struct LiveBackendStage: Sendable {
         }
       }
       row = declared
-      configuration = ScriptedConfiguration.oneRow(declared, named: backend)
+      configuration = MockScriptedConfiguration.oneRow(declared, named: backend)
     }
     self.backend = backend
     extracts = row.output != .raw
@@ -109,7 +109,7 @@ public struct LiveBackendStage: Sendable {
       credentials: credentials,
       coworkExecutable: PackageRoot.product("cowork") ?? "/unused",
       files: MemoryLaunchFiles(),
-      identifying: StatedProcessIdentity(nil),
+      identifying: MockStatedProcessIdentity(nil),
     )
 
     let handle = try await launcher.launch(

@@ -9,8 +9,8 @@ import TestSupport
 struct LateWaitersWaitForPersistenceTests {
   @Test(arguments: ["end", "seal"])
   func `a waiter arriving during persistence remains suspended`(operation: String) async throws {
-    let store = HeldStorage()
-    let watcher = SettlementProbe()
+    let store = MockHeldStorage()
+    let watcher = MockSettlementProbe()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     await store.hold(operation)

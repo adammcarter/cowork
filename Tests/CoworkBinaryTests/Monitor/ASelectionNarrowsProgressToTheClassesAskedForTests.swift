@@ -55,7 +55,7 @@ private extension ASelectionNarrowsProgressToTheClassesAskedForTests {
     let store = FileOutputStore(root: root.url)
     try await store.create(record.id)
     try await store.append(Data("hello".utf8), to: .stdout, of: record.id)
-    let sink = FakeMonitor([])
+    let sink = MockMonitor([])
     let clock = ManualClock()
     let watching = Task {
       try await RecordMonitor(

@@ -11,7 +11,7 @@ struct TheHeaderIsAClosedSetTests {
   @Test(arguments: [nil, 2.0] as [Double?])
   func `the header names the dispatch, the backend and the bound`(bound: Double?) async throws {
     let record = Self.settled(Self.record(1))
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -29,7 +29,7 @@ struct TheHeaderIsAClosedSetTests {
 
   @Test func `those three keys are the whole header`() async throws {
     let record = Self.settled(Self.record(1))
-    let source = FakeMonitor([[record]])
+    let source = MockMonitor([[record]])
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [record.id.value],
       session: nil,
@@ -47,7 +47,7 @@ struct TheHeaderIsAClosedSetTests {
     let second = Self.record(2)
     let running = [first, second]
     let ended = [Self.settled(first), Self.settled(second)]
-    let source = FakeMonitor([running, running, ended])
+    let source = MockMonitor([running, running, ended])
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [first.id.value],
       session: nil,
@@ -81,7 +81,7 @@ private extension TheHeaderIsAClosedSetTests {
     return settled
   }
 
-  static func events(_ source: FakeMonitor) async throws -> [JSON] {
+  static func events(_ source: MockMonitor) async throws -> [JSON] {
     try await source.lines.map {
       let prefix = "monitor: "
       let text = $0.hasPrefix(prefix) ? String($0.dropFirst(prefix.count)) : $0

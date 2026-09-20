@@ -11,7 +11,7 @@ struct AnUnreachableEndpointNamesTheStopItReachedTests {
   func `no answer is unreachable, with exactly one named stop`(
     stop: EndpointStop,
   ) async throws {
-    let probe = FakeEndpointProbe(fallback: .stopped(stop))
+    let probe = MockEndpointProbe(fallback: .stopped(stop))
     let rows = await BackendFixtures.service(probes: probe).reachability(
       BackendFixtures.endpoints(["p": BackendFixtures.endpoint(host: "one.invalid")]),
       endpoints: ["p"],
@@ -64,8 +64,8 @@ private extension AnUnreachableEndpointNamesTheStopItReachedTests {
     await rows(probedBy: probe(), within: Self.bound)
   }
 
-  func probe(gate: Suspension? = nil) -> FakeEndpointProbe {
-    FakeEndpointProbe(
+  func probe(gate: Suspension? = nil) -> MockEndpointProbe {
+    MockEndpointProbe(
       answers: [
         "answering.invalid": .answered(status: 200),
         "refused.invalid": .stopped(.connectionRefused),
@@ -79,7 +79,7 @@ private extension AnUnreachableEndpointNamesTheStopItReachedTests {
   }
 
   func rows(
-    probedBy probe: FakeEndpointProbe,
+    probedBy probe: MockEndpointProbe,
     within bound: Duration,
   ) async -> [String: EndpointObservation] {
     await BackendFixtures.service(

@@ -76,7 +76,7 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
   ) async throws {
     let stage = try DaemonStage()
     let cancellation = Suspension()
-    let launches = ControlledLaunchers(records: stage.records, cancellation: cancellation)
+    let launches = MockControlledLaunchers(records: stage.records, cancellation: cancellation)
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (running, departed) = rig.start()
     let session = await rig.attach()
@@ -150,7 +150,7 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
 
 private extension AStopEndsEveryWorkerAndOrphansNoneTests {
   static func watching(_ adopter: Adopter) -> any SignalWatching {
-    adopter == .real ? SignalWatcher(watching: SIGTERM) : HandSignals()
+    adopter == .real ? SignalWatcher(watching: SIGTERM) : MockHandSignals()
   }
 
   /// Delivers until the daemon has gone. The real watch is installed by the
@@ -163,7 +163,7 @@ private extension AStopEndsEveryWorkerAndOrphansNoneTests {
     await eventually {
       switch adopter {
       case .real: kill(getpid(), SIGTERM)
-      case .fake: await (watcher as? HandSignals)?.deliverStop()
+      case .fake: await (watcher as? MockHandSignals)?.deliverStop()
       }
       return await departed.hasGone
     }

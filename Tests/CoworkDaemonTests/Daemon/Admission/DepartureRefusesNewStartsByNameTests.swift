@@ -15,7 +15,7 @@ struct DepartureRefusesNewStartsByNameTests {
   func `an existing session receives a named departure refusal`(retiring: Bool) async throws {
     let stage = try DaemonStage()
     let cancel = Suspension()
-    let launches = ControlledLaunchers(records: stage.records, cancellation: cancel)
+    let launches = MockControlledLaunchers(records: stage.records, cancellation: cancel)
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, _) = rig.start()
     let session = await rig.attach()

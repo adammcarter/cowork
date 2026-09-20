@@ -86,10 +86,10 @@ private extension StandingProseCannotForgeTheTranscriptBannerTests {
       row.standingFile = "{workspace}/standing.md"
       row.standingArgs = ["--rules", "{standing_file}"]
       launcher = Launcher(
-        configuration: ScriptedConfiguration.oneRow(row),
+        configuration: MockScriptedConfiguration.oneRow(row),
         records: records,
         output: output,
-        spawner: FakeSpawner(fallback: .init(
+        spawner: MockSpawner(fallback: .init(
           stdout: Data(Self.spoken.utf8),
           stderr: Data(Self.complained.utf8),
           lingers: .seconds(120),

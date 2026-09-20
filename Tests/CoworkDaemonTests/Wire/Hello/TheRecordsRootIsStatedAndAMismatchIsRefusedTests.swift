@@ -93,7 +93,7 @@ private extension TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
 
     func stating(expecting recordsPath: String) -> SessionHello {
       Introduction(
-        of: StatedProcess(
+        of: MockStatedProcess(
           environment: ["COWORK_SESSION": "s_elsewhere"], executablePath: binary,
         ),
       ).hello(recordsPath: recordsPath, configurationPath: root.configuration)

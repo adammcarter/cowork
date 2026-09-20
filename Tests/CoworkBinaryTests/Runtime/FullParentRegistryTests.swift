@@ -11,7 +11,7 @@ import TestSupport
 @Suite("binary.session.full_parent_registry")
 struct FullParentRegistryTests {
   @Test func surfaces() {
-    let daemon = FakeBinaryDaemon()
+    let daemon = MockBinaryDaemon()
     #expect(Set(binaryTools(daemon: daemon, session: "s", worker: nil).map(\.name)).count == 13)
     #expect(Set(binaryTools(daemon: daemon, session: "s", worker: "id").map(\.name))
       == ["tell_parent", "ask_parent", "finish"])

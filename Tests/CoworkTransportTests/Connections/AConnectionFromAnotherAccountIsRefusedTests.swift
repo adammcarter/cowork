@@ -12,9 +12,9 @@ struct AConnectionFromAnotherAccountIsRefusedTests {
   func `peer credentials gate delivery and refusals are counted`(kind: String) async throws {
     let root = try TemporaryRoot()
     let pair = SocketPair()
-    let calls = ScriptedAccept([.accepted(pair.mine), .failed(EBADF)])
+    let calls = MockScriptedAccept([.accepted(pair.mine), .failed(EBADF)])
     let identity =
-      StatedPeerIdentity(kind == "unreadable" ? .failure(POSIXError(.EIO)) :
+      MockStatedPeerIdentity(kind == "unreadable" ? .failure(POSIXError(.EIO)) :
         .success(kind == "ours" ? geteuid() : geteuid() + 1))
     let listener = UnixListener(accepting: calls, identifying: identity)
     try await listener.take(SocketAddress(forConfigurationAt: root.configuration))

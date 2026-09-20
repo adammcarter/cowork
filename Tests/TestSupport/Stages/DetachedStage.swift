@@ -26,7 +26,7 @@ public struct DetachedStage: Sendable {
     row.taskDelivery = .stdinRaw
     row.credential = credential
     launcher = Launcher(
-      configuration: ScriptedConfiguration.oneRow(row),
+      configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
       spawner: ProcessSpawner(),

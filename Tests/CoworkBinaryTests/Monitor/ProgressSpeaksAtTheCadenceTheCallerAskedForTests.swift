@@ -43,7 +43,7 @@ private extension ProgressSpeaksAtTheCadenceTheCallerAskedForTests {
     let record = ToolsRig.record
     try await FileRecordStore(root: root.url).create(record)
     try await FileOutputStore(root: root.url).create(record.id)
-    let sink = FakeMonitor([])
+    let sink = MockMonitor([])
     let clock = ManualClock()
     let watching = Task {
       try await RecordMonitor(

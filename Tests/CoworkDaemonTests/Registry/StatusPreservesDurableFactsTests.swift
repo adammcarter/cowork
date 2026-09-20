@@ -46,7 +46,7 @@ struct StatusPreservesDurableFactsTests {
 
   @Test func `damaged is not absent`() async throws {
     let stage = try DaemonStage()
-    let rig = DaemonRig(stage: stage, records: ReadRefusingRecords(stage.records))
+    let rig = DaemonRig(stage: stage, records: MockReadRefusingRecords(stage.records))
     let (task, _) = rig.start()
     let session = await rig.attach()
     let id = DaemonStage.id(1)

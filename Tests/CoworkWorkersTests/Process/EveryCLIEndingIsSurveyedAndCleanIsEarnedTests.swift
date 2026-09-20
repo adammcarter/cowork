@@ -12,8 +12,8 @@ import TestSupport
 struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
   @Test func `a world holding nothing of this dispatch earns clean from one fresh scan`(
   ) async {
-    let world = StagedProcesses([
-      StagedProcesses.Staged(pid: 900, group: 900),
+    let world = MockStagedProcesses([
+      MockStagedProcesses.Staged(pid: 900, group: 900),
     ])
     #expect(await Self.survey(world) == .clean)
     #expect(world.scans == 1, "clean is earned from a scan that ran")
@@ -22,8 +22,8 @@ struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
 
   @Test func `a helper that left the group is found by its mark, killed, and clean is earned`(
   ) async {
-    let world = StagedProcesses([
-      StagedProcesses.Staged(pid: 4242, group: 4242, mark: .marked(Self.id)),
+    let world = MockStagedProcesses([
+      MockStagedProcesses.Staged(pid: 4242, group: 4242, mark: .marked(Self.id)),
     ])
     #expect(await Self.survey(world) == .clean)
     #expect(world.signalled == [4242])
@@ -31,16 +31,16 @@ struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
   }
 
   @Test func `a descendant still in the group is found without any mark at all`() async {
-    let world = StagedProcesses([
-      StagedProcesses.Staged(pid: 51, group: Self.leader, mark: .unreadable),
+    let world = MockStagedProcesses([
+      MockStagedProcesses.Staged(pid: 51, group: Self.leader, mark: .unreadable),
     ])
     #expect(await Self.survey(world) == .clean)
     #expect(world.signalled == [51])
   }
 
   @Test func `a survivor the kill cannot remove is counted, and never cleared`() async {
-    let world = StagedProcesses([
-      StagedProcesses.Staged(pid: 51, group: Self.leader, killable: false),
+    let world = MockStagedProcesses([
+      MockStagedProcesses.Staged(pid: 51, group: Self.leader, killable: false),
     ])
     #expect(await Self.survey(world) == .survivors(1))
     #expect(world.signalled == [51], "signalled once; re-signalling a SIGKILL buys nothing")
@@ -48,14 +48,14 @@ struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
   }
 
   @Test func `a scan the kernel refuses is a fault, never a clean nobody earned`() async {
-    let world = StagedProcesses(refuseScan: true)
+    let world = MockStagedProcesses(refuseScan: true)
     #expect(await Self.survey(world) == .fault)
   }
 
   @Test func `a process outside every mechanism is neither counted nor signalled`() async {
     for mark in [DispatchMark.marked(Self.other), .unreadable, .unmarked] {
-      let world = StagedProcesses([
-        StagedProcesses.Staged(pid: 700, group: 700, mark: mark),
+      let world = MockStagedProcesses([
+        MockStagedProcesses.Staged(pid: 700, group: 700, mark: mark),
       ])
       #expect(await Self.survey(world) == .clean, "\(mark)")
       #expect(world.signalled.isEmpty, "suspicion is not identification: \(mark)")
@@ -65,21 +65,21 @@ struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
   @Test func `a recycled group number takes the group's authority away`() async {
     // Something else was given the leader's pid after it was reaped, so every
     // process wearing that pgid is a stranger.
-    let world = StagedProcesses([
-      StagedProcesses.Staged(
+    let world = MockStagedProcesses([
+      MockStagedProcesses.Staged(
         pid: Self.leader,
         group: Self.leader,
         started: ProcessStartTime(seconds: 999, microseconds: 9),
       ),
-      StagedProcesses.Staged(pid: 51, group: Self.leader),
+      MockStagedProcesses.Staged(pid: 51, group: Self.leader),
     ])
     #expect(await Self.survey(world) == .clean)
     #expect(world.signalled.isEmpty, "a recycled number is never killed on the strength of it")
   }
 
   @Test func `a group nobody proved is no authority at all`() async {
-    let world = StagedProcesses([
-      StagedProcesses.Staged(pid: 51, group: Self.leader),
+    let world = MockStagedProcesses([
+      MockStagedProcesses.Staged(pid: 51, group: Self.leader),
     ])
     let verdict = await ContainmentSurvey(discovery: world).survey(Self.id, group: nil)
     #expect(verdict == .clean)
@@ -87,8 +87,8 @@ struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
   }
 
   @Test func `an un-reaped corpse is not a survivor`() async {
-    let world = StagedProcesses([
-      StagedProcesses.Staged(pid: Self.leader, group: Self.leader, corpse: true),
+    let world = MockStagedProcesses([
+      MockStagedProcesses.Staged(pid: Self.leader, group: Self.leader, corpse: true),
     ])
     #expect(await Self.survey(world) == .clean)
     #expect(world.signalled.isEmpty, "a corpse is nobody's survivor")
@@ -162,7 +162,7 @@ private extension EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
     return DispatchID(minting: &generator, at: 2)
   }
 
-  static func survey(_ world: StagedProcesses) async -> Containment {
+  static func survey(_ world: MockStagedProcesses) async -> Containment {
     await ContainmentSurvey(discovery: world).survey(
       id,
       group: ProcessGroup(

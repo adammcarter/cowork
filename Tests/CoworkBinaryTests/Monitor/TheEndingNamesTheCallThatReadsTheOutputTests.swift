@@ -13,7 +13,7 @@ struct TheEndingNamesTheCallThatReadsTheOutputTests {
     json: Bool,
     include: String,
   ) async throws {
-    let source = FakeMonitor([[Self.settled]])
+    let source = MockMonitor([[Self.settled]])
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [Self.settled.id.value],
       session: nil,
@@ -37,7 +37,7 @@ struct TheEndingNamesTheCallThatReadsTheOutputTests {
   func `no shell command is minted for a tool this build serves only over MCP`(
     json: Bool,
   ) async throws {
-    let source = FakeMonitor([[Self.settled]])
+    let source = MockMonitor([[Self.settled]])
     _ = try await RecordMonitor(source: source, output: source).run(
       tokens: [Self.settled.id.value],
       session: nil,

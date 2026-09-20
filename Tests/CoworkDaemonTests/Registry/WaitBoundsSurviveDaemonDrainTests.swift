@@ -9,9 +9,9 @@ import TestSupport
 struct WaitBoundsSurviveDaemonDrainTests {
   @Test func `bound during held drain`() async throws {
     let stage = try DaemonStage()
-    let held = HeldStorage()
+    let held = MockHeldStorage()
     let cancellation = Suspension()
-    let launches = ControlledLaunchers(records: held, cancellation: cancellation)
+    let launches = MockControlledLaunchers(records: held, cancellation: cancellation)
     let rig = DaemonRig(stage: stage, records: held, launchers: launches)
     let (task, departed) = rig.start()
     let session = await rig.attach()
@@ -45,12 +45,12 @@ struct WaitBoundsSurviveDaemonDrainTests {
 
   @Test(.soak) func `many connection deadlines`() async throws {
     let stage = try DaemonStage()
-    let held = HeldStorage()
+    let held = MockHeldStorage()
     let cancellation = Suspension()
     let rig = DaemonRig(
       stage: stage,
       records: held,
-      launchers: ControlledLaunchers(records: held, cancellation: cancellation),
+      launchers: MockControlledLaunchers(records: held, cancellation: cancellation),
     )
     let (task, departed) = rig.start()
     let launching = await rig.attach()

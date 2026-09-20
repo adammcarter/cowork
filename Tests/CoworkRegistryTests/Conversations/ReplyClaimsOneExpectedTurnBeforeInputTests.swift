@@ -35,7 +35,7 @@ struct ReplyClaimsOneExpectedTurnBeforeInputTests {
   }
 
   @Test func `persistence failure moves no bytes`() async throws {
-    let records = HeldStorage()
+    let records = MockHeldStorage()
     let id = WaitStage.mint()
     try await records.create(WaitStage.record(id))
     let service = conversations(records: records)

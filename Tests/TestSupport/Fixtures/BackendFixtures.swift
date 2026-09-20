@@ -38,10 +38,10 @@ public enum BackendFixtures {
   }
 
   public static func service(
-    programs: any BackendProgramRunning = FakeBackendProgram(),
-    http: any CatalogueHTTP = FakeCatalogueHTTP(),
-    probes: any EndpointProbing = FakeEndpointProbe(),
-    files: any ProofFiles = FakeProofFiles(),
+    programs: any BackendProgramRunning = MockBackendProgram(),
+    http: any CatalogueHTTP = MockCatalogueHTTP(),
+    probes: any EndpointProbing = MockEndpointProbe(),
+    files: any ProofFiles = MockProofFiles(),
     credentials: any Credentials = EnvironmentCredentials([:]),
     bounds: BackendBounds = BackendBounds(),
   )

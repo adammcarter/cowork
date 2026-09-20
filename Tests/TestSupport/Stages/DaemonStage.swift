@@ -15,17 +15,17 @@ import Foundation
 public struct DaemonStage: Sendable {
   public let daemon: Daemon
   public let journal: DaemonJournal
-  public let lock: StubLock
-  public let detacher: RecordingDetacher
-  public let signals: HandSignals
+  public let lock: MockLock
+  public let detacher: MockRecordingDetacher
+  public let signals: MockHandSignals
   public let acceptor: MemoryAcceptor
   public let clock: ManualClock
-  public let configuration: ScriptedConfiguration
+  public let configuration: MockScriptedConfiguration
   /// The records the daemon writes to, journalled. Read through this.
-  public let records: JournalledRecords
+  public let records: MockJournalledRecords
   public let output: MemoryOutputStore
-  public let spawner: FakeSpawner
-  public let launchers: JournalledLaunchers
+  public let spawner: MockSpawner
+  public let launchers: MockJournalledLaunchers
   /// Where the configuration and the daemon's own files live for this test.
   public let root: TemporaryRoot
   public let configurationPath: String
@@ -37,12 +37,12 @@ public struct DaemonStage: Sendable {
 
   public init(
     at configurationAt: String? = nil,
-    script: FakeSpawner.Script = FakeSpawner.Script(lingers: .seconds(600)),
-    configuration: [ScriptedConfiguration.Says] = [],
-    afterwards: ScriptedConfiguration.Says = .loads(ScriptedConfiguration.oneRow()),
+    script: MockSpawner.Script = MockSpawner.Script(lingers: .seconds(600)),
+    configuration: [MockScriptedConfiguration.Says] = [],
+    afterwards: MockScriptedConfiguration.Says = .loads(MockScriptedConfiguration.oneRow()),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     over memory: MemoryRecordStore = MemoryRecordStore(),
-    detaching: RecordingDetacher? = nil,
+    detaching: MockRecordingDetacher? = nil,
     signals watching: (any SignalWatching)? = nil,
     clocking: (any Clock<Duration>)? = nil,
     wall: (any WallClock)? = nil,
@@ -64,24 +64,24 @@ public struct DaemonStage: Sendable {
     configurationPath = configurationAt
       ?? root.url.appending(path: "config.toml").path(percentEncoded: false)
     journal = DaemonJournal()
-    lock = StubLock(journal: journal)
-    detacher = detaching ?? RecordingDetacher(journal: journal)
-    signals = HandSignals()
+    lock = MockLock(journal: journal)
+    detacher = detaching ?? MockRecordingDetacher(journal: journal)
+    signals = MockHandSignals()
     acceptor = MemoryAcceptor(journal: journal)
     clock = ManualClock()
-    self.configuration = ScriptedConfiguration(
+    self.configuration = MockScriptedConfiguration(
       at: configurationPath, configuration, afterwards: afterwards, journal: journal,
     )
-    records = JournalledRecords(records: memory, journal: journal)
+    records = MockJournalledRecords(records: memory, journal: journal)
     output = MemoryOutputStore(records: memory, ceilings: ceilings)
-    spawner = FakeSpawner(fallback: script)
-    launchers = JournalledLaunchers(
+    spawner = MockSpawner(fallback: script)
+    launchers = MockJournalledLaunchers(
       making: LauncherFactory(
         records: records,
         output: output,
         spawner: spawner,
         coworkExecutable: Self.ownPath,
-        identifying: StatedProcessIdentity(nil),
+        identifying: MockStatedProcessIdentity(nil),
       ),
       journal: journal,
     )

@@ -22,13 +22,13 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
   func `daemon resumes and releases both turns`(_ codex: Bool) async throws {
     let root = try TemporaryRoot()
     let row = ResumeTurnShell.row(root: root.url.path(), codex: codex)
-    let stage = try DaemonStage(afterwards: .loads(ScriptedConfiguration.oneRow(row)))
+    let stage = try DaemonStage(afterwards: .loads(MockScriptedConfiguration.oneRow(row)))
     let rig = DaemonRig(stage: stage, launchers: LauncherFactory(
       records: stage.records,
       output: stage.output,
       spawner: ProcessSpawner(),
       coworkExecutable: "/unused",
-      identifying: StatedProcessIdentity(nil),
+      identifying: MockStatedProcessIdentity(nil),
     ))
     let (task, _) = rig.start()
     let session = await rig.attach()
@@ -56,7 +56,7 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     let id = WaitStage.mint()
     try await records.create(WaitStage.record(id))
     _ = try await records.converse(id, .begin)
-    let questions = HeldQuestions()
+    let questions = MockHeldQuestions()
     let waits = Waits(records: records, questions: questions)
     let pending = Task { await waits.wait(for: id, bound: .seconds(60)) }
     #expect(await eventually { await questions.isHolding })

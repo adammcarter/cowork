@@ -12,7 +12,7 @@ import TestSupport
 struct AdoptedWorkersAreObservedAndStoppedTests {
   @Test func `session cancellation escalates to the inherited process group`() async throws {
     let stage = try DaemonStage()
-    let launches = OrphaningLaunchers(
+    let launches = MockOrphaningLaunchers(
       records: stage.records,
       output: stage.output,
       script: "trap '' TERM; /bin/sleep 600 & echo $!; wait",
@@ -52,7 +52,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
 
   @Test func `a pid already gone at adoption gets an honest ending`() async throws {
     let stage = try DaemonStage()
-    let launches = OrphaningLaunchers(records: stage.records, output: stage.output)
+    let launches = MockOrphaningLaunchers(records: stage.records, output: stage.output)
     let old = DaemonRig(stage: stage, launchers: launches)
     let (one, _) = old.start()
     let session = await old.attach()
@@ -138,9 +138,9 @@ private extension AdoptedWorkersAreObservedAndStoppedTests {
     _ stage: DaemonStage,
     stop: Bool,
     release: URL,
-  ) -> OrphaningLaunchers {
+  ) -> MockOrphaningLaunchers {
     let script = stop ? nil : "while [ ! -f \(shellLiteral(release.path)) ]; do sleep 0.01; done"
-    return OrphaningLaunchers(records: stage.records, output: stage.output, script: script)
+    return MockOrphaningLaunchers(records: stage.records, output: stage.output, script: script)
   }
 
   func expectLiveAdoption(

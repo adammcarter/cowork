@@ -10,7 +10,7 @@ public struct LaunchStage: Sendable {
   public let launcher: Launcher
   public let records: MemoryRecordStore
   public let output: MemoryOutputStore
-  public let spawner: FakeSpawner
+  public let spawner: MockSpawner
   public let files: MemoryLaunchFiles
   public let id: DispatchID
 
@@ -25,7 +25,7 @@ public struct LaunchStage: Sendable {
   ///   - watching: whoever is told when a launch settles.
   public init(
     row: CLI = LaunchStage.minimalRow(),
-    script: FakeSpawner.Script = .init(),
+    script: MockSpawner.Script = .init(),
     servers: [String: any ToolServerDescribing] = [:],
     providers: [String: any ProviderDescribing] = [:],
     shell: [String: String] = [:],
@@ -33,11 +33,11 @@ public struct LaunchStage: Sendable {
     clock: any Clock<Duration> = ContinuousClock(),
     records: MemoryRecordStore = MemoryRecordStore(),
     watching: (any SettlementWatching)? = nil,
-    identifying: any ProcessIdentifying = StatedProcessIdentity(nil),
+    identifying: any ProcessIdentifying = MockStatedProcessIdentity(nil),
   ) {
     self.records = records
     output = MemoryOutputStore(records: records)
-    spawner = FakeSpawner(fallback: script)
+    spawner = MockSpawner(fallback: script)
     files = MemoryLaunchFiles()
     var random = SeededGenerator(seed: 1)
     id = DispatchID(minting: &random, at: 1)

@@ -16,9 +16,9 @@ struct AFileThatWillNotLoadLeavesTheLastGoodStandingTests {
   {
     let stage = try DaemonStage(
       configuration: [
-        .loads(ScriptedConfiguration.oneRow(named: "good")),
+        .loads(MockScriptedConfiguration.oneRow(named: "good")),
         .willNotLoad("line 3: `cli.c.exec` is not a key cowork knows."),
-        .loads(ScriptedConfiguration.oneRow(named: "fixed")),
+        .loads(MockScriptedConfiguration.oneRow(named: "fixed")),
       ],
     )
     let running = stage.start()
@@ -35,7 +35,7 @@ struct AFileThatWillNotLoadLeavesTheLastGoodStandingTests {
 
   @Test func `the daemon goes on serving a file that will not load`() async throws {
     let stage = try DaemonStage(
-      configuration: [.loads(ScriptedConfiguration.oneRow())],
+      configuration: [.loads(MockScriptedConfiguration.oneRow())],
       afterwards: .willNotLoad("line 3: unreadable"),
     )
     let (running, departed) = stage.startWatched()

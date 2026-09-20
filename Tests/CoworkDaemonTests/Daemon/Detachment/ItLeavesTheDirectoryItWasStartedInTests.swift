@@ -26,7 +26,7 @@ struct ItLeavesTheDirectoryItWasStartedInTests {
       try #require(chdir(starting.url.path) == 0)
       let detacher: any Detaching = adopter == "real"
         ? Detacher(leavingFor: destination.url.path)
-        : RecordingDetacher(leavingFor: destination.url.path)
+        : MockRecordingDetacher(leavingFor: destination.url.path)
 
       let arrived = await detacher.leaveStartingDirectory()
 

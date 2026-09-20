@@ -11,7 +11,7 @@ struct QuestionsDuringLookupAreNotLostTests {
     let store = MemoryRecordStore()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
-    let questions = HeldQuestions()
+    let questions = MockHeldQuestions()
     let clock = ManualClock()
     let waits = Waits(records: store, questions: questions, clock: clock)
     let answer = Observed<Waited>()

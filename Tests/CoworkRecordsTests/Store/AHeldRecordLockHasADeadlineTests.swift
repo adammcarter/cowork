@@ -10,7 +10,7 @@ struct AHeldRecordLockHasADeadlineTests {
     let root = try TemporaryRoot()
     let stage = try DaemonStage()
     let records = FileRecordStore(root: root.url, clock: stage.clock)
-    let launches = ControlledLaunchers(records: records)
+    let launches = MockControlledLaunchers(records: records)
     let rig = DaemonRig(stage: stage, records: records, launchers: launches)
     let (task, _) = rig.start()
     let session = await rig.attach()

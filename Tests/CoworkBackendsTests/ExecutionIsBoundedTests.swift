@@ -96,7 +96,7 @@ struct ExecutionIsBoundedTests {
   }
 
   @Test func `fake process stops on overflow`() async {
-    let spawner = FakeSpawner(fallback: .init(stdout: Data("12345".utf8)))
+    let spawner = MockSpawner(fallback: .init(stdout: Data("12345".utf8)))
     await #expect(throws: BackendFailure.responseTooLarge) {
       try await backendProgramRunner(spawner: spawner).run(
         ProcessSpec(
@@ -113,7 +113,7 @@ struct ExecutionIsBoundedTests {
   }
 
   @Test func `cancelled process stops`() async throws {
-    let spawner = FakeSpawner(fallback: .init(lingers: .seconds(30)))
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(30)))
     let task = Task {
       try await backendProgramRunner(spawner: spawner).run(
         ProcessSpec(
@@ -153,7 +153,7 @@ struct ExecutionIsBoundedTests {
   }
 
   @Test func `http deadline and bytes`() async throws {
-    let slow = FakeCatalogueHTTP { _ in
+    let slow = MockCatalogueHTTP { _ in
       try await Task.sleep(for: .seconds(30))
       return CatalogueHTTPReply(status: 200, body: Data())
     }
@@ -164,7 +164,7 @@ struct ExecutionIsBoundedTests {
     )
     #expect(try await service.models(BackendFixtures.provider(), backend: "p").first?
       .fault == .timeout)
-    let large = FakeCatalogueHTTP { _ in CatalogueHTTPReply(
+    let large = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(repeating: 32, count: 5),
     ) }

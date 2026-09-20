@@ -13,7 +13,7 @@ struct AdoptedSettlementIsDurableTests {
   func `an adopted ending or seal failure is a fault for every waiter`(_ seal: Bool) async throws {
     let stage = try DaemonStage()
     let record = stage.leftRunning(1)
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     try await store.create(record)
     await store.fail(ending: !seal, seal: seal)
     let handle: any LaunchHandle = AdoptedLaunch(
@@ -34,13 +34,13 @@ struct AdoptedSettlementIsDurableTests {
   @Test func `an unreadable durable ending cannot be replaced in memory`() async throws {
     let stage = try DaemonStage()
     let record = stage.leftRunning(1)
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     try await store.create(record)
     try await store.end(record.id, with: Ending(state: .cancelled, at: Date()))
     let handle: any LaunchHandle = AdoptedLaunch(
       record: record,
       pid: 999_999,
-      records: ReadRefusingRecords(store),
+      records: MockReadRefusingRecords(store),
       output: store,
       observing: ImmediateObservation(),
     )
@@ -53,7 +53,7 @@ struct AdoptedSettlementIsDurableTests {
   @Test func `an adopted exit keeps a durable earlier ending and seals its output`() async throws {
     let stage = try DaemonStage()
     let record = stage.leftRunning(1)
-    let store = HeldStorage()
+    let store = MockHeldStorage()
     try await store.create(record)
     try await store.append(Data("predecessor output".utf8), to: .stdout, of: record.id)
     let ending = Ending(state: .cancelled, at: Date(), reason: "predecessor stopped")

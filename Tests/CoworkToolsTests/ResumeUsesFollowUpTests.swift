@@ -122,7 +122,7 @@ private extension ResumeUsesFollowUpTests {
     ]
     row.continuationField = "thread_id"
     row.isolation = Isolation(variable: "CODEX_HOME", seed: "")
-    return ScriptedConfiguration.oneRow(row)
+    return MockScriptedConfiguration.oneRow(row)
   }
 }
 

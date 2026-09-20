@@ -13,8 +13,8 @@ import TestSupport
 @Suite("backends.proof.workspaces_are_cleaned")
 struct WorkspacesAreCleanedTests {
   @Test func `failure cleanup`() async throws {
-    let files = FakeProofFiles()
-    let runner = FakeBackendProgram { _ in throw BackendFailure.timeout }
+    let files = MockProofFiles()
+    let runner = MockBackendProgram { _ in throw BackendFailure.timeout }
     let proof = try await BackendFixtures.service(programs: runner, files: files).prove(
       BackendFixtures.config(), backend: "c",
     )
@@ -26,7 +26,7 @@ struct WorkspacesAreCleanedTests {
 
   @Test func `cleanup refusal`() async {
     await #expect(throws: BackendFailure.cleanupFailed) {
-      try await BackendFixtures.service(files: FakeProofFiles(failRemove: true)).prove(
+      try await BackendFixtures.service(files: MockProofFiles(failRemove: true)).prove(
         BackendFixtures.config(), backend: "c",
       )
     }
@@ -47,8 +47,8 @@ struct WorkspacesAreCleanedTests {
   }
 
   @Test(.soak) func `concurrent proofs`() async throws {
-    let files = FakeProofFiles()
-    let runner = FakeBackendProgram { spec in
+    let files = MockProofFiles()
+    let runner = MockBackendProgram { spec in
       await files.write(task: spec.arguments.last ?? "")
       return BackendFixtures.reply("")
     }
@@ -69,10 +69,10 @@ struct WorkspacesAreCleanedTests {
   }
 
   @Test func `workspace refusal`() async throws {
-    let programs = FakeBackendProgram()
+    let programs = MockBackendProgram()
     let proof = try await BackendFixtures.service(
       programs: programs,
-      files: FakeProofFiles(failCreate: true),
+      files: MockProofFiles(failCreate: true),
     ).prove(
       BackendFixtures.config(),
       backend: "c",
@@ -93,8 +93,8 @@ struct WorkspacesAreCleanedTests {
   }
 
   @Test func `cancellation cleans`() async throws {
-    let files = FakeProofFiles()
-    let programs = FakeBackendProgram { _ in
+    let files = MockProofFiles()
+    let programs = MockBackendProgram { _ in
       try await Task.sleep(for: .seconds(30))
       return BackendFixtures.reply("")
     }

@@ -86,7 +86,7 @@ struct ChangedBackendRequiresExactAcknowledgementTests {
         record.id,
         request: stage.request(seed: 2, acknowledgement: other),
         configuration: stage.configuration,
-        fingerprints: StatedBackendFingerprint("new"),
+        fingerprints: MockStatedBackendFingerprint("new"),
       )
     } throws: { Self.refusing(exact, $0) }
   }

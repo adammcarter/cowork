@@ -15,7 +15,7 @@ struct ProcessBirthIdentityGatesAdoptionTests {
       executable: "/bin/sleep", arguments: ["600"], environment: [:],
     ))
     let birth = ProcessStartTime(seconds: 100, microseconds: 1)
-    let identity = StatedProcessIdentity(birth)
+    let identity = MockStatedProcessIdentity(birth)
     var record = stage.leftRunning(1)
     record.pid = process.pid
     record.processStartTime = birth
@@ -47,7 +47,7 @@ struct ProcessBirthIdentityGatesAdoptionTests {
       ? ProcessStartTime(seconds: 100, microseconds: 123_457) : birth
     let observer = RecordingObservation()
     let rig = DaemonRig(
-      stage: stage, identifying: StatedProcessIdentity(current), observing: observer,
+      stage: stage, identifying: MockStatedProcessIdentity(current), observing: observer,
     )
     let (task, _) = rig.start()
     let session = await rig.attach()

@@ -13,9 +13,9 @@ struct ManyLaunchesAtOnceKeepTheirRecordsApartTests {
     let records = MemoryRecordStore()
     let output = MemoryOutputStore(records: records)
     let scripts = (0 ..< 20).map {
-      FakeSpawner.Script(stdout: Data("n=\($0)".utf8), ending: .exited(Int32($0 % 2)))
+      MockSpawner.Script(stdout: Data("n=\($0)".utf8), ending: .exited(Int32($0 % 2)))
     }
-    let spawner = FakeSpawner(scripts: scripts)
+    let spawner = MockSpawner(scripts: scripts)
     let launcher = Launcher(
       configuration: Configuration(
         schemaVersion: 1,

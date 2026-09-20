@@ -102,9 +102,9 @@ struct TheFileIsRereadForEverySessionTests {
   @Test func `an edit between two sessions reaches the second and not the first`() async throws {
     let stage = try DaemonStage(
       configuration: [
-        .loads(ScriptedConfiguration.oneRow(named: "before")),
-        .loads(ScriptedConfiguration.oneRow(named: "before")),
-        .loads(ScriptedConfiguration.oneRow(named: "after")),
+        .loads(MockScriptedConfiguration.oneRow(named: "before")),
+        .loads(MockScriptedConfiguration.oneRow(named: "before")),
+        .loads(MockScriptedConfiguration.oneRow(named: "after")),
       ],
     )
     let running = stage.start()

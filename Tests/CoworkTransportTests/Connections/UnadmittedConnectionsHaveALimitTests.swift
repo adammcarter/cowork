@@ -15,7 +15,7 @@ struct UnadmittedConnectionsHaveALimitTests {
   func `slots survive the acceptor stream handoff`(_ limit: Int) async throws {
     let root = try TemporaryRoot()
     let pair = SocketPair()
-    let calls = ScriptedAccept((0 ... limit).map { _ in .accepted(dup(pair.mine)) })
+    let calls = MockScriptedAccept((0 ... limit).map { _ in .accepted(dup(pair.mine)) })
     let listener = UnixListener(accepting: calls, admissionLimit: limit)
     let acceptor = try SocketAcceptor(
       at: SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()),
@@ -41,7 +41,7 @@ struct UnadmittedConnectionsHaveALimitTests {
     let root = try TemporaryRoot()
     let pair = SocketPair()
     let listener = UnixListener(
-      accepting: ScriptedAccept([
+      accepting: MockScriptedAccept([
         .accepted(dup(pair.mine)),
       ]),
       admissionLimit: 1,
@@ -63,7 +63,7 @@ struct UnadmittedConnectionsHaveALimitTests {
     let root = try TemporaryRoot()
     let pair = SocketPair()
     let listener = UnixListener(
-      accepting: ScriptedAccept([
+      accepting: MockScriptedAccept([
         .accepted(dup(pair.mine)),
       ]),
       admissionLimit: 1,
@@ -83,7 +83,7 @@ struct UnadmittedConnectionsHaveALimitTests {
     let root = try TemporaryRoot()
     let pair = SocketPair()
     let clock = ManualClock()
-    let calls = ScriptedAccept([
+    let calls = MockScriptedAccept([
       .accepted(dup(pair.mine)),
       .failed(EMFILE),
       .accepted(dup(pair.mine)),
@@ -106,7 +106,7 @@ struct UnadmittedConnectionsHaveALimitTests {
   ) async throws {
     let root = try TemporaryRoot()
     let pair = SocketPair()
-    let calls = FloodingAccept(duplicating: pair.mine, count: 1024)
+    let calls = MockFloodingAccept(duplicating: pair.mine, count: 1024)
     let listener = UnixListener(accepting: calls)
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     let stream = await listener.connections()

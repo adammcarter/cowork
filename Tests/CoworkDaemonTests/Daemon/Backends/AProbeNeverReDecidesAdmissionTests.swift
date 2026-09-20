@@ -64,11 +64,11 @@ private extension AProbeNeverReDecidesAdmissionTests {
   struct Twice {
     let first: BackendDescription
     let second: BackendDescription
-    let probe: FakeEndpointProbe
+    let probe: MockEndpointProbe
   }
 
   func twoObservations() async throws -> Twice {
-    let probe = FakeEndpointProbe(answers: ["one.invalid": .answered(status: 200)])
+    let probe = MockEndpointProbe(answers: ["one.invalid": .answered(status: 200)])
     let rig = try await BackendListingRig.open(
       configuration: BackendFixtures
         .endpoints(["p": BackendFixtures.endpoint(host: "one.invalid")]),

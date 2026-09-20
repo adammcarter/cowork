@@ -30,7 +30,7 @@ struct UnsafeLocksAreRefusedByNameTests {
       try Data().write(to: victim)
       try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: victim.path)
     case "parent-mode": #expect(chmod(parent.path, 0o755) == 0)
-    default: inspecting = try ForeignFileStatus(at: parent.path)
+    default: inspecting = try MockForeignFileStatus(at: parent.path)
     }
     let reason = await refusal(kind, root: root, id: id, inspecting: inspecting)
     #expect(reason?.contains(fault.hasPrefix("parent") ? parent.path : path) == true)
@@ -53,7 +53,7 @@ struct UnsafeLocksAreRefusedByNameTests {
   ) async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
-    let reason = await refusal(kind, root: root, id: id, attempting: RefusedLockAttempt(code))
+    let reason = await refusal(kind, root: root, id: id, attempting: MockRefusedLockAttempt(code))
     #expect(reason?.contains("errno \(code)") == true)
     #expect(reason?.contains(".lock") == true)
     #expect(reason?.contains("alreadyServed") == false)

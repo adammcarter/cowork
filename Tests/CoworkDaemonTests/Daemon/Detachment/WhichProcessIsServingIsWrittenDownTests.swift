@@ -84,7 +84,7 @@ struct WhichProcessIsServingIsWrittenDownTests {
 
 private extension WhichProcessIsServingIsWrittenDownTests {
   static func detaching(_ adopter: Adopter) -> any Detaching {
-    adopter == .real ? Detacher() : RecordingDetacher(serving: 31337)
+    adopter == .real ? Detacher() : MockRecordingDetacher(serving: 31337)
   }
 }
 

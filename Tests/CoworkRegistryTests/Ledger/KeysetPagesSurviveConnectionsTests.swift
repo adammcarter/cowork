@@ -69,7 +69,7 @@ struct KeysetPagesSurviveConnectionsTests {
 
   @Test(.soak) func `bounded decodes across many pages`() async throws {
     let root = try TemporaryRoot()
-    let counter = CountingFileStatus()
+    let counter = MockCountingFileStatus()
     let store = FileRecordStore(root: root.url, inspecting: counter)
     for seed in 1 ... 1000 {
       try await store.create(WaitStage.record(WaitStage.mint(seed: UInt64(seed))))

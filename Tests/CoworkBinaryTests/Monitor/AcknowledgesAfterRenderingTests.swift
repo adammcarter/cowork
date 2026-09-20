@@ -24,13 +24,13 @@ private extension AcknowledgesAfterRenderingTests {
     for fails in [false, true] {
       let input = MemoryChannel()
       let output = MemoryChannel(room: .none)
-      let daemon = FakeBinaryDaemon()
+      let daemon = MockBinaryDaemon()
       let server = toolServer(
         input: input,
         output: output,
         daemon: daemon,
         hello: ToolsRig.hello,
-        handlers: [RenderedStatusTool()],
+        handlers: [MockRenderedStatusTool()],
         acknowledgingRenderedMessages: true,
       )
       let task = Task { await server.run() }
