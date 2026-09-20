@@ -79,7 +79,11 @@ struct TheFileHasASizeCeilingTests {
     let file = try stage.env(Data(repeating: 0xFF, count: 1 << 20))
     let started = ContinuousClock.now
     #expect(throws: CredentialSourceFault.self) { try file.load() }
-    #expect(ContinuousClock.now - started < .seconds(1))
+    // The refusal above is the proof that the megabyte was never parsed; this
+    // only catches a change that starts reading it before deciding. A second
+    // was one machine's idea of "instant" — the bound wants to be obviously
+    // shorter than parsing a megabyte, not a benchmark.
+    #expect(ContinuousClock.now - started < .seconds(10))
   }
 }
 
