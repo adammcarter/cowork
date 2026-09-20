@@ -9,9 +9,12 @@ First public release.
 - **MIT licence.**
 - **README** with setup instructions written to be followed by a coding agent:
   build, install, write the configuration, register the MCP server, confirm it.
-- **`examples/`** — one commented configuration template per CLI: `claude`,
-  `codex`, `cursor`, `grok`, `opencode`. Every template is loaded by the real
-  loader in the test suite, so one that would be refused cannot ship.
+- **`templates/`** — a starter `config.toml` that works once its `CHANGE ME`
+  values are filled, plus one commented fragment per CLI (`claude`, `codex`,
+  `cursor`, `grok`, `opencode`), per provider, and per MCP server. Every one is
+  loaded by the real loader in the test suite, so one that would be refused
+  cannot ship, and each opens by saying what it is, when to reach for it and
+  where it goes.
 - **CONTRIBUTING.md**, separating how to run the project from the architecture,
   which stays in AGENTS.md.
 - **`ReplacementGuard`** — a configuration file holding U+FFFD is refused by
