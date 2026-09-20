@@ -41,8 +41,11 @@ struct AnUnreachableEndpointNamesTheStopItReachedTests {
     #expect(await eventually(within: .seconds(30)) { await probe.requests.count == 3 })
     #expect(await probe.mostConcurrent == 3)
     await gate.release()
-    let rows = await reaching.value
-    #expect(rows.count == 3)
+    // Not `rows`: that is the name of the method the task above calls, and a
+    // local of the same name makes it a reference to itself. Swift 6.3 calls
+    // that circular; a newer compiler quietly resolved it the other way.
+    let settled = await reaching.value
+    #expect(settled.count == 3)
   }
 
   @Test func `every fault word is one of the five transport stops`() async throws {
