@@ -19,10 +19,17 @@ struct OneLoopServesEveryDescriptorTests {
     let readiness = Readiness()
     let waiters = [Waiter(), Waiter()]
     let observed = Mutex<[Ready]>([])
-    let tasks = waiters.map { waiter in Task {
-      let ready = await readiness.exit(of: process.pid, as: waiter)
-      observed.withLock { $0.append(ready) }
-    } }
+    // The task needs the pid, not the handle. Capturing the handle made this
+    // a closure the compiler could not prove safe to send — and capturing an
+    // existential to read one Int off it was never the intent.
+    let pid = process.pid
+    var tasks: [Task<Void, Never>] = []
+    for waiter in waiters {
+      tasks.append(Task {
+        let ready = await readiness.exit(of: pid, as: waiter)
+        observed.withLock { $0.append(ready) }
+      })
+    }
     #expect(await eventually { await readiness.waitingCount == 2 })
     await process.stop(gracePeriod: .zero)
     for task in tasks {
@@ -51,10 +58,12 @@ struct OneLoopServesEveryDescriptorTests {
     let readiness = Readiness()
     let waiters = [Waiter(), Waiter()]
     let outcomes = Mutex<[Int: Ready]>([:])
+    let pid = process.pid
     var tasks: [Task<Void, Never>] = []
     for index in 0 ..< 2 {
+      let waiter = waiters[index]
       tasks.append(Task {
-        let result = await readiness.exit(of: process.pid, as: waiters[index])
+        let result = await readiness.exit(of: pid, as: waiter)
         outcomes.withLock { $0[index] = result }
       })
       #expect(await eventually { await readiness.waitingCount == index + 1 })
@@ -76,11 +85,13 @@ struct OneLoopServesEveryDescriptorTests {
     let readiness = Readiness()
     let outcomes = Mutex<[Ready]>([])
     let waiters = [Waiter(), Waiter()]
-    let tasks = waiters.map { waiter in
-      Task {
-        let outcome = await readiness.readable(pair.mine, as: waiter)
+    let descriptor = pair.mine
+    var tasks: [Task<Void, Never>] = []
+    for waiter in waiters {
+      tasks.append(Task {
+        let outcome = await readiness.readable(descriptor, as: waiter)
         outcomes.withLock { $0.append(outcome) }
-      }
+      })
     }
     #expect(await eventually { await readiness.waitingCount == 2 })
     await pair.theySay([1])
