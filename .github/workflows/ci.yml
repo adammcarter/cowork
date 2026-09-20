@@ -52,10 +52,16 @@ jobs:
         run: |
           for log in "${TMPDIR:-/tmp}"/cowork-gate-*/*.log; do
             echo "───────── $(basename "$log") ($(wc -l < "$log") lines)"
-            # The tail, not the whole thing. A failing build's log runs to
-            # hundreds of megabytes of successful compile lines, and streaming
-            # that to the runner's log took longer than the build — two runs
-            # were killed at thirty minutes inside this step. The errors are
-            # at the end.
-            tail -80 "$log"
+            # What went wrong, then the tail for context. Never the whole file:
+            # a failing build's log is hundreds of megabytes of successful
+            # compile lines, and streaming it took longer than the build —
+            # two runs were killed at thirty minutes inside this step.
+            #
+            # Grepped rather than tailed, because a parallel build reports its
+            # error mid-stream and keeps compiling, so the end of the file is
+            # the least interesting part of it.
+            grep -E 'error:|recorded an issue|Expectation failed|Caught error|✘' "$log" \
+              | head -60 || true
+            echo "───────── last 20 lines"
+            tail -20 "$log"
           done
