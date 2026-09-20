@@ -1,0 +1,70 @@
+# Builds the artifact a user downloads, so nobody has to own a Swift toolchain
+# to run cowork. Triggered by a version tag, because `version-matches-tag.sh`
+# only has something to check on a tagged commit.
+#
+# The packaging is not duplicated here. `scripts/install.sh` already knows what
+# a working installation needs — the binary, the Swift runtime dylibs it links
+# against carried beside it, an ad-hoc signature, and a `--version` that
+# answers — so this stages an installation with COWORK_PREFIX and ships that.
+# A second implementation of those rules would drift from the one we test.
+
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Apple silicon. A universal binary would need a second slice and lipo;
+    # add that when somebody actually needs Intel.
+    runs-on: macos-15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pinned tooling
+        # mise.toml pins swiftformat and swiftlint, and the gate runs both with
+        # --strict. An unpinned install disagrees about code nobody touched, so
+        # a runner without these versions is a red gate for no reason.
+        uses: jdx/mise-action@v2
+
+      - name: Gate
+        # Nothing ships that would not have landed. This also runs
+        # version-matches-tag.sh, which is the whole reason the trigger is a
+        # tag: it refuses a tag whose version constant disagrees with it.
+        #
+        # The two use-case checks skip here: they need the `uc` CLI, which is a
+        # plugin this repository does not vendor, and the gate steps over them
+        # when it is absent. They are covered by the gate run before tagging.
+        run: ./scripts/tests/gate.sh
+
+      - name: Stage the installation
+        run: |
+          COWORK_PREFIX="${RUNNER_TEMP}/stage" ./scripts/install.sh
+          "${RUNNER_TEMP}/stage/bin/cowork" --version
+
+      - name: Package
+        id: package
+        run: |
+          version="$("${RUNNER_TEMP}/stage/bin/cowork" --version)"
+          name="cowork-${version}-macos-arm64"
+          # bin/ and skills/ — the archive is a whole installation, so extracting
+          # it straight into a prefix is a valid install on its own.
+          tar -C "${RUNNER_TEMP}/stage" -czf "${name}.tar.gz" bin skills
+          shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.package.outputs.name }}.tar.gz
+            ${{ steps.package.outputs.name }}.tar.gz.sha256
+          fail_on_unmatched_files: true
+          generate_release_notes: true
