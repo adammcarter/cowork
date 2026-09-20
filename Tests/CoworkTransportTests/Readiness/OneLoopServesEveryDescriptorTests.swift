@@ -25,10 +25,14 @@ struct OneLoopServesEveryDescriptorTests {
     let pid = process.pid
     var tasks: [Task<Void, Never>] = []
     for waiter in waiters {
-      tasks.append(Task {
+      // Bound to a local first. In argument position the closure is inferred
+      // as plain `() async -> Void` and refused as a sending value; bound to a
+      // `let`, the same closure is inferred `@Sendable` and accepted.
+      let task = Task {
         let ready = await readiness.exit(of: pid, as: waiter)
         observed.withLock { $0.append(ready) }
-      })
+      }
+      tasks.append(task)
     }
     #expect(await eventually { await readiness.waitingCount == 2 })
     await process.stop(gracePeriod: .zero)
@@ -62,10 +66,11 @@ struct OneLoopServesEveryDescriptorTests {
     var tasks: [Task<Void, Never>] = []
     for index in 0 ..< 2 {
       let waiter = waiters[index]
-      tasks.append(Task {
+      let task = Task {
         let result = await readiness.exit(of: pid, as: waiter)
         outcomes.withLock { $0[index] = result }
-      })
+      }
+      tasks.append(task)
       #expect(await eventually { await readiness.waitingCount == index + 1 })
     }
     tasks[cancelled].cancel()
@@ -88,10 +93,11 @@ struct OneLoopServesEveryDescriptorTests {
     let descriptor = pair.mine
     var tasks: [Task<Void, Never>] = []
     for waiter in waiters {
-      tasks.append(Task {
+      let task = Task {
         let outcome = await readiness.readable(descriptor, as: waiter)
         outcomes.withLock { $0.append(outcome) }
-      })
+      }
+      tasks.append(task)
     }
     #expect(await eventually { await readiness.waitingCount == 2 })
     await pair.theySay([1])
