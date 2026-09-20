@@ -103,17 +103,25 @@ struct ALockFileIsPinnedToATrustedInodeTests {
     // kernel refuses outright never had one to drop.
     #expect(mkfifo(path, 0o600) == 0)
 
-    // Measured over a batch rather than a single open. Suites run in parallel
-    // and other threads open and close files throughout, so one before-and-
-    // after reading is noise; leaking once per refusal would show as sixty-four
-    // and cannot hide in it.
-    let before = Self.openDescriptors()
+    // The detector first, so this cannot pass by being unable to see anything.
+    // A descriptor held open on the path is counted; closing it stops it being.
+    let held = Darwin.open(path, O_RDWR | O_NONBLOCK)
+    #expect(held >= 0)
+    #expect(Self.descriptors(pointingAt: path) == 1, "a held descriptor is visible")
+    close(held)
+    #expect(Self.descriptors(pointingAt: path) == 0, "and a closed one is not")
+
+    // Counted by what the descriptors POINT AT, not how many there are. The
+    // suites run in parallel and other threads open and close files the whole
+    // time, so any before-and-after total is somebody else's noise — a first
+    // attempt at this asserted on the count and failed on a runner with
+    // forty-five unrelated descriptors between the two readings. Nothing but
+    // this test opens this path, so anything still holding it leaked here.
     for _ in 0 ..< 64 {
       _ = try? SecureLockFile(path: path).open()
     }
-    let after = Self.openDescriptors()
 
-    #expect(after - before < 16, "\(after - before) descriptors survived 64 refused opens")
+    #expect(Self.descriptors(pointingAt: path) == 0, "a refused open kept its descriptor")
   }
 }
 
@@ -153,8 +161,30 @@ private extension ALockFileIsPinnedToATrustedInodeTests {
     }
   }
 
-  static func openDescriptors() -> Int {
-    (0 ..< getdtablesize()).count { fcntl($0, F_GETFD) != -1 }
+  /// How many of this process's open descriptors name `path`.
+  ///
+  /// `F_GETPATH` asks the kernel what a descriptor is actually on, so this
+  /// counts only what belongs to the test rather than every file the suites
+  /// running alongside happen to have open.
+  static func descriptors(pointingAt path: String) -> Int {
+    // Both ends resolved. F_GETPATH answers with the real path, and the
+    // temporary directory on macOS is reached through /var, which is a symlink
+    // to /private/var — so the two spellings of one file never compared equal
+    // and the count was always zero.
+    let wanted = Self.resolved(path)
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    return (0 ..< getdtablesize()).count { descriptor in
+      guard fcntl(descriptor, F_GETPATH, &buffer) != -1 else { return false }
+      let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+      return String(decoding: bytes, as: UTF8.self) == wanted
+    }
+  }
+
+  static func resolved(_ path: String) -> String {
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard realpath(path, &buffer) != nil else { return path }
+    let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+    return String(decoding: bytes, as: UTF8.self)
   }
 }
 
