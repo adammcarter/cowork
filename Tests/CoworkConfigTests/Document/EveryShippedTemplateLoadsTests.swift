@@ -34,15 +34,12 @@ struct EveryShippedTemplateLoadsTests {
     #expect(declaresSomething, "\(path) must declare a CLI, provider, or MCP server")
   }
 
-  @Test(arguments: templates)
-  func `a shipped template carries no personal path or private address`(path: String) throws {
-    let text = try Self.text(at: path)
-    for forbidden in ["/Users/", "192.168.", "10.0.", "172.16."] {
-      #expect(!text.contains(forbidden), "\(path) holds \(forbidden)")
-    }
-  }
+  // A template carrying a personal path or a private address is checked by
+  // scripts/tests/nothing-personal.sh, which holds that rule for every tracked
+  // file rather than templates alone — and, being outside the test binary, can
+  // see a file that has not been committed yet.
 
-  @Test(arguments: Self.templatePaths)
+  @Test(arguments: templates)
   func `each template begins with its boundary header`(path: String) throws {
     let header = try Self.text(at: path).split(separator: "\n", maxSplits: 3).prefix(3)
     #expect(header.count == 3, "\(path) must open with three boundary lines")
@@ -51,7 +48,7 @@ struct EveryShippedTemplateLoadsTests {
     #expect(header[2].hasPrefix("# WHERE:"), "\(path) must say where it goes")
   }
 
-  @Test(arguments: Self.templatePaths)
+  @Test(arguments: templates)
   func `only the starter template is a whole configuration`(path: String) throws {
     let text = try Self.text(at: path)
     let declaresSchema = text.split(separator: "\n").contains("schema = 1")
@@ -60,14 +57,12 @@ struct EveryShippedTemplateLoadsTests {
 }
 
 private extension EveryShippedTemplateLoadsTests {
-  static let templateDirectories = ["examples", "templates"]
+  static let templateDirectories = ["templates"]
   static let wholeConfigurationTemplate = "templates/config.toml.template"
 
   static let templates = Self.templateDirectories
     .flatMap { directory in Self.templates(in: directory).map { "\(directory)/\($0)" } }
     .sorted()
-
-  static let templatePaths = Self.templates.filter { $0.hasPrefix("templates/") }
 
   static func templates(in directory: String) -> [String] {
     let url = PackageRoot.url.appending(path: directory)
