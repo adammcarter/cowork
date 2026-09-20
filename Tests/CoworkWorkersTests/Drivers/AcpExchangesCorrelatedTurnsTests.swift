@@ -80,7 +80,7 @@ struct AcpExchangesCorrelatedTurnsTests {
   }
 
   @Test func `real acp negotiates and completes two prompts`() async throws {
-    let rig = try DriverWorkerRig(row: row())
+    let rig = try DriverWorkerRig(row: row(), clock: ManualClock())
     let handle = try await rig.launch()
     let input = try #require(handle as? any ConversationInput)
     #expect(await rig.awaiting())
@@ -112,7 +112,7 @@ struct AcpExchangesCorrelatedTurnsTests {
     "oversized",
   ])
   func `protocol faults fail`(_ fault: String) async throws {
-    let rig = try DriverWorkerRig(row: row(fault: fault))
+    let rig = try DriverWorkerRig(row: row(fault: fault), clock: ManualClock())
     let handle = try await rig.launch()
     #expect(try await handle.settled().state == .failed)
   }

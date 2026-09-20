@@ -16,7 +16,7 @@ struct AHandedInDescriptorIsNotClosedTests {
     await channel.letGo()
 
     #expect(
-      await !pair.sawTheirEnd(gone: pair.theirs, within: 0.2),
+      await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)),
       "it was never the transport's to close",
     )
   }
@@ -38,7 +38,7 @@ struct AHandedInDescriptorIsNotClosedTests {
     await DescriptorChannel(descriptor: pair.mine).letGo()
     await DescriptorChannel(descriptor: pair.mine).letGo()
 
-    #expect(await !pair.sawTheirEnd(gone: pair.theirs, within: 0.2))
+    #expect(await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)))
   }
 
   @Test func `letting go without ever reading or writing changes nothing`() async {
@@ -46,7 +46,7 @@ struct AHandedInDescriptorIsNotClosedTests {
 
     await DescriptorChannel(descriptor: pair.mine).letGo()
 
-    #expect(await !pair.sawTheirEnd(gone: pair.theirs, within: 0.2))
+    #expect(await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)))
   }
 
   @Test func `ownership is stated when the wire is made, not guessed from use`() async {
@@ -58,7 +58,7 @@ struct AHandedInDescriptorIsNotClosedTests {
     await DescriptorChannel(descriptor: borrowed.mine, owning: false).letGo()
 
     #expect(await owned.sawTheirEnd(gone: owned.theirs))
-    #expect(await !borrowed.sawTheirEnd(gone: borrowed.theirs, within: 0.2))
+    #expect(await !borrowed.sawTheirEnd(gone: borrowed.theirs, within: .milliseconds(200)))
   }
 }
 

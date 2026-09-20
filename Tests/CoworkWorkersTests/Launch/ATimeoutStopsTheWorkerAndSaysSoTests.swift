@@ -9,12 +9,15 @@ import TestSupport
 struct ATimeoutStopsTheWorkerAndSaysSoTests {
   @Test func `past the bound the worker is stopped and the ending is timed out, naming the bound`(
   ) async throws {
+    let timeoutSeconds = 1
     var row = LaunchStage.minimalRow()
-    row.timeoutSeconds = 1
+    row.timeoutSeconds = timeoutSeconds
     let stage = LaunchStage(row: row, script: .init(lingers: .seconds(60)))
     let started = ContinuousClock.now
     let ending = try await (stage.launch()).settled()
-    #expect(ContinuousClock.now - started < .seconds(5))
+    let elapsed = ContinuousClock.now - started
+    #expect(elapsed >= .seconds(timeoutSeconds))
+    #expect(elapsed < .seconds(timeoutSeconds) + .default)
     #expect(ending.state == .timedOut)
     #expect(ending.reason?.contains("1") == true)
     #expect(await stage.spawner.handles.first?.stopped == true)

@@ -67,7 +67,7 @@ struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
 
     #expect(await channel.readerHasStopped)
     #expect(
-      await !pair.sawTheirEnd(gone: pair.theirs, within: 0.2),
+      await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)),
       "and the caller's descriptor is still open",
     )
   }
