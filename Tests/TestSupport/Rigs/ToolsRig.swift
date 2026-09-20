@@ -62,7 +62,7 @@ public struct ToolsRig: Sendable {
 
   public func response(
     id: JSON,
-    within bound: Duration = .seconds(5),
+    within bound: Duration = .default,
   ) async -> JSON {
     _ = await eventually(within: bound) {
       messages.contains { $0["id"] == id && $0["method"] == nil }
@@ -73,7 +73,7 @@ public struct ToolsRig: Sendable {
   public func request(
     _ method: String,
     params: JSON = [:],
-    within bound: Duration = .seconds(5),
+    within bound: Duration = .default,
   ) async -> JSON {
     let id = JSON.string(UUID().uuidString)
     await send(["jsonrpc": "2.0", "id": id, "method": .string(method), "params": params])
@@ -92,7 +92,7 @@ public struct ToolsRig: Sendable {
     _ tool: String,
     arguments: JSON = [:],
     meta: JSON = [:],
-    within bound: Duration = .seconds(5),
+    within bound: Duration = .default,
   ) async -> JSON {
     await request(
       "tools/call",
