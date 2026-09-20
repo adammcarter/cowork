@@ -35,13 +35,20 @@ jobs:
         uses: jdx/mise-action@v2
 
       - name: Toolchain
-        # Printed every run, not just failing ones: when a build behaves
-        # differently here than on a laptop, this is the first question and the
-        # answer is never in the failure.
+        # The runner defaults to Xcode 16.4, which is Swift 6.1.2, and this
+        # package declares swift-tools-version 6.2 — so the default toolchain
+        # cannot read the manifest and the build fails before it starts. Xcode
+        # 26 is installed on the image, just not selected.
+        #
+        # Newest 26 present rather than a pinned version: the images add and
+        # drop point releases, and pinning one means a green pipeline breaks on
+        # somebody else's schedule.
         run: |
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
+          [ -n "$xcode" ] || { echo "no Xcode 26 on this runner"; exit 1; }
+          sudo xcode-select -s "$xcode"
           swift --version
           xcodebuild -version
-          ls -d /Applications/Xcode*.app
 
       - name: Gate
         # Nothing ships that would not have landed. This also runs
