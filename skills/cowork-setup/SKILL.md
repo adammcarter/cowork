@@ -1,0 +1,167 @@
+---
+name: cowork-setup
+description: Install and configure cowork from nothing, up to the first working dispatch. Use when cowork is not installed, the MCP tools are missing, a backend is refused, or a credential is not being found.
+---
+
+# Setting cowork up
+
+Cowork lets one AI agent hand work to another — a separate model, running in
+its own process, that reports back. This skill gets it working. Once a first
+dispatch succeeds, stop here and use the **cowork-dispatch** skill instead.
+
+Work through these in order. Each step has a check; do not go on until it passes.
+
+## 1. Install the binary
+
+Download the release for your machine. You do not need a Swift toolchain, and
+you should not build from source to use cowork.
+
+```bash
+mkdir -p ~/.cowork
+curl -fsSL -o /tmp/cowork.tar.gz \
+  https://github.com/adammcarter/cowork/releases/latest/download/cowork-<version>-macos-arm64.tar.gz
+tar -xzf /tmp/cowork.tar.gz -C ~/.cowork
+xattr -dr com.apple.quarantine ~/.cowork/bin
+```
+
+The release page lists the exact filename and a `.sha256` beside it. The
+archive contains `bin/cowork` and the Swift runtime libraries it needs, which
+must stay in the same directory as the binary.
+
+**Check:** `~/.cowork/bin/cowork --version` prints a version.
+
+**If macOS refuses to run it**, the quarantine attribute is still set —
+that is what the `xattr` line above removes. Run it against `~/.cowork/bin`,
+not just the binary, since the libraries carry it too.
+
+### Building from source instead
+
+Only when working ON cowork, or on a platform with no published build:
+
+```bash
+git clone https://github.com/adammcarter/cowork.git && cd cowork
+./scripts/install.sh
+```
+
+That script does what the release archive does — carries the runtime
+libraries, signs the copy, verifies the version, and keeps any previous binary
+beside the new one rather than overwriting it. Do not hand-copy a binary out
+of `.build`; it will not find its libraries.
+
+**If the build fails** inside a sandboxed agent with `sandbox-exec:
+sandbox_apply: Operation not permitted`, that is SwiftPM nesting its own
+sandbox inside yours; add `--disable-sandbox`. It is not a permission you
+lack, it is a flag you need.
+
+## 2. Write the configuration
+
+Copy `templates/config.toml.template` to `~/.cowork/config.toml` and fill in
+every `CHANGE ME` value. It works as it stands once they are filled — nothing
+in it needs uncommenting.
+
+You need ONE backend to start. Pick a CLI the user already has installed, and
+find its real path with `command -v <name>`. For a second backend later, the
+per-tool fragments are `templates/<name>.toml.template`.
+
+**Check:** `~/.cowork/bin/cowork --version` still works, and nothing complains
+about the configuration.
+
+**If a backend is refused**, read the refusal rather than guessing: it names
+the field it objected to. The usual cause is `executable` pointing at a path
+that does not exist, because the template's `/path/to/<tool>` was left in.
+
+## 3. Credentials, if your backend needs a key
+
+Never put a key in `config.toml` — a literal secret there is refused. Name the
+variable instead:
+
+```toml
+credential = "env:YOUR_PROVIDER_API_KEY"
+```
+
+Put the value in a `.env` file **beside the configuration**, at `~/.cowork/.env`:
+
+```bash
+echo 'YOUR_PROVIDER_API_KEY=...' >> ~/.cowork/.env
+chmod 600 ~/.cowork/.env
+```
+
+**The `chmod` is not optional.** Cowork reads that file only when it is owned
+by you, is a real file rather than a symlink, and is mode `0400` or `0600`
+exactly. `0700` is refused on purpose: an executable secrets file is a mistake.
+
+**When the mode is wrong, the key simply reads as absent.** Nothing else looks
+broken. This is the commonest setup mistake and the hardest one to see, so
+check the mode first whenever a credential is "missing".
+
+Two more rules that catch people:
+
+- The format is `NAME=value`, one per line. Blank lines and `#` comments are
+  skipped, and a leading `export ` is allowed.
+- **One malformed line voids the whole file** — including the lines above it.
+  If nothing resolves, look for a stray line rather than a wrong key.
+
+This file beats the shell environment deliberately, so that whichever terminal
+started cowork never decides which key works.
+
+## 4. Register the MCP server
+
+Cowork reaches your agent as an MCP server over stdio. Every host registers
+one its own way, but they all need the same two facts:
+
+- **command:** `~/.cowork/bin/cowork`
+- **arguments:** none
+
+Register it however your host does. Some examples:
+
+```bash
+# Claude Code
+claude mcp add cowork ~/.cowork/bin/cowork
+
+# A host that reads a JSON config file wants an entry like:
+#   "cowork": { "command": "/Users/you/.cowork/bin/cowork" }
+# Use the absolute path; ~ is not expanded in most of these files.
+```
+
+**Check:** your host lists cowork among its MCP servers, as connected.
+
+**If the tools do not appear**, that is expected until you restart — see step 5.
+If they are still missing after a restart, the server registered but never
+connected; reconnect it the way your host does, and confirm a cowork tool is
+loadable before going on. A server that registered but never connected looks
+exactly like one that is working.
+
+## 5. Prove it
+
+Restart the agent's session and enable cowork under its MCP servers. A server
+registered while a session is already running does not appear in that session;
+it is picked up when the session next starts.
+
+Then ask cowork what it can see:
+
+- `backend_list` — the backends your configuration declares, and whether each
+  one is available. A backend listed but unavailable is usually a bad
+  `executable` path.
+- `backend_models` — the models a backend offers.
+
+Then send one small real dispatch and wait for it. Something with an obvious
+right answer, so you can tell success from plausible nonsense.
+
+**Check:** the dispatch reaches `succeeded` and produced what you asked for.
+
+That is setup finished. From here, use the **cowork-dispatch** skill.
+
+## When it still does not work
+
+| symptom | cause to check first |
+|---|---|
+| tools missing after a restart | registered but never connected — reconnect |
+| backend listed but unavailable | `executable` path wrong; `command -v <tool>` |
+| credential "not found" | `.env` mode is not 0600; then a malformed line |
+| dispatch refused immediately | read the refusal text; it names the field |
+| macOS refuses to run the binary | quarantine — `xattr -dr com.apple.quarantine ~/.cowork/bin` |
+| binary cannot find its libraries | it was copied out of `.build` alone; use the archive or `install.sh` |
+| build fails under an agent | add `--disable-sandbox` |
+
+Report what failed and what you read. Do not widen permissions or edit the
+machine's configuration to get past a refusal.

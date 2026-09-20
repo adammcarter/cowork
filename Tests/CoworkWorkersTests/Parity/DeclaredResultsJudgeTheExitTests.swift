@@ -125,11 +125,9 @@ struct DeclaredResultsJudgeTheExitTests {
         .exited(0),
       ],
     )
-    #expect(try await stage.run().state == .succeeded)
-    #expect(await stage.output.read(
-      .stdout,
-      of: stage.id,
-    ).bytes == Data("failed".utf8))
+    let ending = try await stage.run()
+    #expect(ending.state == .succeeded)
+    #expect(ending.answer == "failed")
   }
 }
 

@@ -24,12 +24,10 @@ struct SessionReaderObservesDurableCompletionTests {
 
 private extension SessionReaderObservesDurableCompletionTests {
   func prove(count: Int, damaged: Bool = false) async throws {
-    let executable = [
-      ".build/out/Products/Debug/RegistryProbe",
-      ".build/debug/RegistryProbe",
-    ]
-    .first { FileManager.default.isExecutableFile(atPath: $0) }
-    let binary = try #require(executable, "A real session-process probe must be built")
+    let binary = try #require(
+      PackageRoot.product("RegistryProbe"),
+      "A real session-process probe must be built",
+    )
     let stage = try DaemonStage()
     let root = stage.root.url.appending(path: "records")
     let records = FileRecordStore(root: root)

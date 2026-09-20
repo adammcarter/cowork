@@ -13,7 +13,14 @@ import TestSupport
 @Suite("daemon.detachment.the_starting_terminal_takes_nothing_with_it")
 struct TheStartingTerminalTakesNothingWithItTests {
   @Test func `setsid refusal is a startup failure before admission`() async throws {
-    try #require(getpgrp() == getpid(), "this runner already leads its process group")
+    // setsid(2) refuses a process that already leads its process group, and
+    // that refusal is what this test needs. Establish it rather than requiring
+    // the runner to have supplied it: `swift test` starts a group leader, Xcode
+    // and CI start a child of one.
+    if getpgrp() != getpid() {
+      _ = setpgid(0, 0)
+    }
+    try #require(getpgrp() == getpid(), "this process must lead its group for setsid to refuse")
     try #require(getsid(0) != getpid(), "a process group leader is not a session leader")
     let stage = try DaemonStage()
     let rig = DaemonRig(

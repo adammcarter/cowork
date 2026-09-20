@@ -26,15 +26,24 @@ enum StatusAnswer {
       // the result and, separately, whether to go hunting for a leak.
       "containment": .string(record.containment.description),
     ]
-    // One vocabulary across both read surfaces. `status` serves what the row
-    // asked cowork to keep — the transcript, or the answer an extractor pulled
-    // out of it — and says which, always, so its absence is never the claim.
-    // An explicitly detached worker writes kernel streams cowork redacts at
-    // seal and never extracts from (decision 10), so its answer is the
-    // transcript whatever the row's rule says.
-    let detached = record.launchFacts?.workers == "detached"
-    let extractor = detached ? nil : record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
-    fields["served"] = .string(extractor == nil ? "transcript" : "extracted")
+    // One vocabulary across both read surfaces. What is KEPT is the transcript
+    // on every path now — what the worker wrote, as it wrote it — so `served`
+    // says so on every path. It used to depend on how the worker was attached,
+    // which made one row describe itself two ways depending on how it happened
+    // to be launched.
+    //
+    // `extractor` is narrower: it names a rule that RAN. An explicitly
+    // detached worker writes kernel streams cowork never reads through a
+    // parser (decision 10), so nothing extracted its answer whatever its row
+    // declared, and naming a rule there would credit an extraction that never
+    // happened. Provenance, not attachment, is the test — an attachment that
+    // merely resolved to detached is read through the parser like any other.
+    let kernelWritten = record.launchFacts?.workers == "detached"
+      && record.launchFacts?.attachmentProvenance == .explicit
+    let extractor = kernelWritten
+      ? nil
+      : record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
+    fields["served"] = .string("transcript")
     fields["extractor"] = extractor.map(JSON.string) ?? .null
     if let pid = record.pid {
       fields["pid"] = .integer(Int64(pid))
@@ -53,6 +62,12 @@ enum StatusAnswer {
       if let reason = ending.reason {
         fields["reason"] = .string(reason)
       }
+      // What the extractor made of the transcript, when the row declared one.
+      // Held to the same budget as the task, and for the same reason: it is a
+      // worker's own words, of no fixed length, and one row in a page must not
+      // be able to spend the whole page's ceiling. A caller that wants every
+      // byte reads the transcript through `dispatch_output`.
+      fields.merge(answerFields(ending.answer, preview: preview)) { _, new in new }
     }
     if let fault = record.settlementFault {
       fields["settlement-fault"] = .string(fault)
@@ -64,6 +79,33 @@ enum StatusAnswer {
     let projected = StatusProjection.fields(record, fullTask: fullTask, preview: preview)
     fields.merge(projected) { _, new in new }
     return fields
+  }
+
+  /// The extracted answer, rendered under the same budget the task is held to.
+  ///
+  /// Always present as a key, `null` when the row named no extractor or its
+  /// stream yielded nothing — an absent key would leave a caller unable to tell
+  /// "no answer" from "this build does not report one".
+  private static func answerFields(_ answer: String?, preview: Bool) -> [String: JSON] {
+    guard let answer else {
+      return [
+        "answer-display": .null,
+        "answer-bytes": .null,
+        "answer-truncated": .bool(false),
+        "answer-bound-by": "unavailable",
+      ]
+    }
+    let rendered = RenderedField(
+      answer,
+      characters: StatusProjection.taskCharacters,
+      within: preview ? StatusProjection.taskPreviewBytes : StatusProjection.taskHeadBytes,
+    )
+    return [
+      "answer-display": rendered.display,
+      "answer-bytes": .integer(Int64(rendered.rawBytes)),
+      "answer-truncated": .bool(rendered.truncated),
+      "answer-bound-by": .string(rendered.boundBy.rawValue),
+    ]
   }
 
   static func conversation(_ view: ConversationView, active: Bool) -> JSON {

@@ -29,18 +29,15 @@ struct ProcessPerTurnResumesTheHandleTests {
     let service = conversations(records: rig.records)
     await service.attach(input, to: rig.id)
     #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    // Every output rule keeps the same transcript — the worker's own bytes.
+    // The rule decides what the answer is, and a relaunched process appends to
+    // the transcript the turn before it left behind.
     let first = await rig.output.read(.stdout, of: rig.id).bytes
-    if mode != .raw {
-      #expect(first == Data("READY".utf8))
-    } else {
-      #expect(String(decoding: first, as: UTF8.self).contains("READY"))
-    }
+    #expect(String(decoding: first, as: UTF8.self).contains("READY"))
     _ = try await service.perform(.reply(expected: 1, text: "next"), for: rig.id)
     #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
-    let expected = mode == .raw
-      ? first + Data(String(decoding: first, as: UTF8.self)
-        .replacingOccurrences(of: "READY", with: "APPLE").utf8)
-      : Data("READY\nAPPLE".utf8)
+    let expected = first + Data(String(decoding: first, as: UTF8.self)
+      .replacingOccurrences(of: "READY", with: "APPLE").utf8)
     #expect(await rig.output.read(.stdout, of: rig.id).bytes == expected)
     _ = try await service.perform(.finish(expected: 2), for: rig.id)
     #expect(try await handle.settled().state == .succeeded)

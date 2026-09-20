@@ -8,7 +8,7 @@ metadata:
   lifecycle: active
 use_cases:
   - id: tools.status.each_surface_says_which_answer_it_serves
-    title: "status and output state which answer they are serving, naming the extractor when one replaced the transcript"
+    title: "status and output state which answer they are serving, and name the extractor that produced the answer"
     lifecycle: active
     value_tier: critical
     journey_role: edge
@@ -34,9 +34,9 @@ use_cases:
           - "Settle a dispatch on a row with an extractor and read both surfaces."
     observable_outcomes:
       - "Both surfaces state which answer they are serving, in the same key and the same vocabulary."
-      - "output always describes itself as the transcript, because no extractor reaches the sealed capture."
-      - "status describes itself as an extracted answer and names the extractor, exactly when one replaced the transcript."
-      - "The two words are equal precisely when the two surfaces served the same bytes."
+      - "Both describe themselves as the transcript, because the transcript is what is kept on every path: an extractor decides what the answer IS, and never replaces the bytes it was read from."
+      - "The two words are always equal, because the two surfaces always serve the same bytes. They used to differ by how a worker happened to be attached, which made the same row describe itself two ways."
+      - "status names the extractor whenever the row declared one, so a caller can tell how the answer was chosen without being told the bytes were replaced."
       - "The word is recorded at admission, so a configuration changed afterwards never redescribes a past dispatch."
     host_applicability:
       - host_surface: claude.cli

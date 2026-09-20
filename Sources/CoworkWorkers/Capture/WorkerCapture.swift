@@ -12,10 +12,7 @@ struct WorkerCapture: Sendable {
   private var stdout: any Redacting
   private var stderr: any Redacting
   private let initialParser: (any StreamParsing)?
-  private var fallback = Data()
   private var rawRedactor: any Redacting
-  private var emittedAnswer = false
-  private var publishedAnswer = false
   private var parser: (any StreamParsing)?
   private var finished = false
 
@@ -73,6 +70,7 @@ struct WorkerCapture: Sendable {
     return value
   }
 
+  //: @use-case:workers.capture.the_transcript_is_written_as_the_worker_writes_it#code
   mutating func consume(
     _ data: Data,
     stream: WorkerStream,
@@ -83,69 +81,48 @@ struct WorkerCapture: Sendable {
       if mode == .raw {
         return stdout.consume(data)
       }
-      retainFallback(rawRedactor.consume(data))
-      return Data()
+      // The transcript is what the worker wrote, as it writes it, whatever the
+      // row's output rule says. The rule decides what the ANSWER is — the
+      // parser above is still pulling it out — not whether anyone may watch
+      // the work happen. Holding these bytes back until the answer existed
+      // meant a monitor saw nothing for the whole of a long run, and a
+      // dispatch that ended without a parseable answer left almost nothing
+      // behind at all.
+      return rawRedactor.consume(data)
     case .stderr:
       return stderr.consume(data)
     }
+    //: @use-case:end workers.capture.the_transcript_is_written_as_the_worker_writes_it#code
   }
 
-  /// A retained process keeps redactor state across turns; a boundary never exposes
-  /// a secret prefix or discards bytes buffered behind it.
-  mutating func turnOutput() -> Data {
-    guard mode != .raw, !emittedAnswer, let answer = result?.answer else { return Data() }
-    emittedAnswer = true
-    return publish(answer)
-  }
-
-  /// Relaunch resets parsers and redactors but keeps the transcript boundary.
+  /// A relaunched process starts from fresh parsers and redactors.
+  ///
+  /// There used to be a boundary to preserve across this: the answer published
+  /// at the last turn decided whether the next one needed a separator in front
+  /// of it. The transcript is the worker's own bytes now, so a relaunch simply
+  /// carries on appending to what the previous process left.
   mutating func beginProcess(using fresh: WorkerCapture) {
-    let published = publishedAnswer
     self = fresh
-    publishedAnswer = published
-  }
-
-  private mutating func publish(_ answer: String) -> Data {
-    let separator = publishedAnswer ? "\n" : ""
-    publishedAnswer = true
-    return stdout.consume(Data((separator + answer).utf8))
   }
 
   mutating func beginTurn() {
     declaration = nil
-    fallback.removeAll(keepingCapacity: true)
     parser = initialParser
-    emittedAnswer = false
   }
 
   mutating func finish() -> [WorkerStream: Data] {
     guard !finished else { return [:] }
     finished = true
     parser?.finish()
-    retainFallback(rawRedactor.finish())
-    var out = Data()
-    if mode != .raw, !emittedAnswer, needsFallback {
-      out = fallback
-    } else if mode != .raw, !emittedAnswer,
-              let answer = requiresDeclaration ? declaration?.answer : parser?.answer
-    {
-      // JSON escapes may hide exact bytes on the wire; redact the decoded answer too.
-      out = publish(answer)
-    }
+    // Whatever the redactor was holding back — a partial secret prefix waiting
+    // to see whether the next bytes completed it — belongs in the transcript
+    // now that there are no next bytes. The stream itself was already written
+    // as it arrived, so nothing is published a second time here: the answer
+    // the parser extracted is in those bytes, and appending it again would
+    // put it in the transcript twice.
+    var out = mode == .raw ? Data() : rawRedactor.finish()
     out.append(stdout.finish())
     return [.stdout: out, .stderr: stderr.finish()]
-  }
-
-  private var needsFallback: Bool {
-    if requiresDeclaration {
-      return declaration == nil
-    }
-    return parser?
-      .answer == nil || (parser?.diagnostics.contains { $0.contains("oversized") } ?? false)
-  }
-
-  private mutating func retainFallback(_ bytes: Data) {
-    fallback.append(bytes.prefix(max(0, 65536 - fallback.count)))
   }
 
   func judge(_ ending: Ending) -> Ending {
@@ -177,6 +154,24 @@ struct WorkerCapture: Sendable {
       at: ending.at,
       exitStatus: ending.exitStatus,
       reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "),
+      answer: extractedAnswer,
     )
+  }
+
+  /// The answer an extractor found, redacted, for the record to keep.
+  ///
+  /// Nothing on a raw row: the transcript is the answer there, and copying it
+  /// into the record would store the same bytes twice. Redacted on its way
+  /// out because a JSON escape can hide a credential the raw stream showed
+  /// plainly, and this string is published beside the state.
+  private var extractedAnswer: String? {
+    guard mode != .raw else { return nil }
+    guard let answer = requiresDeclaration ? declaration?.answer : parser?.answer else {
+      return nil
+    }
+    var redactor = credentialRedactor(secrets: secrets)
+    var bytes = redactor.consume(Data(answer.utf8))
+    bytes.append(redactor.finish())
+    return String(decoding: bytes, as: UTF8.self)
   }
 }

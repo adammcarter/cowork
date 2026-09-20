@@ -17,12 +17,18 @@ struct EachSurfaceSaysWhichAnswerItServesTests {
     #expect(surfaces.status["served"] == surfaces.output["served"])
   }
 
-  @Test func `an extractor is named by status and never by output`() async throws {
+  /// An extractor says how the answer was chosen, not that the bytes were
+  /// swapped for it. Both surfaces serve the transcript either way, so the two
+  /// words agree — they used to differ, which read as though one surface were
+  /// showing something the other was hiding.
+  @Test func `an extractor is named by status without either surface changing what it serves`()
+    async throws
+  {
     let surfaces = try await read(outputRule: "stream_json_result")
-    #expect(surfaces.status["served"] == "extracted")
     #expect(surfaces.status["extractor"] == "stream_json_result")
+    #expect(surfaces.status["served"] == "transcript")
     #expect(surfaces.output["served"] == "transcript")
-    #expect(surfaces.status["served"] != surfaces.output["served"])
+    #expect(surfaces.status["served"] == surfaces.output["served"])
   }
 
   @Test func `a record with no extractor evidence never claims an extraction`() async throws {

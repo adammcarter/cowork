@@ -13,22 +13,32 @@ struct RetainedOutputEndsTheTurnTests {
     let end = Data("{\"type\":\"turn.completed\"}\n".utf8)
     for split in 0 ... end.count {
       var capture = WorkerCapture(mode: .streamJSONResult, sessionProtocol: .streamJSON)
-      _ = capture.consume(Data(message.utf8), stream: .stdout)
+      var transcript = Data()
+
+      // An agent_message alone does not end the turn, and its bytes are in the
+      // transcript the moment they arrive rather than waiting for one to.
+      transcript.append(capture.consume(Data(message.utf8), stream: .stdout))
       #expect(capture.boundaries == 0)
-      #expect(capture.turnOutput().isEmpty)
-      _ = capture.consume(end.prefix(split), stream: .stdout)
-      _ = capture.consume(end.dropFirst(split), stream: .stdout)
+      #expect(transcript == Data(message.utf8))
+
+      // turn.completed ends it, however the frame is split across reads.
+      transcript.append(capture.consume(end.prefix(split), stream: .stdout))
+      transcript.append(capture.consume(end.dropFirst(split), stream: .stdout))
       #expect(capture.boundaries == 1)
-      #expect(capture.turnOutput() == Data("雪".utf8))
-      _ = capture.consume(
-        Data(message.replacingOccurrences(of: "雪", with: "late").utf8),
-        stream: .stdout,
-      )
+      #expect(transcript == Data(message.utf8) + end)
+
+      let late = Data(message.replacingOccurrences(of: "雪", with: "late").utf8)
+      transcript.append(capture.consume(late, stream: .stdout))
       #expect(capture.finish()[.stdout]?.isEmpty == true)
+      #expect(transcript == Data(message.utf8) + end + late)
+
       capture.beginTurn()
       #expect(capture.boundaries == 0)
-      _ = capture.consume(end, stream: .stdout)
-      #expect(capture.turnOutput() == Data([10]))
+      // A fresh turn counts its own boundary and adds nothing of its own to
+      // the transcript beyond the bytes that crossed it.
+      let next = capture.consume(end, stream: .stdout)
+      #expect(next == end)
+      #expect(capture.boundaries == 1)
     }
   }
 
@@ -74,7 +84,10 @@ struct RetainedOutputEndsTheTurnTests {
     _ = try await rig.records.converse(rig.id, .finish(expected: 2))
     await input.closeInput()
     #expect(try await handle.settled().state == .succeeded)
-    #expect(await rig.output.read(.stdout, of: rig.id).bytes == Data("answer\nanswer".utf8))
+    // Two turns of the worker's own frames, in the order it printed them. The
+    // shell splits the argument on "' '", and printf ends each with a newline.
+    let printed = frames.replacingOccurrences(of: "' '", with: "\n") + "\n"
+    #expect(await rig.output.read(.stdout, of: rig.id).bytes == Data((printed + printed).utf8))
   }
 
   @Test(arguments: [SessionProtocol.streamJSON, .mcp, .acp])

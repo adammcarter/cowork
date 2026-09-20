@@ -19,9 +19,6 @@ extension Run {
   func reachedTurnBoundary() async {
     guard driver != nil, !awaitingTurn, stopping == nil else { return }
     awaitingTurn = true
-    if driver?.processPerTurn == false {
-      await append(capture.turnOutput(), to: .stdout)
-    }
     await saveContinuation()
     if continuationFault != nil || outputFault != nil {
       stopAfterBoundaryFailure()

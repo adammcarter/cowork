@@ -202,8 +202,15 @@ private extension AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     } else {
       Issue.record("Awaiting turn did not answer immediately")
     }
-    #expect(await stage.output.read(.stdout, of: id).bytes
-      == Data((turn == 1 ? "READY" : "READY\nAPPLE").utf8))
+    // The transcript is the worker's own bytes, so each turn's answer is in
+    // there inside the frame that carried it, not on its own.
+    let transcript = await String(
+      decoding: stage.output.read(.stdout, of: id).bytes, as: UTF8.self,
+    )
+    #expect(transcript.contains("READY"))
+    #expect(transcript.contains("APPLE") == (turn == 2))
+    // What it used to be: the extracted answers alone, joined by a newline.
+    #expect(transcript != (turn == 1 ? "READY" : "READY\nAPPLE"))
     await session.ask(.conversation(
       request: "advance-\(turn)",
       id: id,

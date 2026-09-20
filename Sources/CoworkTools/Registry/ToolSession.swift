@@ -29,7 +29,7 @@ struct ToolSession: SessionHosting {
   }
 
   var serverInfo: JSON {
-    ["name": "cowork", "version": "0.2.0"]
+    ["name": "cowork", "version": .string(CoworkVersion.current)]
   }
 
   var logger: String {

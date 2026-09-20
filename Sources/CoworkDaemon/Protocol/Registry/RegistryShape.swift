@@ -3,6 +3,25 @@ import Foundation
 
 /// Validate restrictions before Codable can ignore an unexpected key.
 enum RegistryShape {
+  /// Every field `LedgerFilter` carries, and nothing else.
+  ///
+  /// This list stood apart from the struct and fell behind it: `task` and
+  /// `workspace` were fields a caller could set, that `dispatch_list`
+  /// advertised in its schema and `LedgerFilter.membership` matched on, and a
+  /// request naming either was refused here before it was ever decoded — with
+  /// a message about the line being unreadable, which is not what was wrong
+  /// with it. Adding a field to the filter means adding it here, and the suite
+  /// holds the two together so the next one cannot arrive quietly.
+  static let filterFields: Set<String> = [
+    "id",
+    "state",
+    "backend",
+    "session",
+    "tag",
+    "task",
+    "workspace",
+  ]
+
   static func prepare(_ data: Data) throws -> Data {
     guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
           object.count == 1,
@@ -20,13 +39,7 @@ enum RegistryShape {
         fields["filter"] = [String: Any]()
       }
       guard let filter = fields["filter"] as? [String: Any],
-            Set(filter.keys).isSubset(of: [
-              "id",
-              "state",
-              "backend",
-              "session",
-              "tag",
-            ])
+            Set(filter.keys).isSubset(of: Self.filterFields)
       else {
         throw CocoaError(.coderReadCorrupt)
       }

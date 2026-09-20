@@ -8,26 +8,31 @@ import TestSupport
 
 @Suite("workers.parity.configured_output_is_extracted")
 struct ConfiguredOutputIsExtractedTests {
+  /// Each turn's frames reach the transcript as the turn writes them, and the
+  /// answer the parser took out of them is not written again on top.
   @Test(arguments: [
     "",
     "雪",
     "line\n",
   ])
-  func `capture separates answers only between turns`(_ answer: String) throws {
+  func `a turn's own bytes are the transcript, and the answer is not repeated`(
+    _ answer: String,
+  ) throws {
     var capture = WorkerCapture(mode: .streamJSONResult, sessionProtocol: .streamJSON)
     var transcript = Data()
-    for turn in 1 ... 3 {
+    var frames = Data()
+    for _ in 1 ... 3 {
       let frame = try JSONSerialization.data(withJSONObject: [
         "type": "result",
         "subtype": "success",
         "is_error": false,
         "result": answer,
       ]) + Data([10])
-      _ = capture.consume(frame, stream: .stdout)
-      transcript.append(capture.turnOutput())
-      #expect(capture.turnOutput().isEmpty)
-      #expect(transcript ==
-        Data(Array(repeating: answer, count: turn).joined(separator: "\n").utf8))
+      frames.append(frame)
+
+      transcript.append(capture.consume(frame, stream: .stdout))
+      #expect(transcript == frames)
+
       capture.beginTurn()
     }
   }
@@ -66,9 +71,12 @@ struct ConfiguredOutputIsExtractedTests {
     row.output = backend == "opencode" ? .raw : .streamJSONResult
     row.continuationField = field
     let stage = try ParityStage(row: row, events: [.output(.stdout, bytes), .exited(0)])
-    #expect(try await stage.run().state == .succeeded)
-    #expect(await stage.output.read(.stdout, of: stage.id)
-      .bytes == (backend == "opencode" ? bytes : Data("Answer 雪".utf8)))
+    let ending = try await stage.run()
+    #expect(ending.state == .succeeded)
+    // Every backend's transcript is its own bytes. Only the answer differs:
+    // opencode declares none for cowork to extract, so its row is raw.
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == bytes)
+    #expect(ending.answer == (backend == "opencode" ? nil : "Answer 雪"))
     #expect(await stage.records.read(stage.id)?.continuation == backend + "-thread")
   }
 
@@ -123,7 +131,10 @@ struct ConfiguredOutputIsExtractedTests {
     let ending = try await stage.run()
     #expect(ending.state == .succeeded)
     #expect(ending.reason == nil)
-    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data("PONG".utf8))
+    // The answer is picked out of the transcript; the transcript still holds
+    // every frame it was picked out of.
+    #expect(ending.answer == "PONG")
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(text.utf8))
     #expect(await stage.records.read(stage.id)?.continuation ==
       "01a0850f-f3d5-7ce1-bc21-d000b870ebbc")
   }
@@ -131,18 +142,21 @@ struct ConfiguredOutputIsExtractedTests {
   @Test func `codex failed turn extracts the error`() async throws {
     var row = LaunchStage.minimalRow()
     row.output = .streamJSONResult
+    let frame = #"{"type":"turn.failed","error":{"message":"rate limited"}}"#
     let stage = try ParityStage(row: row, events: [
-      .output(.stdout, Data(
-        #"{"type":"turn.failed","error":{"message":"rate limited"}}"#.utf8,
-      )),
+      .output(.stdout, Data(frame.utf8)),
       .exited(0),
     ])
-    #expect(try await stage.run().state == .succeeded)
-    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data("rate limited".utf8))
+    let ending = try await stage.run()
+    #expect(ending.state == .succeeded)
+    #expect(ending.answer == "rate limited")
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(frame.utf8))
   }
 
   @Test(arguments: [OutputMode.streamJSONResult, .jsonField])
-  func `answer replaces protocol frames`(mode: OutputMode) async throws {
+  func `the answer is taken from the protocol frames, not put in place of them`(
+    mode: OutputMode,
+  ) async throws {
     var row = LaunchStage.minimalRow()
     row.output = mode
     let frame = #"{"type":"result","is_error":false,"subtype":"success","result":"hello\n世界"}"#
@@ -156,11 +170,12 @@ struct ConfiguredOutputIsExtractedTests {
         ), .exited(0),
       ],
     )
-    _ = try await stage.run()
+    let ending = try await stage.run()
+    #expect(ending.answer == "hello\n世界")
     #expect(await stage.output.read(
       .stdout,
       of: stage.id,
-    ).bytes == Data("hello\n世界".utf8))
+    ).bytes == Data(text.utf8))
     #expect(await stage.output.read(
       .stderr,
       of: stage.id,
@@ -190,7 +205,9 @@ struct ConfiguredOutputIsExtractedTests {
     #expect(ending.reason?.contains("absent") == true)
   }
 
-  @Test func `oversized frame selects bounded fallback even with a result`() async throws {
+  @Test func `an oversized frame is named, and the transcript keeps every byte of it`()
+    async throws
+  {
     var row = LaunchStage.minimalRow()
     row.output = .streamJSONResult
     let text = String(repeating: "x", count: 70000) + "\n"
@@ -200,11 +217,11 @@ struct ConfiguredOutputIsExtractedTests {
       .exited(0),
     ])
     let ending = try await stage.run()
-    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(
-      repeating: 120,
-      count: 65536,
-    ))
+    // The parser refuses the oversized frame and says so. The transcript is
+    // not the parser's opinion of the stream, so it keeps what arrived —
+    // there is no truncated fallback to fall back TO any more.
     #expect(ending.reason?.contains("oversized") == true)
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(text.utf8))
   }
 
   @Test func `last verified error result supplies errors`() async throws {
@@ -217,11 +234,9 @@ struct ConfiguredOutputIsExtractedTests {
       row: row,
       events: [.output(.stdout, Data(text.utf8)), .exited(0)],
     )
-    _ = try await stage.run()
-    #expect(await stage.output.read(
-      .stdout,
-      of: stage.id,
-    ).bytes == Data("one\ntwo".utf8))
+    let ending = try await stage.run()
+    #expect(ending.answer == "one\ntwo")
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data(text.utf8))
   }
 
   @Test func `decoded escaped credential is redacted`() async throws {
@@ -242,12 +257,56 @@ struct ConfiguredOutputIsExtractedTests {
       ],
       shell: ["WORKER_KEY": "credential-abcdefghijklmnop"],
     )
+    let ending = try await stage.run()
+    // The answer is decoded before it is redacted, so an escape cannot carry a
+    // credential past the redactor into the field a caller reads.
+    #expect(ending.answer == "[cowork-redacted-credential]")
+
+    let transcript = await String(
+      decoding: stage.output.read(.stdout, of: stage.id).bytes, as: UTF8.self,
+    )
+    // Pinned because it is true, not because it is wanted. Redaction is a
+    // literal byte comparison, and `a` is not the bytes of `a`, so a
+    // credential a worker chose to escape survives in the transcript. A
+    // kernel-written transcript has always had this, redacted at seal on the
+    // same comparison; what changed is that every path keeps a transcript now,
+    // so every path carries it. Decoding arbitrary worker output to hunt for
+    // escaped secrets is the fix, and it is not a release-day change.
+    let escaped = try "credential-" + String(#require(UnicodeScalar(92))) + "u0061bcdefghijklmnop"
+    #expect(transcript.contains(escaped))
+    // The plain spelling is still caught, so the redactor is working on the
+    // bytes it can actually see.
+    #expect(!transcript.contains("credential-abcdefghijklmnop"))
+  }
+
+  /// The redactor's own guarantee, unescaped: what it can match, it replaces,
+  /// wherever in the stream it falls and however the reads are split.
+  @Test(arguments: [0, 7, 26, 40])
+  func `a plain credential is redacted wherever it is split`(split: Int) async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = .streamJSONResult
+    row.credential = CredentialReference(variable: "WORKER_KEY")
+    let secret = "credential-abcdefghijklmnop"
+    let text = #"{"type":"result","is_error":false,"subtype":"success","result":"# + "\"" + secret
+      + "\"}"
+    let bytes = Data(text.utf8)
+    let stage = try ParityStage(
+      row: row,
+      events: [
+        .output(.stdout, bytes.prefix(split)),
+        .output(.stdout, bytes.dropFirst(split)),
+        .exited(0),
+      ],
+      shell: ["WORKER_KEY": secret],
+    )
+
     _ = try await stage.run()
-    #expect(await stage.output.read(
-      .stdout,
-      of: stage.id,
-    ).bytes
-      == Data("[cowork-redacted-credential]".utf8))
+
+    let transcript = await String(
+      decoding: stage.output.read(.stdout, of: stage.id).bytes, as: UTF8.self,
+    )
+    #expect(!transcript.contains(secret), "split at \(split)")
+    #expect(transcript.contains("[cowork-redacted-credential]"), "split at \(split)")
   }
 
   @Test(arguments: [OutputMode.streamJSONResult, .jsonField])

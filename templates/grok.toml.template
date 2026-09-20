@@ -1,0 +1,47 @@
+# WHAT: one [cli.grok] block for a self-contained Grok backend.
+# WHEN: adding Grok as a backend.
+# WHERE: paste this block into ~/.cowork/config.toml.
+
+# Grok supplies its own model access; it does not need a [provider.*] block.
+
+[cli.grok]
+# CHANGE ME: replace this with the absolute result of: command -v grok
+executable = "/path/to/grok"
+
+# Grok's headless Messages-compatible stream lets cowork read the final result.
+# Disabling auto-update keeps a worker's stdout deterministic.
+args = [
+  "-p", "{task}",
+  "--output-format", "streaming-messages-json",
+  "--no-auto-update",
+]
+
+approval = "auto"
+task_delivery = "argv"
+workspace_args = ["--cwd", "{workspace}"]
+output = "stream_json_result"
+verdict = "declared_result"
+
+continuation_field = "session_id"
+resume_args = ["-r", "{resume}"]
+model_args = ["-m", "{model}"]
+effort_args = ["--reasoning-effort", "{effort}"]
+
+# Grok consumes a TOML MCP file that cowork writes in the provisioned workspace;
+# it is an alternative to command-line MCP flags, not an extra setting.
+mcp_file = ".grok/config.toml"
+mcp_file_format = "mcp_servers_toml"
+
+  # Discover the installed model catalogue with: grok models
+  [cli.grok.models]
+  source = "command_output"
+  args = ["models"]
+
+  # Keep MCP servers inherited by the host out of this worker. Cowork supplies
+  # only servers named for the dispatch through the generated file above.
+  [cli.grok.env]
+  GROK_CLAUDE_MCPS_ENABLED = "false"
+
+  [cli.grok.session]
+  protocol = "stream_json"
+  driver = "resume-per-turn"

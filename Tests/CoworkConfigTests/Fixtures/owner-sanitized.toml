@@ -9,14 +9,14 @@ base_url   = "https://integrate.api.nvidia.com"
 credential = "env:NVIDIA_API_KEY"
 
 
-[provider.omlx]
+[provider.local]
 kind       = "openai_compatible"
-base_url   = "http://192.168.64.1:8062"
-credential = "env:OMLX_API_KEY"
-[provider.qwen]
-kind       = "openai_compatible"
-base_url   = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode"
-credential = "env:ALIBABA_TOKEN_PLAN_API_KEY"
+base_url   = "http://127.0.0.1:8062"
+credential = "env:LOCAL_API_KEY"
+[provider.native]
+kind       = "anthropic"
+base_url   = "https://api.anthropic.com"
+credential = "env:NATIVE_API_KEY"
 
 [cli.claude]
 approval = "auto"
@@ -112,35 +112,34 @@ resume_args        = ["--session", "{resume}"]
 continuation_field = "sessionID"
 output             = "raw"
 verdict            = "exit_code"
-providers          = ["nvidia", "omlx"]
+providers          = ["nvidia", "local"]
 
   [cli.opencode.models]
   source = "command_output"
   args   = ["models"]
 
-[mcp.oracle]
+[mcp.notes]
 command = "/opt/homebrew/bin/node"
-args    = ["/opt/homebrew/bin/oracle"]
+args    = ["/opt/notes-server/index.js"]
 
-  [mcp.oracle.env]
-  ORACLE_AGENT      = "{model}"
-  ORACLE_TRUST_MODE = "unsigned-dev"
-  ORACLE_SCOPE      = "default"
-
-
-[mcp.xcode]
-command = "/Users/fixture/.local/bin/xcode-mcp-bridge"
+  [mcp.notes.env]
+  NOTES_AGENT = "{model}"
+  NOTES_SCOPE = "default"
 
 
-[mcp.asset]
-command = "/Users/fixture/.local/bin/pokemon-asset-tools"
+[mcp.search]
+command = "/usr/local/bin/search-server"
+
+
+[mcp.fixtures]
+command = "/usr/local/bin/fixture-server"
 args    = ["--stdio"]
 
 
-[mcp.albus]
-command = "/Users/fixture/.local/bin/albus-mcp"
+[mcp.diagrams]
+command = "/usr/local/bin/diagram-server"
 
 
-[mcp.use-cases]
+[mcp.spec-tools]
 command = "/opt/homebrew/bin/node"
-args    = ["/Users/fixture/.claude/plugins/cache/use-cases/use-cases/0.6.0/packages/mcp/dist/index.js"]
+args    = ["/opt/spec-tools/dist/index.js"]

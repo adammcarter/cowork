@@ -1,0 +1,42 @@
+# WHAT: one MCP server declaration and backend handoff shapes.
+# WHEN: giving workers tools.
+# WHERE: paste the declaration into config and one matching handoff into a CLI block.
+
+# A declared server reaches a worker only when that dispatch names it.
+
+[mcp.example]
+# CHANGE ME: replace command and args with the server's documented stdio launch.
+# command must be a program path; ask its installation with: command -v <tool>
+command = "/path/to/your-mcp-server"
+args = ["--stdio"]
+
+# Keep secrets out of this file. Add only non-secret environment settings when
+# the server needs them; cowork refuses secret-shaped literal values.
+# [mcp.example.env]
+# EXAMPLE_MODE = "readonly"
+
+# Add ONE matching handoff shape to the CLI recipe you use. Do not copy all of
+# them: each backend consumes a different representation.
+#
+# Claude receives a generated config file plus one allow-list entry per server:
+# mcp_args = ["--mcp-config", "{mcp_config}"]
+# mcp_server_args = ["--allowed-tools", "mcp__{mcp_name}"]
+#
+# Codex receives a -c TOML override per server and environment entry:
+# mcp_server_args = [
+#   "-c", "mcp_servers.{mcp_name}.command={mcp_command}",
+#   "-c", "mcp_servers.{mcp_name}.args={mcp_arguments}",
+# ]
+# mcp_env_args = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_value}"]
+#
+# Cursor receives generated JSON in its provisioned workspace:
+# mcp_file = ".cursor/mcp.json"
+# mcp_file_format = "mcp_servers_json"
+#
+# Grok receives generated TOML in its provisioned workspace:
+# mcp_file = ".grok/config.toml"
+# mcp_file_format = "mcp_servers_toml"
+#
+# OpenCode is different: this Cowork adapter does not inject [mcp.*] into its
+# CLI launch. Configure OpenCode's own MCP configuration instead, for example:
+# opencode mcp add example -- /path/to/your-mcp-server --stdio

@@ -39,19 +39,33 @@ struct StatusReportsDurableAndConversationFactsTests {
     await rig.close()
   }
 
-  @Test func `an explicitly detached record serves its transcript whatever the row's rule`() async {
-    var record = ToolsRig.record
-    record.outputRule = "stream_json_result"
-    record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "detached")
+  /// What is KEPT is the transcript however the worker was attached, so both
+  /// say so. What RAN is narrower: an explicitly detached worker's kernel
+  /// streams are never read through a parser, so no rule extracted its answer
+  /// and none is named. An attachment that merely resolved to detached is
+  /// parsed like any other, so its rule is named.
+  @Test func `a record serves its transcript however it was attached`() async {
     let rig = ToolsRig()
-    await rig.daemon.setResult(.status(record))
-    let result = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
-    #expect(result["result"]["structuredContent"]["served"] == "transcript")
-    #expect(result["result"]["structuredContent"]["extractor"] == .null)
-    record.launchFacts = LaunchFacts(backendFingerprint: "f", workers: "attached")
-    await rig.daemon.setResult(.status(record))
-    let attached = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
-    #expect(attached["result"]["structuredContent"]["served"] == "extracted")
+    for (workers, provenance, extractor) in [
+      ("detached", AttachmentProvenance.explicit, JSON.null),
+      ("detached", .resolvedDefault, .string("stream_json_result")),
+      ("attached", .explicit, .string("stream_json_result")),
+      ("attached", .resolvedDefault, .string("stream_json_result")),
+    ] {
+      var record = ToolsRig.record
+      record.outputRule = "stream_json_result"
+      record.launchFacts = LaunchFacts(
+        backendFingerprint: "f",
+        workers: workers,
+        attachmentProvenance: provenance,
+      )
+      await rig.daemon.setResult(.status(record))
+      let result = await rig.call("dispatch_status", arguments: ["id": .string(record.id.value)])
+      let content = result["result"]["structuredContent"]
+      let where_ = "\(workers)/\(provenance)"
+      #expect(content["served"] == "transcript", "\(where_)")
+      #expect(content["extractor"] == extractor, "\(where_)")
+    }
     await rig.close()
   }
 

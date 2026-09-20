@@ -1,0 +1,34 @@
+# WHAT: one [cli.opencode] block for OpenCode, a model harness.
+# WHEN: adding a harness that drives models it does not supply.
+# WHERE: paste this block into ~/.cowork/config.toml.
+
+# A harness reaches an endpoint only through the two paired halves in provider.toml.template.
+
+[cli.opencode]
+# CHANGE ME: replace this with the absolute result of: command -v opencode
+executable = "/path/to/opencode"
+
+# run --format json is the non-interactive OpenCode interface cowork can read.
+args = ["run", "--format", "json", "{task}"]
+
+approval = "auto"
+task_delivery = "argv"
+workspace_args = ["--dir", "{workspace}"]
+output = "raw"
+verdict = "exit_code"
+
+continuation_field = "sessionID"
+resume_args = ["--session", "{resume}"]
+model_args = ["-m", "{model}"]
+effort_args = ["--variant", "{effort}"]
+
+# To use a Cowork endpoint, paste both paired halves from provider.toml.template.
+
+  # Discover installed provider/model IDs with: opencode models
+  [cli.opencode.models]
+  source = "command_output"
+  args = ["models"]
+
+  [cli.opencode.session]
+  protocol = "stream_json"
+  driver = "resume-per-turn"

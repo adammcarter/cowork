@@ -44,7 +44,7 @@ struct PathsUrlsAndCredentialsHaveAGrammarTests {
     )])
   }
 
-  @Test(arguments: ["http://192.168.64.1:8062", "https://api.example.com", "https://x/base"])
+  @Test(arguments: ["http://127.0.0.1:8062", "https://api.example.com", "https://x/base"])
   func `an http or https url is accepted`(text: String) {
     #expect(refusals(single(["origin": .string(text)])).isEmpty)
   }

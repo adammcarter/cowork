@@ -8,12 +8,31 @@ public struct Ending: Equatable, Sendable, Codable {
   public let exitStatus: Int32?
   /// One line in the worker's or cowork's words about why.
   public let reason: String?
+  /// What an extractor made of the transcript, when the row declared one.
+  ///
+  /// The transcript is what the worker wrote, and it is written as the worker
+  /// writes it so anyone may watch the work happen. That leaves the answer
+  /// somewhere: a caller that asked for `stream_json_result` wants the result,
+  /// not several thousand frames with the result inside one of them. It is
+  /// kept here, beside the state it justifies, rather than written over the
+  /// bytes it was read from.
+  ///
+  /// Absent on a raw row, where the transcript already is the answer, and on a
+  /// row whose stream never yielded one.
+  public let answer: String?
 
-  public init(state: DispatchState, at: Date, exitStatus: Int32? = nil, reason: String? = nil) {
+  public init(
+    state: DispatchState,
+    at: Date,
+    exitStatus: Int32? = nil,
+    reason: String? = nil,
+    answer: String? = nil,
+  ) {
     precondition(state.isEnding, "an ending must be an ending state")
     self.state = state
     self.at = at
     self.exitStatus = exitStatus
     self.reason = reason
+    self.answer = answer
   }
 }

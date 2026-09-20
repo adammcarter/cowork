@@ -44,5 +44,15 @@ if ! rg -q 'Test run with' "$log"; then
   rm -f "$log"
   exit 3
 fi
+# A suite whose every case was skipped reports a passing run, because nothing
+# in it failed. Nothing in it ran either, and a row is not proven by a verifier
+# that declined to check it: an opt-in suite left off would otherwise count
+# toward the matrix exactly as a suite that really ran.
+if rg -q '􀙟|skipped:' "$log" && ! rg -q '􁁛  Test "' "$log"; then
+  echo "run.sh: every case for $slug was skipped — nothing was proved" >&2
+  rg -o 'skipped: .*' "$log" | head -1 >&2
+  rm -f "$log"
+  exit 3
+fi
 rm -f "$log"
 exit "$status"

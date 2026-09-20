@@ -39,7 +39,9 @@ struct AnExitEndsTheProcessGroupTests {
     }
     let child = try #require(Int32(String(decoding: bytes, as: UTF8.self)
         .trimmingCharacters(in: .whitespacesAndNewlines)))
-    #expect(ContinuousClock.now - started < .seconds(1))
+    // The descendant holds a 60 second sleep. Any bound well under that proves
+    // settlement did not wait for it; a tight one only proves the box was idle.
+    #expect(ContinuousClock.now - started < .seconds(10))
     #expect(ending == .exited(status))
     #expect(
       await eventually { kill(child, 0) != 0 },

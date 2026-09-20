@@ -102,8 +102,11 @@ struct DescendantPipesHaveADrainBoundTests {
       await observed.put(events)
     }
     #expect(
-      await eventually(within: .seconds(1)) { await observed.value != nil },
-      "exit must settle within the 250 ms drain allowance plus scheduler headroom",
+      // The descendant holds a 60 second sleep, so any bound well under that
+      // proves the drain did not wait for it. A bound near the 250 ms
+      // allowance measures the machine's load instead.
+      await eventually(within: .seconds(10)) { await observed.value != nil },
+      "exit must settle on the drain allowance rather than waiting for the descendant",
     )
     _ = kill(-process.pid, SIGKILL)
     await consuming.value
