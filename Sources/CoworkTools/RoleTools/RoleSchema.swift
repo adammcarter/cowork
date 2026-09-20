@@ -22,6 +22,13 @@ enum RoleSchema {
     // but not its picture. It is its own set in a client's list, and the family
     // the drawing came with has to be replaced rather than inherited.
     schema["icons"] = [ToolFamily.role.icon.entry]
+    // The title comes with the same inheritance and is just as wrong: every
+    // role would read as "Send work to a worker" in a client's list, and they
+    // would all collide with each other. A role already carries the words
+    // whoever wrote the template chose for it.
+    var annotations = schema["annotations"]?.object ?? [:]
+    annotations["title"] = .string(role.description)
+    schema["annotations"] = .object(annotations)
     schema["description"] = .string(ToolDescription.make(
       role.description + provenance(role)
         + " Returns cowork-next/2 dispatch status including id, next-for and next.",

@@ -21,12 +21,13 @@ package enum ReadSchema {
         "additionalProperties": false,
       ],
       "outputSchema": name == "dispatch_status" ? StatusContract.schema : ["type": "object"],
-      "annotations": [
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-      ],
+      "annotations": annotations(
+        name: name,
+        // A role tool has no entry of its own; it keeps the family's shape.
+        default: ToolBehaviour(
+          readOnly: true, destructive: false, idempotent: true, openWorld: false,
+        ),
+      ),
     ]
   }
 }

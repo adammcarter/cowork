@@ -41,6 +41,21 @@ public enum JSON: Sendable, Equatable, Codable {
     }
   }
 
+  // swiftlint:disable discouraged_optional_boolean
+  /// The Bool, or nil when this is not one. Absence and `false` are different
+  /// answers: a hint a tool never declared is not a hint it declared false,
+  /// and a caller checking whether the field is there needs to tell them
+  /// apart. That is what the optional is for here.
+  public var boolean: Bool? {
+    if case let .bool(value) = self {
+      value
+    } else {
+      nil
+    }
+  }
+
+  // swiftlint:enable discouraged_optional_boolean
+
   public var integer: Int64? {
     if case let .integer(value) = self {
       value
