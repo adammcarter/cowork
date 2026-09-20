@@ -174,7 +174,10 @@ struct JournalSealsTheTurnTests {
   ])
   func `exit consumes final seal and refuses missing success`(_ outcome: String) async throws {
     let command = outcome == "absent" ? ":" : seal(outcome: outcome)
-    let rig = try DriverWorkerRig(row: row(script: "read -r line\n\(command)"))
+    let rig = try DriverWorkerRig(
+      row: row(script: "read -r line\n\(command)"),
+      clock: ManualClock(),
+    )
     let handle = try await rig.launch()
     #expect(try await handle.settled().state == (outcome == "succeeded" ? .succeeded : .failed))
   }
