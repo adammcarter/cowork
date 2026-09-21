@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The installer puts the skills where agents read them.** It used to copy
+  them beside the binary, into a folder no agent reads, and stop: the binary
+  was installed and the guidance that says how to use it was not, with nothing
+  to say so. Each skill is now linked into the skills folder of every agent
+  host that is present (Claude Code, Codex, Grok, OpenCode, Copilot). A link,
+  so a later install updates all of them at once. A real directory, or a link
+  to somewhere else, under a skill's name is left as it is and named.
+  `--no-skills` installs the binary alone.
+- **The installer works while the repository is private.** Signed in to
+  GitHub it fetches the release through `gh`; anonymously a private repository
+  answers with a 404 that reads as "no such release". Finding nothing now says
+  to run `gh auth login`.
+- **The installer says when something already running is the old build.**
+  Replacing a binary changes nothing in a process that already started it, and
+  the new daemon refuses a client from the previous build. It counts them and
+  says to restart.
+
+### Fixed
+
+- An install whose closing step found no running cowork process exited with a
+  failing status, silently, after installing successfully.
+- The skills a release carries were overwritten by whichever copy was in the
+  checkout the installer happened to be run from.
+- A skill dropped by a release lingered in `~/.cowork/skills` and in every
+  host's folder.
+
 ## 0.4.0 — 2026-09-21
 
 ### Changed

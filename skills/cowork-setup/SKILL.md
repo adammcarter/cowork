@@ -11,42 +11,46 @@ dispatch succeeds, stop here and use the **cowork-dispatch** skill instead.
 
 Work through these in order. Each step has a check; do not go on until it passes.
 
-## 1. Install the binary
+## 1. Install cowork
 
-Download the release for your machine. You do not need a Swift toolchain, and
-you should not build from source to use cowork.
-
-```bash
-mkdir -p ~/.cowork
-curl -fsSL -o /tmp/cowork.tar.gz \
-  https://github.com/adammcarter/cowork/releases/latest/download/cowork-<version>-macos-arm64.tar.gz
-tar -xzf /tmp/cowork.tar.gz -C ~/.cowork
-xattr -dr com.apple.quarantine ~/.cowork/bin
-```
-
-The release page lists the exact filename and a `.sha256` beside it. The
-archive contains `bin/cowork` and the Swift runtime libraries it needs, which
-must stay in the same directory as the binary.
-
-**Check:** `~/.cowork/bin/cowork --version` prints a version.
-
-**If macOS refuses to run it**, the quarantine attribute is still set —
-that is what the `xattr` line above removes. Run it against `~/.cowork/bin`,
-not just the binary, since the libraries carry it too.
-
-### Building from source instead
-
-Only when working ON cowork, or on a platform with no published build:
+One script does all of it. Run it from a checkout of the repository:
 
 ```bash
 git clone https://github.com/adammcarter/cowork.git && cd cowork
 ./scripts/install.sh
 ```
 
-That script does what the release archive does — carries the runtime
-libraries, signs the copy, verifies the version, and keeps any previous binary
-beside the new one rather than overwriting it. Do not hand-copy a binary out
-of `.build`; it will not find its libraries.
+It downloads the latest release, so you need no Swift toolchain, and it installs
+the binary and links these skills into every agent it finds on the machine. Do
+not download and unpack the archive yourself: the script also signs the binary,
+checks its version before trusting it, and keeps any previous binary as
+`cowork-v1` instead of overwriting it.
+
+**While the repository is private,** sign in first with `gh auth login`. Without
+it the download is anonymous and a private repository answers with a 404 that
+looks exactly like "no such release".
+
+**Check:** `~/.cowork/bin/cowork --version` prints a version, and the output
+listed each agent folder the skills were linked into.
+
+**Then restart every agent that was already open,** including the one you are
+running in. Skills are read when a session starts, and a client that connected
+before the install is still the previous build, which the new daemon refuses.
+The installer prints how many such processes it found; if it found any, do not
+carry on until they are restarted.
+
+`./scripts/install.sh --no-skills` installs the binary alone.
+
+### Building from source instead
+
+Only when working ON cowork, or on a platform with no published build:
+
+```bash
+./scripts/install.sh --source
+```
+
+That builds this checkout and installs it exactly as a download would, with the
+skills from the same checkout.
 
 **If the build fails** inside a sandboxed agent with `sandbox-exec:
 sandbox_apply: Operation not permitted`, that is SwiftPM nesting its own

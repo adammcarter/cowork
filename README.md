@@ -131,10 +131,11 @@ guess.
 
 ## Requirements
 
-- macOS 15+
-- Swift 6.2 (`swift --version`)
+- macOS 15+, on Apple silicon
 - One installed and authenticated agent CLI. cowork drives it; it does not ship
   one.
+- Swift 6.2 (`swift --version`), only if you build from source rather than
+  install a release.
 
 ## 1. Install
 
@@ -144,12 +145,25 @@ cd cowork
 ./scripts/install.sh
 ```
 
-This installs `~/.cowork/bin/cowork` and its required Swift runtime libraries.
-Run it by path; adding it to `PATH` is optional.
+This downloads the latest release and installs `~/.cowork/bin/cowork`. No Swift
+toolchain is involved. While the repository is private, sign in first with
+`gh auth login`, or the download finds nothing. Run cowork by path; adding it to
+`PATH` is optional.
 
 ```bash
 ~/.cowork/bin/cowork --version
 ```
+
+It also links cowork's skills into every agent it finds on the machine (Claude
+Code, Codex, Grok, OpenCode, Copilot). The skills are what tell an agent how to
+use cowork: how to brief a worker, and above all to wait for it, because nothing
+announces that a worker has finished. Anything already in those folders under
+the same name is left alone and named. `./scripts/install.sh --no-skills` skips
+this.
+
+**Restart any agent that was already open.** It reads skills when it starts, and
+a client connected before the install is still the old build, which the new
+daemon refuses. The installer says how many such processes it found.
 
 ## 2. Configure one backend
 
