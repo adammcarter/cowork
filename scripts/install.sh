@@ -5,6 +5,7 @@
 #   install.sh <version>       download that release, e.g. 0.3.0 or v0.3.0
 #   install.sh --from <file>   install a .tar.gz already downloaded
 #   install.sh --source        build this checkout and install that
+#   install.sh --no-skills     install the binary but link no skills into any agent
 #
 # Downloading is the default because using cowork should not require a Swift
 # toolchain. --source is for working ON cowork, and is what CI stages to build
@@ -29,11 +30,14 @@ die() { printf '\n✗ %s\n' "$*" >&2; exit 1; }
 mode="release"
 archive=""
 wanted=""
+skills="yes"
+skills_source=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --source) mode="source"; shift ;;
     --from) mode="archive"; archive="${2:-}"; [ -n "$archive" ] || die "--from needs a file"; shift 2 ;;
-    -h|--help) sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-skills) skills="no"; shift ;;
+    -h|--help) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) wanted="$1"; shift ;;
   esac
@@ -80,14 +84,52 @@ unpack() {
   done
   # A release archive carries the skills; one built before they existed does
   # not, and installs fine without them.
-  if [ -d "$work/skills" ]; then
-    mkdir -p "$prefix/skills"
-    cp -R "$work/skills/." "$prefix/skills/"
+  [ -d "$work/skills" ] && skills_source="$work/skills"
+  return 0
+}
+
+# Signed in to GitHub, `gh` can fetch a release from a private repository, where
+# an anonymous request is answered with a 404 that looks exactly like "no such
+# release". So it is preferred when it is there and working, and plain curl is
+# what everyone else gets.
+have_gh() {
+  command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1
+}
+
+download_with_gh() {
+  local version="$1" tag file candidate
+  if [ -n "$version" ]; then
+    tag="v${version#v}"
+  else
+    say "finding the latest release"
+    tag="$(gh release view --repo "$repository" --json tagName --jq .tagName 2>/dev/null || true)"
+    [ -n "$tag" ] || die "no published release found for $repository."
   fi
+  say "downloading $tag through gh"
+  gh release download "$tag" --repo "$repository" --dir "$work" \
+    --pattern "cowork-*-macos-arm64.tar.gz*" >/dev/null 2>&1 \
+    || die "could not download $tag for $repository — check the release exists for this platform"
+  file=""
+  for candidate in "$work"/cowork-*-macos-arm64.tar.gz; do
+    [ -f "$candidate" ] && { file="$candidate"; break; }
+  done
+  [ -n "$file" ] || die "release $tag has no macOS arm64 archive"
+  if [ -f "$file.sha256" ]; then
+    ( cd "$work" && shasum -a 256 -c "$(basename "$file").sha256" >/dev/null ) \
+      || die "checksum did not match — do not run this file"
+    say "checksum verified"
+  else
+    say "no published checksum for $tag; skipped verification"
+  fi
+  unpack "$file"
 }
 
 download() {
   local version="${1:-}" tag url
+  if have_gh; then
+    download_with_gh "$version"
+    return 0
+  fi
   command -v curl >/dev/null || die "curl is needed to download a release"
   if [ -n "$version" ]; then
     tag="v${version#v}"
@@ -100,8 +142,9 @@ download() {
     tag="$(curl -fsSL "https://api.github.com/repos/$repository/releases/latest" 2>/dev/null \
       | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1 || true)"
     [ -n "$tag" ] || die "no published release found for $repository.
-  The repository may be private, or may not have cut a release yet.
-  Install from a checkout instead:  $0 --source"
+  If the repository is private, an anonymous lookup finds nothing: sign in with
+  \`gh auth login\` and run this again. Otherwise it may not have cut a release yet.
+  To build this checkout instead:  $0 --source"
     url="https://github.com/$repository/releases/download/$tag/cowork-${tag#v}-macos-arm64.tar.gz"
   fi
   say "downloading $tag"
@@ -129,6 +172,12 @@ build_from_source() {
   mkdir -p "$bin"
   cp "$built" "$work/cowork"
   carry_runtimes "$work/cowork" "$built"
+  # The skills that ship with a build are the ones in the checkout it was built
+  # from. They come from HERE only: a downloaded release brings its own, and
+  # taking the checkout's as well would install whichever of the two was newer
+  # by accident.
+  [ -d "$root/skills" ] && skills_source="$root/skills"
+  return 0
 }
 
 case "$mode" in
@@ -136,6 +185,127 @@ case "$mode" in
   archive) mkdir -p "$bin"; unpack "$archive" ;;
   release) mkdir -p "$bin"; download "$wanted" ;;
 esac
+
+#: @use-case:binary.install.skills_reach_every_agent_host#code
+# ── Skills, and telling whoever is already connected ─────────────────────────
+#
+# A skill is only read if it sits somewhere an agent looks. Copying them beside
+# the binary and stopping there put them where NO agent looks: the binary was
+# installed, the guidance that says how to use it was not, and nothing said so.
+#
+# So each skill is linked, not copied, into the skills folder of every agent
+# host that is here — a link, so a later install updates all of them at once.
+# What is not ours is never touched: a real directory of the same name, or a
+# link that points somewhere else, is left as it is and named.
+
+# The folders agents read skills from. Grok and Codex share ~/.agents/skills. A
+# host counts as present if its own directory is; a machine with one agent gets
+# links for that agent and nothing is created for the others.
+host_skill_dirs() {
+  if [ -n "${COWORK_SKILL_DIRS:-}" ]; then
+    printf '%s\n' "$COWORK_SKILL_DIRS" | tr ':' '\n'
+    return 0
+  fi
+  [ -d "$HOME/.claude" ] && printf '%s\n' "$HOME/.claude/skills"
+  [ -d "$HOME/.config/opencode" ] && printf '%s\n' "$HOME/.config/opencode/skills"
+  if [ -d "$HOME/.agents" ] || [ -d "$HOME/.codex" ] || [ -d "$HOME/.grok" ]; then
+    printf '%s\n' "$HOME/.agents/skills"
+  fi
+  [ -d "$HOME/.copilot" ] && printf '%s\n' "$HOME/.copilot/skills"
+  return 0
+}
+
+# Whether a link's target is one of this installer's skills, from this prefix or
+# from an earlier install under the default one.
+is_ours() {
+  case "$1" in "$prefix"/skills/*|*/.cowork/skills/*) return 0 ;; esac
+  return 1
+}
+
+install_skills() {
+  if [ "$skills" != "yes" ]; then
+    say "skills not linked (--no-skills)"
+    return 0
+  fi
+  if [ -z "$skills_source" ] || [ ! -d "$skills_source" ]; then
+    say "this build carries no skills"
+    return 0
+  fi
+
+  # Replaced as a whole, so a skill removed from a release is removed here too
+  # rather than lingering as something no release ships.
+  rm -rf "$prefix/skills.incoming"
+  mkdir -p "$prefix/skills.incoming"
+  cp -R "$skills_source/." "$prefix/skills.incoming/"
+  rm -rf "$prefix/skills"
+  mv "$prefix/skills.incoming" "$prefix/skills"
+  say "skills at $prefix/skills"
+
+  local dir link skill name
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    mkdir -p "$dir" 2>/dev/null || { say "cannot write $dir; skipped"; continue; }
+    # Links of ours whose skill no longer ships now point at nothing.
+    for link in "$dir"/cowork-*; do
+      [ -L "$link" ] || continue
+      is_ours "$(readlink "$link")" || continue
+      [ -e "$link" ] || rm -f "$link"
+    done
+    for skill in "$prefix"/skills/*/; do
+      name="$(basename "$skill")"
+      link="$dir/$name"
+      if [ -L "$link" ]; then
+        if is_ours "$(readlink "$link")"; then
+          ln -sfn "$prefix/skills/$name" "$link"
+        else
+          say "left $link alone: it is a link to somewhere else"
+        fi
+      elif [ -e "$link" ]; then
+        say "left $link alone: something of yours is already there"
+      else
+        ln -s "$prefix/skills/$name" "$link"
+      fi
+    done
+    say "skills linked into $dir"
+  done < <(host_skill_dirs)
+  return 0
+}
+
+# Replacing a binary changes nothing in a process that already started it. A
+# client that connected before this install is still the previous build, and a
+# daemon started after is the new one; cowork refuses that pairing on purpose,
+# and the client is left getting errors with nothing to say why. So say it here,
+# where it is known, rather than after somebody has spent a morning finding out.
+warn_stale_clients() {
+  local count real spelling
+  # A process records the path it was started by, and one directory has several
+  # spellings: /var and /private/var are the same place on macOS, as is anything
+  # reached through a symlink. Looking for only the spelling this run happens to
+  # hold missed a process that was there — so every spelling, counted once.
+  real="$(cd "$bin" 2>/dev/null && pwd -P || true)"
+  # `|| true` throughout: pgrep exits 1 when nothing matches, which is the GOOD
+  # answer here, and under `set -e` with `pipefail` that would end the installer —
+  # after a successful install, with a failing status and no message.
+  count="$(
+    {
+      printf '%s\n' "$bin"
+      [ -n "$real" ] && printf '%s\n' "$real"
+      case "$real" in /private/*) printf '%s\n' "${real#/private}" ;; esac
+    } | sort -u | while IFS= read -r spelling; do
+      pgrep -f "$spelling/cowork (stdio|serve)" 2>/dev/null || true
+    done | sort -u | wc -l | tr -d ' '
+  )"
+  if [ "${count:-0}" -gt 0 ]; then
+    printf '\n  %s cowork process(es) started before this install are still the previous build.\n' "$count"
+    printf '  Restart the agent or MCP client behind each one, or it will keep failing\n'
+    printf '  against the new daemon. Skills are read at session start, so an agent that\n'
+    printf '  is already open will not see them until it is restarted either.\n'
+  else
+    printf '\n  Start a new agent session to pick up the skills.\n'
+  fi
+  return 0
+}
+#: @use-case:end binary.install.skills_reach_every_agent_host#code
 
 # ── Install it, identically whichever path produced it ───────────────────────
 
@@ -164,13 +334,7 @@ fi
 mv -f "$tmp" "$bin/cowork"
 [ "$("$bin/cowork" --version)" = "$version" ] || die "installed binary did not report its version"
 
-# The skills go beside the binary so an agent on any host has one path to point
-# at. They are plain markdown with frontmatter, not tied to any one agent, and
-# each host adopts them its own way — copy, symlink, or read them in place.
-if [ -n "${root:-}" ] && [ -n "${prefix:-}" ] && [ -d "$root/skills" ]; then
-  mkdir -p "$prefix/skills"
-  cp -R "$root/skills/." "$prefix/skills/"
-  say "skills at $prefix/skills"
-fi
+install_skills
 
 printf '\nInstalled %s — cowork %s\n' "$bin/cowork" "$version"
+warn_stale_clients

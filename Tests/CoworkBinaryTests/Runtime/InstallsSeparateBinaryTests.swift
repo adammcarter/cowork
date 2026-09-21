@@ -67,7 +67,10 @@ private extension InstallsSeparateBinaryTests {
     let text = try String(contentsOfFile: PackageRoot.script("install.sh"), encoding: .utf8)
     let start = try #require(text.range(of: "version=\"$(\"$tmp\" --version)\""))
     let step = String(text[start.lowerBound...])
+    // The skills and the restart notice are their own functions, proven by
+    // InstallsSkillsIntoEveryAgentHostTests; this step is only the rename policy.
     let prelude = "set -euo pipefail\nsay() { :; }\ndie() { echo \"$*\" >&2; exit 1; }\n"
+      + "install_skills() { :; }\nwarn_stale_clients() { :; }\n"
     let script = prelude + "bin=\"\(bin)\"\ntmp=\"\(tmp)\"\n" + step
     let process = Process()
     process.executableURL = URL(filePath: "/bin/bash")

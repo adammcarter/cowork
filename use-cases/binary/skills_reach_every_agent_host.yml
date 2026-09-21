@@ -1,0 +1,57 @@
+schema_version: 1
+feature:
+  id: binary.install.skills_reach_every_agent_host
+  name: "The installer puts the skills where agents read them"
+  summary: >-
+    Installing cowork installs the guidance that says how to use it. Each skill is linked, not copied, into the skills folder of every agent host that is present, so a later install updates all of them at once. What is not the installer's is never touched, and an install that started before this one is told to restart.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: binary.install.skills_reach_every_agent_host
+    title: "Each shipped skill is linked into every present agent host's skills folder, and nothing that is not the installer's is touched"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, binary, install, skills]
+    actor: "Someone installing cowork, or an agent doing it for them"
+    intent: "Have the guidance arrive with the binary, in a place an agent actually looks, rather than sitting in a folder no agent reads — and have the install work while the repository is private."
+    preconditions:
+      - "A release archive carrying bin/cowork and skills/."
+      - "A home directory in which some agent hosts are present and some are not."
+    trigger: "The installer runs."
+    scenarios:
+      - id: binary.install.skills_reach_every_agent_host.golden
+        kind: steps
+        steps:
+          - "Install into a home holding two agent hosts; read each host's skills folder."
+      - id: binary.install.skills_reach_every_agent_host.bad
+        kind: steps
+        steps:
+          - "Install where a real directory, or a link to somewhere else, already holds a skill's name."
+      - id: binary.install.skills_reach_every_agent_host.edge
+        kind: steps
+        steps:
+          - "Install twice; install a release that drops a skill the last one shipped; install with --no-skills; install into a home with no agent host at all; install while a cowork process from before is running; install by download while signed in, and while not."
+    observable_outcomes:
+      - "Every skill in the release is a link, in each present host's skills folder, that resolves to a readable SKILL.md."
+      - "A host that is not present gets nothing created for it."
+      - "A real directory or a link to somewhere else under a skill's name is left exactly as it was, and the output names it."
+      - "Installing again changes nothing; a skill the next release no longer ships loses its link and its copy."
+      - "--no-skills installs the binary and links nothing."
+      - "Signed in to GitHub, a release is fetched through gh, so a repository that is still private installs; otherwise it is fetched anonymously, and finding nothing names `gh auth login` rather than claiming there is no release."
+      - "The installer exits zero when it has succeeded, whether or not any cowork process is running."
+      - "A cowork process started before the install is named, with what to do about it; with none running, the person is told to start a new session."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
