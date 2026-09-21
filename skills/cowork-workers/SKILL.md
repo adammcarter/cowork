@@ -85,6 +85,19 @@ Use `view: "text"` for something to read and `max_bytes` with the returned
 `cursor` to page through a long run. `dispatch_status` gives the state and the
 facts; `dispatch_output` gives the bytes.
 
+**The first page is not the end of the run.** A long transcript comes back in
+pages, and the last event on page one is wherever the page happened to stop —
+usually mid-conversation, often a tool call. If you are asking "how did this
+end", do not read from the start and look at the bottom: follow the `cursor`
+to the last page, or read `ending.answer` from `dispatch_status`, which is the
+declared result itself and does not need paging at all.
+
+This is not hypothetical. A session read the first page of a finished worker,
+saw a tool call at the bottom, concluded the run had been cut off mid-task,
+and filed a bug. The worker had finished normally and its entire deliverable —
+thirty-nine thousand characters of it — was sitting in `ending.answer` the
+whole time.
+
 ## Answer a worker that is waiting
 
 A worker can stop and ask you something. Its state becomes `awaiting_input`
@@ -176,3 +189,6 @@ the time:
 - Letting a worker you already know is wrong run to completion.
 - Concluding anything from silence. A worker can think for ten minutes without
   printing a character; a quiet monitor is not a stalled worker.
+- Reading the first page of a long transcript and taking the bottom of it for
+  the end of the run. It is the bottom of the page. Ask `dispatch_status` for
+  `ending.answer` instead.
