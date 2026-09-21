@@ -30,9 +30,21 @@ when all you remember is what you asked for. Use `max_rows` and the returned
 `dispatch_tags` answers a smaller question — which tags exist in a scope — so
 you can find the label before filtering by it.
 
-## Watch it
+## Watch it — an unwatched worker finishes into an empty room
 
-Two ways, and they answer different questions.
+**Cowork will not come and tell you a worker has ended.** There is no
+notification and nothing appears in your terminal. A dispatch you are not
+waiting on or monitoring finishes silently, writes its result to a record, and
+stays there unread until somebody goes looking. Workers are `detached` by
+default, so this outlives your session too: the work carries on after you
+close the terminal, ends, and nobody ever reads it.
+
+That is not a rare edge. A worker that ran twelve minutes, produced no answer,
+and was recorded as `succeeded` because its backend exited zero did exactly
+this three times before anyone noticed.
+
+So: wait on it, or watch it, every time. Two ways, and they answer different
+questions.
 
 **Waiting on one dispatch** — `dispatch_wait` with its `id` blocks until
 something happens to it. This is how you follow a worker you are waiting on.
@@ -146,12 +158,21 @@ them and decided the change is fine.
 
 ## Mistakes that cost the most
 
+The first two are the ones that lose whole pieces of work rather than waste a
+few tokens, and they are the easiest to commit, because nothing goes wrong at
+the time:
+
+- **Not calling `dispatch_wait`.** Nothing tells you the work ended. You end
+  your turn, the worker finishes into an empty room, and its result is never
+  read by anybody.
+- **Dispatching without attaching a monitor**, so a worker heading the wrong
+  way is invisible until it has finished heading there and you have paid for
+  every token of it.
 - Leaving a worker in `awaiting_input`. It is idle, not working, and it will
   stay that way until you answer.
 - Reading `stdout` only, concluding a worker said nothing, and re-running it.
 - Resuming when a fresh dispatch was wanted, and dragging stale context in.
 - Cancelling and discarding the output without reading it.
 - Letting a worker you already know is wrong run to completion.
-- Dispatching without attaching a monitor, so a worker that went wrong is only
-  discovered at the end.
-- Not calling `dispatch_wait`, and never learning the work finished at all.
+- Concluding anything from silence. A worker can think for ten minutes without
+  printing a character; a quiet monitor is not a stalled worker.

@@ -144,10 +144,16 @@ Then ask cowork what it can see:
   `executable` path.
 - `backend_models` — the models a backend offers.
 
-Then send one small real dispatch and wait for it. Something with an obvious
-right answer, so you can tell success from plausible nonsense.
+Then send one small real dispatch. Something with an obvious right answer, so
+you can tell success from plausible nonsense.
+
+**Then call `dispatch_wait` on the id it gave you, and mean it.** Nothing will
+tell you the worker has finished — no notification, nothing in your terminal.
+If you do not wait, you are not testing your setup, you are guessing at it.
+This is the habit the rest of cowork depends on, and this is where it starts.
 
 **Check:** the dispatch reaches `succeeded` and produced what you asked for.
+`succeeded` alone is not the check — read what came back.
 
 That is setup finished. From here, use the **cowork-dispatch** skill.
 

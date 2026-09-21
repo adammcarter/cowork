@@ -85,18 +85,52 @@ or anything you did not write down. Put all of this in:
 Keep the task bounded. If you cannot say what "done" looks like in a sentence,
 it is too big — split it.
 
-## Watch it
+## Watch it — nothing will tell you when it ends
 
-`dispatch_start` returns immediately with an `id`; the worker runs on.
+**`dispatch_start` returns in milliseconds. The worker has not finished. It has
+barely started.**
 
-- **`dispatch_wait`** with that `id` blocks until something happens. Use this.
-- Do **not** call `dispatch_status` in a loop. That is polling, and it wastes
-  your turns without making the work go faster.
-- A wait that returns `bound_elapsed` means your timeout ran out, **not** that
-  the worker failed. Wait again.
-- `dispatch_start` also returns a ready-made `monitor` command. Run that if you
-  want a live stream of the worker's output. Use the one it gives you rather
-  than writing your own — it already points at the right records.
+Nothing will come and tell you when it does finish. There is no notification,
+no callback, no line that appears in your terminal. If you do not wait on the
+dispatch or monitor it, the worker runs, ends, and its result sits in a record
+that nobody opens. You will carry on as though work were still in progress
+when it finished twenty minutes ago — or report success for a worker that
+produced nothing at all.
+
+**The default makes this worse, on purpose.** Workers are `detached`: they
+outlive the session that started them. Close your terminal and the worker
+keeps going, finishes into an empty room, and is still sitting there unread
+the next time anybody looks.
+
+So on every dispatch, without exception:
+
+- **Call `dispatch_wait` on the id.** This is the one that blocks until
+  something actually happens. It is not a convenience and it is not optional.
+- **Run the `monitor` command `dispatch_start` handed you** — at dispatch
+  time, not after something looks wrong. A worker going the wrong way is
+  obvious in its output while it happens; without a monitor the first you know
+  is the ending, and by then the tokens are spent.
+- **Never end your turn with a dispatch you have not waited on.** If you have
+  nothing to do while it runs, wait. If you genuinely must hand back first,
+  say out loud which dispatch is still running and how to pick it up — an id
+  in your reply is the difference between paused work and lost work.
+
+Two things that are not failures, and are regularly mistaken for them:
+
+- A wait returning `bound_elapsed` means **your timeout ran out**, not that the
+  worker failed. Wait again.
+- Silence means nothing. A worker can think for ten minutes without printing a
+  character. Do not conclude anything from a quiet monitor.
+
+Do **not** call `dispatch_status` in a loop. That is polling: it burns your
+turns and the work finishes no sooner.
+
+**What this costs when it is skipped.** A local model was dispatched and ran
+for twelve minutes. It never produced an answer — it thought until it hit its
+token cap — and the backend exited zero anyway, so the dispatch was recorded
+as `succeeded`. Nobody was watching, so nobody knew. It happened three times
+before anyone noticed, and it was noticed only because somebody eventually sat
+down and read the records by hand.
 
 ## When it ends
 
