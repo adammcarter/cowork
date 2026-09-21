@@ -85,8 +85,14 @@ jobs:
           done
 
       - name: Stage the installation
+        # --source, because this job is BUILDING the release it would otherwise
+        # be downloading. Without it the installer goes looking for the latest
+        # published release, finds that the one being cut does not exist yet,
+        # and refuses — which is exactly how v0.4.0 failed the first time it
+        # was tagged. The installer's own usage says --source "is what CI
+        # stages to build"; the workflow just was not passing it.
         run: |
-          COWORK_PREFIX="${RUNNER_TEMP}/stage" ./scripts/install.sh
+          COWORK_PREFIX="${RUNNER_TEMP}/stage" ./scripts/install.sh --source
           "${RUNNER_TEMP}/stage/bin/cowork" --version
 
       - name: Package
