@@ -12,6 +12,21 @@ import TestSupport
 /// directory, so no test can touch the real one.
 @Suite("binary.install.skills_reach_every_agent_host")
 struct InstallsSkillsIntoEveryAgentHostTests {
+  @Test func `the installer parses under the bash macOS ships`() throws {
+    let process = Process()
+    process.executableURL = URL(filePath: "/bin/bash")
+    process.arguments = ["-n", PackageRoot.script("install.sh")]
+    let pipe = Pipe()
+    process.standardError = pipe
+    try process.run()
+    let message = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+
+    // Parsed, not run: a syntax error in a branch nothing exercises is still a
+    // syntax error for the person whose machine takes that branch.
+    #expect(process.terminationStatus == 0, "\(message)")
+  }
+
   @Test func `every shipped skill is linked into each present host and resolves`() throws {
     let home = try Home(hosts: [".claude", ".copilot"])
     let archive = try home.archive(skills: ["cowork-one", "cowork-two"])
@@ -318,8 +333,12 @@ private extension InstallsSkillsIntoEveryAgentHostTests {
       -> Outcome
     {
       let process = Process()
-      process.executableURL = URL(filePath: PackageRoot.script("install.sh"))
-      process.arguments = arguments
+      // The bash a person has on a stock Mac, not whichever the tester's PATH
+      // finds first. macOS ships 3.2 and a developer's machine usually has a
+      // newer one earlier on PATH; the installer once parsed on the second and
+      // was a syntax error on the first, and nothing here ran it there.
+      process.executableURL = URL(filePath: "/bin/bash")
+      process.arguments = [PackageRoot.script("install.sh")] + arguments
       var environment = ProcessInfo.processInfo.environment
       environment["HOME"] = url.path
       environment["COWORK_PREFIX"] = path(".cowork")

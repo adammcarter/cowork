@@ -271,30 +271,43 @@ install_skills() {
   return 0
 }
 
+# The ids of cowork processes started from this prefix.
+#
+# Kept out of a `$( ... )` on purpose. Stock macOS ships bash 3.2, which cannot
+# parse a parenthesised pattern inside a command substitution — the first
+# version of this was a syntax error for every user without a newer bash on
+# their PATH, and it passed on the machine it was written on because that
+# machine had one.
+running_pids() {
+  local real spelling verb
+  real="$(cd "$bin" 2>/dev/null && pwd -P || true)"
+  # A process records the path it was started by, and one directory has several
+  # spellings: /var and /private/var are the same place on macOS, as is anything
+  # reached through a symlink. Looking for only the spelling this run happens to
+  # hold missed a process that was there — so every spelling, counted once.
+  {
+    printf '%s\n' "$bin"
+    if [ -n "$real" ]; then printf '%s\n' "$real"; fi
+    if [ "${real#/private/}" != "$real" ]; then printf '%s\n' "${real#/private}"; fi
+  } | sort -u | while IFS= read -r spelling; do
+    for verb in stdio serve; do
+      # `|| true`: pgrep exits 1 when nothing matches, which is the GOOD answer
+      # here, and under `set -e` with `pipefail` that would end the installer —
+      # after a successful install, with a failing status and no message.
+      pgrep -f "$spelling/cowork $verb" 2>/dev/null || true
+    done
+  done | sort -u
+  return 0
+}
+
 # Replacing a binary changes nothing in a process that already started it. A
 # client that connected before this install is still the previous build, and a
 # daemon started after is the new one; cowork refuses that pairing on purpose,
 # and the client is left getting errors with nothing to say why. So say it here,
 # where it is known, rather than after somebody has spent a morning finding out.
 warn_stale_clients() {
-  local count real spelling
-  # A process records the path it was started by, and one directory has several
-  # spellings: /var and /private/var are the same place on macOS, as is anything
-  # reached through a symlink. Looking for only the spelling this run happens to
-  # hold missed a process that was there — so every spelling, counted once.
-  real="$(cd "$bin" 2>/dev/null && pwd -P || true)"
-  # `|| true` throughout: pgrep exits 1 when nothing matches, which is the GOOD
-  # answer here, and under `set -e` with `pipefail` that would end the installer —
-  # after a successful install, with a failing status and no message.
-  count="$(
-    {
-      printf '%s\n' "$bin"
-      [ -n "$real" ] && printf '%s\n' "$real"
-      case "$real" in /private/*) printf '%s\n' "${real#/private}" ;; esac
-    } | sort -u | while IFS= read -r spelling; do
-      pgrep -f "$spelling/cowork (stdio|serve)" 2>/dev/null || true
-    done | sort -u | wc -l | tr -d ' '
-  )"
+  local count
+  count="$(running_pids | wc -l | tr -d ' ')"
   if [ "${count:-0}" -gt 0 ]; then
     printf '\n  %s cowork process(es) started before this install are still the previous build.\n' "$count"
     printf '  Restart the agent or MCP client behind each one, or it will keep failing\n'
