@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.4.0 — 2026-09-21
+
+### Changed
+
+- **`examples/` is gone; use `templates/`.** Two shipped sets of configuration
+  files disagreed with each other — the template teaches
+  `env:YOUR_CURSOR_API_KEY` and a `/path/to/…` that cannot be left as it is,
+  while the example said `env:CURSOR_API_KEY` and a home path that was only
+  right on one machine. `cp examples/claude.toml ~/.cowork/config.toml` no
+  longer works: copy `templates/config.toml.template` and fill in every
+  `CHANGE ME`.
+- **The skills say plainly that nobody is told when a worker ends.** Waiting
+  and monitoring were bullets among bullets; a dispatch nobody waits on
+  finishes silently and is never read, and because workers are detached by
+  default that outlives the session that started it.
+
+### Added
+
+- **The gate refuses anything personal in the tree** — a name, an address, a
+  private network, a home path in a template, a commit written under a
+  non-noreply address, or a test that reads a file under the real home. That
+  last one exists because a config test once read `~/.cowork/.env` and
+  asserted a particular key was in it: it passed for one person and failed for
+  everybody else.
+- **CI on every push**, not only at tag time, on a runner whose Swift is not
+  the newest. The package previously compiled on one laptop and nowhere else.
+- **`CoworkFilesTests`** — the target every other target sits on had no tests
+  of its own. Eleven behaviours now state what a lock file must be before it
+  is held, what a directory is created as, that a published file appears whole
+  or not at all, that a commitment compares without disclosing, and that a
+  refusal names the rule and never the contents.
+
+### Fixed
+
+- Four defects the runner found that a laptop could not, including two tests
+  that could not have failed whatever the code did.
+- A scripted worker in the test doubles lingered on the wall clock rather than
+  an injected one, so any test reaching a timeout waited it out for real.
+
 ## 0.3.0 — 2026-09-15
 
 First public release.
