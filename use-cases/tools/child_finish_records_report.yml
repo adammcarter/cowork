@@ -31,7 +31,8 @@ use_cases:
       - id: tools.child.child_finish_records_report.edge
         kind: steps
         steps:
-          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+          - "Publish deliverables as at most 32 closed objects requiring name and detail strings; schema-conforming empty, Unicode and 32-entry reports are accepted"
+          - "Refuse the legacy string array with an error naming the expected object shape; malformed objects and 33 entries never mutate"
       - id: tools.child.child_finish_records_report.stress
         kind: steps
         steps:

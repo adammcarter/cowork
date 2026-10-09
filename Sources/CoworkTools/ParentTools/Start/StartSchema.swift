@@ -1,5 +1,6 @@
 import CoworkToolKit
 
+//: @use-case:tools.discovery.write_registry_composes_sixteen_names#start-schema
 enum StartSchema {
   static let value = WriteSchema.make(
     name: "dispatch_start",
@@ -22,7 +23,23 @@ enum StartSchema {
       "tags": ["type": "array", "items": ["type": "string", "maxLength": 80]],
       "interactive": ["type": "boolean"],
       "effort": ["type": "string"],
-      "tool_servers": ["type": "array"],
+      "tool_servers": [
+        "type": "array",
+        "items": [
+          "oneOf": [
+            ["type": "string"],
+            [
+              "type": "object",
+              "properties": [
+                "name": ["type": "string"],
+                "env": ["type": "object", "additionalProperties": ["type": "string"]],
+              ],
+              "required": ["name"],
+              "additionalProperties": false,
+            ],
+          ],
+        ],
+      ],
       "standing": ["type": "string"],
       "approval": ["type": "string", "enum": ["bypass"]],
       "teardown": [
@@ -50,3 +67,5 @@ enum StartSchema {
     ],
   )
 }
+
+//: @use-case:end tools.discovery.write_registry_composes_sixteen_names#start-schema

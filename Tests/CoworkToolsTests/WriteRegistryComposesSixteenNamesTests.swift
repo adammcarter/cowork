@@ -2,6 +2,7 @@ import CoworkDaemon
 
 //: @use-case:tools.discovery.write_registry_composes_sixteen_names
 import CoworkRecords
+import CoworkToolKit
 import CoworkTools
 import CoworkTransport
 import Foundation
@@ -10,6 +11,74 @@ import TestSupport
 
 @Suite("tools.discovery.write_registry_composes_sixteen_names")
 struct WriteRegistryComposesSixteenNamesTests {
+  @Test func `input collections describe every nested value`() {
+    let daemon = MemoryToolDaemon()
+    let tools = readTools(daemon: daemon, session: "s") + writeTools(daemon: daemon, session: "s") +
+      childTools(daemon: daemon, environment: ["COWORK_DISPATCH_ID": ToolsRig.id])
+    for tool in tools {
+      Self.checkShape(tool.schema["inputSchema"], path: tool.name)
+    }
+  }
+
+  @Test(arguments: ["dispatch_start", "dispatch_resume"])
+  func `launch collection schemas match accepted values`(name: String) async throws {
+    let daemon = MemoryToolDaemon()
+    await daemon.setResult(name == "dispatch_start" ? .started(ToolsRig.record.id) :
+      .followedUp(ToolsRig.record.id))
+    let tool = try #require(writeTools(daemon: daemon, session: "s").first { $0.name == name })
+    let properties = tool.schema["inputSchema"]["properties"]
+    #expect(properties["tags"]["items"]["type"] == "string")
+    #expect(properties["tool_servers"]["items"] == [
+      "oneOf": [
+        ["type": "string"],
+        [
+          "type": "object",
+          "properties": [
+            "name": ["type": "string"],
+            "env": ["type": "object", "additionalProperties": ["type": "string"]],
+          ],
+          "required": ["name"],
+          "additionalProperties": false,
+        ],
+      ],
+    ])
+    #expect(properties["teardown"] == [
+      "type": "object",
+      "properties": [
+        "command": ["type": "array", "items": ["type": "string"]],
+        "on": ["type": "array", "items": ["type": "string"]],
+      ],
+      "required": ["command"],
+      "additionalProperties": false,
+    ])
+    let result = await tool.call(arguments: Self.launchArguments(name))
+    #expect(result.value["isError"] == false)
+    switch try #require(await daemon.recordedAsks.first) {
+    case let .startCorrelated(_, launch, _), let .followUp(_, _, launch):
+      #expect(launch.tags == ["research"])
+      #expect(launch.toolServers.map(\.name) == ["plain", "configured"])
+      #expect(launch.toolServers.last?.environment == ["REGION": "日本"])
+      #expect(launch.teardown == TeardownPolicy(command: ["/bin/true"], on: ["succeeded"]))
+    default: Issue.record("missing launch")
+    }
+  }
+
+  @Test(arguments: ["dispatch_start", "dispatch_resume"], [
+    JSON.object(["tags": [1]]),
+    ["tool_servers": [["name": "server", "env": ["KEY": 1]]]],
+    ["tool_servers": [["name": "server", "command": ["/bin/true"]]]],
+    ["teardown": ["command": [1]]],
+    ["teardown": ["command": ["/bin/true"], "extra": true]],
+  ])
+  func `malformed launch collections never mutate`(name: String, invalid: JSON) async throws {
+    let daemon = MemoryToolDaemon()
+    let tool = try #require(writeTools(daemon: daemon, session: "s").first { $0.name == name })
+    var arguments = try #require(Self.launchArguments(name).object)
+    try arguments.merge(#require(invalid.object)) { _, new in new }
+    #expect(await tool.call(arguments: .object(arguments)).value["isError"] == true)
+    #expect(await daemon.recordedAsks.isEmpty)
+  }
+
   @Test func inventory() {
     let daemon = MemoryToolDaemon()
     let tools = readTools(daemon: daemon, session: "s") + writeTools(daemon: daemon, session: "s") +
@@ -100,6 +169,40 @@ struct WriteRegistryComposesSixteenNamesTests {
 }
 
 private extension WriteRegistryComposesSixteenNamesTests {
+  static func checkShape(_ schema: JSON, path: String) {
+    if schema["type"] == "array" {
+      #expect(schema["items"].object != nil, "Missing items: \(path)")
+      checkShape(schema["items"], path: path + "[]")
+    }
+    if schema["type"] == "object" {
+      #expect(
+        schema["properties"].object != nil || schema["additionalProperties"].object != nil,
+        "Missing object shape: \(path)",
+      )
+      for (key, value) in schema["properties"].object ?? [:] {
+        checkShape(value, path: path + "." + key)
+      }
+      if schema["additionalProperties"].object != nil {
+        checkShape(schema["additionalProperties"], path: path + ".*")
+      }
+    }
+    for branch in schema["oneOf"].array ?? [] {
+      checkShape(branch, path: path)
+    }
+  }
+
+  static func launchArguments(_ name: String) -> JSON {
+    var fields: [String: JSON] = [
+      "task": "Work", "intent": "Check schemas", "workspace": "provisioned",
+      "tags": ["research"],
+      "tool_servers": ["plain", ["name": "configured", "env": ["REGION": "日本"]]],
+      "teardown": ["command": ["/bin/true"], "on": ["succeeded"]],
+    ]
+    fields[name == "dispatch_start" ? "backend" : "id"] =
+      .string(name == "dispatch_start" ? "cli" : ToolsRig.id)
+    return .object(fields)
+  }
+
   static let resultKeys: [String: [String]] = [
     "dispatch_start": ["id", "next-for", "next"],
     "dispatch_resume": ["id", "predecessor", "next-for", "next"],

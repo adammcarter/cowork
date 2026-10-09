@@ -1,5 +1,6 @@
 import CoworkToolKit
 
+//: @use-case:tools.discovery.write_registry_composes_sixteen_names#resume-schema
 enum ResumeSchema {
   static let value = WriteSchema.make(
     name: "dispatch_resume",
@@ -14,12 +15,12 @@ enum ResumeSchema {
       "id": ["type": "string"],
       "task": ["type": "string"],
       "intent": ["type": "string"],
-      "tags": ["type": "array"],
+      "tags": StartSchema.value["inputSchema"]["properties"]["tags"],
       "model": ["type": "string"],
       "workspace": ["oneOf": [["type": "null"], ["type": "string"]]],
-      "tool_servers": ["type": "array"],
+      "tool_servers": StartSchema.value["inputSchema"]["properties"]["tool_servers"],
       "workers": ["type": "string", "enum": ["attached", "detached"]],
-      "teardown": ["type": "object"],
+      "teardown": StartSchema.value["inputSchema"]["properties"]["teardown"],
       "effort": ["type": "string"],
       "standing": ["type": "string"],
       "acknowledge_changed_backend": [
@@ -40,3 +41,5 @@ enum ResumeSchema {
     ],
   )
 }
+
+//: @use-case:end tools.discovery.write_registry_composes_sixteen_names#resume-schema

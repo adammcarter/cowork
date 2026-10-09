@@ -3,6 +3,7 @@ import CoworkRecords
 import CoworkToolKit
 import CoworkTransport
 
+//: @use-case:tools.child.child_finish_records_report#code
 enum ChildFinishAnswer {
   static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
     let id = try context.childID()
@@ -63,9 +64,13 @@ enum ChildFinishAnswer {
         fields["name"]?.string != nil,
         fields["detail"]?.string != nil
       else {
-        throw ToolFailure(message: "deliverable requires exactly name and detail strings")
+        throw ToolFailure(
+          message: "deliverable must be an object with exactly name and detail strings",
+        )
       }
     }
     return list
   }
 }
+
+//: @use-case:end tools.child.child_finish_records_report#code

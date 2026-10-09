@@ -31,7 +31,9 @@ use_cases:
       - id: tools.discovery.write_registry_composes_sixteen_names.edge
         kind: steps
         steps:
-          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+          - "Every input array declares its items and every input object declares its properties or typed map values, recursively"
+          - "Start and resume publish the same tags, tool server string-or-object entries with string-valued env maps, and closed teardown command/on object"
+          - "Schema-conforming launch collections are forwarded intact and malformed nested values are refused before mutation"
       - id: tools.discovery.write_registry_composes_sixteen_names.stress
         kind: steps
         steps:

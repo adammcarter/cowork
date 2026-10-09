@@ -10,6 +10,59 @@ import TestSupport
 
 @Suite("tools.child.child_finish_records_report")
 struct ChildFinishRecordsReportTests {
+  @Test(arguments: [0, 1, 32])
+  func `published deliverables shape is accepted intact`(count: Int) async throws {
+    let daemon = MemoryToolDaemon()
+    await daemon.setResult(.conversation(ConversationJournal()))
+    let tool = try #require(childTools(
+      daemon: daemon,
+      environment: ["COWORK_DISPATCH_ID": ToolsRig.id],
+    ).first { $0.name == "finish" })
+    #expect(tool.schema["inputSchema"]["properties"]["deliverables"] == [
+      "type": "array",
+      "maxItems": 32,
+      "items": [
+        "type": "object",
+        "properties": ["name": ["type": "string"], "detail": ["type": "string"]],
+        "required": ["name", "detail"],
+        "additionalProperties": false,
+      ],
+    ])
+    let deliverable: JSON = ["name": "报告 🦉", "detail": "Written\npath\\report.md"]
+    let result = await tool.call(arguments: [
+      "outcome": "succeeded",
+      "summary": "Done",
+      "deliverables": .array(Array(repeating: deliverable, count: count)),
+    ])
+    #expect(result.value["isError"] == false)
+    guard case let .declare(_, _, report) = try #require(await daemon.recordedAsks.last)
+    else { Issue.record("missing declaration")
+      return
+    }
+    #expect(report.deliverables == Array(repeating: DeclaredDeliverable(
+      name: "报告 🦉",
+      detail: "Written\npath\\report.md",
+    ), count: count))
+  }
+
+  @Test func `string deliverables name the expected object shape`() async throws {
+    let daemon = MemoryToolDaemon()
+    let tool = try #require(childTools(
+      daemon: daemon,
+      environment: ["COWORK_DISPATCH_ID": ToolsRig.id],
+    ).first { $0.name == "finish" })
+    let result = await tool.call(arguments: [
+      "outcome": "succeeded",
+      "summary": "Done",
+      "deliverables": ["{\"name\":\"report\",\"detail\":\"Written\"}"],
+    ])
+    #expect(result.value["isError"] == true)
+    let message = try #require(result.value["content"][0]["text"].string)
+    #expect(message.contains("object"))
+    #expect(message.contains("exactly name and detail strings"))
+    #expect(await daemon.recordedAsks.isEmpty)
+  }
+
   @Test func `records report`() async throws {
     let daemon = MemoryToolDaemon()
     await daemon.setResult(.conversation(ConversationJournal()))
@@ -78,6 +131,10 @@ struct ChildFinishRecordsReportTests {
   }
 
   @Test(arguments: [
+    JSON.null,
+    ["plain string"],
+    [["name": "missing detail"]],
+    [["name": 3, "detail": "b"]],
     JSON.array(Array(repeating: [
       "name": "a",
       "detail": "b",

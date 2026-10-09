@@ -1,5 +1,6 @@
 import CoworkToolKit
 
+//: @use-case:tools.child.child_finish_records_report#schema
 enum ChildFinishSchema {
   static let value = WriteSchema.make(
     name: "finish",
@@ -20,7 +21,19 @@ enum ChildFinishSchema {
         ],
       ],
       "summary": ["type": "string"],
-      "deliverables": ["type": "array"],
+      "deliverables": [
+        "type": "array",
+        "maxItems": 32,
+        "items": [
+          "type": "object",
+          "properties": [
+            "name": ["type": "string"],
+            "detail": ["type": "string"],
+          ],
+          "required": ["name", "detail"],
+          "additionalProperties": false,
+        ],
+      ],
     ],
     required: [
       "outcome",
@@ -29,3 +42,5 @@ enum ChildFinishSchema {
     ],
   )
 }
+
+//: @use-case:end tools.child.child_finish_records_report#schema
