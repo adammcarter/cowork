@@ -3,6 +3,7 @@ import CoworkRecords
 import CoworkToolKit
 import CoworkTransport
 
+//: @use-case:tools.child.ask_waits_for_parent_answer#code
 enum AskAnswer {
   static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
     let id = try context.childID()
@@ -34,10 +35,11 @@ enum AskAnswer {
       let journal = view.journal
       if let answer = journal.questions.first(where: { $0.number == number })?.answer {
         await context.questions.delivered(question, id: id)
-        return ToolResult(fields: [
-          "answer": .string(answer),
-          "question-id": .integer(Int64(number)),
-        ])
+        return ToolResult(
+          fields: ["question-id": .integer(Int64(number))],
+          payloadKey: "answer",
+          payload: answer,
+        )
       }
       // Nobody is listening any more. The question stays outstanding in the
       // journal — it was asked, and a person may still answer it — but holding
@@ -62,3 +64,5 @@ enum AskAnswer {
     }
   }
 }
+
+//: @use-case:end tools.child.ask_waits_for_parent_answer#code

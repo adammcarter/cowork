@@ -2,6 +2,7 @@ import CoworkDaemon
 
 //: @use-case:tools.child.ask_waits_for_parent_answer
 import CoworkRecords
+import CoworkToolKit
 import CoworkTools
 import CoworkTransport
 import Foundation
@@ -10,6 +11,63 @@ import TestSupport
 
 @Suite("tools.child.ask_waits_for_parent_answer")
 struct AskWaitsForParentAnswerTests {
+  @Test(arguments: [
+    "Yes",
+    String(repeating: "a", count: 255),
+    String(repeating: "a", count: 256),
+    String(repeating: "a", count: 257),
+    String(repeating: "a", count: 65536),
+    String(repeating: "🦉e\u{301}\n\\literal\t\u{1b}", count: 1000) + "THE END",
+  ])
+  func `parent reply reaches the worker byte for byte`(answer: String) async throws {
+    let rig = try await WriteToolsRig.open()
+    try await rig.stage.records.create(ToolsRig.record)
+    let handlers = childTools(
+      daemon: rig.client,
+      environment: ["COWORK_DISPATCH_ID": ToolsRig.id],
+    ) + writeTools(daemon: rig.client, session: "s")
+    let worker = ToolsRig(custom: handlers)
+    _ = await worker.initialize()
+    await worker.sendCall("ask_parent", id: "question", arguments: ["question": "Which?"])
+    #expect(await eventually {
+      await (try? rig.stage.records.read(ToolsRig.record.id)?.conversation?.pending) != nil
+    })
+    let sent = await worker.call("dispatch_reply", arguments: [
+      "id": .string(ToolsRig.id), "answers_question": 1, "message": .string(answer),
+    ])
+    let delivered = await worker.response(id: "question")["result"]
+    let stored = try await rig.stage.records.read(ToolsRig.record.id)?
+      .conversation?.questions.first?.answer
+    await worker.close()
+    await rig.close()
+
+    #expect(sent["result"]["isError"] == false)
+    #expect(stored?.utf8.elementsEqual(answer.utf8) == true)
+    #expect(delivered["structuredContent"]["answer"].string?.utf8
+      .elementsEqual(answer.utf8) == true)
+    #expect(delivered["content"][0]["text"].string?.utf8.elementsEqual(
+      "answer: \(answer)\nquestion-id: 1".utf8,
+    ) == true)
+  }
+
+  @Test func `oversized parent reply never becomes a partial answer`() async throws {
+    let rig = try await WriteToolsRig.open()
+    try await rig.stage.records.create(ToolsRig.record)
+    _ = try await rig.client.call(.conversation(
+      request: "question", id: ToolsRig.record.id, command: .ask("Which?"),
+    ))
+    let reply = try #require(writeTools(daemon: rig.client, session: "s")
+      .first { $0.name == "dispatch_reply" })
+    let result = await reply.call(arguments: [
+      "id": .string(ToolsRig.id), "answers_question": 1,
+      "message": .string(String(repeating: "a", count: 65537)),
+    ])
+    #expect(result.value["isError"] == true)
+    #expect(try await rig.stage.records.read(ToolsRig.record.id)?
+      .conversation?.questions.first?.answer == nil)
+    await rig.close()
+  }
+
   @Test func `waits for answer`() async throws {
     let daemon = MemoryToolDaemon()
     var journal = ConversationJournal()
