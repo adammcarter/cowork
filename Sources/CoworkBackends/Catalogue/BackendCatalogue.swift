@@ -22,8 +22,10 @@ public struct BackendCatalogue: Codable, Equatable, Sendable {
 }
 
 extension BackendCatalogue {
+  //: @use-case:backends.allowed_models.catalogues_offer_only_admitted_models#filter
   func selected(by configuration: any ConfigurationDescribing) -> BackendCatalogue {
-    guard configuration.restrictsModels else { return self }
+    guard configuration.restrictsModels || configuration.clis[backend]?.allowedModels != nil
+    else { return self }
     let resolver = RouteResolver()
     func allowed(_ model: String) -> Bool {
       (try? resolver.resolve(backend + "/" + model, in: configuration)) != nil

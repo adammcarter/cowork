@@ -237,10 +237,11 @@ extension Daemon {
     return BackendDescription(
       id: id,
       kind: "cli",
-      model: row.modelArgs == nil ? "not_declared" : "optional",
+      model: row.allowedModels != nil ? "required" : row
+        .modelArgs == nil ? "not_declared" : "optional",
       effort: row.effortArgs != nil,
       toolServers: row.supportsToolServers,
-      modelListing: row.models != nil,
+      modelListing: row.models != nil || row.allowedModels != nil,
       snapshotRevision: SnapshotRevision.of(id, in: source),
       // The CEILING A LOOK CAN BUY. A pathname that names an executable file is
       // evidence about a name, never about the bytes a dispatch would run.

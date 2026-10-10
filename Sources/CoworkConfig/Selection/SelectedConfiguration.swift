@@ -53,8 +53,8 @@ struct SelectedConfiguration: ConfigurationDescribing {
     }
   }
 
-  func admits(_ route: BackendRoute) -> Bool {
-    grants.contains { grant in
+  func admissionFailure(for route: BackendRoute) -> RouteFailure? {
+    let granted = grants.contains { grant in
       if route.endpoint {
         return grant.providers.contains(route.row) || grant.models
           .contains(route.row + "/" + (route.model ?? ""))
@@ -64,5 +64,7 @@ struct SelectedConfiguration: ConfigurationDescribing {
       }
       return grant.clis.contains(route.row)
     }
+    guard granted else { return .unavailable }
+    return base.admissionFailure(for: route)
   }
 }

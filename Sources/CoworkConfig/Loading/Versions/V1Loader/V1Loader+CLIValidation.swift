@@ -1,4 +1,24 @@
 extension V1Loader {
+  //: @use-case:config.allowed_models.a_cli_model_allow_list_is_validated#code
+  static func allowedModelRefusals(
+    _ row: [String: ConfigValue],
+    at path: String,
+  ) -> [Refusal] {
+    guard let models = row["allowed_models"]?.strings else { return [] }
+    let key = "\(path).allowed_models"
+    var found: [Refusal] = []
+    if models.isEmpty || models.contains(where: \.isEmpty) {
+      found.append(.emptyListOrElement(at: key))
+    }
+    if Set(models).count != models.count {
+      found.append(.duplicateElements(at: key))
+    }
+    if row["model_args"] == nil {
+      found.append(.requires(at: key, other: "model_args"))
+    }
+    return found
+  }
+
   /// Lists that must carry their token somewhere.
   static func tokenRefusals(_ row: [String: ConfigValue], at path: String) -> [Refusal] {
     let carried = [

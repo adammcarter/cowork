@@ -171,6 +171,22 @@ Keep one `schema = 1` line when combining CLI blocks. Set `executable` to a
 real absolute or `~/`-relative executable, never a bare program name: cowork
 does not search `PATH` for a backend.
 
+To limit a CLI across every project, add `allowed_models` inside its existing
+row in `~/.cowork/config.toml`. For example, under `[cli.claude]`:
+
+```toml
+allowed_models = ["claude-sonnet-5-5", "claude-haiku-4-5-20251001"]
+```
+
+The optional list must contain distinct, nonempty model IDs and requires
+`model_args`. Dispatch `claude/claude-sonnet-5-5`, for example. An unlisted
+model or a bare `claude` dispatch is refused before launch; cowork cannot
+constrain the CLI's implicit default. Resumes obey the same limit, including
+inherited models. Model discovery filters to the list; without a discovery
+recipe it reports the declared IDs. Project `cli_models` profiles can narrow
+this list further, but cannot widen it. Omitting the key preserves existing
+behavior and leaves other backend rows unaffected.
+
 When a block has `credential = "env:NAME"`, put `NAME=value` in
 `~/.cowork/.env` and make that file mode `0600` (or `0400`). Do not put a
 secret in `config.toml`. cowork reads this protected file before its own

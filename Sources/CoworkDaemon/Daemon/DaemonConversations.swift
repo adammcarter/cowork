@@ -33,6 +33,7 @@ extension Daemon {
     try? await connection.reply(SessionAnswer(request: request, result: result))
   }
 
+  //: @use-case:backends.allowed_models.only_allowed_cli_models_are_admitted#resume
   private func conversationResult(
     _ ask: SessionAsk,
     from hello: SessionHello,
@@ -68,7 +69,7 @@ extension Daemon {
       )
       let launchReply = LaunchReplyConnection()
       guard await start(next.request, as: next.row, from: hello, through: launcher, on: launchReply)
-      else { throw .launchRefused }
+      else { return await .unavailable(launchReply.refusal ?? "launchRefused") }
       return .followedUp(next.request.id)
     default: throw .invalidInput
     }

@@ -27,8 +27,7 @@ public struct RouteResolver: RouteResolving {
       // Fronting rows still need a provider/model choice.
       guard configuration.clis[name]?.providers.isEmpty == true
       else { throw RouteFailure.providerRequired }
-      guard configuration.admits(route) else { throw RouteFailure.unavailable }
-      return route
+      return try admitted(route, in: configuration)
     }
     let parts = name.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
       .map(String.init)
@@ -46,7 +45,16 @@ public struct RouteResolver: RouteResolving {
     } else {
       throw RouteFailure.unavailable
     }
-    guard configuration.admits(route) else { throw RouteFailure.unavailable }
+    return try admitted(route, in: configuration)
+  }
+
+  private func admitted(
+    _ route: BackendRoute,
+    in configuration: any ConfigurationDescribing,
+  ) throws -> BackendRoute {
+    guard configuration.admits(route) else {
+      throw configuration.admissionFailure(for: route) ?? .unavailable
+    }
     return route
   }
 

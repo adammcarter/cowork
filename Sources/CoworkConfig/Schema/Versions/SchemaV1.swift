@@ -60,6 +60,11 @@ public struct SchemaV1: SchemaDescribing {
         meaning: "Appended when the dispatch names a model. Must carry {model}.",
       ),
       Key(
+        "allowed_models", .stringList,
+        meaning: "Optional nonempty list of distinct model IDs this row may run. Requires "
+          + "model_args and an explicit model on every dispatch or resume. Profiles may narrow it.",
+      ),
+      Key(
         "effort_args", .stringList,
         meaning: "Appended when the dispatch names an effort. Must carry {effort}.",
       ),

@@ -1,0 +1,86 @@
+schema_version: 1
+feature:
+  id: backends.allowed_models
+  name: CLI model limits
+  summary: Admission and catalogues honor the same global model limit.
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: backends.allowed_models.only_allowed_cli_models_are_admitted
+    title: Only allowed CLI models are admitted
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    actor: A dispatch caller
+    intent: Keep new dispatches and resumes within the configured model limit.
+    preconditions:
+      - A CLI row declares allowed_models.
+    trigger: Resolve or launch a new dispatch or a follow-up.
+    scenarios:
+      - id: backends.allowed_models.only_allowed_cli_models_are_admitted.golden
+        kind: steps
+        steps:
+          - Admit each listed model and pass the exact model to the worker.
+      - id: backends.allowed_models.only_allowed_cli_models_are_admitted.bad
+        kind: steps
+        steps:
+          - Refuse unlisted and missing models before spawning; name the row, requested model or missing choice, and allowed list.
+          - An existing dispatch resuming with a now-disallowed model is refused by the ordinary launch path.
+      - id: backends.allowed_models.only_allowed_cli_models_are_admitted.edge
+        kind: steps
+        steps:
+          - Profiles narrow the row list and cannot widen it, including the union of several profiles.
+          - Unrestricted rows and provider endpoints keep their existing behavior; fronted model IDs retain their provider prefix.
+    observable_outcomes:
+      - Only globally allowed and profile-granted routes reach a launcher.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: backends.allowed_models.catalogues_offer_only_admitted_models
+    title: Catalogues offer only admitted models
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    actor: A caller discovering models
+    intent: Choose from models the selected configuration admits.
+    preconditions:
+      - A CLI row declares allowed_models with or without a discovery recipe.
+    trigger: Request backend descriptions or model catalogues.
+    scenarios:
+      - id: backends.allowed_models.catalogues_offer_only_admitted_models.golden
+        kind: steps
+        steps:
+          - Filter structured models and printed lines by the same admission rule; preserve allowed model metadata and clear a disallowed default.
+      - id: backends.allowed_models.catalogues_offer_only_admitted_models.bad
+        kind: steps
+        steps:
+          - A profile cannot expose models outside the row list; an empty intersection lists no models.
+      - id: backends.allowed_models.catalogues_offer_only_admitted_models.edge
+        kind: steps
+        steps:
+          - With no discovery recipe, expose the declared list without starting a process; describe the model as required and the catalogue as available.
+          - A row without a limit retains its catalogue unchanged.
+    observable_outcomes:
+      - Discovery offers only admitted models, through both named and all-backend queries.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

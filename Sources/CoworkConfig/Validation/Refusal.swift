@@ -22,6 +22,10 @@ public enum Refusal: Equatable, Sendable {
   case notAURL(at: String, found: String)
   case notACredentialReference(at: String, length: Int)
   case unknownIdentifier(at: String, found: String, in: String)
+  /// A declared list must contain at least one nonempty value.
+  case emptyListOrElement(at: String)
+  /// A declared list repeats a value.
+  case duplicateElements(at: String)
   // Rules the shape cannot see, found when a checked document is loaded.
   /// A list that must carry a token does not: `model_args` without `{model}`.
   case tokenMissing(at: String, token: String)
@@ -55,6 +59,7 @@ public enum Refusal: Equatable, Sendable {
     case let .unsupported(at: path): path
     case let .unknownTable(name): name
     case let .unknownKey(at: path), let .missingKey(at: path): path
+    case let .emptyListOrElement(at: path), let .duplicateElements(at: path): path
     case let .wrongType(at: path, _, _), let .notOneOf(at: path, _, _),
          let .notARelativePath(at: path, _), let .notAnAbsolutePath(at: path, _),
          let .notAStandingFileTemplate(at: path),
@@ -84,6 +89,10 @@ public enum Refusal: Equatable, Sendable {
       "`\(path)` is not a key the configuration schema knows."
     case let .missingKey(at: path):
       "`\(path)` is required and missing."
+    case let .emptyListOrElement(at: path):
+      "`\(path)` must not be empty or contain an empty string."
+    case let .duplicateElements(at: path):
+      "`\(path)` must not contain duplicate strings."
     case let .wrongType(at: path, wanted, found):
       "`\(path)` must be \(wanted.described); it is \(found)."
     case let .notOneOf(at: path, found, allowed):

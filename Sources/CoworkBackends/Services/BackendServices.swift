@@ -42,7 +42,9 @@ struct BackendServices: BackendServing {
       }
       guard configuration.clis[name] != nil || configuration.providers[name] != nil
       else { throw BackendFailure.unknownBackend }
-      guard configuration.clis[name]?.models != nil || configuration.providers[name]?
+      guard configuration.clis[name]?.models != nil || configuration.clis[name]?
+        .allowedModels != nil
+        || configuration.providers[name]?
         .modelsPath != nil
       else { throw BackendFailure.modelsUnavailable }
       names = [name]
@@ -81,11 +83,15 @@ struct BackendServices: BackendServing {
     ) } catch { return BackendCatalogue(backend: name, fault: .noAnswer) }
   }
 
+  //: @use-case:backends.allowed_models.catalogues_offer_only_admitted_models#catalogue
   private func cliCatalogue(
     _ row: any CLIDescribing,
     name: String,
   ) async throws -> BackendCatalogue {
-    guard let recipe = row.models else { throw BackendFailure.modelsUnavailable }
+    guard let recipe = row.models else {
+      guard let allowed = row.allowedModels else { throw BackendFailure.modelsUnavailable }
+      return BackendCatalogue(backend: name, models: allowed.map { CatalogueModel(id: $0) })
+    }
     let secret = try secrets.resolve(row.credential)
     // Use the existing environment policy, without front-provider dispatch requirements.
     let environment: WorkerEnvironment

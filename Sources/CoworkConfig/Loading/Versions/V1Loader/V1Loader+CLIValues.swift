@@ -13,6 +13,7 @@ extension V1Loader {
     )
     cli.approval = ApprovalPosture(rawValue: row["approval"]?.string ?? "") ?? .auto
     cli.modelArgs = row["model_args"]?.strings
+    cli.allowedModels = row["allowed_models"]?.strings
     cli.effortArgs = row["effort_args"]?.strings
     cli.workspaceArgs = row["workspace_args"]?.strings
     cli.resumeArgs = row["resume_args"]?.strings

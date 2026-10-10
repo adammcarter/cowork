@@ -20,6 +20,7 @@ approval = "auto"
 executable         = "~/.local/bin/c"
 args               = ["-p", "{task}", "--flag"]
 model_args         = ["--model", "{model}"]
+allowed_models     = ["p/small-1", "q/small-2"]
 effort_args        = ["--effort", "{effort}"]
 workspace_args     = ["--cwd", "{workspace}"]
 resume_args        = ["--resume", "{resume}"]

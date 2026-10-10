@@ -36,6 +36,13 @@ workers.attachment = "detached"
 #
 # One backend is enough to start. For the others, see <name>.toml.template and
 # paste the block in beside this one.
+#
+# Any CLI row can set allowed_models to a nonempty list of distinct exact model
+# IDs; it requires model_args. Add this inside [cli.claude], for example:
+# allowed_models = ["claude-sonnet-5-5", "claude-haiku-4-5-20251001"]
+# It limits dispatch, resume and model discovery across every project. An
+# explicit allowed model is required; profiles can narrow the list further.
+# Leaving the key out preserves the row's existing behavior.
 
 [cli.codex]
 # CHANGE ME: replace this with the absolute result of: command -v codex

@@ -33,6 +33,15 @@ verdict = "declared_result"
 model_args = ["--model", "{model}"]
 effort_args = ["--effort", "{effort}"]
 
+# Optional global model limit for this row, across every project. Uncomment to
+# permit only these exact IDs. The list must be nonempty and have no duplicates;
+# model_args is required. Omit allowed_models to keep unrestricted choices.
+# allowed_models = ["claude-sonnet-5-5", "claude-haiku-4-5-20251001"]
+# With a limit, dispatches and resumes must name an allowed model (resumes may
+# inherit it). Bare `claude` is refused: cowork cannot constrain the CLI default.
+# backend_models filters discovery to this list, or reports the list itself
+# when no [cli.claude.models] recipe is declared. Profiles can only narrow it.
+
 # Follow-ups replace args with this command and the session ID from Claude's
 # result. Keep these two fields together.
 continuation_field = "session_id"

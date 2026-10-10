@@ -4,6 +4,8 @@ public protocol ConfigurationDescribing: Sendable {
   var restrictsModels: Bool { get }
   func lists(_ backend: String) -> Bool
   func admits(_ route: BackendRoute) -> Bool
+  /// The admission refusal for a resolved route, shared by launch and discovery.
+  func admissionFailure(for route: BackendRoute) -> RouteFailure?
   var schemaVersion: Int { get }
   var general: any GeneralDescribing { get }
   var providers: [String: any ProviderDescribing] { get }
@@ -24,7 +26,16 @@ public extension ConfigurationDescribing {
     true
   }
 
-  func admits(_: BackendRoute) -> Bool {
-    true
+  func admits(_ route: BackendRoute) -> Bool {
+    admissionFailure(for: route) == nil
+  }
+
+  //: @use-case:backends.allowed_models.only_allowed_cli_models_are_admitted#code
+  func admissionFailure(for route: BackendRoute) -> RouteFailure? {
+    guard !route.endpoint, let allowed = clis[route.row]?.allowedModels else { return nil }
+    guard let model = route.model, allowed.contains(model) else {
+      return .modelNotAllowed(row: route.row, model: route.model, allowed: allowed)
+    }
+    return nil
   }
 }

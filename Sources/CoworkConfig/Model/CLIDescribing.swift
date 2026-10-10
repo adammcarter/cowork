@@ -11,6 +11,8 @@ public protocol CLIDescribing: Sendable {
   var executableDigest: String? { get }
   var args: [String] { get }
   var modelArgs: [String]? { get }
+  /// Exact model IDs this row may run. Nil leaves model choice unrestricted.
+  var allowedModels: [String]? { get }
   var effortArgs: [String]? { get }
   var workspaceArgs: [String]? { get }
   var resumeArgs: [String]? { get }
@@ -40,6 +42,10 @@ public protocol CLIDescribing: Sendable {
 }
 
 public extension CLIDescribing {
+  var allowedModels: [String]? {
+    nil
+  }
+
   var credentialEnvironment: String? {
     nil
   }

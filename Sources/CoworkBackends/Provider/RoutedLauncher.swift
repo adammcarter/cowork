@@ -22,7 +22,7 @@ struct RoutedLauncher: Launching {
     let name = row.contains("/") ? row : row + (request.invocation.model.map { "/" + $0 } ?? "")
     let route: BackendRoute
     do { route = try RouteResolver().resolve(name, in: configuration) } catch {
-      throw .invalidChoice((error as? RouteFailure ?? .unavailable).rawValue)
+      throw .invalidChoice((error as? RouteFailure ?? .unavailable).message)
     }
     if let selected = request.provider, selected != route.provider {
       throw .invalidChoice("backend.provider_mismatch")

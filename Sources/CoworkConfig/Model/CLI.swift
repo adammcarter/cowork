@@ -14,6 +14,8 @@ public struct CLI: CLIDescribing {
   public private(set) var executableDigest: String?
   public var args: [String]
   public var modelArgs: [String]?
+  /// Exact model IDs admitted by this row, or nil for an unrestricted row.
+  public var allowedModels: [String]?
   public var effortArgs: [String]?
   public var workspaceArgs: [String]?
   public var resumeArgs: [String]?
