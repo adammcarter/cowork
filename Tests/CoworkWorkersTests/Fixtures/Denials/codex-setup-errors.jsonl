@@ -1,0 +1,4 @@
+{"type":"item.completed","item":{"id":"error_0","type":"command_execution","command":"echo hello","aggregated_output":"Error while requesting approval","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"error_1","type":"command_execution","command":"echo hello","aggregated_output":"could not prepare approval action: invalid command","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"error_2","type":"command_execution","command":"echo hello","aggregated_output":"failed to resolve environment network policy: unavailable","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"error_3","type":"command_execution","command":"echo hello","aggregated_output":"automatic approval review was cancelled","exit_code":-1,"status":"declined"}}

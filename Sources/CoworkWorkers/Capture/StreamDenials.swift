@@ -1,16 +1,18 @@
 import Foundation
 
+//: @use-case:workers.capture.a_reported_denial_becomes_a_worker_message#classifier
 /// Reads the two shipped stream grammars for denials the worker reported.
 ///
-/// Claude's stream-json says it twice: a tool result carrying `is_error` with
-/// the refusal text arrives while the run is live, and the closing `result`
+/// Claude's stream-json says it twice: a tool result carrying `is_error` and
+/// permission-rule metadata arrives while the run is live, and the closing `result`
 /// message repeats every refused call in `permission_denials`. Both are read,
 /// correlated on the tool-use id, and recorded once — the live one so a monitor
 /// sees the block as it happens, the closing one so a denial with no text is
 /// still counted.
 ///
-/// Codex's item stream says it once, as an item whose own status is `failed`
-/// and whose output names the sandbox or the approval that stopped it.
+/// Codex reports declined command_execution items. Its rejection path also
+/// carries setup errors, so the backend reason must name an actual refusal.
+/// A failed item's output is only command output, never permission evidence.
 ///
 /// Nothing here reads an exit status.
 struct StreamDenials: Sendable {
@@ -56,8 +58,8 @@ struct StreamDenials: Sendable {
       if let id {
         reasons[id] = reason
       }
-      guard flagged.contains(id ?? "") || DenialVocabulary.names(reason) else { continue }
-      record(StreamDenial(tool: tools[id ?? ""] ?? id ?? "", reason: reason, key: id))
+      guard let id, flagged.contains(id) else { continue }
+      record(StreamDenial(tool: tools[id] ?? id, reason: reason, key: id))
     }
   }
 
@@ -67,8 +69,7 @@ struct StreamDenials: Sendable {
     var flagged: Set<String> = []
     for entry in object["tool_result_meta"] as? [[String: Any]] ?? [] {
       guard let id = entry["id"] as? String,
-            let kind = entry["non_execution_kind"] as? String,
-            DenialVocabulary.names(kind) else { continue }
+            entry["non_execution_kind"] as? String == "permission-rule" else { continue }
       flagged.insert(id)
     }
     return flagged
@@ -85,15 +86,12 @@ struct StreamDenials: Sendable {
   // MARK: - Codex items
 
   private mutating func readItem(_ item: [String: Any]?) {
-    guard let item, item["status"] as? String == "failed" else { return }
-    let reason = [
-      item["aggregated_output"], item["message"], item["text"],
-      (item["error"] as? [String: Any])?["message"],
-    ].compactMap { $0 as? String }.first ?? ""
-    guard DenialVocabulary.names(reason) else { return }
-    let tool = item["command"] as? String
-      ?? item["server"] as? String
-      ?? item["type"] as? String ?? ""
+    guard let item,
+          item["type"] as? String == "command_execution",
+          item["status"] as? String == "declined",
+          let reason = item["aggregated_output"] as? String,
+          DenialVocabulary.namesCodexRefusal(reason) else { return }
+    let tool = item["command"] as? String ?? ""
     record(StreamDenial(tool: tool, reason: reason, key: item["id"] as? String))
   }
 
@@ -122,3 +120,5 @@ struct StreamDenials: Sendable {
     (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
   }
 }
+
+//: @use-case:end workers.capture.a_reported_denial_becomes_a_worker_message#classifier

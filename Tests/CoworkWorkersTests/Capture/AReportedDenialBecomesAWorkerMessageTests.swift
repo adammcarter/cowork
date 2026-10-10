@@ -9,8 +9,8 @@ import TestSupport
 /// The frames here are the shapes the shipped programs actually emit. The
 /// claude ones were captured on 2026-09-09 from
 /// `claude -p --output-format stream-json --verbose --permission-mode auto`
-/// against a hook that denied Bash; the codex ones follow that binary's own
-/// serialized item fields and its refusal strings.
+/// against a hook that denied Bash. Fixtures/Denials/README.md records the
+/// Codex source version and the provenance of the recorded command failures.
 ///
 /// Nothing in this suite lets an exit status stand for a denial.
 @Suite("workers.capture.a_reported_denial_becomes_a_worker_message")
@@ -39,12 +39,12 @@ struct AReportedDenialBecomesAWorkerMessageTests {
     #expect(messages.first?.reason?.isEmpty == true)
   }
 
-  @Test func `a codex item that failed on the sandbox becomes a denial`() async throws {
+  @Test func `a codex command declined by policy becomes a denial`() async throws {
     let messages = try await Self.messages(of: Self.codexDenial)
     #expect(messages.count == 1)
     #expect(messages.first?.kind == .denied)
-    #expect(messages.first?.tool == "echo hi > /etc/passwd")
-    #expect(messages.first?.reason?.contains("read-only sandbox") == true)
+    #expect(messages.first?.tool == "echo hello")
+    #expect(messages.first?.reason == "approval policy disallowed sandbox approval prompt")
   }
 
   @Test func `a non-zero exit with nothing reported produces no denial`() async throws {
@@ -80,6 +80,113 @@ struct AReportedDenialBecomesAWorkerMessageTests {
     #expect(messages.map(\.tool) == (0 ..< 24).map { "Tool\($0)" })
     #expect(messages.allSatisfy { $0.kind == .denied })
   }
+
+  @Test(arguments: ["codex-command-failures", "codex-setup-errors"])
+  func `recorded failures stay in the transcript without a message or warning`(
+    fixture: String,
+  ) async throws {
+    let stream = try Self.fixture(fixture) + Self.line("""
+    {"type":"item.completed","item":{"type":"agent_message","text":"done"}}
+    {"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}
+    """)
+    var row = LaunchStage.minimalRow()
+    row.output = .streamJSONResult
+    let stage = LaunchStage(row: row, script: .init(stdout: stream))
+
+    let ending = try await stage.launch().settled()
+
+    #expect(ending.state == .succeeded)
+    #expect(ending.reason == nil)
+    #expect(await stage.records.read(stage.id)?.conversation?.messages.isEmpty != false)
+    #expect(await stage.output.read(.stdout, of: stage.id).bytes == stream)
+  }
+
+  @Test func `codex approval and policy refusals retain their tool and reason`() async throws {
+    let messages = try await Self.messages(of: Self.fixture("codex-refusals"))
+    #expect(messages.count == 11)
+    #expect(messages.allSatisfy { $0.kind == .denied && $0.tool == "echo hello" })
+    #expect(messages.first?.reason == "exec command rejected by user")
+    #expect(messages.last?.reason == "`echo hello` rejected: custom rule explanation")
+  }
+
+  @Test(arguments: ["failed", "completed", "in_progress"])
+  func `codex output cannot turn an executed or running command into a refusal`(
+    status: String,
+  ) async throws {
+    let frame = Self.line("""
+    {"type":"item.completed","item":{"id":"i1","type":"command_execution",\
+    "status":"\(status)","command":"echo hello","exit_code":1,"aggregated_output":\
+    "exec command rejected by user; permission approval sandbox \
+    denied not permitted forbidden not allowed"}}
+    """)
+    #expect(try await Self.messages(of: frame).isEmpty)
+  }
+
+  @Test(
+    arguments: ["mcp_tool_call", "file_change", "agent_message", "unknown"],
+    ["failed", "declined"],
+  )
+  func `an unrelated codex item does not become a command refusal`(
+    type: String,
+    status: String,
+  ) async throws {
+    let frame = Self.line("""
+    {"type":"item.completed","item":{"id":"i1","type":"\(type)",\
+    "status":"\(status)","aggregated_output":"approval policy disallowed sandbox approval prompt"}}
+    """)
+    #expect(try await Self.messages(of: frame).isEmpty)
+  }
+
+  @Test(arguments: ["", "permission-check", "permission-rule-extra"])
+  func `claude error output and unrelated metadata do not report a refusal`(
+    metadata: String,
+  ) async throws {
+    let frame = Self.line("""
+    {"type":"user","message":{"role":"user","content":[{"type":"tool_result",\
+    "tool_use_id":"toolu_01K5","is_error":true,\
+    "content":"permission approval sandbox denied not permitted forbidden not allowed"}]},\
+    "tool_result_meta":[{"id":"toolu_01K5","non_execution_kind":"\(metadata)"}]}
+    """)
+    #expect(try await Self.messages(of: Self.claudeToolUse + frame).isEmpty)
+  }
+
+  @Test func `claude structured refusal is recognized without refusal words`() async throws {
+    let messages = try await Self.messages(of: Self.fixture("claude-refusal"))
+    #expect(messages.count == 1)
+    #expect(messages.first?.tool == "Bash")
+    #expect(messages.first?.reason == "This action was declined.")
+  }
+
+  @Test func `claude refusal metadata belongs only to its correlated error result`() async throws {
+    let frame = Self.line("""
+    {"type":"user","message":{"role":"user","content":[\
+    {"type":"tool_result","tool_use_id":"ordinary","is_error":true,"content":"permission denied"},\
+    {"type":"tool_result","tool_use_id":"successful","is_error":false,"content":"ok"},\
+    {"type":"tool_result","tool_use_id":"toolu_01K5","is_error":true,\
+    "content":[{"type":"text","text":"Blocked."},{"type":"text","text":"Ask the owner."}]}]},\
+    "tool_result_meta":[{"id":"toolu_01K5","non_execution_kind":"permission-rule"},\
+    {"id":"successful","non_execution_kind":"permission-rule"}]}
+    """)
+    let messages = try await Self.messages(of: Self.claudeToolUse + frame)
+    #expect(messages.count == 1)
+    #expect(messages.first?.tool == "Bash")
+    #expect(messages.first?.reason == "Blocked.\nAsk the owner.")
+  }
+
+  @Test func `codex refusal survives byte splits and is not repeated after draining`() {
+    let completed = Self.codexDenial
+    let updated = Data(String(decoding: completed, as: UTF8.self)
+      .replacingOccurrences(of: "item.completed", with: "item.updated").utf8)
+    for split in 0 ... updated.count {
+      var parser: any StreamParsing = StreamParser(mode: .streamJSONResult, field: nil)
+      parser.consume(updated.prefix(split))
+      parser.consume(updated.dropFirst(split))
+      #expect(parser.takeDenials().count == 1)
+      parser.consume(completed)
+      parser.finish()
+      #expect(parser.takeDenials().isEmpty)
+    }
+  }
 }
 
 // MARK: - Helpers
@@ -104,9 +211,8 @@ private extension AReportedDenialBecomesAWorkerMessageTests {
   static var codexDenial: Data {
     line("""
     {"type":"item.completed","item":{"id":"item_2","type":"command_execution",\
-    "status":"failed","command":"echo hi > /etc/passwd","aggregated_output":\
-    "writing is blocked by read-only sandbox; rejected by user approval settings",\
-    "exit_code":1}}
+    "status":"declined","command":"echo hello","aggregated_output":\
+    "approval policy disallowed sandbox approval prompt","exit_code":-1}}
     """)
   }
 
@@ -127,6 +233,15 @@ private extension AReportedDenialBecomesAWorkerMessageTests {
 
   static func line(_ text: String) -> Data {
     Data((text + "\n").utf8)
+  }
+
+  static func fixture(_ name: String) throws -> Data {
+    let url = try #require(Bundle.module.url(
+      forResource: name,
+      withExtension: "jsonl",
+      subdirectory: "Fixtures/Denials",
+    ))
+    return try Data(contentsOf: url)
   }
 
   static func messages(

@@ -1,30 +1,26 @@
-/// The words the two shipped CLIs use when they refuse a tool, and nothing
-/// wider.
+/// Backend-authored reasons on Codex's declined command items, not words to
+/// search for in command output. A declined item can also be a setup error.
 ///
-/// Taken from the programs themselves rather than from memory: a claude
-/// stream-json run captured 2026-09-09 tags a refused tool result with
-/// `non_execution_kind: "permission-rule"` and repeats it in the closing
-/// `permission_denials` array; codex's own binary carries the strings
-/// `sandbox_denied`, `approval_denied`, `approval_aborted`, `policy_forbidden`,
-/// "writing is blocked by read-only sandbox; rejected by user approval
-/// settings", "execution forbidden by policy" and "User denied execution".
-///
-/// A match is only ever consulted about a tool action the stream ALREADY said
-/// failed, so an ordinary failure — a non-zero exit, a missing file, a failing
-/// test — never reaches it. An exit status on its own is never asked.
+/// Source: codex-cli 0.155.1 tools/{approvals,sandboxing,orchestrator,events}.rs
+/// and exec_policy.rs. Fixtures/Denials/README.md records the source links and
+/// the wire format's limits. Unknown reasons are left in the transcript.
 enum DenialVocabulary {
-  private static let words = [
-    "permission",
-    "approval",
-    "sandbox",
-    "denied",
-    "not permitted",
-    "forbidden",
-    "not allowed",
+  private static let codexRefusals: Set<String> = [
+    "rejected by user",
+    "exec command rejected by user",
+    "rejected by configuration",
+    "automatic approval review denied the action",
+    "approval policy disallowed sandbox approval prompt",
+    "approval required by policy, but AskForApproval is set to Never",
+    "approval required by policy, but AskForApproval::Granular.sandbox_approval is false",
+    "approval required by policy rule, but AskForApproval::Granular.rules is false",
+    "attachment-owned network policy cannot be bypassed by sandbox escalation",
   ]
 
-  static func names(_ text: String) -> Bool {
-    let lowered = text.lowercased()
-    return words.contains { lowered.contains($0) }
+  static func namesCodexRefusal(_ reason: String) -> Bool {
+    // exec_policy wraps policy refusals, including custom rule justifications,
+    // in a backtick-quoted command followed by `rejected:`.
+    codexRefusals.contains(reason)
+      || (reason.hasPrefix("`") && reason.contains("` rejected: "))
   }
 }
