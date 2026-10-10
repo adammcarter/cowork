@@ -175,7 +175,7 @@ To limit a CLI across every project, add `allowed_models` inside its existing
 row in `~/.cowork/config.toml`. For example, under `[cli.claude]`:
 
 ```toml
-allowed_models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001"]
+allowed_models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
 ```
 
 The optional list must contain distinct, nonempty model IDs and requires
