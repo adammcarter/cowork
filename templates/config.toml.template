@@ -39,7 +39,7 @@ workers.attachment = "detached"
 #
 # Any CLI row can set allowed_models to a nonempty list of distinct exact model
 # IDs; it requires model_args. Add this inside [cli.claude], for example:
-# allowed_models = ["claude-sonnet-5-5", "claude-haiku-4-5-20251001"]
+# allowed_models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001"]
 # It limits dispatch, resume and model discovery across every project. An
 # explicit allowed model is required; profiles can narrow the list further.
 # Leaving the key out preserves the row's existing behavior.
