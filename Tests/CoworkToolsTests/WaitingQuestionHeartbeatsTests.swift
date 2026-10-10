@@ -9,13 +9,14 @@ import TestSupport
 
 @Suite("tools.child.waiting_question_heartbeats")
 struct WaitingQuestionHeartbeatsTests {
-  @Test func `injected clock publishes heartbeat`() async throws {
+  @Test(arguments: ["Help", String(repeating: "雪", count: 21845) + "a"])
+  func `injected clock publishes heartbeat`(question: String) async throws {
     let rig = try await WriteToolsRig.open()
     try await rig.stage.records.create(ToolsRig.record)
     let clock = ManualClock()
     let context = WriteContext(daemon: rig.client, session: "s", worker: ToolsRig.id, clock: clock)
     let waiting = Task { try await AskAnswer.call(
-      ReadArguments(["question": "Help"], schema: AskSchema.value),
+      ReadArguments(["question": .string(question)], schema: AskSchema.value),
       context: context,
     ) }
     #expect(await eventually { clock.sleeping > 0 })
@@ -28,6 +29,16 @@ struct WaitingQuestionHeartbeatsTests {
       await (try? rig.stage.records.read(ToolsRig.record.id))?.conversation?.messages
         .contains(where: { $0.text.contains("waiting") }) == true
     })
+    let journal = try #require(try await rig.stage.records.read(ToolsRig.record.id)?.conversation)
+    let message = try #require(journal.messages.last?.text)
+    #expect(journal.pending?.text == question)
+    #expect(message.hasPrefix("Still waiting for answer to question 1: " + question.prefix(4)))
+    #expect(message.utf8.count <= 65536)
+    if question == "Help" {
+      #expect(message == "Still waiting for answer to question 1: Help")
+    } else {
+      #expect(message.hasSuffix("…[truncated]"))
+    }
     waiting.cancel()
     _ = await waiting.result
     await rig.close()

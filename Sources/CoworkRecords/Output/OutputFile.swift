@@ -6,25 +6,46 @@ import Foundation
 /// cannot park an open, and fstat checks the actual descriptor before any I/O.
 struct OutputFile {
   let url: URL
+  private let inspecting: any FileStatusReading
 
+  init(url: URL, inspecting: any FileStatusReading = KernelFileStatus()) {
+    self.url = url
+    self.inspecting = inspecting
+  }
+
+  //: @use-case:records.output.output_goes_beside_a_record_and_nowhere_else#code
   func open(writing: Bool = false) throws -> FileHandle {
     let mode = writing ? O_WRONLY | O_CREAT | O_APPEND : O_RDONLY
     let descriptor = Darwin.open(url.path, mode | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
     guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-    var status = stat()
-    guard fstat(descriptor, &status) == 0,
-          status.st_mode & S_IFMT == S_IFREG,
-          status.st_uid == geteuid(), status.st_nlink == 1
-    else {
+    do {
+      let status = try inspecting.status(of: descriptor)
+      guard status.st_mode & S_IFMT == S_IFREG else {
+        throw FileAccessFailure(path: url.path, reason: "not a regular file")
+      }
+      guard status.st_uid == geteuid() else {
+        throw FileAccessFailure(path: url.path, reason: "not owned by the running user")
+      }
+      // Atomic publication may unlink this inode after open. A reader still
+      // holds a complete snapshot; a writer must not append to a retired inode.
+      guard writing ? status.st_nlink == 1 : status.st_nlink <= 1 else {
+        throw FileAccessFailure(
+          path: url.path,
+          reason: "unsafe link count \(status.st_nlink) for \(writing ? "write" : "read")",
+        )
+      }
+      if writing {
+        guard fchmod(descriptor, 0o600) == 0 else {
+          throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        try FilePermissions.stripACL(descriptor)
+      }
+      return handle
+    } catch {
       try? handle.close()
-      throw POSIXError(.EPERM)
+      throw error
     }
-    if writing {
-      guard fchmod(descriptor, 0o600) == 0 else { throw POSIXError(.EPERM) }
-      try FilePermissions.stripACL(descriptor)
-    }
-    return handle
   }
 
   func append(_ data: Data) throws {

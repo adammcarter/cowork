@@ -9,6 +9,34 @@ import TestSupport
 /// memory store alike.
 @Suite("records.output.output_goes_beside_a_record_and_nowhere_else")
 struct OutputGoesBesideARecordAndNowhereElseTests {
+  @Test(arguments: [false, true])
+  func `foreign owned files cannot be read or written`(writing: Bool) throws {
+    let root = try TemporaryRoot()
+    let target = root.url.appending(path: "stream")
+    try Data("unchanged".utf8).write(to: target)
+    let file = try OutputFile(url: target, inspecting: MockForeignFileStatus(at: target.path))
+
+    #expect(throws: (any Error).self) { try file.open(writing: writing) }
+    #expect(try Data(contentsOf: target) == Data("unchanged".utf8))
+  }
+
+  @Test
+  func `a writer cannot append to an inode replaced before inspection`() throws {
+    let root = try TemporaryRoot()
+    let target = root.url.appending(path: "stream")
+    try Data("before".utf8).write(to: target)
+    let pinned = try FileHandle(forReadingFrom: target)
+    defer { try? pinned.close() }
+    let inspecting = try MockInterceptingFileStatus(at: target.path) {
+      try AtomicRecordFile(url: target).write(Data("after".utf8))
+    }
+    let file = OutputFile(url: target, inspecting: inspecting)
+
+    #expect(throws: (any Error).self) { try file.append(Data("must not land".utf8)) }
+    #expect(try pinned.readToEnd() == Data("before".utf8))
+    #expect(try Data(contentsOf: target) == Data("after".utf8))
+  }
+
   @Test(arguments: WorkerStream.allCases, ["symlink", "fifo", "hardlink"])
   func `a hostile stream cannot redirect output writes`(stream: WorkerStream, kind: String)
     async throws
@@ -37,6 +65,9 @@ struct OutputGoesBesideARecordAndNowhereElseTests {
     }
     await #expect(throws: OutputStoreFailure.self) {
       try await store.append(Data("hostile".utf8), to: stream, of: id)
+    }
+    await #expect(throws: OutputStoreFailure.self) {
+      try await store.read(stream, of: id)
     }
     #expect(try Data(contentsOf: victim) == Data("untouched".utf8))
   }

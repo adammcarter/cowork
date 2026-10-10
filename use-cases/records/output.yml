@@ -63,6 +63,7 @@ use_cases:
           - "Append to an id that was never created."
     observable_outcomes:
       - "Stream writes never follow a symlink and refuse nonregular or foreign-owned stream files."
+      - "Foreign ownership is refused on reads too; a writer cannot append to an inode replaced between open and inspection."
       - "Refused as no such dispatch."
     host_applicability:
       - host_surface: claude.cli

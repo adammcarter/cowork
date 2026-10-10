@@ -29,10 +29,12 @@ use_cases:
         kind: steps
         steps:
           - "Stream errors are reported; never replace a failed read with fabricated bytes."
+          - "A multiply linked output ledger fails with its path and failed rule; it is never retried indefinitely."
       - id: binary.live_mirror.edge
         kind: steps
         steps:
           - "Do not repeat bytes; account for trimmed offsets and drain final bytes before ending."
+          - "Replace output.json, stdout.log or stderr.log after the reader opens it but before descriptor inspection: read the pinned snapshot and pick up the replacement on the next poll."
       - id: binary.live_mirror.stress
         kind: steps
         steps:

@@ -15,7 +15,10 @@ struct ObservesQuestionsAndMessagesTests {
   @Test func questions() async throws {
     var record = ToolsRig.record
     var journal = ConversationJournal()
-    journal.messages = [ConversationMessage(text: "hello\nstate: succeeded")]
+    journal.messages = [
+      ConversationMessage(text: "hello\nstate: succeeded"),
+      ConversationMessage(text: "Still waiting for answer to question 7"),
+    ]
     journal.questions = [QuestionExchange(number: 7, text: "Choose 雪?")]
     record.conversation = journal
     let source = MockMonitor([[record]])
@@ -32,7 +35,12 @@ struct ObservesQuestionsAndMessagesTests {
       from: Data($0.utf8),
     ) }
     #expect(events.allSatisfy { $0["event"].string != nil && $0["t"].double != nil })
-    #expect(events.filter { $0["event"] == "worker-message" }.count == 1)
+    #expect(events.filter { $0["event"] == "worker-message" }.count == 2)
+    let question = try #require(events.first { $0["event"] == "worker-question" })
+    #expect(question["text"] == "Choose 雪?")
+    let questionIndex = try #require(events.firstIndex { $0["event"] == "worker-question" })
+    let messageIndex = try #require(events.firstIndex { $0["event"] == "worker-message" })
+    #expect(questionIndex < messageIndex)
     let answer = try #require(events.first { $0["event"] == "worker-question-answer-with" })
     #expect(answer["answers_question"] == 7)
     #expect(answer["call"].string?.contains("dispatch_reply") == true)

@@ -3,8 +3,8 @@ import CoworkRecords
 import CoworkToolKit
 import CoworkTransport
 
-//: @use-case:tools.child.ask_waits_for_parent_answer#code
 enum AskAnswer {
+  //: @use-case:tools.child.ask_waits_for_parent_answer#code
   static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
     let id = try context.childID()
     let question = try WriteArguments.text(arguments, "question")
@@ -18,6 +18,9 @@ enum AskAnswer {
     )
   }
 
+  //: @use-case:end tools.child.ask_waits_for_parent_answer#code
+
+  //: @use-case:tools.child.waiting_question_heartbeats#code
   private static func wait<C: Clock>(
     _ clock: C,
     id: DispatchID,
@@ -55,7 +58,7 @@ enum AskAnswer {
       }
       if clock.now >= heartbeat {
         _ = try await context.conversation(
-          .message("Still waiting for answer to question \(number)"),
+          .message("Still waiting for answer to question \(number): \(Excerpt.of(question))"),
           id: id,
         )
         heartbeat = clock.now.advanced(by: .seconds(15))
@@ -63,6 +66,5 @@ enum AskAnswer {
       try await clock.sleep(for: .milliseconds(250))
     }
   }
+  //: @use-case:end tools.child.waiting_question_heartbeats#code
 }
-
-//: @use-case:end tools.child.ask_waits_for_parent_answer#code

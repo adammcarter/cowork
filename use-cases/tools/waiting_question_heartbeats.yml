@@ -24,6 +24,7 @@ use_cases:
         kind: steps
         steps:
           - "Waiting child questions publish a heartbeat every fifteen seconds on the injected clock"
+          - "Each waiting heartbeat includes the question number and a bounded text excerpt, so a late reader knows what needs an answer; a maximum-size Unicode question still waits successfully."
       - id: tools.child.waiting_question_heartbeats.bad
         kind: steps
         steps:

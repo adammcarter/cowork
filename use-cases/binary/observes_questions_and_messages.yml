@@ -36,6 +36,7 @@ use_cases:
         kind: steps
         steps:
           - "Repeated requests retain bounded observations and do not duplicate side effects."
+          - "When attaching to an unanswered question with a backlog of waiting heartbeats, emit the question text and reply directive before replaying messages; emit the question only once."
     observable_outcomes:
       - "Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable."
     host_applicability:
