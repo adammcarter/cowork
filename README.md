@@ -171,6 +171,14 @@ Keep one `schema = 1` line when combining CLI blocks. Set `executable` to a
 real absolute or `~/`-relative executable, never a bare program name: cowork
 does not search `PATH` for a backend.
 
+For Codex tool servers, use the handoff in
+[`codex.toml.template`](templates/codex.toml.template). Existing Codex rows
+must add `"-c", "mcp_servers.{mcp_name}.required=true"` to `mcp_server_args`.
+Every selected server, including the built-in worker server, then waits up to
+its `startup_timeout_sec` and fails startup if it cannot initialize. Updating
+the binary alone does not change existing configuration. This prevents Codex's
+optional-server startup grace from silently dropping requested tools.
+
 To limit a CLI across every project, add `allowed_models` inside its existing
 row in `~/.cowork/config.toml`. For example, under `[cli.claude]`:
 

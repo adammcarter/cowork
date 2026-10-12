@@ -195,9 +195,15 @@ use_cases:
         kind: steps
         steps:
           - "Resolve on the claude shape and on the codex shape."
+      - id: workers.tool_servers.a_flag_row_gets_flags_per_server_and_per_entry.required
+        kind: steps
+        steps:
+          - "Load the shipped Codex template and launch fresh and resumed dispatches naming zero, one or several servers."
+          - "Inspect the spawned argv: every selected server and the built-in worker is required=true, before any resume arguments; no server is handed over when none is selected."
     observable_outcomes:
       - "The argument list is exactly the row's templates filled per server and per entry, with TOML spellings for codex."
       - "No file is produced."
+      - "The shipped Codex handoff makes selected servers required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools."
     host_applicability:
       - host_surface: claude.cli
         supported: true

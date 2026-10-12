@@ -45,11 +45,52 @@ struct AFlagRowGetsFlagsPerServerAndPerEntryTests {
       "-c", "mcp_servers.xcode.args=[]",
     ])
   }
+
+  @Test(arguments: [[], ["xcode"], ["xcode", "oracle"]], [false, true])
+  func `the shipped codex template requires selected servers on fresh and resumed launches`(
+    names: [String],
+    resumed: Bool,
+  ) async throws {
+    let row = try Self.codexTemplate()
+    let stage = LaunchStage(row: row, servers: Self.declared)
+    let request = stage.request(toolServers: names.map { ToolServerRequest(name: $0) }).updating {
+      $0.invocation = $0.invocation.updating {
+        $0.resume = resumed ? "thread-id" : nil
+      }
+    }
+
+    let run = try await stage.launch(request)
+    _ = try await run.settled()
+    let spec = try #require(await stage.spawner.specs.first)
+    let tail = resumed ? ["resume", "thread-id", "-"] : []
+    #expect(Array(spec.arguments.suffix(tail.count)) == tail)
+    let options = Array(spec.arguments.dropLast(tail.count))
+    let settings = options.enumerated().compactMap { index, argument in
+      index > 0 && options[index - 1] == "-c" ? argument : nil
+    }
+    let servers = names.isEmpty ? [] : ["worker"] + names
+    #expect(settings.filter { $0.contains(".required=") }
+      == servers.map { "mcp_servers.\($0).required=true" })
+    if names.isEmpty {
+      #expect(!options.contains { $0.hasPrefix("mcp_servers.") })
+    }
+  }
 }
 
 // MARK: - Helpers
 
 private extension AFlagRowGetsFlagsPerServerAndPerEntryTests {
+  static func codexTemplate() throws -> CLI {
+    let url = PackageRoot.url.appending(path: "templates/codex.toml.template")
+    let text = try String(contentsOf: url, encoding: .utf8)
+    let document = try TOMLDocumentReader().read("schema = 1\n" + text)
+    let outcome = CompatibleLoader().load(document)
+    let configuration = try #require(outcome.configuration)
+    var row = try #require(configuration.clis["codex"] as? CLI)
+    row.isolation = nil
+    return row
+  }
+
   static let declared: [String: any ToolServerDescribing] = [
     "oracle": ToolServer(
       command: "/usr/bin/node",
