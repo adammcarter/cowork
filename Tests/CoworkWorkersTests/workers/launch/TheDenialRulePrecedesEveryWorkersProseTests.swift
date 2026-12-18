@@ -87,7 +87,50 @@ struct TheDenialRulePrecedesEveryWorkersProseTests {
     let record = await stage.records.read(stage.id)
     #expect(record?.launchFacts?.standingRule == expected.rawValue)
   }
+
   // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.the-record-says-which-route-the-rule-took
+
+  // @use-case:workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.an-acp-sessions-first-prompt-carries-the-rule-and-no-later-one-does
+  @Test func `an acp session's first prompt carries the rule, and no later one does`(
+  ) async throws {
+    let workspace = try TemporaryRoot()
+    let spawner = MockProgramSpawner(fallback: Self.acpWorker())
+    let rig = SessionDriverRig(row: Self.acpRow(), spawner: spawner)
+
+    let prompts = try await Self.converse(
+      on: rig,
+      spawner: spawner,
+      workspace: workspace.url.path,
+    )
+
+    #expect(prompts == [DenialRule.text + "\n\nfirst 雪\nline", "雪\nnext"])
+    let record = await rig.records.read(rig.id)
+    #expect(record?.task == "first 雪\nline")
+    #expect(record?.launchFacts?.standingRule == StandingRule.task.rawValue)
+  }
+
+  // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.an-acp-sessions-first-prompt-carries-the-rule-and-no-later-one-does
+
+  // @use-case:workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.an-acp-session-with-a-carrier-is-prompted-with-the-brief-alone
+  @Test func `an acp session with a carrier is prompted with the brief alone`() async throws {
+    let workspace = try TemporaryRoot()
+    let spawner = MockProgramSpawner(fallback: Self.acpWorker())
+    var row = Self.acpRow()
+    row.standingFile = "{workspace}/s.md"
+    row.standingArgs = ["--system", "{standing_file}"]
+    let rig = SessionDriverRig(row: row, spawner: spawner)
+
+    let prompts = try await Self.converse(
+      on: rig,
+      spawner: spawner,
+      workspace: workspace.url.path,
+    )
+
+    #expect(prompts == ["first 雪\nline", "雪\nnext"])
+    let record = await rig.records.read(rig.id)
+    #expect(record?.launchFacts?.standingRule == StandingRule.carrier.rawValue)
+  }
+  // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.an-acp-session-with-a-carrier-is-prompted-with-the-brief-alone
 }
 
 // MARK: - Helpers
@@ -98,5 +141,77 @@ private extension TheDenialRulePrecedesEveryWorkersProseTests {
     row.standingFile = "{workspace}/s.md"
     row.standingArgs = ["--system", "{standing_file}"]
     return row
+  }
+
+  static func acpRow() -> CLI {
+    var row = LaunchStage.minimalRow()
+    row.args = []
+    row.output = .streamJSONResult
+    row.session = Session(
+      protocolName: .acp,
+      args: [],
+      driver: "acp",
+      turnSeconds: 5,
+    )
+    return row
+  }
+
+  /// Launches the session, answers its first turn with one reply, finishes,
+  /// and returns the text of every session/prompt the worker was sent.
+  static func converse(
+    on rig: SessionDriverRig,
+    spawner: MockProgramSpawner,
+    workspace: String,
+  ) async throws -> [String] {
+    let handle = try await rig.launch(task: "first 雪\nline", workspace: workspace)
+    let input = try #require(handle as? any ConversationInput)
+    try #require(await awaits(turn: 1, on: rig))
+
+    _ = try await rig.records.converse(rig.id, .reply(expected: 1, text: "雪\nnext"))
+    try await input.send(ConversationFrame(turn: 2, message: "雪\nnext"))
+    try #require(await awaits(turn: 2, on: rig))
+    _ = try await rig.records.converse(rig.id, .finish(expected: 2))
+    await input.closeInput()
+    #expect(try await handle.settled().state == .succeeded)
+
+    let worker = try #require(await spawner.handles.first)
+    return try await worker.written
+      .split(separator: 10)
+      .compactMap { line in
+        try JSONSerialization.jsonObject(with: Data(line)) as? [String: Any]
+      }
+      .filter { $0["method"] as? String == "session/prompt" }
+      .compactMap { request in
+        let params = request["params"] as? [String: Any]
+        return (params?["prompt"] as? [[String: Any]])?.first?["text"] as? String
+      }
+  }
+
+  static func awaits(turn: Int, on rig: SessionDriverRig) async -> Bool {
+    await rig.records.until { records in
+      let journal = records.read(rig.id)?.conversation
+      return journal?.phase == .awaiting && journal?.turn == turn
+    }
+  }
+
+  /// An ACP agent that negotiates, then ends each prompt's turn at once.
+  static func acpWorker() -> MockProgramHandle.Program {
+    { process in
+      guard await process.readLine() != nil else { return .exited(10) }
+      await process.say(line(#"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}"#))
+      guard await process.readLine() != nil else { return .exited(11) }
+      await process.say(line(#"{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s"}}"#))
+      var prompt = 1
+      while await process.readLine() != nil {
+        prompt += 1
+        await process
+          .say(line(#"{"jsonrpc":"2.0","id":\#(prompt),"result":{"stopReason":"end_turn"}}"#))
+      }
+      return .exited(0)
+    }
+  }
+
+  static func line(_ text: String) -> Data {
+    Data((text + "\n").utf8)
   }
 }

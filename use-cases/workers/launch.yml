@@ -901,10 +901,33 @@ use_cases:
         then:
           - A row with standing_args gets a carrier even when the caller sent no prose.
           - A row with no standing_args has the rule prepended to its task, one blank line before the caller's brief, and the record keeps the caller's brief unchanged.
+      - id: session
+        given: ["An interactive ACP session row with no standing_args, and one with standing_args."]
+        when:
+          - An interactive dispatch is launched on the ACP row and the caller replies once.
+          - Read every session/prompt the worker was sent.
+        then:
+          - The first session/prompt carries the rule, one blank line, then the caller's brief byte for byte, as every other route on a row without standing_args hands it.
+          - A later prompt carries the caller's reply alone; the rule is said once, at the start.
+          - On the row with standing_args the rule is in the carrier, and the first prompt is the caller's brief unchanged.
+          - "The record keeps the caller's brief unchanged and says standing-rule: task for the row without standing_args."
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, edge]
+        covers: [golden, edge, session]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [session]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py acp"
+            - "Check it exits 0 and prints 'drivers acp: green': the real ACP worker's first session/prompt is exactly the denial rule, one blank line, then the caller's brief, and its second is the reply alone."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: scripts/tests/drivers-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
