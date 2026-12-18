@@ -29,6 +29,9 @@ public struct Daemon: Sendable {
   public let attachments: Attachments
   let waits: Waits
   let backends: (any BackendServing)?
+  /// What runs a backend's own programs, for a listing or a proof, when no
+  /// whole service is given. Left alone, real processes.
+  let backendPrograms: (any BackendProgramRunning)?
   let conversationService: any ConversationServing
 
   let lease = ServingLease()
@@ -79,6 +82,7 @@ public struct Daemon: Sendable {
     output: (any OutputStoring)? = nil,
     taskNotes: (any TaskNoteStoring)? = nil,
     backends: (any BackendServing)? = nil,
+    backendPrograms: (any BackendProgramRunning)? = nil,
     naming: any BuildNaming = ExecutableDigest(),
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     observing: any ProcessObserving = Readiness.shared,
@@ -115,6 +119,7 @@ public struct Daemon: Sendable {
     self.launchers = launchers
     self.credentialFile = credentialFile
     self.backends = backends
+    self.backendPrograms = backendPrograms
     self.keeping = keeping
     self.watchingEvery = watchingEvery
   }

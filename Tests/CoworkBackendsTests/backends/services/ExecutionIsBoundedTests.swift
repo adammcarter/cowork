@@ -1,6 +1,7 @@
 import CoworkBackends
 import CoworkConfig
 import CoworkDaemon
+import CoworkRecords
 import CoworkTools
 import CoworkTransport
 import CoworkWorkers
@@ -8,23 +9,20 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.services.execution-is-bounded")
+@Suite("backends.services.execution-is-bounded", .timeLimit(.minutes(1)))
 struct ExecutionIsBoundedTests {
   // @use-case:backends.services.execution-is-bounded#unit-tests.output-limit
   @Test(arguments: [
-    "printf 12345",
-    "printf 12345 >&2",
-  ]) func `output limit`(script: String) async {
+    WorkerStream.stdout,
+    .stderr,
+  ]) func `output limit`(stream: WorkerStream) async {
+    let said = Data("12345".utf8)
+    let spawner = MockSpawner(
+      fallback: stream == .stdout ? .init(stdout: said) : .init(stderr: said),
+    )
     await #expect(throws: BackendFailure.responseTooLarge) {
-      try await backendProgramRunner().run(
-        ProcessSpec(
-          executable: "/bin/sh",
-          arguments: [
-            "-c",
-            script,
-          ],
-          environment: [:],
-        ),
+      try await runner(spawner).run(
+        Self.program,
         mode: .printed,
         within: .seconds(30),
         bytes: 4,
@@ -36,41 +34,38 @@ struct ExecutionIsBoundedTests {
 
   // @use-case:backends.services.execution-is-bounded#unit-tests.exact-limit
   @Test func `exact limit`() async throws {
-    let result = try await backendProgramRunner().run(
-      ProcessSpec(
-        executable: "/bin/sh",
-        arguments: [
-          "-c",
-          "printf 1234",
-        ],
-        environment: [:],
-      ),
+    let spawner = MockSpawner(fallback: .init(stdout: Data("1234".utf8)))
+    let result = try await runner(spawner).run(
+      Self.program,
       mode: .printed,
       within: .seconds(30),
       bytes: 4,
     )
     #expect(result.output == Data("1234".utf8))
+    #expect(result.ending == "exit:0")
   }
 
   // @use-case:end backends.services.execution-is-bounded#unit-tests.exact-limit
 
   // @use-case:backends.services.execution-is-bounded#unit-tests.timeout
-  @Test func timeout() async {
-    await #expect(throws: BackendFailure.timeout) {
-      try await backendProgramRunner().run(
-        ProcessSpec(
-          executable: "/bin/sh",
-          arguments: [
-            "-c",
-            "sleep 30",
-          ],
-          environment: [:],
-        ),
-        mode: .printed,
-        within: .milliseconds(30),
-        bytes: 1024,
-      )
+  @Test func timeout() async throws {
+    let clock = ManualClock()
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(30)))
+    async let running = runner(spawner, clock: clock).run(
+      Self.program,
+      mode: .printed,
+      within: .milliseconds(30),
+      bytes: 1024,
+    )
+    await clock.advance(by: .milliseconds(30), onceParked: 1)
+    do {
+      _ = try await running
+      Issue.record("The run outlived its bound")
+    } catch {
+      #expect(error as? BackendFailure == .timeout)
     }
+    let handle = try #require(await spawner.handles.first)
+    #expect(handle.stopped)
   }
 
   // @use-case:end backends.services.execution-is-bounded#unit-tests.timeout
@@ -78,30 +73,28 @@ struct ExecutionIsBoundedTests {
   // @use-case:backends.services.execution-is-bounded#unit-tests.fake-clock
   @Test func `fake clock`() async throws {
     let clock = ManualClock()
-    let task = Task {
-      try await backendProgramRunner(clock: clock).run(
-        ProcessSpec(
-          executable: "/bin/sh",
-          arguments: [
-            "-c",
-            "sleep 30",
-          ],
-          environment: [:],
-        ),
-        mode: .printed,
-        within: .seconds(20),
-        bytes: 1024,
-      )
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(30)))
+    async let running = runner(spawner, clock: clock).run(
+      Self.program,
+      mode: .printed,
+      within: .seconds(20),
+      bytes: 1024,
+    )
+    try #require(await spawner.until { $0.handles.count == 1 })
+    let handle = try #require(await spawner.handles.first)
+    await clock.advance(by: .seconds(19), onceParked: 1)
+    // A second short of the bound the deadline is still parked and the
+    // process still running: turning the dial woke nobody.
+    #expect(clock.sleeping == 1)
+    #expect(!handle.stopped)
+    clock.advance(by: .seconds(1))
+    do {
+      _ = try await running
+      Issue.record("The run outlived its bound")
+    } catch {
+      #expect(error as? BackendFailure == .timeout)
     }
-    for _ in 0 ..< 10000 {
-      if clock.sleeping > 0 {
-        break
-      }
-      await Task.yield()
-    }
-    #expect(clock.sleeping > 0)
-    clock.advance(by: .seconds(20))
-    await #expect(throws: BackendFailure.timeout) { try await task.value }
+    #expect(handle.stopped)
   }
 
   // @use-case:end backends.services.execution-is-bounded#unit-tests.fake-clock
@@ -110,12 +103,8 @@ struct ExecutionIsBoundedTests {
   @Test func `fake process stops on overflow`() async {
     let spawner = MockSpawner(fallback: .init(stdout: Data("12345".utf8)))
     await #expect(throws: BackendFailure.responseTooLarge) {
-      try await backendProgramRunner(spawner: spawner).run(
-        ProcessSpec(
-          executable: "/fake",
-          arguments: [],
-          environment: [:],
-        ),
+      try await runner(spawner).run(
+        Self.program,
         mode: .printed,
         within: .seconds(1),
         bytes: 4,
@@ -130,23 +119,14 @@ struct ExecutionIsBoundedTests {
   @Test func `cancelled process stops`() async throws {
     let spawner = MockSpawner(fallback: .init(lingers: .seconds(30)))
     let task = Task {
-      try await backendProgramRunner(spawner: spawner).run(
-        ProcessSpec(
-          executable: "/fake",
-          arguments: [],
-          environment: [:],
-        ),
+      try await runner(spawner).run(
+        Self.program,
         mode: .printed,
         within: .seconds(20),
         bytes: 1024,
       )
     }
-    for _ in 0 ..< 10000 {
-      if await !spawner.handles.isEmpty {
-        break
-      }
-      await Task.yield()
-    }
+    try #require(await spawner.until { $0.handles.count == 1 })
     task.cancel()
     await #expect(throws: BackendFailure.cancelled) { try await task.value }
     #expect(await spawner.handles.first?.stopped == true)
@@ -156,8 +136,11 @@ struct ExecutionIsBoundedTests {
 
   // @use-case:backends.services.execution-is-bounded#unit-tests.not-started
   @Test func `not started`() async {
+    let spawner = MockSpawner(
+      fallback: .init(refusal: .noSuchExecutable("/does/not/exist")),
+    )
     await #expect(throws: BackendFailure.notStarted) {
-      try await backendProgramRunner().run(
+      try await runner(spawner).run(
         ProcessSpec(
           executable: "/does/not/exist",
           arguments: [],
@@ -168,23 +151,29 @@ struct ExecutionIsBoundedTests {
         bytes: 1024,
       )
     }
+    #expect(await spawner.handles.isEmpty)
   }
 
   // @use-case:end backends.services.execution-is-bounded#unit-tests.not-started
 
   // @use-case:backends.services.execution-is-bounded#unit-tests.http-deadline-and-bytes
   @Test func `http deadline and bytes`() async throws {
+    let clock = ManualClock()
     let slow = MockCatalogueHTTP { _ in
-      try await Task.sleep(for: .seconds(30))
-      return CatalogueHTTPReply(status: 200, body: Data())
+      await Tally.untilCancelled()
+      throw CancellationError()
     }
     let service = backendServices(
       http: slow,
       credentials: EnvironmentCredentials([:]),
+      clock: clock,
       bounds: BackendBounds(httpTime: .milliseconds(10)),
     )
-    #expect(try await service.models(BackendFixtures.provider(), backend: "p").first?
-      .fault == .timeout)
+    async let listing = service.models(BackendFixtures.provider(), backend: "p")
+    // Two deadlines park: the listing's own and the request's. Only the
+    // request's falls due at ten milliseconds.
+    await clock.advance(by: .milliseconds(10), onceParked: 2)
+    #expect(try await listing.first?.fault == .timeout)
     let large = MockCatalogueHTTP { _ in CatalogueHTTPReply(
       status: 200,
       body: Data(repeating: 32, count: 5),
@@ -192,6 +181,7 @@ struct ExecutionIsBoundedTests {
     let bounded = backendServices(
       http: large,
       credentials: EnvironmentCredentials([:]),
+      clock: ManualClock(),
       bounds: BackendBounds(outputBytes: 4),
     )
     #expect(try await bounded.models(BackendFixtures.provider(), backend: "p").first?
@@ -202,18 +192,13 @@ struct ExecutionIsBoundedTests {
 
   // @use-case:backends.services.execution-is-bounded#unit-tests.concurrent-processes
   @Test(.soak) func `concurrent processes`() async throws {
+    let spawner = MockSpawner(fallback: .init(stdout: Data("bounded".utf8)))
+    let runner = runner(spawner)
     try await withThrowingTaskGroup(of: Data.self) { group in
       for _ in 0 ..< 32 {
         group.addTask {
-          try await backendProgramRunner().run(
-            ProcessSpec(
-              executable: "/bin/sh",
-              arguments: [
-                "-c",
-                "printf bounded",
-              ],
-              environment: [:],
-            ),
+          try await runner.run(
+            Self.program,
             mode: .printed,
             within: .seconds(5),
             bytes: 1024,
@@ -224,6 +209,25 @@ struct ExecutionIsBoundedTests {
         #expect(data == Data("bounded".utf8))
       }
     }
+    #expect(await spawner.handles.count == 32)
   }
   // @use-case:end backends.services.execution-is-bounded#unit-tests.concurrent-processes
+}
+
+private extension ExecutionIsBoundedTests {
+  /// What every scripted run is launched as. The spawner never looks at it.
+  static let program = ProcessSpec(
+    executable: "/fake",
+    arguments: [],
+    environment: [:],
+  )
+
+  /// The runner over a scripted spawner, its deadlines on a dial nobody turns
+  /// unless the test passes one it will.
+  func runner(
+    _ spawner: MockSpawner,
+    clock: ManualClock = ManualClock(),
+  ) -> any BackendProgramRunning {
+    backendProgramRunner(spawner: spawner, clock: clock)
+  }
 }
