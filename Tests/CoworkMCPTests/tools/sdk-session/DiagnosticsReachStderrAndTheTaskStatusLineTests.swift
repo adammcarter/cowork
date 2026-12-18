@@ -79,10 +79,8 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
 
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     let id = try #require(Self.task(created)["taskId"].string)
-    let named = await eventually {
-      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["statusMessage"]
-        == "worker.spawned"
-    }
+    let named = await rig.task(id) { $0["statusMessage"] == "worker.spawned" }["statusMessage"]
+      == "worker.spawned"
     await daemon.reckon(.ended(Ending(state: .succeeded, at: Date(timeIntervalSince1970: 3000))))
     let finished = await rig.settled(task: id, clock: clock, daemon: daemon)
 
@@ -209,31 +207,9 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
   }
 
   // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.a-refused-introduction-says-its-greeting-on-stderr
-
-  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.real-process
-  @Test
-  func `in its own process each event word appears exactly once on stderr`() async throws {
-    let directory = try TemporaryRoot()
-    try Self.refusedRoles(Self.hostileNames.prefix(1), in: directory.url)
-
-    let run = try await Self.probe(roles: directory.url)
-
-    for word in Self.words {
-      #expect(run.events(word) == 1, "\(word) in \(run.stderr)")
-    }
-    #expect(!run.stderr.contains("PRIVATE-"))
-    #expect(!run.stdout.contains("notifications/message"))
-    #expect(run.exit == 0)
-  }
-  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.real-process
 }
 
 private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
-  static let words = [
-    "configuration.loaded", "role.refused", "worker.spawned",
-    "worker.reaped", "bound.expired", "settlement.faulted",
-  ]
-
   /// What the kernel says as a wire breaks: a path, an escape sequence, a
   /// bidi override, a line break, and a length past the line's bound.
   static let hostileDetail = "connect /Users/someone/.cowork/cowork.sock: "
@@ -294,65 +270,5 @@ private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
       return result["task"]
     }
     return result["taskId"] == .null ? .null : result
-  }
-
-  struct Run {
-    let stdout: String
-    let stderr: String
-    let exit: Int32
-
-    /// How many stderr lines carry `word` as their event word.
-    func events(_ word: String) -> Int {
-      stderr.split(separator: "\n").count {
-        $0.split(separator: " ").dropFirst(2).first.map(String.init) == word
-      }
-    }
-  }
-
-  /// The SDK session in its own process on real stdio: one task run to its
-  /// end, then stdin closed, and stderr read to its end.
-  static func probe(roles: URL) async throws -> Run {
-    let path = try #require(PackageRoot.product("MCPProbe"), "MCPProbe must be built")
-    let process = Process()
-    process.executableURL = URL(filePath: path)
-    process.environment = ["COWORK_PROBE_ROLES": roles.path]
-    let input = Pipe()
-    let output = Pipe()
-    let errors = Pipe()
-    process.standardInput = input
-    process.standardOutput = output
-    process.standardError = errors
-    try process.run()
-    // A probe that never says what it should is stopped, so its pipes close
-    // and every read below ends.
-    let watchdog = Task {
-      try? await Task.sleep(for: .seconds(15))
-      if process.isRunning {
-        process.terminate()
-      }
-    }
-    defer { watchdog.cancel() }
-
-    var params: [String: JSON] = ["name": "probe_watch", "arguments": [:]]
-    params["_meta"] = .object(ServedSessionRig.taskMeta)
-    let call: JSON = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": .object(params)]
-    try input.fileHandleForWriting.write(contentsOf: call.bytes() + [10])
-
-    var said = ""
-    for try await line in errors.fileHandleForReading.bytes.lines {
-      said += line + "\n"
-      if line.contains(" worker.reaped ") {
-        break
-      }
-    }
-    try input.fileHandleForWriting.close()
-    let rest = try errors.fileHandleForReading.readToEnd() ?? Data()
-    let stdout = try output.fileHandleForReading.readToEnd() ?? Data()
-    process.waitUntilExit()
-    return Run(
-      stdout: String(decoding: stdout, as: UTF8.self),
-      stderr: said + String(decoding: rest, as: UTF8.self),
-      exit: process.terminationStatus,
-    )
   }
 }

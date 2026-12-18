@@ -12,11 +12,15 @@ import Foundation
 public enum BinaryRuntime {
   /// `stdio` and `worker`: one session answered through the
   /// official MCP SDK at protocol 2026-07-28, the only revision it serves.
-  static func session(_ options: BinaryOptions, worker: Bool) async throws {
-    let hello = try options.hello()
+  static func session(
+    _ options: BinaryOptions,
+    worker: Bool,
+    on host: any BinaryHosting,
+  ) async throws {
+    let hello = try options.hello(on: host)
     try BinaryPaths.requireWritableRecords(hello.recordsPath)
     let identity = try workerIdentity(of: hello, worker: worker)
-    let connector = SessionConnector(host: LocalConnection())
+    let connector = SessionConnector(host: host.connection(), clock: host.clock)
     let client = try await ReconnectingDaemon.following(
       connector.connect(hello),
       hello: hello,
@@ -75,8 +79,12 @@ public enum BinaryRuntime {
     return identity
   }
 
-  static func serve(_ options: BinaryOptions, detached: Bool = false) async throws {
-    let hello = try options.hello()
+  static func serve(
+    _ options: BinaryOptions,
+    detached: Bool = false,
+    on host: any BinaryHosting,
+  ) async throws {
+    let hello = try options.hello(on: host)
     try BinaryPaths.requireWritableRecords(hello.recordsPath)
     let daemon = try Daemon(
       configurationPath: hello.configurationPath,
@@ -99,18 +107,22 @@ public enum BinaryRuntime {
     }
   }
 
-  static func status(_ options: BinaryOptions) async throws {
+  static func status(_ options: BinaryOptions, on host: any BinaryHosting) async throws {
     let lines = try await daemonStatusLines(
-      using: LocalDaemonControl(),
-      configuration: options.hello().configurationPath,
+      using: host.control(),
+      configuration: options.hello(on: host).configurationPath,
     )
     for line in lines {
       print(line)
     }
   }
 
-  static func stop(_ options: BinaryOptions) async throws {
-    try await stopDaemon(using: LocalDaemonControl(), socket: options.hello().configurationPath)
+  static func stop(_ options: BinaryOptions, on host: any BinaryHosting) async throws {
+    try await stopDaemon(
+      using: host.control(),
+      socket: options.hello(on: host).configurationPath,
+      clock: host.clock,
+    )
     print("cowork: stopped; explicit detached workers remain running")
   }
 }

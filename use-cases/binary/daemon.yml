@@ -52,6 +52,7 @@ use_cases:
         when:
           - Invoke the command or its protocol boundary.
           - Status reports the configured peer; stop signals that same peer and joins exit.
+          - After signalling, stop looks again every tenth of a second until the process is gone.
         then:
           - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
       - id: bad

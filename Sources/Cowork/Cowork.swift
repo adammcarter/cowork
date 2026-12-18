@@ -5,17 +5,13 @@ import Foundation
 
 @main
 struct Cowork {
+  /// The one place the user's own machine is built, and handed to the verb.
   static func main() async {
-    await BinaryHost.$isLive.withValue(true) {
-      await invoke()
-    }
-  }
-
-  /// The one place a verb runs with the user's own cowork in reach.
-  static func invoke() async {
     do {
       var command = try BinaryCommand.parseInvocation(Array(CommandLine.arguments.dropFirst()))
-      if var asynchronous = command as? any AsyncParsableCommand {
+      if let hosted = command as? any HostedCommand {
+        try await hosted.run(on: LocalHost())
+      } else if var asynchronous = command as? any AsyncParsableCommand {
         try await asynchronous.run()
       } else {
         try command.run()

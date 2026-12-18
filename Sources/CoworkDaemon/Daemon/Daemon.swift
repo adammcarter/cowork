@@ -88,6 +88,7 @@ public struct Daemon: Sendable, FailureSaying {
     observing: any ProcessObserving = Readiness.shared,
     signalling: any ProcessSignalling = SystemProcessSignals(),
     clock: any Clock<Duration> = ContinuousClock(),
+    rereading: any Clock<Duration> = ContinuousClock(),
     wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
@@ -97,7 +98,12 @@ public struct Daemon: Sendable, FailureSaying {
     attachments = Attachments(clock: clock)
     let conversationService = conversations(records: records)
     self.conversationService = conversationService
-    waits = Waits(records: records, questions: conversationService, clock: clock)
+    waits = Waits(
+      records: records,
+      questions: conversationService,
+      clock: clock,
+      rereading: rereading,
+    )
     ownership = DispatchOwnership(root: recordsPath, locking: locking)
     self.configurationPath = configurationPath
     self.recordsPath = recordsPath

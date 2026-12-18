@@ -16,7 +16,7 @@ import time
 
 surface = sys.argv[1]
 assert surface in ('stdio', 'worker'), surface
-root = Path(__file__).resolve().parents[3]
+root = Path(__file__).resolve().parents[2]
 candidates = [root / '.build/debug/cowork', root / '.build/out/Products/Debug/cowork']
 binary = next((p.resolve() for p in candidates if p.exists()), None)
 assert binary, 'build the cowork product first'

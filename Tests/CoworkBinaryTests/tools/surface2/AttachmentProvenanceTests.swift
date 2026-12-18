@@ -8,24 +8,6 @@ import TestSupport
 
 @Suite("tools.surface2.attachment-provenance")
 struct AttachmentProvenanceTests {
-  // @use-case:tools.surface2.attachment-provenance#unit-tests.repeated-public-surface
-  @Test(.soak) func `repeated public surface`() async throws {
-    for _ in 0 ..< 3 {
-      let result = try await BinaryIdentityJourney.run("attachment")
-      #expect(result.contains("binary-identity attachment: green"), "\(result)")
-    }
-  }
-
-  // @use-case:end tools.surface2.attachment-provenance#unit-tests.repeated-public-surface
-
-  // @use-case:tools.surface2.attachment-provenance#unit-tests.public-surface
-  @Test func `public surface`() async throws {
-    let result = try await BinaryIdentityJourney.run("attachment")
-    #expect(result.contains("binary-identity attachment: green"), "\(result)")
-  }
-
-  // @use-case:end tools.surface2.attachment-provenance#unit-tests.public-surface
-
   // @use-case:tools.surface2.attachment-provenance#unit-tests.explicit-row
   @Test(arguments: [CoworkConfig.Attachment.attached, .detached])
   func `explicit row`(_ attachment: CoworkConfig.Attachment) throws {

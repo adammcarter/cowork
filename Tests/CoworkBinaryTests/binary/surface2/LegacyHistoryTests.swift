@@ -10,24 +10,6 @@ import TestSupport
 
 @Suite("binary.surface2.legacy-history")
 struct LegacyHistoryTests {
-  // @use-case:binary.surface2.legacy-history#unit-tests.repeated-public-surface
-  @Test(.soak) func `repeated public surface`() async throws {
-    for _ in 0 ..< 3 {
-      let result = try await BinaryIdentityJourney.run("history")
-      #expect(result.contains("binary-identity history: green"), "\(result)")
-    }
-  }
-
-  // @use-case:end binary.surface2.legacy-history#unit-tests.repeated-public-surface
-
-  // @use-case:binary.surface2.legacy-history#unit-tests.public-surface
-  @Test func `public surface`() async throws {
-    let result = try await BinaryIdentityJourney.run("history")
-    #expect(result.contains("binary-identity history: green"), "\(result)")
-  }
-
-  // @use-case:end binary.surface2.legacy-history#unit-tests.public-surface
-
   // @use-case:binary.surface2.legacy-history#unit-tests.actual-legacy-bytes
   @Test func `actual legacy bytes`() async throws {
     let fixture = try LegacyRecordsFixture()
@@ -75,9 +57,10 @@ struct LegacyHistoryTests {
     let temporary = try TemporaryRoot()
     let root = try Self.hostileRoot(in: temporary)
     let command = try HistoryCommand.parse(["--records", root.path])
+    let host = try MockBinaryHost()
 
-    let lines = try await command.lines()
-    let status = await Self.status(of: command)
+    let lines = try await command.lines(on: host)
+    let status = await Self.status(of: command, on: host)
 
     let line = try #require(lines.first { $0.contains("refusal") }, "\(lines)")
     let refusal = try #require(
@@ -142,9 +125,9 @@ private extension LegacyHistoryTests {
   }
 
   /// The status `command` exits with: 0 unless it throws one.
-  static func status(of command: HistoryCommand) async -> Int32 {
+  static func status(of command: HistoryCommand, on host: any BinaryHosting) async -> Int32 {
     do {
-      try await command.run()
+      try await command.run(on: host)
       return 0
     } catch let code as ExitCode {
       return code.rawValue

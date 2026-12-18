@@ -17,9 +17,12 @@ public struct DaemonStage: Sendable {
   public let journal: DaemonJournal
   public let lock: MockLock
   public let detacher: MockRecordingDetacher
-  public let signals: MockHandSignals
+  public let signals = MockHandSignals()
   public let acceptor: MemoryAcceptor
   public let clock: ManualClock
+  /// The dial a parked wait's record watch re-reads on, apart from `clock`
+  /// so turning time for one never re-reads for the other.
+  public let rereads = ManualClock()
   public let configuration: MockScriptedConfiguration
   /// The records the daemon writes to, journalled. Read through this.
   public let records: MockJournalledRecords
@@ -75,7 +78,6 @@ public struct DaemonStage: Sendable {
     journal = DaemonJournal()
     lock = MockLock(journal: journal)
     detacher = detaching ?? MockRecordingDetacher(journal: journal)
-    signals = MockHandSignals()
     acceptor = MemoryAcceptor(journal: journal)
     clock = ManualClock()
     self.configuration = MockScriptedConfiguration(
@@ -111,6 +113,7 @@ public struct DaemonStage: Sendable {
       observing: processes ?? Readiness.shared,
       signalling: processes ?? SystemProcessSignals(),
       clock: clocking ?? clock,
+      rereading: rereads,
       wall: wall ?? clock,
       keeping: keeping,
       watchingEvery: watchingEvery,
