@@ -131,3 +131,63 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+  - id: every-reply-through-the-sdk-names-who-is-waiting
+    title: Every reply through the official SDK names the workers waiting on the caller exactly as the hand-rolled server does
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`, whose session has workers running."
+    value_tier: critical
+    intent: Keep the line that tells an agent a worker is blocked on it, word for word and field for field, when its session is answered by the official MCP SDK.
+    scenarios:
+      - id: golden
+        given:
+          - One parent session served by the hand-rolled server and one served through the SDK, over daemons that show the same running workers.
+        when:
+          - One worker is stopped on a question and another has unread words, and the caller calls a tool with nothing to do with dispatches; then the question is answered and the caller calls again.
+        then:
+          - Both replies open with the same first line naming the counts and the dispatch ids, and carry the same waiting-on-you counts and ids in their structured content, above the tool's own unchanged answer.
+          - Once nothing is outstanding the next reply from either server has no line and no waiting-on-you field.
+      - id: bad
+        given:
+          - One parent session served by the hand-rolled server and one served through the SDK, with a worker stopped on a question.
+        when:
+          - The daemon's session listing faults; or a call is refused as a JSON-RPC error, such as an unknown tool; or the tool itself answers with an error.
+        then:
+          - A faulted listing costs the line and nothing else, on both servers.
+          - A JSON-RPC refusal carries no line on either server; a tool's own error answer carries it on both, the same.
+      - id: edge
+        given:
+          - A session served through the SDK that does not name waiting workers, as a worker's session does not.
+        when: [It answers a tool call while a worker is stopped on a question.]
+        then: [Its reply has no line and the daemon is asked for no listing.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-reply-through-the-sdk-is-acknowledged-only-once-written
+    title: A reply through the official SDK tells the daemon its messages were shown only after the reply was written
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`, reading a dispatch's status."
+    value_tier: critical
+    intent: Never mark a worker's messages as seen unless the answer that showed them really reached the caller, when the session is answered by the official MCP SDK.
+    scenarios:
+      - id: golden
+        given:
+          - One session served by the hand-rolled server and one served through the SDK, each answering a status that observed a dispatch's messages.
+        when: [The answer is written to the caller.]
+        then:
+          - "Each server tells the daemon once, after the write, that the dispatch's observed count was shown: the same dispatch id and the same count."
+      - id: bad
+        given:
+          - One session served by the hand-rolled server and one served through the SDK, each answering such a status.
+        when: [The write fails because the far end has gone.]
+        then: [Neither server tells the daemon anything was shown.]
+      - id: edge
+        given:
+          - One session served by the hand-rolled server and one served through the SDK, each answering such a status.
+        when:
+          - The caller is not reading, so the answer cannot be written yet; or the caller hangs up while it is still unwritten.
+        then:
+          - Nothing is acknowledged while the answer waits for room, and it is acknowledged once room comes and the write returns.
+          - An answer never written because the caller went is never acknowledged, and the session still ends.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

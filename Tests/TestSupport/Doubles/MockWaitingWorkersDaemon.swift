@@ -21,6 +21,12 @@ public actor MockWaitingWorkersDaemon: DaemonCalling {
     }
   }
 
+  /// The worker's conversation now reads `view`, as after its question was
+  /// answered or its words were read.
+  public func settle(_ id: DispatchID, view: ConversationView) {
+    views[id.value] = view
+  }
+
   /// The session listing fails from now on.
   public func failListings() {
     listingFaults = true

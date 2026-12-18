@@ -84,7 +84,9 @@ actor SDKSession: ToolServing {
       await progress.end()
     }
 
+    // @use-case:tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#directives
     return await CallTool.Result(rendered: host.withDirectives(result, tool: handler.name))
+    // @use-case:end tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#directives
   }
 
   /// The daemon is attached once, when the session starts, and every call

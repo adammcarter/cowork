@@ -5,6 +5,8 @@ import CoworkTransport
 public actor MockBinaryDaemon: DaemonCalling {
   public private(set) var hellos: [SessionHello] = []
   public private(set) var acknowledgements = 0
+  /// Each acknowledgement as `<dispatch id>#<count>`, in the order it came.
+  public private(set) var shown: [String] = []
   let greeting: Greeting
   public init(greeting: Greeting = .serving(notes: [], resuming: [])) {
     self.greeting = greeting
@@ -16,8 +18,9 @@ public actor MockBinaryDaemon: DaemonCalling {
   }
 
   public func call(_ ask: SessionAsk) -> RegistryResult {
-    if case .showed = ask {
+    if case let .showed(_, id, count) = ask {
       acknowledgements += 1
+      shown.append("\(id.value)#\(count)")
     }
     return .malformed("fake")
   }

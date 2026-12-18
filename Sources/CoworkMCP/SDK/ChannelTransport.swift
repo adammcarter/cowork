@@ -99,10 +99,12 @@ actor ChannelTransport: Transport {
       try await write(RPCReply.error(-32603, "Answer exceeds frame ceiling", id: id))
       return
     }
+    // @use-case:tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#acknowledge-after-write
     try await write(Array(data))
     if let message {
       await rendering.acknowledge(message)
     }
+    // @use-case:end tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#acknowledge-after-write
   }
 
   func receive() async -> AsyncThrowingStream<Data, any Error> {
