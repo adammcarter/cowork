@@ -240,39 +240,36 @@ use_cases:
       "on": "2026-12-18"
       behaviour: d09c21f10745f81ad1c1e4976df4c7e826a6f24eaecd8283bacc198147b4fd02
   - id: a-worker-that-exits-before-reading-stdin-settles-cleanly
-    title: A task the worker never took is not a success, and cowork is untouched by the broken pipe
+    title: A worker that exits with any of its task unread is not a success, and cowork is untouched by the broken pipe
     description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    intent: Never hand a caller a success verdict for a run whose brief provably never reached the worker, and never let one worker's broken pipe touch cowork or another dispatch.
+    intent: Never hand a caller a success verdict for a run whose worker did not read its whole brief, judged by what it left unread when it exited and never by the brief's size or by which came first, its exit or cowork's write; and never let one worker's broken pipe touch cowork or another dispatch.
     scenarios:
       - id: bad
         given:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
-          - A dispatch is launched with a task larger than a pipe holds.
-          - "A worker that exits 0 without reading a task four times the size of its pipe (an in-process program over a modelled 4 KiB pipe), and on a real pipe in python3 scripts/tests/process-journey.py stdin: the largest task a dispatch takes, 64 KiB, which with the denial rule in front is more than a macOS pipe holds, to /bin/sh -c \"exit 0\"."
+          - A worker exits 0 having read none of its task, or only part of it.
+          - Tasks of one byte, of a few bytes and of four times a modelled pipe, to in-process programs; and on a real pipe in python3 scripts/tests/process-journey.py stdin, tasks of 5 bytes, 60,000 bytes and the largest a dispatch takes, 64 KiB, to /bin/sh -c "exit 0".
         then:
-          - The dispatch whose task went unread ends failed with the reason task_not_taken, never succeeded off its exit code.
+          - Every one of them ends failed with the reason task_not_taken, never succeeded off its exit code, whatever the task's size.
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
       - id: golden
         given:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
-          - A dispatch is launched with a task larger than a pipe holds.
-          - A worker that reads the same task whole and exits 0 (in the journey, a sibling that counts its stdin while the first is refused).
+          - "A worker reads its whole task and exits 0: in-process, a task four times a modelled pipe; in the journey, a 5-byte task and a 64 KiB task, each to a sibling that writes its stdin to a file."
         then:
+          - It ends succeeded, so the rule is not a way to fail everything, however small the task.
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
-          - A worker that read the whole task and exited 0 ends succeeded, so the rule is not a way to fail everything.
       - id: edge
         given:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
-          - A dispatch is launched with a task larger than a pipe holds.
-          - A task small enough for the pipe buffer, and a row with no stdin task at all.
-          - A worker that exits non-zero without reading its task keeps its own exit as the reason.
+          - A row with no stdin task at all, and a worker that exits non-zero without reading its task.
         then:
-          - "KNOWN LIMIT, stated rather than left to be discovered: the fact cowork holds is about the HAND-OVER, not about a worker having held the brief. A task small enough for the pipe buffer leaves cowork's hands whole even when nothing reads it, so the demotion protects briefs larger than the buffer — which is every real one."
-          - A run with no task bytes to deliver, and one whose worker failed on its own, are judged exactly as before.
+          - A run with no task bytes to deliver ends on its own exit, and a worker that failed on its own keeps its own exit as the reason.
+          - "What decides task_not_taken is what the worker left unread when cowork let go of its stdin: bytes still in cowork's hands and bytes still in the pipe both count, so the same worker gets the same verdict whether its exit or cowork's write came first."
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -285,7 +282,7 @@ use_cases:
             - "Build: swift build --product cowork"
             - "Run: python3 scripts/tests/process-journey.py stdin"
             - "Check it exits 0 and prints 'process stdin: green'"
-            - The unread dispatch settles failed with reason task_not_taken, the reading sibling settles succeeded having counted every byte, and the daemon is still running.
+            - Each unread dispatch (5 bytes, 60,000 bytes, 64 KiB) settles failed with reason task_not_taken, each reading sibling (5 bytes, 64 KiB) settles succeeded having written every byte, and the daemon is still running.
         resources:
           - kind: glob
             pattern: Sources/**/*.swift

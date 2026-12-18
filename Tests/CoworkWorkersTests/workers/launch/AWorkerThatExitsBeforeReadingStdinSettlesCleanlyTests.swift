@@ -20,9 +20,16 @@ import TestSupport
 )
 struct AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
   // @use-case:workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.a-task-the-worker-never-took-ends-failed-and-cowork-is-untouched
-  @Test func `a task the worker never took ends failed, and cowork is untouched`() async throws {
+  @Test(arguments: [
+    "x",
+    "small",
+    Self.oversized,
+  ])
+  func `a task the worker never took ends failed whatever its size, and cowork is untouched`(
+    task: String,
+  ) async throws {
     let stage = Stage(Self.exits(0))
-    let ending = try await stage.launch(task: Self.oversized).settled()
+    let ending = try await stage.launch(task: task).settled()
     #expect(ending.state == .failed)
     #expect(ending.reason == "task_not_taken")
     #expect(await stage.output.read(.stdout, of: stage.id).sealed)
@@ -55,18 +62,9 @@ struct AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
 
   // @use-case:workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.the-rule-judges-only-a-would-be-success-whose-bytes-stayed-behind
   @Test(arguments: [
-    // The KNOWN LIMIT, made visible: the pipe buffer takes a small brief while
-    // the worker is alive, so the hand-over is complete and nothing here can
-    // see whether the worker ever read it.
-    (
-      "a brief the pipe buffer swallows whole",
-      Int32(0),
-      "small",
-      TaskDeliveryExpectation(delivery: .stdinRaw, state: .succeeded),
-    ),
     (
       "a worker that failed on its own",
-      3,
+      Int32(3),
       Self.oversized,
       TaskDeliveryExpectation(delivery: .stdinRaw, state: .failed),
     ),

@@ -415,3 +415,28 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "379f061147d96dfdd15bdbe9159464e99714633176f5dd3963a7cde69338737f"
+  - id: what-the-child-left-unread-is-counted-at-the-pipe
+    title: What the child left unread on its stdin is counted at the pipe when cowork lets go of it
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Say whether a child read its whole launch task from what is still unread when cowork lets go of its stdin (the bytes cowork never got into the pipe and the bytes still sitting in it), never from whether cowork's write finished.
+    scenarios:
+      - id: bad
+        given:
+          - A run's stdin is fed through the parts a running process feeds its child through, with the test standing as the child.
+        when:
+          - The child reads none of a task of 1 byte, 5 bytes or 60,000 bytes, or reads 4 bytes of a 10-byte task, and the run settles.
+        then:
+          - The run says its task was not taken, though every byte left cowork's hands into the pipe buffer.
+      - id: golden
+        given:
+          - A run's stdin is fed through the parts a running process feeds its child through, with the test standing as the child.
+        when:
+          - The child reads its whole task, and with stdin held open for a conversation, cowork writes a frame after it that the child never reads; then the run settles.
+        then:
+          - "The run says its task was taken: only the task's own bytes are judged, and what was written after it does not count against it."
+          - With the task itself left unread under that later frame, the run says it was not taken.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden]
