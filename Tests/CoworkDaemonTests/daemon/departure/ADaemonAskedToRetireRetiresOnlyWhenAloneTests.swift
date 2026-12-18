@@ -69,6 +69,23 @@ struct ADaemonAskedToRetireRetiresOnlyWhenAloneTests {
 
   // @use-case:end daemon.departure.a-daemon-asked-to-retire-retires-only-when-alone#unit-tests.one-decision
 
+  // @use-case:daemon.departure.a-daemon-asked-to-retire-retires-only-when-alone#unit-tests.late-arrival-told-retiring
+  @Test func `a session past the door when the daemon retires is told it is retiring, not attached`(
+  ) async throws {
+    let stage = try DaemonStage()
+    let late = stage.hello(session: "s_two")
+    let session = MemorySession(saying: late)
+    await stage.daemon.attachments.retire(because: "asked to")
+
+    let admitted = await stage.daemon.admit(late, on: session)
+
+    #expect(!admitted)
+    #expect(await Self.toldRetiring(session.greetings))
+    #expect(await session.closes == 1)
+  }
+
+  // @use-case:end daemon.departure.a-daemon-asked-to-retire-retires-only-when-alone#unit-tests.late-arrival-told-retiring
+
   // @use-case:daemon.departure.a-daemon-asked-to-retire-retires-only-when-alone#unit-tests.across-the-real-wire
   @Test func `the ask and its answer cross the real wire`() async throws {
     let stage = try DaemonStage()
@@ -92,6 +109,11 @@ struct ADaemonAskedToRetireRetiresOnlyWhenAloneTests {
 }
 
 private extension ADaemonAskedToRetireRetiresOnlyWhenAloneTests {
+  static func toldRetiring(_ greetings: [Greeting]) -> Bool {
+    guard greetings.count == 1, case .retiring = greetings[0] else { return false }
+    return true
+  }
+
   static func retired(_ answer: SessionAnswer?) -> Bool {
     guard case .retired? = answer?.result else { return false }
     return true
