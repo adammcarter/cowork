@@ -177,10 +177,15 @@ use_cases:
           - The client sends a framed JSON-RPC message.
           - Stable renderings under concurrent repeated reads
         then: [Success carries text plus structuredContent; failure carries only error text]
+      - id: failed-worker
+        given: [One stdio pair and one daemon connection.]
+        when: [The client reads an ended dispatch whose worker did not succeed.]
+        then:
+          - "It is not a refusal: it carries isError true beside its structured content, with its text the same document (tools.sdk-session.an-ended-dispatch-answers-in-mcp-shape)."
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, stress]
+        covers: [golden, bad, edge, stress, failed-worker]
     approved:
       by: Adam Carter
       "on": "2026-12-18"

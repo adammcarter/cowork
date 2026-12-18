@@ -1,6 +1,6 @@
 /// Text and structured content are views of one bounded answer.
 public struct ToolResult: Sendable {
-  private static let exactFields = ["task-display", "task-info", "next", "next-for"]
+  private static let exactFields = ["task-display", "task-info", "next", "next-for", "answer-rest"]
   public let value: JSON
   /// The answer BEFORE rendering, kept so a later composition step can add to it
   /// and render ONCE.
@@ -104,5 +104,16 @@ public struct ToolResult: Sendable {
     case let .bool(flag): String(flag)
     case .null: "null"
     }
+  }
+
+  /// A rendered answer's structured content serialised as JSON with sorted
+  /// keys: the text view MCP asks for beside structured content, for an answer
+  /// whose text must be the same document as its structure.
+  ///
+  /// It escapes nothing either: every string in `value` has been through
+  /// `Excerpt`, and the encoding only quotes, so a value can never close its
+  /// own string.
+  package static func json(_ value: JSON) -> String {
+    (try? value.bytes()).map { String(decoding: $0, as: UTF8.self) } ?? ""
   }
 }

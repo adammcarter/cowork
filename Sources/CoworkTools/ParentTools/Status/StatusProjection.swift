@@ -14,6 +14,12 @@ enum StatusProjection {
   static let taskPreviewBytes = 256
   /// The whole-`Character` cap a head is recognisable at.
   static let taskCharacters = 280
+  /// A worker's answer's escaped content budget when one record is read: the
+  /// answer is what the caller came for, so it is sized for paragraphs and
+  /// pages rather than a recognisable head. Claude Code saves a foreground
+  /// result over 50,000 characters to a file and warns past 10,000 tokens, so
+  /// 32 KiB with the status facts beside it stays inline and readable.
+  static let answerBytes = 32 * 1024
 
   static func fields(_ record: Record, fullTask: Bool, preview: Bool = false) -> [String: JSON] {
     var fields = directives(record.id, active: record.ending == nil)

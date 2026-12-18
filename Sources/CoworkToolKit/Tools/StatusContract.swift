@@ -9,7 +9,10 @@ enum StatusContract {
     ] {
       properties[name] = ["type": "string"]
     }
-    for name in ["task-display", "model", "effort", "workspace", "workspace-display"] {
+    for name in ["answer-rest"] {
+      properties[name] = ["type": "string"]
+    }
+    for name in ["answer", "task-display", "model", "effort", "workspace", "workspace-display"] {
       properties[name] = ["type": ["string", "null"]]
     }
     for name in [
@@ -22,6 +25,7 @@ enum StatusContract {
     properties["predecessor-inheritance-proven"] = ["type": "boolean"]
     // Truthfulness about the RAW value, beside the rendering of it.
     properties["task-truncated"] = ["type": "boolean"]
+    properties["answer-truncated"] = ["type": "boolean"]
     properties["workspace-truncated"] = ["type": "boolean"]
     return [
       "type": "object",
