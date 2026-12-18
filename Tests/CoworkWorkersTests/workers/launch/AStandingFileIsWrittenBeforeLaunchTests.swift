@@ -56,6 +56,7 @@ struct AStandingFileIsWrittenBeforeLaunchTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/bin/cowork",
       files: LaunchFileWriter(records: stage.records, scratch: root.url.path),
+      clock: ManualClock(),
     )
     let handle = try await launcher.launch(
       stage.request(workspace: root.url.path, standingText: text), as: "c",

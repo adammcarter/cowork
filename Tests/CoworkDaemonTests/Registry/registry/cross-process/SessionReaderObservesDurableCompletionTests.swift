@@ -168,6 +168,7 @@ private extension SessionReaderObservesDurableCompletionTests {
         output: held,
         spawner: stage.spawner,
         coworkExecutable: DaemonStage.ownPath,
+        clock: ManualClock(),
       ),
     )
   }

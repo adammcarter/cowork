@@ -42,6 +42,7 @@ public struct DetachedStage: Sendable {
       spawner: spawner,
       credentials: EnvironmentCredentials(shell),
       coworkExecutable: "/unused",
+      clock: ManualClock(),
     )
   }
 

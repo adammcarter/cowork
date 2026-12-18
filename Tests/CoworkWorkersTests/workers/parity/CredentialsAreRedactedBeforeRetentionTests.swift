@@ -127,6 +127,7 @@ struct CredentialsAreRedactedBeforeRetentionTests {
       spawner: spawner,
       credentials: EnvironmentCredentials(["WORKER_KEY": "credential-abcdefghijklmnop"]),
       coworkExecutable: "/unused",
+      clock: ManualClock(),
     )
     let request = LaunchStage().request()
     #expect(try await launcher.launch(

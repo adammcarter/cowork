@@ -18,7 +18,7 @@ struct AHeldRecordLockHasADeadlineTests {
     let id = DaemonStage.id(1)
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await launches.until { $0.handles.count == 1 })
-    let held = try await FileDispatchExclusion(root: root.url).take(id)
+    let held = try await FileDispatchExclusion(root: root.url, clock: ManualClock()).take(id)
     await rig.signals.deliverStop()
     await stage.clock.parked(atLeast: 2)
     stage.clock.advance(by: .seconds(5))
@@ -42,7 +42,7 @@ struct AHeldRecordLockHasADeadlineTests {
   @Test func `a held lock refuses after five seconds of injected time`() async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
-    let held = try await FileDispatchExclusion(root: root.url).take(id)
+    let held = try await FileDispatchExclusion(root: root.url, clock: ManualClock()).take(id)
     defer { held.release() }
     let clock = ManualClock()
     let result = Observed<RecordStoreFailure>()
@@ -76,7 +76,7 @@ struct AHeldRecordLockHasADeadlineTests {
   @Test func `release before the bound lets the waiter own the lock`() async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
-    let held = try await FileDispatchExclusion(root: root.url).take(id)
+    let held = try await FileDispatchExclusion(root: root.url, clock: ManualClock()).take(id)
     let clock = ManualClock()
     let exclusion: any DispatchExcluding = FileDispatchExclusion(root: root.url, clock: clock)
     let waiting = Task { try await exclusion.take(id) }

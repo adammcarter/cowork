@@ -109,6 +109,7 @@ public struct LiveBackendStage: Sendable {
       credentials: credentials,
       coworkExecutable: PackageRoot.product("cowork") ?? "/unused",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
       identifying: MockStatedProcessIdentity(nil),
     )
 

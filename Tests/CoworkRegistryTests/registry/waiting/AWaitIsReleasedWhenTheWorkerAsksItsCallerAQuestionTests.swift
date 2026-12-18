@@ -35,6 +35,7 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
       output: stage.output,
       spawner: spawner,
       coworkExecutable: "/unused",
+      clock: ManualClock(),
       identifying: MockStatedProcessIdentity(nil),
     ))
     let (task, _) = rig.start()

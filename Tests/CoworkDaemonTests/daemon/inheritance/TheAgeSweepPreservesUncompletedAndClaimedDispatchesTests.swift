@@ -14,7 +14,8 @@ struct TheAgeSweepPreservesUncompletedAndClaimedDispatchesTests {
   @Test func `retention requires completion and released custody`() async throws {
     let stage = try DaemonStage()
     let root = stage.root.url.appending(path: "records")
-    let records: any RecordStoring = FileRecordStore(root: root)
+    let completing = MockGatedRecords(FileRecordStore(root: root))
+    let records: any RecordStoring = completing
     let locks: any Locking = FileLock()
     let old = stage.clock.date.addingTimeInterval(-30 * 24 * 60 * 60)
     for number in 1 ... 4 {
@@ -48,9 +49,9 @@ struct TheAgeSweepPreservesUncompletedAndClaimedDispatchesTests {
     #expect(try await records.read(DaemonStage.id(4))?.completion == nil)
     await completedClaim.release()
     await unfinishedClaim.release()
-    #expect(await turning(stage.clock, until: {
-      await (try? records.read(DaemonStage.id(4)))?.completion != nil
-    }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await completing.until { $0.completed.contains(DaemonStage.id(4)) }
+    })
     #expect(try await records.read(DaemonStage.id(4)) != nil)
     await rig.stop(running)
   }

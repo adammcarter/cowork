@@ -6,7 +6,7 @@ import CoworkTransport
 import Testing
 import TestSupport
 
-@Suite("tools.listing.cursors-transfer-with-exact-query")
+@Suite("tools.listing.cursors-transfer-with-exact-query", .timeLimit(.minutes(1)))
 struct CursorsTransferWithExactQueryTests {
   // @use-case:tools.listing.cursors-transfer-with-exact-query#unit-tests.reconnect-and-changed-query
   @Test func `reconnect and changed query`() async throws {
@@ -20,7 +20,10 @@ struct CursorsTransferWithExactQueryTests {
     let cursor: String = try #require(first.value["structuredContent"]["cursor"].string)
     let pair = SocketPair()
     let successor = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
-    await rig.rig.acceptor.hand(SocketSession(over: DescriptorChannel(descriptor: pair.mine)))
+    await rig.rig.acceptor.hand(SocketSession(
+      over: DescriptorChannel(descriptor: pair.mine),
+      clock: ManualClock(),
+    ))
     _ = try await successor.attach(rig.stage.hello())
     let nextTool = try #require(readTools(daemon: successor, session: "different")
       .first { $0.name == "dispatch_list" })

@@ -81,7 +81,8 @@ struct StorageFaultsRefuseCleanDepartureTests {
     let spawner = MockSpawner(fallback: .init(lingers: .milliseconds(150)), clock: lingering)
     let store = MockHeldStorage()
     await store.fail(seal: true)
-    let daemon = make(stage, store, spawner: spawner)
+    let held = MockHeldObserver()
+    let daemon = make(stage, store, spawner: spawner, held: held)
     let running = Task { await daemon.run() }
     let session = await stage.attach(stage.hello())
     await session.greeted()
@@ -92,9 +93,9 @@ struct StorageFaultsRefuseCleanDepartureTests {
     // However long the daemon is given after the refused seal, the dispatch
     // stays held.
     #expect(
-      await turning(stage.clock, by: .seconds(1), ticks: 24, until: {
-        await daemon.attachments.liveCount == 0
-      }) == false,
+      await turnsQuietly(stage.clock, by: .seconds(1), laps: 24, parked: 1) {
+        await held.until { await daemon.attachments.liveCount == 0 }
+      },
       "faulted settlement must remain accounted for",
     )
     await stage.signals.deliverStop()
@@ -116,6 +117,7 @@ private extension StorageFaultsRefuseCleanDepartureTests {
     _ stage: DaemonStage,
     _ store: MockHeldStorage,
     spawner: MockSpawner? = nil,
+    held: MockHeldObserver = MockHeldObserver(),
   ) -> Daemon {
     Daemon(
       configurationPath: stage.configurationPath,
@@ -133,10 +135,12 @@ private extension StorageFaultsRefuseCleanDepartureTests {
         output: store,
         spawner: spawner ?? stage.spawner,
         coworkExecutable: DaemonStage.ownPath,
+        clock: ManualClock(),
       ),
       credentialFile: CredentialFile(besides: stage.configurationPath),
       clock: stage.clock,
       wall: stage.clock,
+      observingHeld: held,
     )
   }
 }

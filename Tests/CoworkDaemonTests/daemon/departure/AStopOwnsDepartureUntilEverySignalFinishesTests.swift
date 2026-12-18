@@ -34,12 +34,27 @@ struct AStopOwnsDepartureUntilEverySignalFinishesTests {
     for handle in await launches.handles {
       #expect(await handle.cancelled == false, "the first signal is still held")
     }
-    #expect(
-      await turning(stage.clock, by: .seconds(1), ticks: 24, until: { await departed.hasGone })
-        == false,
-      "no departure with a signal outstanding",
-    )
+    // The stop has reached the first signal and is held there; the watch has
+    // handed departure to the stop and parks no more, so the stop's own order
+    // is the proof: every signal finishes before it leaves.
+    try #require(await finishesFirst {
+      _ = await cancel.until { $0.entered }
+    } before: {
+      _ = await departed.until { $0.hasGone }
+    })
+    // One lap of the retirement watch, which wakes to find the stop under way
+    // and joins it rather than leaving on its own account.
+    await stage.clock.advance(by: .seconds(1), onceParked: 1)
+    #expect(await departed.hasGone == false, "no departure with a signal outstanding")
     await cancel.release()
+    let handles = await launches.handles
+    #expect(await finishesFirst {
+      for handle in handles {
+        _ = await handle.until { $0.cancelled }
+      }
+    } before: {
+      await Self.departure(departed, leaving: handles)
+    }, "every signal finishes before the departure")
     #expect(await task.value == .stopped)
     for handle in await launches.handles {
       #expect(await handle.cancelled)
@@ -47,4 +62,18 @@ struct AStopOwnsDepartureUntilEverySignalFinishesTests {
     await session.hangUp()
   }
   // @use-case:end daemon.departure.a-stop-owns-departure-until-every-signal-finishes#unit-tests.retirement-joins-the-stop-while-its-first-signal-is-suspended
+}
+
+private extension AStopOwnsDepartureUntilEverySignalFinishesTests {
+  /// Returns once the daemon has gone with a signal still unfinished. A
+  /// departure after every signal finished is no answer, so this then waits
+  /// on until it is cancelled; what is read is the state at the departure,
+  /// not which wake-up arrived first.
+  static func departure(_ departed: Departed, leaving handles: [MockControlledLaunch]) async {
+    _ = await departed.until { $0.hasGone }
+    for handle in handles where await handle.cancelled == false {
+      return
+    }
+    _ = await departed.until { _ in false }
+  }
 }

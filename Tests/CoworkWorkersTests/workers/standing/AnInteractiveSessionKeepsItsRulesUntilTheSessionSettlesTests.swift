@@ -81,6 +81,7 @@ private extension AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: LaunchFileWriter(records: records),
+        clock: ManualClock(),
         identifying: MockStatedProcessIdentity(nil),
       )
     }

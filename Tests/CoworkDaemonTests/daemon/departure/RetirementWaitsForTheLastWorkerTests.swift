@@ -25,12 +25,16 @@ struct RetirementWaitsForTheLastWorkerTests {
     }
 
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
-    #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
+    #expect(await turnsQuietly(stage.clock, by: .seconds(3600), laps: 24, parked: 1) {
+      await departed.until { $0.hasGone }
+    })
     #expect(await departed.hasGone == false, "two live")
 
     await stage.finish(0)
     try #require(await stage.completed(1))
-    #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
+    #expect(await turnsQuietly(stage.clock, by: .seconds(3600), laps: 24, parked: 1) {
+      await departed.until { $0.hasGone }
+    })
     #expect(await departed.hasGone == false, "one still live")
 
     await stage.finish(1)

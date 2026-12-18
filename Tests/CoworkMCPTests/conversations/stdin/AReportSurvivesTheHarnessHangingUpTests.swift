@@ -40,7 +40,8 @@ struct AReportSurvivesTheHarnessHangingUpTests {
 
   // @use-case:conversations.stdin.a-report-survives-the-harness-hanging-up#unit-tests.a-call-waiting-on-a-person-gives-up-on-the-hang-up
   @Test func `a call waiting on a person gives up on the hang up`() async {
-    let rig = WorkerRig()
+    let clock = ManualClock()
+    let rig = WorkerRig(clock: clock)
     var outstanding = ConversationJournal()
     outstanding.questions = [QuestionExchange(number: 1, text: "Which way?")]
     await rig.daemon.setResult(.conversation(outstanding))
@@ -48,7 +49,12 @@ struct AReportSurvivesTheHarnessHangingUpTests {
     await rig.sendCall("ask_parent", id: 1, arguments: ["question": "Which way?"])
     #expect(await rig.daemon.until { $0.recordedAsks.count >= 2 })
     rig.hangUpInput()
-    await rig.ended()
+    // The waiting call looks again every quarter second on the rig's dial,
+    // turned only while it is parked there, until the session has ended.
+    #expect(await ticking(clock, by: .milliseconds(250)) {
+      await rig.ended()
+      return !Task.isCancelled
+    })
 
     #expect(rig.messages.contains { $0["id"] == 1 })
   }

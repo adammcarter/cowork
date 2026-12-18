@@ -5,7 +5,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.launch.a-standing-file-never-replaces-the-users-file")
+@Suite("workers.launch.a-standing-file-never-replaces-the-users-file", .timeLimit(.minutes(1)))
 struct AStandingFileNeverReplacesTheUsersFileTests {
   // @use-case:workers.launch.a-standing-file-never-replaces-the-users-file#unit-tests.an-existing-name-refuses-launch-and-survives-settlement
   @Test(arguments: [
@@ -133,6 +133,7 @@ private extension AStandingFileNeverReplacesTheUsersFileTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/bin/cowork",
       files: files,
+      clock: ManualClock(),
     )
   }
 }

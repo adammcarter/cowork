@@ -12,7 +12,7 @@ struct AnswersCrossTheExistingWireTests {
   @Test func `requests and replies`() async throws {
     let coder = WireCoder()
     let channel = MemoryChannel(room: .atMost(3))
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
     let requests: [SessionAsk] = [
       .status(request: "s", id: "missing"),
       .wait(request: "w", id: "missing", milliseconds: 0),
@@ -31,7 +31,7 @@ struct AnswersCrossTheExistingWireTests {
     }
     #expect(received == requests.count)
     let output = MemoryChannel(room: .atMost(3))
-    let replies = SocketSession(over: output)
+    let replies = SocketSession(over: output, clock: ManualClock())
     for request in [
       "s",
       "w",
@@ -59,7 +59,7 @@ struct AnswersCrossTheExistingWireTests {
   // @use-case:registry.cross-process.answers-cross-the-existing-wire#unit-tests.typed-success-and-refusal-answers
   @Test func `typed success and refusal answers`() async throws {
     let channel = MemoryChannel(room: .atMost(3))
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
     #expect(channel.lines.isEmpty)
     let record = WaitStage.record(DaemonStage.id(1))
     let ending = Ending(state: .succeeded, at: Date(timeIntervalSince1970: 1))
@@ -127,7 +127,7 @@ struct AnswersCrossTheExistingWireTests {
       for _ in 0 ..< 20 {
         group.addTask {
           let channel = MemoryChannel(room: .atMost(3))
-          let session = SocketSession(over: channel)
+          let session = SocketSession(over: channel, clock: ManualClock())
           await withTaskGroup(of: Void.self) { replies in
             for index in 0 ..< 50 {
               replies.addTask {
@@ -156,7 +156,7 @@ struct AnswersCrossTheExistingWireTests {
   @Test func `failed delivery is thrown`() async {
     let channel = MemoryChannel()
     channel.fail(with: .theWireHasBeenLetGo)
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
     await #expect(throws: WireFault.self) {
       try await session.reply(SessionAnswer(request: "a", result: .refused(.invalidID)))
     }

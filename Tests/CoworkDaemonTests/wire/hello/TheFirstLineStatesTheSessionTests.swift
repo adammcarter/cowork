@@ -7,7 +7,7 @@ import TestSupport
 /// and a record stamped from them would say every dispatch on the machine came
 /// from one place. So the session states who it is and the daemon stamps
 /// records with what it was told — nothing else.
-@Suite("wire.hello.the-first-line-states-the-session")
+@Suite("wire.hello.the-first-line-states-the-session", .timeLimit(.minutes(1)))
 struct TheFirstLineStatesTheSessionTests {
   // @use-case:wire.hello.the-first-line-states-the-session#unit-tests.every-field-is-the-session-s-own-and-none-comes-from-this-process
   @Test func `every field is the session's own and none comes from this process`() {
@@ -44,7 +44,10 @@ struct TheFirstLineStatesTheSessionTests {
     ).hello(recordsPath: "/their/records", configurationPath: "/their/config.toml")
     try await pair.theySay(StatedHello.line(said))
 
-    let session = SocketSession(over: DescriptorChannel(descriptor: pair.mine))
+    let session = SocketSession(
+      over: DescriptorChannel(descriptor: pair.mine),
+      clock: ManualClock(),
+    )
     let heard = try await session.hello()
     await session.close()
 
@@ -73,7 +76,7 @@ struct TheFirstLineStatesTheSessionTests {
     channel.hangUp()
 
     await #expect(throws: AttachRefusal.hungUpBeforeSayingWhoItWas) {
-      try await SocketSession(over: channel).hello()
+      try await SocketSession(over: channel, clock: ManualClock()).hello()
     }
   }
   // @use-case:end wire.hello.the-first-line-states-the-session#unit-tests.a-connection-that-hangs-up-before-its-first-newline-becomes-no-session
