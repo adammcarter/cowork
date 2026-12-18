@@ -422,6 +422,9 @@ let package = Package(
     .testTarget(
       name: "CoworkToolsTests",
       dependencies: [
+        "CoworkFailures",
+        "CoworkConfig",
+        "CoworkRecords",
         "CoworkMCP",
         "CoworkToolKit",
         "CoworkTools",
