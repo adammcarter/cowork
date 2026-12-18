@@ -43,4 +43,8 @@ public enum SessionAsk: Sendable, Codable {
   case readTask(request: String, task: String)
   /// End a noted task, once.
   case endTask(request: String, task: String, progress: TaskProgress)
+  /// Stop the worker a noted task watches. Holding the task id is enough: a
+  /// host that reconnected under a new label still holds it. Every other
+  /// cancel still asks whether this session owns the work.
+  case stopTask(request: String, task: String)
 }

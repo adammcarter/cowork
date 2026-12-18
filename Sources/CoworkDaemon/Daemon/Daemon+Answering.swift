@@ -27,7 +27,8 @@ extension Daemon {
         let result: RegistryResult = RegistryInput.valid(ask)
           ? .sessionRoles(roles) : .malformed("invalid request")
         try? await connection.reply(SessionAnswer(request: request, result: result))
-      case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve:
+      case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve,
+           .stopTask:
         await answerToolAsk(ask, from: hello, source: source, launcher: launcher, on: connection)
       case .start, .cancel, .declare, .conversation, .conversationStatus, .showed, .followUp:
         await answer(ask, from: hello, source: source, through: launcher, on: connection)
@@ -49,7 +50,7 @@ extension Daemon {
     switch ask {
     case .sessionRoles, .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels,
          .backendProve,
-         .status, .list, .tags, .wait, .noteTask, .readTask, .endTask:
+         .status, .list, .tags, .wait, .noteTask, .readTask, .endTask, .stopTask:
       break
     case .declare, .conversation, .conversationStatus, .showed, .followUp:
       await answerConversation(ask, from: hello, source: source, through: launcher, on: connection)

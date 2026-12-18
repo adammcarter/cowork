@@ -29,6 +29,7 @@ public actor MockTaskDaemon: DaemonCalling {
   public private(set) var shown: [String] = []
   private var refusingLaunch = false
   private var refusingCancel = false
+  private var disowned = false
   private var settlingOnCancel = false
   private var gone = false
 
@@ -47,8 +48,16 @@ public actor MockTaskDaemon: DaemonCalling {
     refusingLaunch = true
   }
 
+  /// The daemon refuses to stop the dispatch at all, as it does a worker no
+  /// longer live: by its task or by its id.
   public func refuseCancel() {
     refusingCancel = true
+  }
+
+  /// This session does not own the dispatch, as after a reconnect under a new
+  /// label: a cancel by dispatch id is refused, a stop by task id is not.
+  public func disown() {
+    disowned = true
   }
 
   /// A read of the note lands while the cancel is under way, as the watch's
@@ -124,17 +133,10 @@ public actor MockTaskDaemon: DaemonCalling {
         transferFailed: false,
       ))
     case .cancelCorrelated:
-      guard !refusingCancel else {
+      guard !refusingCancel, !disowned else {
         return .unavailable("cancel.not_owned: no live dispatch owned by this session")
       }
-      let ending = Ending(state: .cancelled, at: Date(timeIntervalSince1970: 2000))
-      record.ending = ending
-      if settlingOnCancel {
-        for (task, note) in notes where !note.progress.isTerminal {
-          notes[task]?.progress = .completed(.ended(ending))
-        }
-      }
-      return .status(record)
+      return cancelled()
     default:
       return .malformed("not staged")
     }
@@ -162,9 +164,26 @@ public actor MockTaskDaemon: DaemonCalling {
       return .taskNote(note)
     case let .endTask(_, task, progress):
       return settle(task, as: progress)
+    case let .stopTask(_, task):
+      guard notes[task] != nil else { return .unavailable("task.unknown") }
+      guard !refusingCancel else {
+        return .unavailable("cancel.not_live: no live worker for this task")
+      }
+      return cancelled()
     default:
       return nil
     }
+  }
+
+  private func cancelled() -> RegistryResult {
+    let ending = Ending(state: .cancelled, at: Date(timeIntervalSince1970: 2000))
+    record.ending = ending
+    if settlingOnCancel {
+      for (task, note) in notes where !note.progress.isTerminal {
+        notes[task]?.progress = .completed(.ended(ending))
+      }
+    }
+    return .status(record)
   }
 
   private func conversation() -> RegistryResult {

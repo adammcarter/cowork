@@ -88,6 +88,7 @@ enum RegistryShape {
     case "noteTask": ["request", "task", "dispatch", "watch"]
     case "readTask": ["request", "task"]
     case "endTask": ["request", "task", "progress"]
+    case "stopTask": ["request", "task"]
     default: throw CocoaError(.coderReadCorrupt)
     }
   }

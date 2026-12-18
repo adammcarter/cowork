@@ -73,11 +73,27 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(stated.origin == hello.origin)
     #expect(stated.environment["COWORK_SESSION"] == "one")
   }
+
   // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-sdk-session-states-it
+
+  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-sdk-session-keeps-its-label
+  @Test
+  func `a session served through the SDK keeps the label its configuration read`() {
+    let hello = Self.hello(
+      environment: ["HOST_SESSION": "conversation-1"],
+      lineage: "conversation-1",
+    )
+
+    let stated = hello.launchingWorkersThroughSDK()
+
+    #expect(stated.origin.session == "conversation-1")
+    #expect(stated.origin == hello.origin)
+  }
+  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-sdk-session-keeps-its-label
 }
 
 private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
-  static func hello(environment: [String: String]) -> SessionHello {
+  static func hello(environment: [String: String], lineage: String? = nil) -> SessionHello {
     SessionHello(
       processID: 1,
       workingDirectory: "/work",
@@ -86,6 +102,7 @@ private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesT
       configurationPath: "/config",
       build: "test",
       executablePath: "/bin/cowork-next",
+      lineage: lineage,
     )
   }
 

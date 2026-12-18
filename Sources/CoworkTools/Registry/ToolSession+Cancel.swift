@@ -6,18 +6,16 @@ import Foundation
 
 // @use-case:tools.sdk-session.only-tasks-cancel-stops-a-launch#stop
 extension ToolSession {
-  /// Stops the dispatch a task watches, as `dispatch_cancel` would — the
-  /// session that started it, and only that one — then writes the task down
-  /// as cancelled. A watch that found the ending first has already written it
-  /// down; the worker is stopped either way.
+  /// Stops the dispatch a task watches, then writes the task down as
+  /// cancelled. Holding the task id is enough (D6), so a session that
+  /// reconnected under a new label can still stop it; `dispatch_cancel` keeps
+  /// its ownership check. A watch that found the ending first has already
+  /// written it down; the worker is stopped either way.
   func stopWork(watchedBy id: String) async -> WorkStop {
     do {
       let read = try await daemon.call(.readTask(request: UUID().uuidString, task: id))
-      guard case let .taskNote(note) = read else { return .refused(Self.words(read)) }
-      let cancelled = try await daemon.call(.cancelCorrelated(
-        request: UUID().uuidString,
-        id: note.dispatch,
-      ))
+      guard case .taskNote = read else { return .refused(Self.words(read)) }
+      let cancelled = try await daemon.call(.stopTask(request: UUID().uuidString, task: id))
       guard case .status = cancelled else { return .refused(Self.words(cancelled)) }
       _ = try await daemon.call(.endTask(
         request: UUID().uuidString,

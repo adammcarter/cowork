@@ -57,3 +57,31 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+  - id: holding-a-task-stops-its-worker
+    title: Whoever holds a task id can stop the worker it watches; every other cancel still needs the owning session
+    description: "Actor: A host session, perhaps reconnected under a new label, that holds a task id and cancels it."
+    value_tier: critical
+    intent: Let a task's cancel reach its worker after a reconnect, without opening the dispatch cancel to sessions that do not own the work.
+    scenarios:
+      - id: golden
+        given: [A noted task watching a live worker started by another session.]
+        when: [A session of a different label asks the daemon to stop the task's work.]
+        then:
+          - The worker is stopped and its record reads cancelled.
+          - The answer is the dispatch's record.
+      - id: bad
+        given: ["A task id the daemon has no note for, or one that is not a task id."]
+        when: [A session asks to stop its work.]
+        then:
+          - It is refused in closed words (task.unknown, task.malformed_id) and nothing is stopped.
+      - id: edge
+        given: [The same live worker and a session of a different label.]
+        when:
+          - That session asks for a dispatch cancel by dispatch id instead; or asks to stop a task whose dispatch already ended.
+        then:
+          - The dispatch cancel is refused as cancel.not_owned and the worker keeps running.
+          - A dispatch already ended answers its record without stopping anything.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

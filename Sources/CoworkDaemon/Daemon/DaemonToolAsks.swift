@@ -48,7 +48,7 @@ extension Daemon {
         return await .unavailable(reply.refusal ?? "launchRefused")
       }
       return .started(request.id)
-    case let .cancelCorrelated(_, id): return await cancelTool(id, hello: hello)
+    case .cancelCorrelated, .stopTask: return await cancelResult(ask, hello: hello)
     case let .output(_, id, stream, offset, limit):
       return await outputResult(id: id, stream: stream, offset: offset, limit: limit)
     case let .backends(_, backend):
@@ -70,15 +70,39 @@ extension Daemon {
     }
   }
 
+  /// A cancel by dispatch id asks whether this session owns the work; a stop
+  /// by task id does not, since holding the task id is enough.
+  private func cancelResult(_ ask: SessionAsk, hello: SessionHello) async -> RegistryResult {
+    switch ask {
+    case let .cancelCorrelated(_, id): await cancelTool(id, hello: hello)
+    case let .stopTask(_, task): await stopTask(task)
+    default: .malformed("not a cancel")
+    }
+  }
+
   private func cancelTool(_ id: DispatchID, hello: SessionHello) async -> RegistryResult {
+    if let ended = await endedRecord(id) {
+      return ended
+    }
+    guard let held = await attachments.holding(id), held.session == hello.origin.session else {
+      return .unavailable("cancel.not_owned: no live dispatch owned by this session")
+    }
+    return await stopHeld(id)
+  }
+
+  /// A dispatch that already ended and settled answers its record, and nothing
+  /// is stopped.
+  func endedRecord(_ id: DispatchID) async -> RegistryResult? {
     do {
       if let record = try await records.read(id), record.completion != nil, record.ending != nil {
         return .status(record)
       }
+      return nil
     } catch { return .refused(.storage(error)) }
-    guard let held = await attachments.holding(id), held.session == hello.origin.session else {
-      return .unavailable("cancel.not_owned: no live dispatch owned by this session")
-    }
+  }
+
+  /// Stops a worker this daemon holds, whoever asked, and answers its record.
+  func stopHeld(_ id: DispatchID) async -> RegistryResult {
     await attachments.launchComplete(id)
     guard let ready = await attachments.holding(id) else { return await cancelledRecord(id) }
     await ready.handle?.cancel()

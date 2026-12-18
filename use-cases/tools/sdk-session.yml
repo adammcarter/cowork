@@ -83,7 +83,7 @@ use_cases:
         then:
           - Both list the same three tools, tell_parent, ask_parent and finish, and tell_parent gives the same answer.
           - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
-          - A session served by `cowork stdio --sdk` launches its workers' built-in tool server as `cowork worker --sdk`; every other session still launches `cowork worker`.
+          - A session served by `cowork stdio --sdk` launches its workers' built-in tool server as `cowork worker --sdk`, and keeps the session label its configuration read (sessions.label_from); every other session still launches `cowork worker`.
       - id: bad
         given: [A worker served through the SDK.]
         when:
@@ -259,28 +259,29 @@ use_cases:
     title: Cancelling a launch's task is the one way the task path stops a worker
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
     value_tier: critical
-    intent: Let the caller stop a worker by cancelling its task, through one door that the daemon's ownership check guards.
+    intent: Let the caller stop a worker by cancelling its task; holding the task id is enough (D6), so a reconnect that changed the session's label can still stop it.
     scenarios:
       - id: golden
         given: [A task watching a dispatch the session started.]
         when: [The client cancels the task.]
         then:
-          - The daemon is asked once to cancel the dispatch.
+          - The daemon is asked once to stop the dispatch the task watches.
           - The dispatch record reads cancelled, and the task reads cancelled in the session that cancelled it.
           - The note is ended as cancelled.
       - id: bad
         given: [A task watching a dispatch.]
         when:
-          - The daemon refuses the cancel, for example because the session does not hold the dispatch.
+          - The daemon refuses to stop it, for example because the task is unknown to it or its worker is not live.
         then:
           - The cancel is answered with an error naming the refusal.
           - The task and its note stay working.
       - id: edge
         given: [A task watching a dispatch.]
         when:
-          - A new session of the same label cancels it; or a read of the note settles it on the dispatch's cancelled ending before the canceller ends it.
+          - A session that does not own the dispatch (a reconnect under a new label, a new pid, another process) cancels it; or a read of the note settles it on the dispatch's cancelled ending before the canceller ends it.
         then:
           - The worker is stopped through the note, and the task reads cancelled in the session that cancelled it.
+          - "dispatch_cancel from that same session is still refused as not owned: only the task path is opened by holding the task id."
           - A note already settled is left as the daemon settled it; the cancel is still answered without an error.
           - Another session reading that task then sees it completed, with the dispatch's cancelled ending as its result.
     validation:

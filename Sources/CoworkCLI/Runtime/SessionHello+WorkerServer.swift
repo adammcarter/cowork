@@ -16,6 +16,7 @@ extension SessionHello {
       configurationPath: configurationPath,
       build: build,
       executablePath: executablePath,
+      lineage: lineage,
     )
   }
 }

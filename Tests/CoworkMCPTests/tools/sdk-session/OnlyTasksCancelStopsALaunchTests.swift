@@ -18,7 +18,7 @@ struct OnlyTasksCancelStopsALaunchTests {
     let read = await rig.request("tasks/get", params: ["taskId": .string(id)])
 
     #expect(cancelled["error"] == .null)
-    #expect(await daemon.count("cancelCorrelated") == 1)
+    #expect(await daemon.count("stopTask") == 1)
     #expect(await daemon.record.ending?.state == .cancelled)
     #expect(await daemon.notes[id]?.progress == .cancelled)
     #expect(read["result"]["status"] == "cancelled")
@@ -38,7 +38,7 @@ struct OnlyTasksCancelStopsALaunchTests {
     let cancelled = await rig.request("tasks/cancel", params: ["taskId": .string(id)])
     let read = await rig.request("tasks/get", params: ["taskId": .string(id)])
 
-    #expect(cancelled["error"]["message"].string?.contains("cancel.not_owned") == true)
+    #expect(cancelled["error"]["message"].string?.contains("cancel.not_live") == true)
     #expect(await daemon.notes[id]?.progress == .working)
     #expect(read["result"]["status"] == "working")
     await rig.close()
@@ -89,7 +89,36 @@ struct OnlyTasksCancelStopsALaunchTests {
     #expect(read["result"]["status"] == "cancelled")
     await second.close()
   }
+
   // @use-case:end tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.cancel-from-another-process
+
+  // @use-case:tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.holding-the-task-is-enough
+  @Test
+  func `a session that does not own the dispatch stops it by its task, and only by its task`(
+  ) async throws {
+    let daemon = MockTaskDaemon()
+    let first = Self.session(daemon)
+    let id = try await Self.launched(first, daemon)
+    await first.close()
+    await daemon.disown()
+    let reconnected = Self.session(daemon)
+
+    let byDispatch = await reconnected.call(
+      "dispatch_cancel",
+      arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
+    )
+    let stillRunning = await daemon.record.ending == nil
+    let cancelled = await reconnected.request("tasks/cancel", params: ["taskId": .string(id)])
+    let read = await reconnected.request("tasks/get", params: ["taskId": .string(id)])
+
+    #expect(byDispatch["result"]["isError"] == true, "dispatch_cancel keeps its ownership check")
+    #expect(stillRunning)
+    #expect(cancelled["error"] == .null)
+    #expect(await daemon.record.ending?.state == .cancelled)
+    #expect(read["result"]["status"] == "cancelled")
+    await reconnected.close()
+  }
+  // @use-case:end tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.holding-the-task-is-enough
 }
 
 private extension OnlyTasksCancelStopsALaunchTests {
