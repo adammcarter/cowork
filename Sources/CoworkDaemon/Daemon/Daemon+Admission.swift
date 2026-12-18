@@ -164,7 +164,7 @@ extension Daemon {
 
   /// Attached, unless the daemon retired since this session was let in: then
   /// it is told so, as it would have been at the door.
-  private func admit(_ hello: SessionHello, on connection: any SessionConnection) async -> Bool {
+  func admit(_ hello: SessionHello, on connection: any SessionConnection) async -> Bool {
     guard await attachments.attach(hello) else {
       await connection.say(.retiring(reason: attachments.retiring ?? "asked to"))
       await connection.close()
