@@ -43,6 +43,9 @@ extension SDKSession {
     await reporter.report()
     if let watcher {
       await reporter.unwatch(watcher)
+      // The line said what was happening; once the watch is over nothing is,
+      // and a finished task must not show its last event as if it were news.
+      await task.setStatusMessage(nil)
     }
     return answer
   }

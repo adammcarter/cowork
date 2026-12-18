@@ -37,7 +37,7 @@ extension ToolSession {
   }
 
   func watched(_ result: ToolResult) async -> JSON {
-    await naming(whoIsWaiting: result.value)
+    await naming(whoIsWaiting: Self.report(result))
   }
 
   /// When a task the daemon has no note of was made, for want of a note.
