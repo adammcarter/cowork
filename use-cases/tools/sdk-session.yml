@@ -1,0 +1,36 @@
+prefix: tools.sdk-session
+use_cases:
+  - id: the-official-sdk-answers-as-the-hand-rolled-server-does
+    title: cowork answers MCP 2026-07-28 through the official SDK exactly as the hand-rolled server answers
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`."
+    value_tier: core
+    intent: Serve cowork's tools through the official MCP SDK without the caller seeing any difference in tools, answers or refusals.
+    scenarios:
+      - id: golden
+        given:
+          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        when:
+          - The client lists the tools and calls each read-only tool, with and without a progress token.
+        then:
+          - "The tool list is identical: names, schemas, annotations and icons."
+          - Each answer carries the same content, structured content and error flag.
+          - A progress token gets the same two progress notifications.
+      - id: bad
+        given:
+          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        when:
+          - "The client sends what the hand-rolled server refuses: an unknown tool, arguments that are not an object, an undeclared or missing argument, an id longer than 256 bytes or not a string or integer, a second request under a pending id, a 1025th pending request, a frame over 4 MiB or nested deeper than 64."
+        then:
+          - Each is refused with the same JSON-RPC code or the same tool error, and nothing reaches the daemon that the hand-rolled server would have kept from it.
+          - After a refused frame the session keeps answering.
+          - A cancelled request frees its id, and ending the session closes its one daemon client.
+      - id: edge
+        given: [A session served through the SDK.]
+        when:
+          - A client offers only a handshake revision such as 2025-06-18 or 2025-11-25 through initialize.
+        then:
+          - "It is refused, and the daemon is asked for nothing: this session speaks 2026-07-28 only."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

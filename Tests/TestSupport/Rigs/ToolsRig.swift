@@ -10,17 +10,39 @@ public struct ToolsRig: Sendable {
   public let daemon = MemoryToolDaemon()
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
+  /// Whether the session is the SDK's, which serves 2026-07-28 only: every
+  /// request then carries the protocol version and client in its `_meta`.
+  private let isStateless: Bool
 
-  public init(custom: [any ToolHandling]? = nil) {
-    let server = toolServer(
-      input: channel,
-      output: channel,
-      daemon: daemon,
-      hello: Self.hello,
-      handlers: custom,
-    )
+  public init(
+    custom: [any ToolHandling]? = nil,
+    throughSDK: Bool = false,
+  ) {
+    isStateless = throughSDK
+    let server = throughSDK
+      ? sdkToolServer(
+        input: channel,
+        output: channel,
+        daemon: daemon,
+        hello: Self.hello,
+        handlers: custom,
+      )
+      : toolServer(
+        input: channel,
+        output: channel,
+        daemon: daemon,
+        hello: Self.hello,
+        handlers: custom,
+      )
     running = Task { await server.run() }
   }
+
+  /// What a 2026-07-28 client puts in every request's `_meta`.
+  public static let statelessMeta: [String: JSON] = [
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": ["name": "test", "version": "1"],
+    "io.modelcontextprotocol/clientCapabilities": [:],
+  ]
 
   public static let id = "d_00000000000000000000000001"
   public static var record: Record {
@@ -76,6 +98,12 @@ public struct ToolsRig: Sendable {
     within bound: Duration = .default,
   ) async -> JSON {
     let id = JSON.string(UUID().uuidString)
+    var params = params
+    if isStateless, var fields = params.object {
+      let meta = (fields["_meta"]?.object ?? [:]).merging(Self.statelessMeta) { own, _ in own }
+      fields["_meta"] = .object(meta)
+      params = .object(fields)
+    }
     await send(["jsonrpc": "2.0", "id": id, "method": .string(method), "params": params])
     return await response(id: id, within: bound)
   }

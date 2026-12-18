@@ -28,6 +28,7 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/mattt/swift-toml.git", exact: "2.0.0"),
     .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "1.0.0"),
+    .package(url: "https://github.com/apple/swift-log.git", exact: "1.18.0"),
   ],
   targets: [
     // MARK: - Entry point
@@ -343,6 +344,7 @@ let package = Package(
         "CoworkToolKit",
         "CoworkTransport",
         .product(name: "MCP", package: "swift-sdk"),
+        .product(name: "Logging", package: "swift-log"),
       ],
       swiftSettings: strict,
     ),
