@@ -6,6 +6,7 @@ package enum Settlements {
     records: any RecordStoring,
     output: any OutputStoring,
     sealSecrets: Set<String> = [],
+    keptStream: (any KeptStreamJudging)? = nil,
   ) -> any Settling {
     let cleanup = workspaceCleanup(
       records: records,
@@ -19,6 +20,7 @@ package enum Settlements {
       files: LaunchFileWriter(records: records),
       workspaceCleanup: cleanup,
       sealSecrets: sealSecrets,
+      keptStream: keptStream,
     )
   }
 }
