@@ -7,11 +7,19 @@
 /// those rules provable rather than assumed.
 public actor DaemonJournal {
   public private(set) var entries: [String] = []
+  /// Each entry counted, so a test can wait for one to be written.
+  private let counts = Tally()
 
   public init() {}
 
   public func note(_ what: String) {
     entries.append(what)
+    counts.add(what)
+  }
+
+  /// Returns once `what` has been noted, or once this task is cancelled.
+  public func reached(_ what: String) async {
+    await counts.reach(what, 1)
   }
 
   /// When something first happened, or nothing if it never did.

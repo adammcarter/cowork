@@ -6,7 +6,7 @@ import TestSupport
 
 /// Live work belongs to the SESSION and is held by the daemon. What starts it
 /// is a connection; what owes it an ending is the process.
-@Suite("daemon.sessions.the-daemon-holds-the-live-work-not-the-connection")
+@Suite("daemon.sessions.the-daemon-holds-the-live-work-not-the-connection", .timeLimit(.minutes(1)))
 struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
   // @use-case:daemon.sessions.the-daemon-holds-the-live-work-not-the-connection#unit-tests.every-worker-a-session-starts-is-live-work-of-the-daemon-filed-under-it
   @Test func `every worker a session starts is live work of the daemon, filed under it`()
@@ -15,7 +15,7 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(session: "s_one"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
@@ -38,7 +38,7 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
@@ -57,7 +57,7 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
@@ -76,7 +76,7 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let running = stage.start()
     let one = await stage.attach(stage.hello(session: "s_one"))
     let other = await stage.attach(stage.hello(session: "s_other"))
-    #expect(await eventually { await other.greeting != nil })
+    await other.greeted()
     await one.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
@@ -96,7 +96,7 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     await session.ask(.start(stage.request(1), row: "no-such-row"))
 

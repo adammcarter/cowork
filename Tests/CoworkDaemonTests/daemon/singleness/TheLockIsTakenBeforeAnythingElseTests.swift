@@ -5,7 +5,7 @@ import TestSupport
 
 /// The order rule. Every seam is journalled, so "first" is read rather than
 /// assumed — none of this is visible in the final state of anything.
-@Suite("daemon.singleness.the-lock-is-taken-before-anything-else")
+@Suite("daemon.singleness.the-lock-is-taken-before-anything-else", .timeLimit(.minutes(1)))
 struct TheLockIsTakenBeforeAnythingElseTests {
   // @use-case:daemon.singleness.the-lock-is-taken-before-anything-else#unit-tests.the-lock-comes-before-the-way-in-the-pid-the-configuration-and-adoption
   @Test func `the lock comes before the way in, the pid, the configuration and adoption`()
@@ -14,7 +14,7 @@ struct TheLockIsTakenBeforeAnythingElseTests {
     let stage = try DaemonStage()
     try await stage.records.create(stage.leftRunning(1))
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     #expect(await stage.journal.before("lock", "accept"), "before the way in")
     #expect(await stage.journal.before("lock", "pid"), "before it says it is serving")

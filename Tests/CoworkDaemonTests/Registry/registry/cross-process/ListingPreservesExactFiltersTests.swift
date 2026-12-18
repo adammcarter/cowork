@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.listing-preserves-exact-filters")
+@Suite("registry.cross-process.listing-preserves-exact-filters", .timeLimit(.minutes(1)))
 struct ListingPreservesExactFiltersTests {
   // @use-case:registry.cross-process.listing-preserves-exact-filters#unit-tests.exact-predicates
   @Test(arguments: [
@@ -21,7 +21,7 @@ struct ListingPreservesExactFiltersTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let records = [
       Record(
         id: DaemonStage.id(1),
@@ -76,7 +76,7 @@ struct ListingPreservesExactFiltersTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let ready = await rig.attach()
-    #expect(await eventually { await ready.greeting != nil })
+    await ready.greeted()
     for index in 0 ..< 200 {
       var record = WaitStage.record(DaemonStage.id(index))
       record.tags = [
@@ -135,7 +135,7 @@ struct ListingPreservesExactFiltersTests {
     let rig = DaemonRig(stage: stage, records: store)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let failure = RecordStoreFailure.unreadable(nil, "inventory denied")
     if inaccessible {
       await store.failInventory(failure)

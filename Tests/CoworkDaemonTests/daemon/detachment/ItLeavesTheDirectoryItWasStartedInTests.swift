@@ -9,7 +9,7 @@ import TestSupport
 /// Cwd belongs to the process, so real detachment runs in an exit-test child.
 /// Suite serialization cannot protect other suites, and restoring cwd cannot
 /// repair a Foundation Process that captured a temporary directory meanwhile.
-@Suite("daemon.detachment.it-leaves-the-directory-it-was-started-in")
+@Suite("daemon.detachment.it-leaves-the-directory-it-was-started-in", .timeLimit(.minutes(1)))
 struct ItLeavesTheDirectoryItWasStartedInTests {
   // @use-case:daemon.detachment.it-leaves-the-directory-it-was-started-in#unit-tests.it-answers-where-it-is-now-and-that-is-not-where-it-was-started
   @Test(arguments: [
@@ -78,7 +78,7 @@ struct ItLeavesTheDirectoryItWasStartedInTests {
   @Test func `the daemon leaves the directory it was started in, exactly once`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     #expect(await stage.detacher.directoriesLeft == 1)
     await stage.stop(running)

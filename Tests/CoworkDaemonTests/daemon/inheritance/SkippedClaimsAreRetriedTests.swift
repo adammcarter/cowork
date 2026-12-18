@@ -5,7 +5,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.skipped-claims-are-retried")
+@Suite("daemon.inheritance.skipped-claims-are-retried", .timeLimit(.minutes(1)))
 struct SkippedClaimsAreRetriedTests {
   // @use-case:daemon.inheritance.skipped-claims-are-retried#unit-tests.the-watch-recovers-a-released-claim-until-its-latest-record-is-durably-completed
   @Test(arguments: [false, true])
@@ -19,7 +19,7 @@ struct SkippedClaimsAreRetriedTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let first = await rig.attach()
-    #expect(await eventually { await first.greeting != nil })
+    await first.greeted()
     #expect(await rig.daemon.attachments.liveCount == 0)
     #expect(await eventually { stage.clock.sleeping > 0 })
     stage.clock.advance(by: .seconds(1))
@@ -36,7 +36,7 @@ struct SkippedClaimsAreRetriedTests {
     }))
     #expect(await rig.daemon.attachments.liveCount == 0)
     let again = await rig.attach()
-    #expect(await eventually { await again.greeting != nil })
+    await again.greeted()
     if case let .serving(notes, resuming) = await again.greeting {
       #expect(resuming.isEmpty)
       #expect(notes.contains { $0.contains(id.value) && $0.contains("unproven") })

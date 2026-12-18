@@ -8,7 +8,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.departure.launches-are-reserved-before-spawning")
+@Suite("daemon.departure.launches-are-reserved-before-spawning", .timeLimit(.minutes(1)))
 struct LaunchesAreReservedBeforeSpawningTests {
   // @use-case:daemon.departure.launches-are-reserved-before-spawning#unit-tests.a-reconnect-can-cancel-a-launch-whose-handle-has-not-returned
   @Test func `a reconnect can cancel a launch whose handle has not returned`() async throws {
@@ -19,8 +19,8 @@ struct LaunchesAreReservedBeforeSpawningTests {
     let (task, _) = rig.start()
     let first = await rig.attach()
     let second = await rig.attach()
-    #expect(await eventually { await first.greeting != nil })
-    #expect(await eventually { await second.greeting != nil })
+    await first.greeted()
+    await second.greeted()
     await first.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await gate.entered })
     await second.ask(.cancel(DaemonStage.id(1)))
@@ -58,8 +58,8 @@ struct LaunchesAreReservedBeforeSpawningTests {
     let (task, _) = rig.start()
     let first = await rig.attach()
     let second = await rig.attach()
-    #expect(await eventually { await first.greeting != nil })
-    #expect(await eventually { await second.greeting != nil })
+    await first.greeted()
+    await second.greeted()
     await first.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await gate.entered })
     await second.ask(.start(stage.request(1), row: "c"))
@@ -90,7 +90,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, departed) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await gate.entered })
     #expect(await rig.daemon.attachments.liveCount == 1, "reservation precedes spawn")
@@ -127,7 +127,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "missing"))
     #expect(await eventually { await gate.entered })
     #expect(await rig.daemon.attachments.liveCount == 1)

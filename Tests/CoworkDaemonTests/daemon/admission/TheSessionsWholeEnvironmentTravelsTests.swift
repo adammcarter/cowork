@@ -8,7 +8,7 @@ import TestSupport
 /// in it. Sending a chosen subset would mean deciding, in the daemon, which of
 /// a user's own variables their own worker is allowed to see — and getting that
 /// list wrong is silent.
-@Suite("daemon.admission.the-sessions-whole-environment-travels")
+@Suite("daemon.admission.the-sessions-whole-environment-travels", .timeLimit(.minutes(1)))
 struct TheSessionsWholeEnvironmentTravelsTests {
   // @use-case:daemon.admission.the-sessions-whole-environment-travels#unit-tests.two-hundred-variables-arrive-byte-for-byte-hostile-ones-included
   @Test func `two hundred variables arrive byte for byte, hostile ones included`() async throws {
@@ -20,7 +20,7 @@ struct TheSessionsWholeEnvironmentTravelsTests {
     let hello = stage.hello(session: "s_one", environment: stated)
     let running = stage.start()
     let session = await stage.attach(hello)
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     let held = await stage.daemon.attachments.said(by: "s_one")
     #expect(held?.environment == hello.environment)
@@ -41,7 +41,7 @@ struct TheSessionsWholeEnvironmentTravelsTests {
     let session = await stage.attach(
       stage.hello(environment: ["SESSION_KEY": "from-their-shell"]),
     )
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.spawner.specs.count == 1 })
@@ -66,7 +66,7 @@ struct TheSessionsWholeEnvironmentTravelsTests {
     let other = await stage.attach(
       stage.hello(session: "s_other", environment: ["SESSION_KEY": "mine"]),
     )
-    #expect(await eventually { await other.greeting != nil })
+    await other.greeted()
 
     await one.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.spawner.specs.count == 1 })
@@ -85,7 +85,7 @@ struct TheSessionsWholeEnvironmentTravelsTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(session: nil, environment: [:]))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting == .serving(notes: [], resuming: []))
     #expect(await stage.daemon.attachments.said(by: "pid-900")?.environment.isEmpty == true)

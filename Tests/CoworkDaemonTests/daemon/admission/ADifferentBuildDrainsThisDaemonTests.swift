@@ -10,7 +10,7 @@ import TestSupport
 /// builds run from worktrees against the machine's configuration retired the
 /// installed daemon under three hour-long workers, and every other session on
 /// the machine waited behind them.
-@Suite("daemon.admission.a-different-build-drains-this-daemon")
+@Suite("daemon.admission.a-different-build-drains-this-daemon", .timeLimit(.minutes(1)))
 struct ADifferentBuildDrainsThisDaemonTests {
   // @use-case:daemon.admission.a-different-build-drains-this-daemon#unit-tests.a-claimed-installed-path-cannot-retire-without-matching-changed-bytes
   @Test(arguments: ["unchanged", "mismatched", "missing", "unknown", "directory"])
@@ -27,7 +27,7 @@ struct ADifferentBuildDrainsThisDaemonTests {
       : ExecutableDigest().build(of: candidate.path())
     let stage = try DaemonStage(build: build, executablePath: binary.path())
     let task = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
     if scenario == "mismatched" {
       try Data("another installed binary".utf8).write(to: binary)
     } else if ["missing", "unknown", "directory"].contains(scenario) {
@@ -37,7 +37,7 @@ struct ADifferentBuildDrainsThisDaemonTests {
       }
     }
     let session = await stage.attach(stage.hello(build: claimed, executablePath: binary.path()))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     if case let .refused(message, status) = await session.greeting {
       #expect(!message.contains(binary.path()), "never disclose the serving pathname")
       #expect(status == 78)
@@ -58,10 +58,10 @@ struct ADifferentBuildDrainsThisDaemonTests {
     let stage =
       try DaemonStage(naming: MockNamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]))
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     let session = await stage.attach(stage.hello(build: "sha-the-new-install"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting
       == .retiring(reason: "a newer cowork is installed and this one has nothing left to finish"))
@@ -74,18 +74,22 @@ struct ADifferentBuildDrainsThisDaemonTests {
 
   // @use-case:daemon.admission.a-different-build-drains-this-daemon#unit-tests.the-session-is-told-what-is-left-to-finish
   @Test func `the session is told what is left to finish`() async throws {
-    let stage =
-      try DaemonStage(naming: MockNamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]))
-    let inherited = try await InheritedWorkers(
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(
+      naming: MockNamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]),
+      processes: processes,
+    )
+    _ = try await MockInheritedWorkers(
       (1 ... 3).map { stage.leftRunning($0) },
       records: stage.records,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
     let running = stage.start()
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
+    await stage.journal.reached("accept")
+    #expect(await stage.daemon.attachments.liveCount == 3)
 
     let session = await stage.attach(stage.hello(build: "sha-the-new-install"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting == .retiring(
       reason: "a newer cowork is installed; this one is finishing 3 dispatches before it goes",
@@ -99,19 +103,21 @@ struct ADifferentBuildDrainsThisDaemonTests {
   @Test func `a different build from anywhere else is a stray and is refused by name`()
     async throws
   {
-    let stage = try DaemonStage()
-    let inherited = try await InheritedWorkers(
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(processes: processes)
+    _ = try await MockInheritedWorkers(
       (1 ... 3).map { stage.leftRunning($0) },
       records: stage.records,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
     let running = stage.start()
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
+    await stage.journal.reached("accept")
+    #expect(await stage.daemon.attachments.liveCount == 3)
 
     let session = await stage.attach(stage.hello(
       build: "sha-a-worktree-build", executablePath: "/Users/someone/repos/cowork/.build/cowork",
     ))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     guard case let .refused(message, status) = await session.greeting else {
       Issue.record("a stray build must not retire the machine's daemon")
@@ -134,7 +140,7 @@ struct ADifferentBuildDrainsThisDaemonTests {
     let session = await stage.attach(
       stage.hello(build: "sha-unknown", executablePath: nil),
     )
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     guard case let .refused(message, _) = await session.greeting else {
       Issue.record("a build that names no path must not retire anything")

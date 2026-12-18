@@ -14,6 +14,7 @@ actor AdoptedLaunch: LaunchHandle {
   private let settlement: any Settling
   private let observing: any ProcessObserving
   private let identifying: any ProcessIdentifying
+  private let signalling: any ProcessSignalling
   private let birth: ProcessStartTime?
   private let deadline: Date?
   private let clock: any Clock<Duration>
@@ -36,6 +37,7 @@ actor AdoptedLaunch: LaunchHandle {
     output: any OutputStoring,
     observing: any ProcessObserving,
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    signalling: any ProcessSignalling = SystemProcessSignals(),
     clock: any Clock<Duration> = ContinuousClock(),
     wall: any WallClock = SystemClock(),
     sealSecrets: Set<String> = [],
@@ -47,6 +49,7 @@ actor AdoptedLaunch: LaunchHandle {
     )
     self.observing = observing
     self.identifying = identifying
+    self.signalling = signalling
     birth = record.processStartTime
     deadline = record.launchDeadline
     self.clock = clock
@@ -125,12 +128,12 @@ actor AdoptedLaunch: LaunchHandle {
       }
       cancelling = true
       // Only a proven group leader grants authority over its group.
-      let group = getpgid(pid) == pid ? pid : nil
-      _ = kill(pid, SIGTERM)
+      let group = signalling.group(of: pid) == pid ? pid : nil
+      signalling.send(SIGTERM, to: pid)
       // This is a grace timer, not a process poll. The kernel observation
       // settles independently; escalation cleans descendants even if pid exited.
-      let escalation = Task {
-        try? await Task.sleep(for: .seconds(2))
+      let escalation = Task { [clock] in
+        try? await clock.sleep(for: .seconds(2))
         await self.escalate(group: group, birth: birth)
       }
       await self.observation?.value
@@ -154,10 +157,10 @@ actor AdoptedLaunch: LaunchHandle {
       return
     }
     if !exited {
-      _ = kill(pid, SIGKILL)
+      signalling.send(SIGKILL, to: pid)
     }
     if let group {
-      _ = kill(-group, SIGKILL)
+      signalling.send(SIGKILL, to: -group)
     }
   }
 

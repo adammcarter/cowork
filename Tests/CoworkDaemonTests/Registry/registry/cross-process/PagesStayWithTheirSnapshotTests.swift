@@ -5,7 +5,7 @@ import CoworkTransport
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.pages-stay-with-their-snapshot")
+@Suite("registry.cross-process.pages-stay-with-their-snapshot", .timeLimit(.minutes(1)))
 struct PagesStayWithTheirSnapshotTests {
   // @use-case:registry.cross-process.pages-stay-with-their-snapshot#unit-tests.retained-and-connection-owned
   @Test func `retained and connection owned`() async throws {
@@ -14,7 +14,7 @@ struct PagesStayWithTheirSnapshotTests {
     let (task, _) = rig.start()
     let session = await rig.attach()
     let other = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for index in 1 ... 3 {
       try await stage.records.create(WaitStage.record(DaemonStage.id(index)))
     }
@@ -60,7 +60,7 @@ struct PagesStayWithTheirSnapshotTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     try await stage.records.create(WaitStage.record(DaemonStage.id(1)))
     await session.ask(.list(
       request: "first",
@@ -100,7 +100,7 @@ struct PagesStayWithTheirSnapshotTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for index in 0 ..<
       count
     {
@@ -154,7 +154,7 @@ struct PagesStayWithTheirSnapshotTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let ready = await rig.attach()
-    #expect(await eventually { await ready.greeting != nil })
+    await ready.greeted()
     for index in 0 ..<
       100
     {

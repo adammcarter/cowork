@@ -63,6 +63,9 @@ public struct DaemonStage: Sendable {
     ceilings: OutputCeilings = .none,
     /// Where task notes are kept. Left alone, in memory.
     taskNotes: (any TaskNoteStoring)? = nil,
+    /// A made-up process table standing in for the kernel when the daemon
+    /// adopts, watches and signals a worker it inherited. Left alone, the kernel.
+    processes: MockProcessTable? = nil,
   ) throws {
     root = try TemporaryRoot()
     configurationPath = configurationAt
@@ -106,6 +109,9 @@ public struct DaemonStage: Sendable {
       output: output,
       taskNotes: self.taskNotes,
       naming: naming,
+      identifying: processes ?? SystemProcessIdentity(),
+      observing: processes ?? Readiness.shared,
+      signalling: processes ?? SystemProcessSignals(),
       clock: clocking ?? clock,
       wall: wall ?? clock,
       keeping: keeping,

@@ -8,7 +8,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.admission.a-successor-serves-while-the-old-workers-drain")
+@Suite("daemon.admission.a-successor-serves-while-the-old-workers-drain", .timeLimit(.minutes(1)))
 struct ASuccessorServesWhileTheOldWorkersDrainTests {
   // @use-case:daemon.admission.a-successor-serves-while-the-old-workers-drain#unit-tests.repeated-socket-takeovers
   @Test(.soak, arguments: 0 ..< 10)
@@ -80,12 +80,12 @@ struct ASuccessorServesWhileTheOldWorkersDrainTests {
     )
     let (one, oldDeparture) = old.start()
     let session = await old.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await launches.handles.count == 1 })
     let upgrade = MemorySession(saying: stage.hello(recordsPath: root, build: "new-build"))
     await old.acceptor.hand(upgrade)
-    #expect(await eventually { await upgrade.greeting != nil })
+    await upgrade.greeted()
     let successor = DaemonRig(
       stage: stage,
       recordsPath: root,
@@ -94,7 +94,7 @@ struct ASuccessorServesWhileTheOldWorkersDrainTests {
     )
     let (two, departed) = successor.start()
     let attached = await successor.attach()
-    #expect(await eventually { await attached.greeting != nil })
+    await attached.greeted()
     #expect(await departed.hasGone == false, "successor serves while old is live")
     #expect(await oldDeparture.hasGone == false)
     #expect(await successor.daemon.attachments.liveCount == 0, "held draining records are skipped")

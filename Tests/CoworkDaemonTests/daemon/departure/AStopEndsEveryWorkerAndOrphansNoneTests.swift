@@ -50,17 +50,19 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
       }
     }
     let watcher = Self.watching(adopter)
-    let stage = try DaemonStage(signals: watcher)
-    let inherited = try await InheritedWorkers(
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(signals: watcher, processes: processes)
+    _ = try await MockInheritedWorkers(
       [stage.leftRunning(9, session: "s_inherited")],
       records: stage.records,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
     let (running, departed) = stage.startWatched()
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    await stage.journal.reached("accept")
+    #expect(await stage.daemon.attachments.liveCount == 1)
     for number in 1 ... 3 {
       let session = await stage.attach(stage.hello(session: "s_\(number)"))
-      #expect(await eventually { await session.greeting != nil })
+      await session.greeted()
       await session.ask(.start(stage.request(number), row: "c"))
     }
     #expect(await eventually { await stage.daemon.attachments.liveCount == 4 })
@@ -89,7 +91,7 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     let session = await rig.attach()
     let stalled = MemorySession(.stalls)
     await rig.acceptor.hand(stalled)
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await launches.handles.count == 1 })
 
@@ -119,7 +121,7 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
   @Test func `a stop with nothing running departs at once and changes nothing`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     #expect(await stage.stop(running) == .stopped)
     #expect(try await stage.records.list().isEmpty)
@@ -132,7 +134,7 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
@@ -152,7 +154,7 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")

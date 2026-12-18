@@ -7,7 +7,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.adopted-workers-are-observed-and-stopped")
+@Suite("daemon.inheritance.adopted-workers-are-observed-and-stopped", .timeLimit(.minutes(1)))
 struct AdoptedWorkersAreObservedAndStoppedTests {
   // @use-case:daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.session-cancellation-escalates-to-the-inherited-process-group
   @Test func `session cancellation escalates to the inherited process group`() async throws {
@@ -20,7 +20,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     let old = DaemonRig(stage: stage, launchers: launches)
     let (one, _) = old.start()
     let session = await old.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1, workspace: stage.root.url.path()), row: "c"))
     #expect(await eventually { await launches.handles.count == 1 })
     let process = try #require(await launches.processes.first)
@@ -31,9 +31,14 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     let successor = DaemonRig(stage: stage)
     let (two, _) = successor.start()
     let next = await successor.attach()
-    #expect(await eventually { await next.greeting != nil })
+    await next.greeted()
     await next.ask(.cancel(DaemonStage.id(1)))
-    #expect(await eventually { await successor.daemon.attachments.liveCount == 0 })
+    // The leader ignores TERM; the two-second grace before KILL is the rig's
+    // manual clock, turned while the real process is watched.
+    #expect(await eventually {
+      stage.clock.advance(by: .seconds(1))
+      return await successor.daemon.attachments.liveCount == 0
+    })
     #expect(await eventually { kill(process.pid, 0) != 0 })
     // A killed orphan may be a zombie until launchd reaps it. Kqueue reports
     // its exit directly, so the assertion does not confuse reaping with death.
@@ -52,6 +57,50 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
 
   // @use-case:end daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.session-cancellation-escalates-to-the-inherited-process-group
 
+  // @use-case:daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.the-grace-before-kill-is-the-launchs-own-clock
+  @Test func `the grace before kill is the launch's own clock`() async throws {
+    let stage = try DaemonStage()
+    let clock = ManualClock()
+    let processes = MockProcessTable()
+    let leader = processes.start(ignoresTerm: true)
+    let child = processes.start(group: leader, ignoresTerm: true)
+    var record = stage.leftRunning(1)
+    record.pid = leader
+    record.processStartTime = processes.birth(of: leader)
+    record.launchFiles = []
+    try await stage.records.create(record)
+    let handle = AdoptedLaunch(
+      record: record,
+      pid: leader,
+      records: stage.records,
+      output: stage.output,
+      observing: processes,
+      identifying: processes,
+      signalling: processes,
+      clock: clock,
+      wall: clock,
+    )
+
+    let cancelling = Task { await handle.cancel() }
+    await processes.delivered(SIGTERM, to: leader)
+    await clock.parked(atLeast: 1)
+    clock.advance(by: .milliseconds(1999))
+
+    #expect(clock.sleeping == 1, "the grace is not over a millisecond early")
+    #expect(!processes.wasDelivered(SIGKILL, to: leader))
+
+    clock.advance(by: .milliseconds(1))
+    await processes.delivered(SIGKILL, to: -leader)
+    await cancelling.value
+
+    #expect(processes.wasDelivered(SIGKILL, to: leader))
+    #expect(!processes.isAlive(leader))
+    #expect(!processes.isAlive(child))
+    #expect(try await stage.records.read(record.id)?.ending?.state == .cancelled)
+  }
+
+  // @use-case:end daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.the-grace-before-kill-is-the-launchs-own-clock
+
   // @use-case:daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.a-pid-already-gone-at-adoption-gets-an-honest-ending
   @Test func `a pid already gone at adoption gets an honest ending`() async throws {
     let stage = try DaemonStage()
@@ -59,7 +108,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     let old = DaemonRig(stage: stage, launchers: launches)
     let (one, _) = old.start()
     let session = await old.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(
       stage.request(1, task: "0.01", workspace: stage.root.url.path()),
       row: "c",
@@ -71,7 +120,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     let successor = DaemonRig(stage: stage)
     let (two, _) = successor.start()
     let next = await successor.attach()
-    #expect(await eventually { await next.greeting != nil })
+    await next.greeted()
     #expect(await eventually { await (try? stage.records.read(DaemonStage.id(1)))?.ending != nil })
     let ending = try #require(try await stage.records.read(DaemonStage.id(1))?.ending)
     #expect(ending.state == .lost)
@@ -94,7 +143,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     let old = DaemonRig(stage: stage, launchers: launches)
     let (one, _) = old.start()
     let session = await old.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(
       stage.request(1, task: "600", workspace: stage.root.url.path()),
       row: "c",
@@ -109,7 +158,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     let successor = DaemonRig(stage: stage, observing: readiness)
     let (two, _) = successor.start()
     let nextSession = await successor.attach()
-    #expect(await eventually { await nextSession.greeting != nil })
+    await nextSession.greeted()
     await expectLiveAdoption(
       successor,
       readiness: readiness,

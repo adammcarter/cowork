@@ -3,7 +3,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("wire.hello.refusals-bound-client-supplied-strings")
+@Suite("wire.hello.refusals-bound-client-supplied-strings", .timeLimit(.minutes(1)))
 struct RefusalsBoundClientSuppliedStringsTests {
   // @use-case:wire.hello.refusals-bound-client-supplied-strings#unit-tests.hello-refusals-cap-every-claimed-path-in-utf8-bytes
   @Test(arguments: ["configuration", "records", "executable"], ["Z", "😀", "\u{0301}"])
@@ -24,7 +24,7 @@ struct RefusalsBoundClientSuppliedStringsTests {
       executablePath: field == "executable" ? input : DaemonStage.ownPath,
     )
     let session = await stage.attach(hello)
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     if case let .refused(message, status) = await session.greeting {
       let echoed = message.unicodeScalars.filter { String($0) == scalar }.count * scalar.utf8.count
       let truncated = message.contains("[truncated]")

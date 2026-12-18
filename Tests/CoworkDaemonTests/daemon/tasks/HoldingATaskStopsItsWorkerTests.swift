@@ -9,7 +9,7 @@ import TestSupport
 /// Holding a task id is enough to stop the worker it watches (D6): a host that
 /// reconnected under a new label still holds the id. Every other cancel keeps
 /// asking whether the session owns the work.
-@Suite("daemon.tasks.holding-a-task-stops-its-worker")
+@Suite("daemon.tasks.holding-a-task-stops-its-worker", .timeLimit(.minutes(1)))
 struct HoldingATaskStopsItsWorkerTests {
   // @use-case:daemon.tasks.holding-a-task-stops-its-worker#unit-tests.another-label-stops-the-task-s-worker
   @Test func `a session of another label stops the worker a task watches`() async throws {
@@ -101,7 +101,7 @@ private extension HoldingATaskStopsItsWorkerTests {
   ) async throws -> (Task<Departure, Never>, MemorySession) {
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
@@ -112,7 +112,7 @@ private extension HoldingATaskStopsItsWorkerTests {
   /// task id but not the dispatch.
   static func attached(_ stage: DaemonStage, as label: String) async throws -> MemorySession {
     let session = await stage.attach(stage.hello(session: label, pid: 901))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     _ = try await asking(
       .noteTask(request: "n1", task: task, dispatch: DaemonStage.id(1), watch: .launch),
       on: session,
@@ -123,7 +123,6 @@ private extension HoldingATaskStopsItsWorkerTests {
   static func asking(_ ask: SessionAsk, on session: MemorySession) async throws -> RegistryResult {
     let request = try #require(RegistryInput.request(ask))
     await session.ask(ask)
-    #expect(await eventually { await session.answer(for: request) != nil })
     return try #require(await session.answer(for: request)).result
   }
 

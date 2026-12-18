@@ -10,6 +10,8 @@ import Foundation
 public actor MockJournalledRecords: RecordStoring {
   public let records: MemoryRecordStore
   private let journal: DaemonJournal
+  /// Each completion written, counted by dispatch, so a test can wait for one.
+  private let completions = Tally()
 
   public init(records: MemoryRecordStore, journal: DaemonJournal) {
     self.records = records
@@ -47,6 +49,12 @@ public actor MockJournalledRecords: RecordStoring {
     _ id: DispatchID, with completion: Completion,
   ) async throws(RecordStoreFailure) {
     try await records.complete(id, with: completion)
+    completions.add(id.value)
+  }
+
+  /// Returns once `id`'s completion has been written, or on cancellation.
+  public func completed(_ id: DispatchID) async {
+    await completions.reach(id.value, 1)
   }
 
   public func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure) {

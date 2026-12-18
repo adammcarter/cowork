@@ -5,7 +5,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.unreadable-records-do-not-hide-survivors")
+@Suite("daemon.inheritance.unreadable-records-do-not-hide-survivors", .timeLimit(.minutes(1)))
 struct UnreadableRecordsDoNotHideSurvivorsTests {
   // @use-case:daemon.inheritance.unreadable-records-do-not-hide-survivors#unit-tests.bad-neighbors-are-named-and-readable-survivors-still-resume
   @Test(arguments: [false, true])
@@ -15,11 +15,12 @@ struct UnreadableRecordsDoNotHideSurvivorsTests {
     let stage = try DaemonStage()
     let root = stage.root.url.appending(path: "records")
     let store = FileRecordStore(root: root)
-    let inherited = try await InheritedWorkers(
+    let processes = MockProcessTable()
+    _ = try await MockInheritedWorkers(
       [stage.leftRunning(1), stage.leftRunning(3)],
       records: store,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
     try await store.create(stage.leftRunning(2))
     let bad = DaemonStage.id(2)
     let file = root.appending(path: "dispatches/\(bad.value)/record.json")
@@ -36,10 +37,11 @@ struct UnreadableRecordsDoNotHideSurvivorsTests {
       recordsPath: root.path(),
       records: store,
       output: FileOutputStore(root: root),
+      processes: processes,
     )
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     #expect(await rig.daemon.attachments.live(for: "s_one") == expected)
     if case let .serving(notes, resuming) = await session.greeting {
       #expect(resuming == expected)

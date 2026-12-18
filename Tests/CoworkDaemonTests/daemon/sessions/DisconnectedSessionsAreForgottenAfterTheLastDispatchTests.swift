@@ -3,7 +3,10 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.sessions.disconnected-sessions-are-forgotten-after-the-last-dispatch")
+@Suite(
+  "daemon.sessions.disconnected-sessions-are-forgotten-after-the-last-dispatch",
+  .timeLimit(.minutes(1)),
+)
 struct DisconnectedSessionsAreForgottenAfterTheLastDispatchTests {
   // @use-case:daemon.sessions.disconnected-sessions-are-forgotten-after-the-last-dispatch#unit-tests.a-disconnected-hello-lives-only-as-long-as-its-dispatches
   @Test(arguments: [0, 1, 3])
@@ -12,7 +15,7 @@ struct DisconnectedSessionsAreForgottenAfterTheLastDispatchTests {
     let task = stage.start()
     let hello = stage.hello(environment: ["LARGE": String(repeating: "x", count: 65536)])
     let session = await stage.attach(hello)
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for number in 0 ..< count {
       await session.ask(.start(stage.request(number + 1), row: "c"))
     }
@@ -22,7 +25,7 @@ struct DisconnectedSessionsAreForgottenAfterTheLastDispatchTests {
     if count > 0 {
       #expect(await stage.daemon.attachments.said(by: "s_one") == hello)
       let again = await stage.attach(hello)
-      #expect(await eventually { await again.greeting != nil })
+      await again.greeted()
       #expect(await again.greeting == .serving(
         notes: [], resuming: (1 ... count).map(DaemonStage.id).sorted { $0.value < $1.value },
       ))
@@ -46,8 +49,8 @@ struct DisconnectedSessionsAreForgottenAfterTheLastDispatchTests {
     let hello = stage.hello()
     let first = await stage.attach(hello)
     let second = await stage.attach(hello)
-    #expect(await eventually { await first.greeting != nil })
-    #expect(await eventually { await second.greeting != nil })
+    await first.greeted()
+    await second.greeted()
     await first.hangUp()
     #expect(await eventually { await first.closes == 1 })
     #expect(await stage.daemon.attachments.said(by: "s_one") == hello)

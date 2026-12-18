@@ -11,7 +11,7 @@ import TestSupport
 /// transcripts and no seal coming. The sweep runs once, at startup, in the
 /// window before any session may attach — once per session would be a sweep
 /// running beside somebody's live launches.
-@Suite("daemon.inheritance.the-age-sweep-runs-once-at-startup")
+@Suite("daemon.inheritance.the-age-sweep-runs-once-at-startup", .timeLimit(.minutes(1)))
 struct TheAgeSweepRunsOnceAtStartupTests {
   // @use-case:daemon.inheritance.the-age-sweep-runs-once-at-startup#unit-tests.isolated-home-ttl-follows-the-newest-claimant
   @Test(arguments: [
@@ -131,7 +131,7 @@ struct TheAgeSweepRunsOnceAtStartupTests {
     )
     let (running, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     #expect(try await fixture.output.read(.stdout, of: old).bytes.isEmpty)
     #expect(try await fixture.output.read(.stdout, of: recent).bytes.isEmpty)
     #expect(try await fixture.output.read(.stdout, of: newest).bytes.count == 10)
@@ -151,7 +151,7 @@ struct TheAgeSweepRunsOnceAtStartupTests {
     try await stage.put(3, endedAgo: 24 * 60 * 60, on: stage)
 
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     let kept = try await stage.records.list().map(\.id)
     #expect(kept == [DaemonStage.id(1), DaemonStage.id(2), DaemonStage.id(3)])
@@ -162,14 +162,16 @@ struct TheAgeSweepRunsOnceAtStartupTests {
 
   // @use-case:daemon.inheritance.the-age-sweep-runs-once-at-startup#unit-tests.a-record-still-running-is-never-swept-whatever-its-age
   @Test func `a record still running is never swept, whatever its age`() async throws {
-    let stage = try DaemonStage(keeping: .seconds(60))
-    let inherited = try await InheritedWorkers([
-      stage.leftRunning(1, startedAt: Date(timeIntervalSince1970: 0)),
-    ], records: stage.records)
-    defer { Task { await inherited.stop() } }
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(keeping: .seconds(60), processes: processes)
+    _ = try await MockInheritedWorkers(
+      [stage.leftRunning(1, startedAt: Date(timeIntervalSince1970: 0))],
+      records: stage.records,
+      processes: processes,
+    )
 
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     #expect(try await stage.records.list().map(\.id) == [DaemonStage.id(1)])
     #expect(await stage.daemon.attachments.liveCount == 1)
@@ -184,12 +186,12 @@ struct TheAgeSweepRunsOnceAtStartupTests {
   {
     let stage = try DaemonStage(keeping: .seconds(14 * 24 * 60 * 60))
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
     try await stage.put(1, endedAgo: 20 * 24 * 60 * 60, on: stage)
 
     for number in 1 ... 3 {
       let session = await stage.attach(stage.hello(session: "s_\(number)"))
-      #expect(await eventually { await session.greeting != nil })
+      await session.greeted()
     }
 
     #expect(
@@ -205,7 +207,7 @@ struct TheAgeSweepRunsOnceAtStartupTests {
   @Test func `a root with nothing in it is swept without complaint`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     #expect(try await stage.records.list().isEmpty)
     await stage.stop(running)
