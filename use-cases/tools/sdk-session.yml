@@ -67,7 +67,10 @@ use_cases:
         covers: [golden, bad, edge]
   - id: the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does
     title: A worker's tool server answers through the official SDK with every answer it always wrote
-    description: "Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker`, the built-in tool server every cowork session hands its workers."
+    description: |-
+      Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker`, the built-in tool server every cowork session hands its workers.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
     value_tier: critical
     intent: Move a worker's tell_parent, ask_parent and finish onto the official MCP SDK without losing an answer the worker server always wrote, and without a worker being anyone but the dispatch its environment names.
     scenarios:
@@ -97,6 +100,23 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py hangup"
+            - "Check it exits 0 and prints 'stdio-probe hangup: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
   - id: a-waiting-question-reports-progress-only-while-it-is-open
     title: A waiting ask_parent tells its caller it is alive only while the daemon shows the question open
     description: "Actor: A worker's MCP client, such as Claude Code, that sent ask_parent with a progress token to `cowork worker` and resets its idle limit on each progress notification for that call."
@@ -375,7 +395,10 @@ use_cases:
         covers: [golden, bad, edge, id-goes-out-noted]
   - id: diagnostics-reach-stderr-and-the-task-status-line
     title: Through the SDK, what the session notices is written to stderr, one line per event, and onto the status line of the task watching that dispatch
-    description: "Actor: A person running Claude Code attached to `cowork stdio`, reading the server's log or the /tasks list. MCP logging is deprecated at 2026-07-28 and is not offered on this session."
+    description: |-
+      Actor: A person running Claude Code attached to `cowork stdio`, reading the server's log or the /tasks list. MCP logging is deprecated at 2026-07-28 and is not offered on this session.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
     value_tier: core
     intent: Let the person see what the session noticed (configuration loaded, a role file refused, a worker spawned, reaped, out of time, or its settlement faulted) without MCP logging, and without anything found on disk reaching them unescaped.
     scenarios:
@@ -413,7 +436,39 @@ use_cases:
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, real-process]
+        covers: [golden, bad, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [real-process]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py diagnostics"
+            - "Check it exits 0 and prints 'stdio-probe diagnostics: green': each event word once on stderr, nothing private there, no logging message on stdout."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/role-refusal-journey.py"
+            - "Check it exits 0 and prints 'role-refusal: green': stdio said the refused role once, as one escaped line, and no raw escape or override reached stderr."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/role-refusal-journey.py
   - id: an-ended-dispatch-answers-in-mcp-shape
     title: A finished task, and dispatch_status for an ended dispatch, lead with the worker's answer, link its transcript, and say failed when the worker did not succeed
     description: "Actor: A model in an MCP client such as Claude Code, woken when its task finishes or reading dispatch_status. Claude Code 2.1.352 shows the model only the structured content and resource links of a successful result, and only the text and resource links of an error (measured, result-shape spike). Claude Code saves a foreground result over 50,000 characters to a file and warns past 10,000 tokens (code.claude.com/docs/en/mcp, MCP output limits), so a 32 KiB answer with the status facts beside it stays readable inline."
