@@ -340,8 +340,6 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       "--mcp-config",
       config,
       "--allowed-tools",
-      "mcp__worker",
-      "--allowed-tools",
       "mcp__x",
     ]
   }
@@ -359,10 +357,6 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       "model_reasoning_effort=low",
       "-C",
       workspace,
-      "-c",
-      "mcp_servers.worker.command=\"/unused\"",
-      "-c",
-      "mcp_servers.worker.args=[\"worker\"]",
       "-c",
       "mcp_servers.x.command=\"/bin/echo\"",
       "-c",

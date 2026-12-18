@@ -5,14 +5,19 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-/// Every worker is handed the built-in worker server, which serves ask_parent,
-/// tell_parent and finish for its own dispatch, whether or not the dispatch
-/// named a server of its own: on every row and route that can carry one.
-@Suite("workers.tool-servers.every-worker-gets-the-talk-back-server", .timeLimit(.minutes(1)))
-struct EveryWorkerGetsTheTalkBackServerTests {
+/// Every worker whose harness speaks the revision cowork serves is handed the
+/// built-in worker server, which serves ask_parent, tell_parent and finish for
+/// its own dispatch, whether or not the dispatch named a server of its own: on
+/// every row and route that can carry one. A harness on another revision, or
+/// none declared, is never handed it.
+@Suite(
+  "workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision",
+  .timeLimit(.minutes(1)),
+)
+struct TheTalkBackServerGoesToEveryHarnessThatSpeaksCoworksRevisionTests {
   let resolver: any ToolServerResolving = ToolServerResolver(coworkExecutable: "/opt/cowork")
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-flag-row-naming-nothing-gets-the-worker-server-alone
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-flag-row-naming-nothing-gets-the-worker-server-alone
   @Test func `a flag row naming nothing gets the built-in worker server alone`() throws {
     let handover = try resolve([], row: Self.flagRow())
     #expect(handover.servers.map(\.name) == ["worker"])
@@ -23,9 +28,9 @@ struct EveryWorkerGetsTheTalkBackServerTests {
     ])
   }
 
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-flag-row-naming-nothing-gets-the-worker-server-alone
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-flag-row-naming-nothing-gets-the-worker-server-alone
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.codex-s-shape-naming-nothing-gets-the-worker-server-alone
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.codex-s-shape-naming-nothing-gets-the-worker-server-alone
   @Test func `codex's shape naming nothing gets the built-in worker server alone`() throws {
     let handover = try resolve([], row: Self.codexRow())
     #expect(handover.arguments == [
@@ -34,9 +39,9 @@ struct EveryWorkerGetsTheTalkBackServerTests {
     ])
   }
 
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.codex-s-shape-naming-nothing-gets-the-worker-server-alone
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.codex-s-shape-naming-nothing-gets-the-worker-server-alone
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-file-row-in-a-provisioned-workspace-gets-the-worker-server-alone
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-file-row-in-a-provisioned-workspace-gets-the-worker-server-alone
   @Test(arguments: [
     ToolServerFileFormat.mcpServersJSON,
     .mcpServersTOML,
@@ -51,16 +56,16 @@ struct EveryWorkerGetsTheTalkBackServerTests {
     #expect(file.contents == ToolServerDocument.render(handover.servers, as: format))
   }
 
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-file-row-in-a-provisioned-workspace-gets-the-worker-server-alone
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-file-row-in-a-provisioned-workspace-gets-the-worker-server-alone
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-row-with-no-carrier-naming-nothing-gets-nothing-unrefused
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-row-with-no-carrier-naming-nothing-gets-nothing-unrefused
   @Test func `a row with no carrier naming nothing gets nothing and is not refused`() throws {
     #expect(try resolve([], row: Self.bareRow()) == .none)
   }
 
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-row-with-no-carrier-naming-nothing-gets-nothing-unrefused
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-row-with-no-carrier-naming-nothing-gets-nothing-unrefused
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-file-row-in-the-caller-s-workspace-naming-nothing-gets-nothing
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-file-row-in-the-caller-s-workspace-naming-nothing-gets-nothing
   @Test(arguments: [
     ToolServerFileFormat.mcpServersJSON,
     .mcpServersTOML,
@@ -71,9 +76,52 @@ struct EveryWorkerGetsTheTalkBackServerTests {
     #expect(try resolve([], row: Self.fileRow(format), provisioned: false) == .none)
   }
 
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-file-row-in-the-caller-s-workspace-naming-nothing-gets-nothing
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-file-row-in-the-caller-s-workspace-naming-nothing-gets-nothing
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.fresh-and-resumed-launches-carry-the-worker-server-for-this-dispatch
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-harness-on-another-revision-is-never-handed-the-worker-server
+  @Test(arguments: [
+    nil,
+    "2025-06-18",
+    "2025-11-25",
+  ] as [String?])
+  func `a harness on another revision, or none declared, is never handed the worker server`(
+    _ revision: String?,
+  ) throws {
+    let rows = [
+      Self.flagRow(),
+      Self.codexRow(),
+      Self.fileRow(.mcpServersJSON),
+      Self.fileRow(.mcpServersTOML),
+    ]
+    for row in rows.map({ $0.declaring(revision) }) {
+      #expect(try resolve([], row: row, provisioned: true) == .none)
+
+      let named = try resolve([.init(name: "oracle")], row: row, provisioned: true)
+      #expect(named.servers.map(\.name) == ["oracle"])
+      #expect(!named.arguments.contains { $0.contains("worker") })
+      #expect(named.file.map { !$0.contents.contains("worker") } ?? true)
+    }
+  }
+
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-harness-on-another-revision-is-never-handed-the-worker-server
+
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.each-shipped-template-declares-the-revision-its-harness-opens-with
+  @Test(arguments: [
+    ("claude", "2026-07-28"),
+    ("opencode", "2026-07-28"),
+    ("codex", "2025-06-18"),
+    ("cursor", "2025-11-25"),
+  ])
+  func `each shipped template declares the revision its harness was measured opening with`(
+    _ name: String,
+    _ revision: String,
+  ) throws {
+    #expect(try Self.templateRow(name).mcpProtocol == revision)
+  }
+
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.each-shipped-template-declares-the-revision-its-harness-opens-with
+
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.fresh-and-resumed-launches-carry-the-worker-server-for-this-dispatch
   @Test(arguments: [
     false,
     true,
@@ -83,7 +131,7 @@ struct EveryWorkerGetsTheTalkBackServerTests {
   ) async throws {
     let records = MemoryRecordStore()
     let spawner = MockSpawner(fallback: .init())
-    let launcher = try Self.launcher(row: Self.codexTemplate(), records: records, spawner: spawner)
+    let launcher = Self.launcher(row: Self.codexRow(), records: records, spawner: spawner)
     let handle = try await launcher.launch(
       Self.request(resume: resumed ? "thread-id" : nil),
       as: "c",
@@ -95,9 +143,9 @@ struct EveryWorkerGetsTheTalkBackServerTests {
     #expect(await records.read(Self.id)?.launchFacts?.toolServers.isEmpty == true)
   }
 
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.fresh-and-resumed-launches-carry-the-worker-server-for-this-dispatch
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.fresh-and-resumed-launches-carry-the-worker-server-for-this-dispatch
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-journal-conversation-carries-the-worker-server-for-this-dispatch
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-journal-conversation-carries-the-worker-server-for-this-dispatch
   @Test func `a journal conversation carries the worker server for this dispatch`() async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)
@@ -124,9 +172,9 @@ struct EveryWorkerGetsTheTalkBackServerTests {
     await handle.cancel()
   }
 
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.a-journal-conversation-carries-the-worker-server-for-this-dispatch
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.a-journal-conversation-carries-the-worker-server-for-this-dispatch
 
-  // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.every-turn-of-a-resume-per-turn-session-carries-the-worker-server
+  // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.every-turn-of-a-resume-per-turn-session-carries-the-worker-server
   @Test func `every turn of a resume-per-turn session carries the worker server`() async throws {
     let records = MemoryRecordStore()
     let spawner = MockSpawner(fallback: .init(stdout: Data("{\"session_id\":\"handle-1\"}\n".utf8)))
@@ -160,12 +208,12 @@ struct EveryWorkerGetsTheTalkBackServerTests {
     #expect(specs.last?.arguments.suffix(2) == ["handle-1", "next"])
     await (handle as? any ConversationInput)?.closeInput()
   }
-  // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#unit-tests.every-turn-of-a-resume-per-turn-session-carries-the-worker-server
+  // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#unit-tests.every-turn-of-a-resume-per-turn-session-carries-the-worker-server
 }
 
 // MARK: - Helpers
 
-private extension EveryWorkerGetsTheTalkBackServerTests {
+private extension TheTalkBackServerGoesToEveryHarnessThatSpeaksCoworksRevisionTests {
   static let id = DaemonStage.id(82)
   static let routing = ["COWORK_CONFIG": "/cowork/config.toml", "COWORK_RECORDS": "/cowork/records"]
 
@@ -219,14 +267,14 @@ private extension EveryWorkerGetsTheTalkBackServerTests {
     )
   }
 
-  static func codexTemplate() throws -> CLI {
-    let url = PackageRoot.url.appending(path: "templates/codex.toml.template")
+  /// The row a shipped template declares, loaded as a user's configuration would be.
+  static func templateRow(_ name: String) throws -> CLI {
+    let url = PackageRoot.url.appending(path: "templates/\(name).toml.template")
     let text = try String(contentsOf: url, encoding: .utf8)
     let document = try TOMLDocumentReader().read("schema = 1\n" + text)
-    let configuration = try #require(CompatibleLoader().load(document).configuration)
-    var row = try #require(configuration.clis["codex"] as? CLI)
-    row.isolation = nil
-    return row
+    let outcome = CompatibleLoader().load(document)
+    let configuration = try #require(outcome.configuration, "\(outcome)")
+    return try #require(configuration.clis[name] as? CLI)
   }
 
   static func bareRow() -> CLI {
@@ -236,7 +284,7 @@ private extension EveryWorkerGetsTheTalkBackServerTests {
       taskDelivery: .argv,
       output: .raw,
       verdict: .exitCode,
-    )
+    ).declaring(ToolServerRevision.served)
   }
 
   static func flagRow() -> CLI {
@@ -253,6 +301,7 @@ private extension EveryWorkerGetsTheTalkBackServerTests {
       "-c", "mcp_servers.{mcp_name}.args={mcp_arguments}",
     ]
     row.mcpEnvArgs = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_value}"]
+    row.resumeArgs = ["resume", "{resume}", "{task}"]
     return row
   }
 

@@ -79,8 +79,9 @@ struct ProviderLauncher: Launching {
           model: model,
           task: request.invocation.task,
           // The endpoint's system slot is where standing prose already goes,
-          // so cowork's own rule goes in front of it there too.
-          standing: DenialRule.ahead(of: request.standingText),
+          // so cowork's own rule goes in front of it there too. A model
+          // endpoint has no tool loop, so it is never handed the worker server.
+          standing: DenialRule.ahead(of: request.standingText, talksBack: false),
         )
         await write(outcome, of: request.id, settlement: settlement)
       } catch {

@@ -59,6 +59,10 @@ standing_args = ["--append-system-prompt-file", "{standing_file}"]
 # When a dispatch names MCP servers, cowork creates one config file and lets
 # Claude use each named server. See mcp.toml.template for the server declaration.
 mcp_args = ["--mcp-config", "{mcp_config}"]
+# The MCP revision Claude Code's client opens a server with. Cowork's own worker
+# server (ask_parent, tell_parent, finish) speaks 2026-07-28 only and is handed
+# to a row declaring exactly that; measured on Claude Code 2.1.353.
+mcp_protocol = "2026-07-28"
 mcp_server_args = ["--allowed-tools", "mcp__{mcp_name}"]
 
   [cli.claude.session]

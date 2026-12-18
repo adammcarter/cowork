@@ -116,7 +116,7 @@ struct ContinuationLaunchesANewDispatchTests {
       "-c", #"mcp_servers.worker.command="/unused""#,
       "-c", #"mcp_servers.x.command="/bin/echo""#,
     ] + (codex ? ["resume", "opaque/雪", "-"] : ["--resume", "opaque/雪"]))
-    #expect(spec.stdin == Data(DenialRule.ahead(of: task).utf8))
+    #expect(spec.stdin == Data(DenialRule.ahead(of: task, talksBack: true).utf8))
   }
 
   // @use-case:end conversations.followup.continuation-launches-a-new-dispatch#unit-tests.a-followup-preserves-codex-and-claude-base-args-and-stdin
@@ -215,7 +215,7 @@ private extension ContinuationLaunchesANewDispatchTests {
 
 private extension ContinuationLaunchesANewDispatchTests {
   static func resumeRow(codex: Bool) -> CLI {
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.executable = codex ? "/usr/local/bin/codex" : "/usr/local/bin/claude"
     row.args = base(codex: codex)
     row.resumeArgs = codex ? [

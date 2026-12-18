@@ -93,7 +93,7 @@ private extension ADispatchsOverrideAppliesExceptToProtectedNamesTests {
       taskDelivery: .argv,
       output: .raw,
       verdict: .exitCode,
-    )
+    ).declaring(ToolServerRevision.served)
   }
 
   static func flagRow() -> CLI {

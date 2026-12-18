@@ -24,6 +24,14 @@ resume_args = ["--session", "{resume}"]
 model_args = ["-m", "{model}"]
 effort_args = ["--variant", "{effort}"]
 
+# The MCP revision OpenCode's client opens a server with, measured on OpenCode
+# 2.5.1 (it opens with server/discover at 2026-07-28). OpenCode takes servers
+# only from its own configuration (OPENCODE_CONFIG_CONTENT under run --standalone,
+# or an opencode.json), not by flag or by a file in a shape cowork writes, so this
+# block names no carrier: add one (mcp_file with a wrapper that translates it) and
+# cowork hands the worker server to it.
+mcp_protocol = "2026-07-28"
+
 # To use a Cowork endpoint, paste both paired halves from provider.toml.template.
 
   # Discover installed provider/model IDs with: opencode models

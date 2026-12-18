@@ -883,12 +883,13 @@ use_cases:
     intent: Have a denied worker say so and stop, instead of finding a way round it.
     scenarios:
       - id: golden
-        given: ["A CLI row with standing_args, a CLI row without, and a provider row."]
+        given:
+          - A CLI row with standing_args, a CLI row without, and a provider row; each CLI row once declaring mcp_protocol 2026-07-28 and once not.
         when:
           - A dispatch is launched, with and without caller standing prose.
           - Launch on a row with standing_args, carrying caller prose, and read the carrier.
         then:
-          - "The carrier opens with exactly: If a permission or approval is denied, report it with tell_parent and stop; never work around it."
+          - "The carrier opens with exactly: If a permission or approval is denied, report it with tell_parent and stop; never work around it. when the worker was handed the built-in worker server, and otherwise with exactly: If a permission or approval is denied, report it in your final answer and stop; never work around it."
           - The caller's prose follows it, byte for byte, after one blank line.
           - "The record's launch facts say standing-rule: carrier or task, and status reports it."
       - id: edge
@@ -911,10 +912,17 @@ use_cases:
           - A later prompt carries the caller's reply alone; the rule is said once, at the start.
           - On the row with standing_args the rule is in the carrier, and the first prompt is the caller's brief unchanged.
           - "The record keeps the caller's brief unchanged and says standing-rule: task for the row without standing_args."
+      - id: talk-back
+        given: ["The same rows, with and without the built-in worker server."]
+        when:
+          - A dispatch is launched and the rule it was handed is read, from the carrier, the task, the provider's standing slot or the first ACP prompt.
+        then:
+          - A worker handed the built-in worker server is told to report with tell_parent.
+          - "A worker not handed it, a provider worker included, is never told of tell_parent, ask_parent or finish: it is told to report in its final answer and stop."
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, edge, session]
+        covers: [golden, edge, session, talk-back]
       - id: real-binary
         type: { kind: e2e }
         covers: [session]

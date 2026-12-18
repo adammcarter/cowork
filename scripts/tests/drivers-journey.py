@@ -39,7 +39,9 @@ assert mode in ('journal', 'acp', 'resume'), mode
 FIRST = 'first 雪\nline'
 SECOND = '雪\nnext'
 THIRD = 'third ✓'
-# Cowork's own denial rule, which every route puts ahead of a first brief.
+# Cowork's own denial rule, which every route puts ahead of a first brief. The
+# ACP row declares the revision cowork serves, so it is handed the talk-back
+# server and the rule names tell_parent.
 RULE = ('If a permission or approval is denied, report it with tell_parent and stop; '
         'never work around it.')
 
@@ -132,6 +134,7 @@ args = ["-I", "{worker}", "{log}"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
+mcp_protocol = "2026-07-28"
 [cli.worker.session]
 driver = "acp"
 turn_seconds = 10

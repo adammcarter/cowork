@@ -102,7 +102,47 @@ struct AnAcpSessionIsHandedTheTalkBackServerTests {
     }
     #expect(await spawner.specs.isEmpty)
   }
+
   // @use-case:end workers.tool-servers.an-acp-session-is-handed-the-talk-back-server#unit-tests.an-acp-session-naming-a-server-is-refused-before-anything-starts
+
+  // @use-case:workers.tool-servers.an-acp-session-is-handed-the-talk-back-server#unit-tests.an-agent-on-another-revision-is-handed-no-server
+  @Test(arguments: [
+    nil,
+    "2025-06-18",
+  ] as [String?])
+  func `an agent on another revision, or none declared, is handed no server`(
+    _ revision: String?,
+  ) async throws {
+    let records = MemoryRecordStore()
+    let spawner = MockProgramSpawner(fallback: Self.agent)
+    let launcher = Self.launcher(records: records, spawner: spawner, revision: revision)
+    let workspace = try TemporaryRoot()
+
+    let handle = try await launcher.launch(LaunchRequest(
+      id: Self.id,
+      intent: "acp talk back",
+      origin: Origin(session: "session"),
+      invocation: InvocationRequest(task: "first", workspace: workspace.url.path),
+      conversation: .streamJSON,
+    ), as: "c")
+    try #require(await records.until { records in
+      records.read(Self.id)?.conversation?.phase == .awaiting
+    })
+
+    let process = try #require(await spawner.handles.first)
+    let lines = await process.written.split(separator: 10).map { Data($0) }
+    let new = try #require(lines
+      .first { String(decoding: $0, as: UTF8.self).contains("session/new") })
+    #expect(try Self.servers(in: new).isEmpty)
+    let prompt = try #require(lines
+      .first { String(decoding: $0, as: UTF8.self).contains("session/prompt") })
+    let text = String(decoding: prompt, as: UTF8.self)
+    #expect(!text.contains("tell_parent"))
+    #expect(text.contains("report it in your final answer and stop"))
+    await (handle as? any ConversationInput)?.closeInput()
+    #expect(try await handle.settled().state == .succeeded)
+  }
+  // @use-case:end workers.tool-servers.an-acp-session-is-handed-the-talk-back-server#unit-tests.an-agent-on-another-revision-is-handed-no-server
 }
 
 // MARK: - Helpers
@@ -157,8 +197,12 @@ private extension AnAcpSessionIsHandedTheTalkBackServerTests {
     Data((text + "\n").utf8)
   }
 
-  static func launcher(records: MemoryRecordStore, spawner: any ProcessSpawning) -> Launcher {
-    var row = LaunchStage.minimalRow()
+  static func launcher(
+    records: MemoryRecordStore,
+    spawner: any ProcessSpawning,
+    revision: String? = ToolServerRevision.served,
+  ) -> Launcher {
+    var row = LaunchStage.minimalRow().declaring(revision)
     row.output = .streamJSONResult
     row.session = Session(protocolName: .acp, args: [], driver: "acp", turnSeconds: 5)
     return Launcher(

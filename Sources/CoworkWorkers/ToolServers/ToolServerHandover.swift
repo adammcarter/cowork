@@ -20,4 +20,10 @@ public struct ToolServerHandover: Equatable, Sendable {
   }
 
   public static let none = ToolServerHandover(servers: [], arguments: [])
+
+  /// Whether the worker is handed cowork's own server, and so can reach its
+  /// parent with ask_parent, tell_parent and finish.
+  public var talksBack: Bool {
+    servers.first?.name == ResolvedToolServer.builtInName
+  }
 }

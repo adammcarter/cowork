@@ -74,9 +74,8 @@ struct AFlagRowGetsFlagsPerServerAndPerEntryTests {
     let settings = options.enumerated().compactMap { index, argument in
       index > 0 && options[index - 1] == "-c" ? argument : nil
     }
-    let servers = ["worker"] + names
     #expect(settings.filter { $0.contains(".required=") }
-      == servers.map { "mcp_servers.\($0).required=true" })
+      == names.map { "mcp_servers.\($0).required=true" })
   }
   // @use-case:end workers.tool-servers.a-flag-row-gets-flags-per-server-and-per-entry#unit-tests.the-shipped-codex-template-requires-selected-servers-on-fresh-and-resumed-launches
 }
@@ -111,7 +110,7 @@ private extension AFlagRowGetsFlagsPerServerAndPerEntryTests {
       taskDelivery: .argv,
       output: .raw,
       verdict: .exitCode,
-    )
+    ).declaring(ToolServerRevision.served)
   }
 
   static func flagRow() -> CLI {

@@ -25,11 +25,7 @@ extension V1Loader {
     cli.standingFile = row["standing_file"]?.string
     cli.standingArgs = row["standing_args"]?.strings
     cli.continuationField = row["continuation_field"]?.string
-    cli.mcpArgs = row["mcp_args"]?.strings
-    cli.mcpServerArgs = row["mcp_server_args"]?.strings
-    cli.mcpEnvArgs = row["mcp_env_args"]?.strings
-    cli.mcpFile = row["mcp_file"]?.string
-    cli.mcpFileFormat = row["mcp_file_format"]?.string.flatMap(ToolServerFileFormat.init(rawValue:))
+    toolServerKeys(from: row, into: &cli)
     cli.environment = row["env"]?.stringTable ?? [:]
     if let models = row["models"]?.table {
       cli.models = ModelListing(
@@ -54,5 +50,15 @@ extension V1Loader {
       )
     }
     return cli
+  }
+
+  /// The keys that say how this row's program is handed tool servers.
+  private static func toolServerKeys(from row: [String: ConfigValue], into cli: inout CLI) {
+    cli.mcpArgs = row["mcp_args"]?.strings
+    cli.mcpServerArgs = row["mcp_server_args"]?.strings
+    cli.mcpEnvArgs = row["mcp_env_args"]?.strings
+    cli.mcpFile = row["mcp_file"]?.string
+    cli.mcpFileFormat = row["mcp_file_format"]?.string.flatMap(ToolServerFileFormat.init(rawValue:))
+    cli.mcpProtocol = row["mcp_protocol"]?.string
   }
 }

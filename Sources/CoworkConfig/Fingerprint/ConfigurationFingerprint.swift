@@ -57,6 +57,7 @@ struct ConfigurationFingerprint: BackendFingerprinting {
       BackendField(name: "mcp_env_args", value: Self.list(row.mcpEnvArgs)),
       BackendField(name: "mcp_file", value: row.mcpFile ?? "absent"),
       BackendField(name: "mcp_file_format", value: row.mcpFileFormat?.rawValue ?? "absent"),
+      BackendField(name: "mcp_protocol", value: row.mcpProtocol ?? "absent"),
       BackendField(name: "timeout_seconds", value: row.timeoutSeconds.map(String.init) ?? "absent"),
       BackendField(name: "models", value: Self.models(row.models)),
       BackendField(name: "isolation", value: Self.isolation(row.isolation)),

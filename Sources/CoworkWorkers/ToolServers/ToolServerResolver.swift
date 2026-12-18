@@ -3,12 +3,16 @@ import Foundation
 
 /// The one resolver.
 ///
-/// Every worker whose carrier can hold a server is handed the built-in
-/// `worker` server first, whether or not its dispatch named one: it serves
-/// only ask_parent, tell_parent and finish, for the one dispatch its
-/// environment names, so a child can always reach its parent and nothing else.
-/// A row with no carrier, and a file row whose workspace cowork did not make,
-/// are handed nothing rather than refused, until they are asked for a server.
+/// Every worker whose carrier can hold a server, and whose program's MCP
+/// client speaks the revision cowork serves, is handed the built-in `worker`
+/// server first, whether or not its dispatch named one: it serves only
+/// ask_parent, tell_parent and finish, for the one dispatch its environment
+/// names, so a child can always reach its parent and nothing else. A program
+/// on another revision, or one whose row says none, is never handed it: a
+/// server it cannot speak to would only be refused, and where the row marks
+/// servers required, take the whole worker down with it. A row with no
+/// carrier, and a file row whose workspace cowork did not make, are handed
+/// nothing rather than refused, until they are asked for a server.
 public struct ToolServerResolver: ToolServerResolving {
   private let filler: any TokenFilling
   private let builtInEnvironment: [String: String]
@@ -32,27 +36,17 @@ public struct ToolServerResolver: ToolServerResolving {
     values: TokenValues,
     carrier: ToolServerCarrier,
   ) throws(ToolServerRefusal) -> ToolServerHandover {
-    // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#carriers
-    if case let .row(workspaceProvisioned) = carrier {
-      guard row.supportsToolServers else {
-        guard requests.isEmpty else { throw .rowTakesNoServers }
-        return .none
-      }
-      // A file written into a workspace the caller chose would be cowork
-      // writing into the caller's own tree.
-      if let file = row.mcpFile, !workspaceProvisioned {
-        guard requests.isEmpty else { throw .fileNeedsAProvisionedWorkspace(file: file) }
-        return .none
-      }
-    }
-    // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#carriers
-
-    var servers = [ResolvedToolServer(
+    guard try carries(requests, on: row, through: carrier) else { return .none }
+    // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#revision
+    let talksBack = row.mcpProtocol == ToolServerRevision.served
+    guard talksBack || !requests.isEmpty else { return .none }
+    var servers = talksBack ? [ResolvedToolServer(
       name: ResolvedToolServer.builtInName,
       command: coworkExecutable,
       args: ["worker"],
       environment: builtInEnvironment,
-    )]
+    )] : []
+    // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#revision
     var seen: Set<String> = [ResolvedToolServer.builtInName]
     for request in requests {
       guard seen.insert(request.name).inserted else { throw .namedTwice(request.name) }
@@ -84,6 +78,27 @@ public struct ToolServerResolver: ToolServerResolving {
       servers: servers,
       arguments: flagArguments(servers, row: row, values: values),
     )
+  }
+
+  /// Whether this row's carrier can hold a server at all: a row that cannot is
+  /// handed nothing, and refused only when the dispatch asked for a server.
+  private func carries(
+    _ requests: [ToolServerRequest], on row: any CLIDescribing, through carrier: ToolServerCarrier,
+  ) throws(ToolServerRefusal) -> Bool {
+    // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#carriers
+    guard case let .row(workspaceProvisioned) = carrier else { return true }
+    guard row.supportsToolServers else {
+      guard requests.isEmpty else { throw .rowTakesNoServers }
+      return false
+    }
+    // A file written into a workspace the caller chose would be cowork
+    // writing into the caller's own tree.
+    if let file = row.mcpFile, !workspaceProvisioned {
+      guard requests.isEmpty else { throw .fileNeedsAProvisionedWorkspace(file: file) }
+      return false
+    }
+    return true
+    // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#carriers
   }
 
   /// Configured entries and overrides share the same final boundary check.
