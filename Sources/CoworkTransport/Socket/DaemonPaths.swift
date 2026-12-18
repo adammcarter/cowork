@@ -22,6 +22,11 @@ public struct DaemonPaths: Equatable, Sendable {
       .path(percentEncoded: false)
   }
 
+  /// The daemon's own stderr: the one file it writes each fault's detail to.
+  public var log: String {
+    inRun("cowork-next.log")
+  }
+
   /// The file held for the daemon's serving tenure, so that "one" is true.
   public var lock: String {
     inRun("\(name).lock")

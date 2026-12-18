@@ -31,10 +31,19 @@ use_cases:
           - Read or invoke the public surface
           - Repeated listing leaves every legacy byte unchanged
         then: [Legacy terminal history is readable without supervision]
+      - id: a-refusal-is-said-by-its-word
+        given:
+          - A records root whose name carries an escape sequence, a bidi override and a line break, holding a legacy record that cannot be read.
+        when: [cowork history lists it.]
+        then:
+          - The refusal is one JSON line carrying its word, the id of the record it is about, and its detail escaped through the one escape grammar and cut to the bound.
+          - No raw escape, bidi override or line break is printed.
+          - The command exits 74, as before.
+          - Any command that ends on a failure says it as one line, its word, id and escaped detail, and exits 74 for a storage or socket failure, 78 for a configuration fault and 70 for anything else, as before.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, stress]
+        covers: [golden, bad, edge, stress, a-refusal-is-said-by-its-word]
     approved:
       by: Adam Carter
       "on": "2026-12-18"

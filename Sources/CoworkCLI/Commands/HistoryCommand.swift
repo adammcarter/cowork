@@ -26,6 +26,22 @@ public struct HistoryCommand: AsyncParsableCommand {
 
   public func run() async throws {
     let inventory = try await FileRecordStore(root: URL(filePath: records)).inventory()
+    for line in try lines(of: inventory) {
+      print(line)
+    }
+    if !inventory.refusals.isEmpty {
+      throw ExitCode(74)
+    }
+  }
+
+  /// What history prints for the records under `records`: one JSON line
+  /// for each record read, then one for each record refused.
+  public func lines() async throws -> [String] {
+    try await lines(of: FileRecordStore(root: URL(filePath: records)).inventory())
+  }
+
+  private func lines(of inventory: RecordInventory) throws -> [String] {
+    var lines: [String] = []
     for record in inventory.records {
       let value: JSON = [
         "id": .string(record.id.value),
@@ -35,14 +51,16 @@ public struct HistoryCommand: AsyncParsableCommand {
         "evidence": .string(record.id.isLegacy
           ? "legacy history, unproven by next" : "native record"),
       ]
-      try print(String(decoding: value.bytes(), as: UTF8.self))
+      try lines.append(String(decoding: value.bytes(), as: UTF8.self))
     }
     for refusal in inventory.refusals {
-      let value: JSON = ["refusal": .string("\(refusal)")]
-      try print(String(decoding: value.bytes(), as: UTF8.self))
+      // @use-case:binary.surface2.legacy-history#history-refusal
+      try lines.append(String(
+        decoding: CommandLineFailure.fields(of: refusal).bytes(),
+        as: UTF8.self,
+      ))
+      // @use-case:end binary.surface2.legacy-history#history-refusal
     }
-    if !inventory.refusals.isEmpty {
-      throw ExitCode(74)
-    }
+    return lines
   }
 }

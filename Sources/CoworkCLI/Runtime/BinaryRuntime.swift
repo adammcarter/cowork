@@ -100,10 +100,13 @@ public enum BinaryRuntime {
   }
 
   static func status(_ options: BinaryOptions) async throws {
-    try await print(daemonStatus(
+    let lines = try await daemonStatusLines(
       using: LocalDaemonControl(),
-      socket: options.hello().configurationPath,
-    ))
+      configuration: options.hello().configurationPath,
+    )
+    for line in lines {
+      print(line)
+    }
   }
 
   static func stop(_ options: BinaryOptions) async throws {

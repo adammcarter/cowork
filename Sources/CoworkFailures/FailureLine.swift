@@ -24,7 +24,7 @@ public enum FailureLine {
 
   /// The text escaped whole when it fits; otherwise as many whole tokens as
   /// fit beside the cut mark.
-  static func bounded(_ text: String) -> String {
+  public static func bounded(_ text: String) -> String {
     let width = text.unicodeScalars.reduce(0) { $0 + HostileScalars.width(of: $1) }
     guard width > detailBytes else { return HostileScalars.escaping(text) }
 

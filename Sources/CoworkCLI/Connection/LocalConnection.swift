@@ -21,10 +21,11 @@ actor LocalConnection: BinaryConnecting {
     guard let executable = hello.executablePath else {
       throw BinaryFailure(message: "cowork: no executable path", status: 70)
     }
-    let directory = URL(filePath: DaemonPaths(configuration: hello.configurationPath).directory)
+    let paths = DaemonPaths(configuration: hello.configurationPath)
+    let directory = URL(filePath: paths.directory)
     do {
       try FilePermissions.createDirectories(at: directory)
-      let path = directory.appending(path: "cowork-next.log")
+      let path = URL(filePath: paths.log)
       if !FileManager.default.fileExists(atPath: path.path) {
         guard FileManager.default.createFile(
           atPath: path.path,
