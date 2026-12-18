@@ -53,6 +53,8 @@ public struct RenderedField: Equatable, Sendable {
   }
 
   private let wire: String
+  /// The escaped, bounded content, without the frame.
+  private let content: String
   /// Whole `Character`s in the RAW value.
   public let rawCharacters: Int
   /// Unicode scalars in the RAW value — the unit truncation is judged in.
@@ -86,6 +88,20 @@ public struct RenderedField: Equatable, Sendable {
     .display(wire)
   }
 
+  /// The same escaped, bounded content WITHOUT the bidi frame, for a field a
+  /// model reads inside a JSON string rather than a person reading a row.
+  ///
+  /// The escaping is the guarantee that stays: every bidi control, line ending
+  /// and terminal escape the caller sent is a visible token, so no active
+  /// control of theirs reaches the wire, and the JSON string's own quotes say
+  /// where the value ends. What the frame added — keeping plain right-to-left
+  /// letters from visually reordering a neighbouring ASCII row — has no row to
+  /// protect inside a JSON string, and a model reads logical order; the frame
+  /// only reached it as two stray invisible characters it then repeated.
+  public var unframed: JSON {
+    .display(content)
+  }
+
   /// The one way in.
   ///
   /// - Parameters:
@@ -112,8 +128,8 @@ public struct RenderedField: Equatable, Sendable {
       : walk.characters
     scalarsRepresented = walk.scalars
     boundBy = walk.bound
-    wire = String(HostileScalars.isolateOpen) + String(walk.content)
-      + String(HostileScalars.isolateClose)
+    content = String(walk.content)
+    wire = String(HostileScalars.isolateOpen) + content + String(HostileScalars.isolateClose)
   }
 
   /// A recognisable HEAD: whole `Character`s while BOTH bounds allow it, so no

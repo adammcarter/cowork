@@ -105,4 +105,15 @@ public struct ToolResult: Sendable {
     case .null: "null"
     }
   }
+
+  /// A rendered answer's structured content serialised as JSON with sorted
+  /// keys: the text view MCP asks for beside structured content, for an answer
+  /// whose text must be the same document as its structure.
+  ///
+  /// It escapes nothing either: every string in `value` has been through
+  /// `Excerpt`, and the encoding only quotes, so a value can never close its
+  /// own string.
+  package static func json(_ value: JSON) -> String {
+    (try? value.bytes()).map { String(decoding: $0, as: UTF8.self) } ?? ""
+  }
 }

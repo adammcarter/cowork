@@ -351,7 +351,7 @@ use_cases:
           - "An endpoint dispatch has been admitted and answered with HTTP 200, one plain assistant message and `finish_reason: stop`."
         when: ["The dispatch settles, and the caller reads the finished task or dispatch_status."]
         then:
-          - The ending carries the assistant message as its answer, redacted exactly as the transcript is and no larger than the response cowork accepted, so `answer-display` shows it and `answer-bytes` counts it, under the same budget the task is held to.
+          - The ending carries the assistant message as its answer, redacted exactly as the transcript is and no larger than the response cowork accepted, so `answer` shows it and `answer-bytes` counts it, under the same budget the task is held to.
           - The transcript still holds the same bytes; the answer is kept beside them, never in place of them.
           - "`extractor` stays null and `served` stays `transcript`: no rule ran, the response's message simply is the answer."
       - id: bad
@@ -359,7 +359,7 @@ use_cases:
         when:
           - The response is refused (a status other than 200, a tool request, a cut transfer), or the caller cancelled before it landed.
         then:
-          - A refused or cut response puts no answer on the ending; `answer-display` is null and `answer-bound-by` is `unavailable`, exactly as today.
+          - A refused or cut response puts no answer on the ending; `answer` is null and `answer-bound-by` is `unavailable`, exactly as today.
           - A response landing after a cancellation is retained in the transcript beneath the cancelled ending and never becomes that ending's answer.
       - id: edge
         given: [An endpoint dispatch has been admitted and answered with HTTP 200.]

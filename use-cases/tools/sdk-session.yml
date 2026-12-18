@@ -387,6 +387,7 @@ use_cases:
           - "While a task watches, the session reads its own dispatches and says each new event once on stderr, as one line: `cowork: <level> <event word>` and the event's fields."
           - role.refused is said once for the session, at startup, before any task runs, and is not said again when a task reads the daemon; configuration.loaded is said once for the session; worker.spawned, worker.reaped, bound.expired and settlement.faulted once per dispatch.
           - The task watching a dispatch carries that dispatch's latest event as its status message while it is working, so /tasks shows it.
+          - Once the watch ends, the status message is cleared before the task completes, so a finished task never shows a stale event.
           - Nothing is written to stdout but protocol frames.
       - id: bad
         given: [A session served through the SDK.]
@@ -413,3 +414,45 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, real-process]
+  - id: an-ended-dispatch-answers-in-mcp-shape
+    title: A finished task, and dispatch_status for an ended dispatch, lead with the worker's answer, link its transcript, and say failed when the worker did not succeed
+    description: "Actor: A model in an MCP client such as Claude Code, woken when its task finishes or reading dispatch_status. Claude Code 2.1.352 shows the model only the structured content and resource links of a successful result, and only the text and resource links of an error (measured, result-shape spike)."
+    value_tier: core
+    intent: Read what the worker said at a glance, see at once whether it failed, and know where its whole transcript is, without a second call.
+    out_of_scope:
+      - "Every other tool keeps its text as one `key: value` line per field: a worker's ask_parent answer is promised byte-for-byte in its text (tools.child.ask-waits-for-parent-answer), which JSON text could not keep."
+    scenarios:
+      - id: golden
+        given: [A dispatch started through the SDK whose worker ended succeeded with an answer.]
+        when: ["Its task completes, or the caller calls dispatch_status for it."]
+        then:
+          - "The structured content's first key is `answer`: the worker's answer, escaped through the one grammar and held to the task's head budget, with no bidi frame around it; `answer-bound-by`, `answer-bytes` and `answer-truncated` follow it, and there is no `answer-display`."
+          - The text content is the structured content serialised as JSON with sorted keys, so either view is the same document with `answer` first.
+          - A resource link names the dispatch's transcript, `cowork://dispatch/<id>/stdout`.
+          - isError is false.
+      - id: failed
+        given:
+          - A dispatch whose worker ended failed, cancelled, timed out, blocked, orphaned or lost.
+        when: ["Its task completes, or the caller calls dispatch_status for it."]
+        then:
+          - isError is true, so the client shows the task as failed and the model reads the text view.
+          - The answer still carries its structured content, the same JSON text with `answer` first, and the transcript link.
+      - id: not-ended
+        given:
+          - A dispatch whose worker asked its caller a question or ended its turn and waits for a reply, or ended needing input.
+        when: ["Its task completes, or the caller calls dispatch_status for it."]
+        then:
+          - isError is false.
+          - The text view is still the structured content serialised as JSON.
+          - A dispatch still running carries no transcript link; one that ended needing input carries it.
+      - id: hostile
+        given:
+          - A worker's answer carries plain Hebrew, a bidi override, an ANSI escape and a line break.
+        when: [Its task completes.]
+        then:
+          - In `answer` the override, the escape and the line break arrive as visible escape tokens, and plain letters arrive as themselves.
+          - The JSON text stays one line and the answer stays inside its own JSON string, so it cannot start a line, or a field, of cowork's own.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, failed, not-ended, hostile]

@@ -4,6 +4,7 @@ import CoworkRegistry
 import CoworkToolKit
 import CoworkTools
 import CoworkTransport
+import Foundation
 import Testing
 import TestSupport
 
@@ -30,6 +31,33 @@ struct ResultsShareTextAndStructuredFactsTests {
   }
 
   // @use-case:end tools.rendering.results-share-text-and-structured-facts#unit-tests.success-and-failure-shapes
+
+  // @use-case:tools.rendering.results-share-text-and-structured-facts#unit-tests.a-failed-worker-is-an-error-with-both-views
+  @Test func `a failed worker's status is an error that keeps both views`() async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.reckon(.ended(Ending(state: .failed, at: Date(timeIntervalSince1970: 1))))
+    let session = ToolsRig.hello.origin.session
+    let rig = ServedSessionRig(
+      daemon: daemon,
+      handlers: readTools(daemon: daemon, session: session),
+      declaringTasks: false,
+    )
+
+    let status = await rig.call(
+      "dispatch_status",
+      arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
+    )
+    await rig.close()
+
+    #expect(status["result"]["isError"] == true)
+    #expect(status["result"]["structuredContent"]["state"] == "failed")
+    let text = try #require(status["result"]["content"].array?
+      .first { $0["type"] == "text" }?["text"].string)
+    #expect(try JSONDecoder().decode(JSON.self, from: Data(text.utf8))
+      == status["result"]["structuredContent"])
+  }
+
+  // @use-case:end tools.rendering.results-share-text-and-structured-facts#unit-tests.a-failed-worker-is-an-error-with-both-views
 
   // @use-case:tools.rendering.results-share-text-and-structured-facts#unit-tests.text-cannot-forge-a-control-line
   @Test func `text cannot forge A control line`() {

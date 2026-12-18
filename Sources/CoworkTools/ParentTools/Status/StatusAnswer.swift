@@ -86,10 +86,14 @@ enum StatusAnswer {
   /// Always present as a key, `null` when the row named no extractor or its
   /// stream yielded nothing — an absent key would leave a caller unable to tell
   /// "no answer" from "this build does not report one".
+  ///
+  /// Called `answer` so it is the first key of a sorted answer, the one a model
+  /// reads first; escaped and bounded like every worker string, but unframed,
+  /// because it is read inside a JSON string rather than as a row.
   private static func answerFields(_ answer: String?, preview: Bool) -> [String: JSON] {
     guard let answer else {
       return [
-        "answer-display": .null,
+        "answer": .null,
         "answer-bytes": .null,
         "answer-truncated": .bool(false),
         "answer-bound-by": "unavailable",
@@ -101,7 +105,7 @@ enum StatusAnswer {
       within: preview ? StatusProjection.taskPreviewBytes : StatusProjection.taskHeadBytes,
     )
     return [
-      "answer-display": rendered.display,
+      "answer": rendered.unframed,
       "answer-bytes": .integer(Int64(rendered.rawBytes)),
       "answer-truncated": .bool(rendered.truncated),
       "answer-bound-by": .string(rendered.boundBy.rawValue),

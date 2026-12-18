@@ -42,7 +42,7 @@ struct AnExtractedAnswerIsHeldToTheSameBudgetAsTheTaskTests {
   @Test func `a record with no answer reports the key as null`() {
     let fields = StatusAnswer.fields(Self.record(answer: nil))
 
-    #expect(fields["answer-display"] == .null)
+    #expect(fields["answer"] == .null)
     #expect(fields["answer-bound-by"] == "unavailable")
   }
 
@@ -71,7 +71,7 @@ private extension AnExtractedAnswerIsHeldToTheSameBudgetAsTheTaskTests {
   /// A rendered field is `.display`, the renderer's own case, not a plain
   /// string: it has already been escaped for a terminal on its way out.
   static func display(_ fields: [String: JSON]) -> String {
-    switch fields["answer-display"] {
+    switch fields["answer"] {
     case let .display(text): text
     case let .string(text): text
     default: ""
