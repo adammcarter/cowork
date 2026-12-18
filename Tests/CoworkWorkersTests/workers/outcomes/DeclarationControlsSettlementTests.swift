@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("workers.outcomes.declaration-controls-settlement")
+@Suite("workers.outcomes.declaration-controls-settlement", .timeLimit(.minutes(1)))
 struct DeclarationControlsSettlementTests {
   // @use-case:workers.outcomes.declaration-controls-settlement#unit-tests.declaration-wins
   @Test(arguments: [DispatchState.succeeded, .failed, .needsInput, .blocked])
@@ -69,6 +69,9 @@ struct DeclarationControlsSettlementTests {
       handle.id,
       .declare(DeclaredOutcome(outcome: state, summary: "Help", deliverables: [])),
     )
+    await stage.clock.advance(by: .milliseconds(200), onceParked: 1)
+    await stage.spawner.spawned(2)
+    await stage.clock.advance(by: .milliseconds(200), onceParked: 1)
     #expect(try await handle.settled().state == state)
     #expect(await stage.workspaces.reclaimed.count == 1)
     #expect(await stage.spawner.specs.count == 2)

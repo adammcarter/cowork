@@ -30,7 +30,7 @@ public struct LaunchStage: Sendable {
     providers: [String: any ProviderDescribing] = [:],
     shell: [String: String] = [:],
     credentials: (any Credentials)? = nil,
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration> = ManualClock(),
     records: MemoryRecordStore = MemoryRecordStore(),
     watching: (any SettlementWatching)? = nil,
     identifying: any ProcessIdentifying = MockStatedProcessIdentity(nil),

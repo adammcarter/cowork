@@ -4,7 +4,10 @@ import CoworkRegistry
 import CoworkWorkers
 import Foundation
 
-/// Real fake-shell launches preserve the configuration's argument declarations, without vendor calls.
+/// Launches of the shipped configuration's rows, run by a program that keeps what
+/// it was handed: argv, stdin, the tool server carrier and the standing file.
+/// Nothing is started; the real spawn of a configured row is proven by the
+/// e2e journeys under scripts/tests/e2e.
 public struct FullConfigurationLaunchStage: Sendable {
   public let root: TemporaryRoot
   public let row: CLI
@@ -14,6 +17,7 @@ public struct FullConfigurationLaunchStage: Sendable {
   public let task = "task 雪\n$(never execute)"
   private let configuration: Configuration
   private let launcher: Launcher
+  private let spawner: MockProgramSpawner
 
   public let workspace: String
 
@@ -39,11 +43,12 @@ public struct FullConfigurationLaunchStage: Sendable {
     guard let workspaces = records.workspaceRoot else { throw CocoaError(.fileReadCorruptFile) }
     workspace = workspaces.appending(path: WaitStage.mint(seed: 1).value).path
     files = LaunchFileWriter(records: records, scratch: root.url.path)
+    spawner = MockProgramSpawner()
     launcher = Launcher(
       configuration: configuration,
       records: records,
       output: FileOutputStore(root: root.url),
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: EnvironmentCredentials(["NVIDIA_API_KEY": "fake-proof-credential"]),
       coworkExecutable: "/unused",
       files: files,
@@ -74,7 +79,12 @@ public struct FullConfigurationLaunchStage: Sendable {
         configuration: configuration,
       ).request
     }
-    try writeScript(turn: turn, transcript: transcript)
+    try FileManager.default.createDirectory(
+      at: root.url,
+      withIntermediateDirectories: true,
+    )
+    try Data().write(to: URL(fileURLWithPath: row.executable))
+    await spawner.next(program(turn: turn, transcript: transcript))
     return try await launcher.launch(prepared, as: name).settled()
   }
 
@@ -99,28 +109,39 @@ public struct FullConfigurationLaunchStage: Sendable {
 }
 
 private extension FullConfigurationLaunchStage {
-  func writeScript(turn: Int, transcript: URL) throws {
-    var program = "#!/bin/sh\nprintf '%s\\0' \"$@\" > " + Self
-      .quote(capture("argv", turn: turn).path)
-      + "\n/bin/cat > " + Self.quote(capture("stdin", turn: turn).path) + "\n"
-    if let carrier = carrier(turn: turn) {
-      program += "/bin/cp " + Self.quote(carrier) + " "
-        + Self.quote(capture("carrier", turn: turn).path) + " || exit 71\n"
+  /// What the configured program does: keeps argv and stdin, copies the
+  /// carrier, checks the standing file, then prints the transcript. Each
+  /// failed check exits with the code the shell script it replaced used.
+  func program(turn: Int, transcript: URL) -> MockProgramHandle.Program {
+    let stage = self
+    return { process in
+      let arguments = process.spec.arguments.map { Data($0.utf8) + Data([0]) }
+      try? arguments.reduce(Data(), +).write(to: stage.capture("argv", turn: turn))
+      try? await process.readToEnd().write(to: stage.capture("stdin", turn: turn))
+      if let carrier = stage.carrier(turn: turn) {
+        guard let bytes = FileManager.default.contents(atPath: carrier) else { return .exited(71) }
+        try? bytes.write(to: stage.capture("carrier", turn: turn))
+      }
+      if let standing = stage.standingCarrier(turn: turn) {
+        let text = FileManager.default.contents(atPath: standing)
+          .map { String(decoding: $0, as: UTF8.self) }
+        guard text == DenialRule.ahead(of: "standing 雪") else { return .exited(72) }
+        guard !stage.workspaceHolds("standing 雪") else { return .exited(73) }
+      }
+      guard let printed = FileManager.default.contents(atPath: transcript.path) else {
+        return .exited(1)
+      }
+      await process.say(printed)
+      return .exited(0)
     }
-    if let standing = standingCarrier(turn: turn) {
-      // Cowork's own denial rule stands in front of the caller's prose.
-      program += "test \"$(/bin/cat " + Self.quote(standing)
-        + ")\" = " + Self.quote(DenialRule.ahead(of: "standing 雪")) + " || exit 72\n"
-      // Nothing of the caller's prose may be anywhere under the workspace.
-      program += "! /usr/bin/grep -rqlF " + Self.quote("standing 雪") + " "
-        + Self.quote(workspace) + " || exit 73\n"
-    }
-    program += "/bin/cat " + Self.quote(transcript.path) + "\n"
-    try program.write(toFile: row.executable, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: row.executable)
   }
 
-  static func quote(_ word: String) -> String {
-    "'" + word.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+  /// Whether any file under the workspace holds `text`.
+  func workspaceHolds(_ text: String) -> Bool {
+    let files = FileManager.default.enumerator(atPath: workspace)?.allObjects as? [String] ?? []
+    return files.contains { path in
+      FileManager.default.contents(atPath: workspace + "/" + path)
+        .map { String(decoding: $0, as: UTF8.self).contains(text) } ?? false
+    }
   }
 }
