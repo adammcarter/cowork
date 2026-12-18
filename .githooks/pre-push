@@ -8,6 +8,14 @@
 # Wired by scripts/bootstrap.sh (`git config core.hooksPath .githooks`).
 set -euo pipefail
 
+# The report goes to a file, not git's pipe: use-cases 0.1.1 aborts when a long
+# report is written to a pipe, and a passing gate has nothing worth showing. On
+# a block, everything but the warnings is shown.
 if command -v use-cases >/dev/null 2>&1; then
-    use-cases --workspace "$(git rev-parse --show-toplevel)" status --gate --quiet
+    report="$(mktemp)"
+    trap 'rm -f "$report"' EXIT
+    if ! use-cases --workspace "$(git rev-parse --show-toplevel)" status --gate --quiet >"$report" 2>&1; then
+        grep -v '(warning)$' "$report" >&2 || true
+        exit 1
+    fi
 fi
