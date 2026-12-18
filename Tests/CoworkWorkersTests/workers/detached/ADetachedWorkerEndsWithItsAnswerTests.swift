@@ -46,6 +46,39 @@ struct ADetachedWorkerEndsWithItsAnswerTests {
 
   // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-declared-error-fails-the-dispatch
 
+  // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-silent-stream-is-absent-once
+  @Test func `a kept stream with no result says so exactly once`() async throws {
+    let clock = ManualClock()
+    var declaring = row()
+    declaring.verdict = .declaredResult
+    let stage = LaunchStage(row: declaring, script: lingering(), clock: clock)
+
+    let handle = try await stage.launch()
+    await clock.advance(by: .seconds(1), onceParked: 1)
+    let ending = try await handle.settled()
+
+    let reasons = (ending.reason ?? "").components(separatedBy: "stream.result.absent")
+    #expect(reasons.count == 2)
+    #expect(ending.answer == nil)
+  }
+
+  // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-silent-stream-is-absent-once
+
+  // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-keeps-its-continuation
+  @Test func `a stopped detached worker keeps the continuation its stream named`() async throws {
+    let stage = LaunchStage(row: row(), script: lingering(), clock: ManualClock())
+
+    let handle = try await stage.launch()
+    try await keep(#"{"type":"thread.started","thread_id":"thread-1"}"# + "\n", for: stage)
+    await handle.cancel()
+    let ending = try await handle.settled()
+
+    #expect(ending.state == .cancelled)
+    #expect(await stage.records.read(stage.id)?.continuation == "thread-1")
+  }
+
+  // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-keeps-its-continuation
+
   // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.the-answer-is-redacted-and-the-transcript-untouched
   @Test func `the answer is redacted and the kept transcript is not written again`() async throws {
     let secret = "detached-answer-credential-0123456789"

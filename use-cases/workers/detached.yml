@@ -112,7 +112,18 @@ use_cases:
         when: [The worker exits 0.]
         then:
           - The answer on the record is redacted with the values the launch resolved, and the kept transcript is not written to a second time.
+      - id: declared-error
+        given:
+          - A declared_result row launched detached, whose kept stdout declares an error result with the text it broke.
+        when: [The worker exits 0.]
+        then:
+          - The record reads failed with the answer it broke, as an attached worker whose pipe carried the same line would.
+      - id: stopped
+        given: [A detached worker whose kept stdout has already named its thread.]
+        when: [It is stopped before it ends.]
+        then:
+          - The record reads cancelled, and still carries the continuation the stream named, so the work can be resumed as an attached worker's can.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge]
+        covers: [golden, bad, edge, declared-error, stopped]
