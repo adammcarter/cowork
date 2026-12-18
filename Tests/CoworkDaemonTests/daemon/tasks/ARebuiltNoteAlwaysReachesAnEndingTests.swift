@@ -48,9 +48,8 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
 
     let before = try await Self.asking(.readTask(request: "r1", task: Self.task), on: session)
     await stage.finish(0)
-    #expect(await eventually {
-      await (try? stage.records.read(DaemonStage.id(1)))??.completion != nil
-    })
+    await stage.records.completed(DaemonStage.id(1))
+    try #require(await stage.records.read(DaemonStage.id(1))?.completion != nil)
     let after = try await Self.asking(.readTask(request: "r2", task: Self.task), on: session)
     await stage.stop(running)
 
@@ -401,7 +400,7 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     return (running, session)
   }

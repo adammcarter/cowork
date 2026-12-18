@@ -87,8 +87,9 @@ public struct Daemon: Sendable {
     wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
+    observingHeld: any HeldObserving = UnobservedHolding(),
   ) {
-    attachments = Attachments(clock: clock)
+    attachments = Attachments(clock: clock, observing: observingHeld)
     let conversationService = conversations(records: records)
     self.conversationService = conversationService
     waits = Waits(records: records, questions: conversationService, clock: clock)

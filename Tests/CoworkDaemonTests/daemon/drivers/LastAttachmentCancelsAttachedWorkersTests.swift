@@ -7,12 +7,13 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("daemon.drivers.last-attachment-cancels-attached-workers")
+@Suite("daemon.drivers.last-attachment-cancels-attached-workers", .timeLimit(.minutes(1)))
 struct LastAttachmentCancelsAttachedWorkersTests {
   // @use-case:daemon.drivers.last-attachment-cancels-attached-workers#unit-tests.final-hangup-cancels
   @Test func `final hangup cancels`() async throws {
-    let attachments = Attachments()
-    let stage = LaunchStage(script: .init(lingers: .seconds(60)))
+    let attachments = Attachments(clock: ManualClock())
+    // A dial nobody turns: the worker lingers until it is stopped.
+    let stage = LaunchStage(script: .init(lingers: .seconds(60)), clock: ManualClock())
     let handle = try await stage.launch()
     await attachments.take(HeldDispatch(
       id: stage.id,
@@ -20,8 +21,8 @@ struct LastAttachmentCancelsAttachedWorkersTests {
       handle: handle,
       attached: true,
     ))
+    // The detach joins the worker's stop, and the stop decides the ending first.
     await attachments.detach("session")
-    #expect(await eventually { await stage.records.read(stage.id)?.ending != nil })
     #expect(await stage.records.read(stage.id)?.ending?.reason == "session detached")
     await handle.cancel()
   }
@@ -30,7 +31,7 @@ struct LastAttachmentCancelsAttachedWorkersTests {
 
   // @use-case:daemon.drivers.last-attachment-cancels-attached-workers#unit-tests.only-final-connection-ends-only-attached-work
   @Test func `only final connection ends only attached work`() async throws {
-    let attachments = Attachments()
+    let attachments = Attachments(clock: ManualClock())
     let fixture = try DaemonStage()
     let hello = fixture.hello(session: "session")
     await attachments.attach(hello)
@@ -63,7 +64,7 @@ struct LastAttachmentCancelsAttachedWorkersTests {
 
   // @use-case:daemon.drivers.last-attachment-cancels-attached-workers#unit-tests.pending-launch-cannot-escape-by-reconnecting
   @Test func `pending launch cannot escape by reconnecting`() async throws {
-    let attachments = Attachments()
+    let attachments = Attachments(clock: ManualClock())
     let fixture = try DaemonStage()
     let hello = fixture.hello(session: "session")
     await attachments.attach(hello)
@@ -86,7 +87,8 @@ struct LastAttachmentCancelsAttachedWorkersTests {
   @Test func `a labelled final hangup cancels once the grace runs out`() async throws {
     let clock = ManualClock()
     let attachments = Attachments(clock: clock)
-    let stage = LaunchStage(script: .init(lingers: .seconds(60)))
+    // The worker lingers on a dial of its own, so the grace is alone on this one.
+    let stage = LaunchStage(script: .init(lingers: .seconds(60)), clock: ManualClock())
     let handle = try await stage.launch()
     let hello = try DaemonStage().hello(session: nil, lineage: "conversation-1")
     await attachments.attach(hello)
@@ -98,11 +100,11 @@ struct LastAttachmentCancelsAttachedWorkersTests {
     ))
 
     await attachments.detach("conversation-1")
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
     #expect(await stage.records.read(stage.id)?.ending == nil, "still running in the grace")
 
     clock.advance(by: .seconds(30))
-    #expect(await eventually { await stage.records.read(stage.id)?.ending != nil })
+    #expect(await stage.records.until { $0.read(stage.id)?.ending != nil })
     #expect(await stage.records.read(stage.id)?.ending?.reason == "session detached")
     await handle.cancel()
   }

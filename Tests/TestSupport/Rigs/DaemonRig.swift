@@ -11,6 +11,8 @@ public struct DaemonRig: Sendable {
   public let daemon: Daemon
   public let signals = MockHandSignals()
   public let acceptor = MemoryAcceptor()
+  /// Told each time what this rig's daemon holds changes.
+  public let held = MockHeldObserver()
   public let recordsPath: String
   private let build: String
 
@@ -60,6 +62,7 @@ public struct DaemonRig: Sendable {
       clock: stage.clock,
       wall: stage.clock,
       watchingEvery: .seconds(1),
+      observingHeld: held,
     )
   }
 

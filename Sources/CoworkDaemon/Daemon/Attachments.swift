@@ -7,7 +7,11 @@ import CoworkWorkers
 /// Detached work belongs to the daemon. Attached work belongs to the last live
 /// connection of its originating session, including launches still in flight.
 public actor Attachments {
-  private var held: [DispatchID: HeldDispatch] = [:]
+  private var held: [DispatchID: HeldDispatch] = [:] {
+    didSet { observing.held(held.count) }
+  }
+
+  private let observing: any HeldObserving
   private var stated: [String: SessionHello] = [:]
   private var abandoned: Set<DispatchID> = []
   private var connections: [String: Int] = [:]
@@ -42,9 +46,11 @@ public actor Attachments {
   public init(
     clock: any Clock<Duration> = ContinuousClock(),
     grace: Duration = .seconds(30),
+    observing: any HeldObserving = UnobservedHolding(),
   ) {
     self.clock = clock
     self.grace = grace
+    self.observing = observing
   }
 
   /// Admission and reservation are one actor turn, before any spawning await.

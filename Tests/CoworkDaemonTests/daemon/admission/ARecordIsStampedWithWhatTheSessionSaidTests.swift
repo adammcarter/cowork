@@ -21,13 +21,8 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
 
     await one.ask(.start(stage.request(1), row: "c"))
     await other.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
-    // Admission reserves before the launcher writes; a live count is not a record barrier.
-    #expect(await eventually {
-      let first = try? await stage.origin(of: 1)
-      let second = try? await stage.origin(of: 2)
-      return first != nil && second != nil
-    })
+    // The launcher writes the record before it spawns, so a spawn is a record barrier.
+    try #require(await stage.spawner.until { $0.handles.count == 2 })
 
     #expect(try await stage.origin(of: 1)?.session == "s_one")
     #expect(try await stage.origin(of: 2)?.session == "s_other")
@@ -46,8 +41,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     await session.ask(.start(
       stage.request(1, origin: Origin(session: "s_other", host: "a lie")), row: "c",
     ))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
-    #expect(await eventually { await (try? stage.origin(of: 1)) != nil })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
 
     #expect(try await stage.origin(of: 1)?.session == "s_one")
     #expect(try await stage.origin(of: 1)?.host == nil)
@@ -69,8 +63,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     let session = await stage.attach(stage.hello(session: nil, pid: 4242))
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
-    #expect(await eventually { await (try? stage.origin(of: 1)) != nil })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
 
     #expect(try await stage.origin(of: 1)?.session == "pid-4242")
     #expect(try await stage.origin(of: 1)?.session
@@ -88,7 +81,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     await session.greeted()
 
     await session.ask(.start(stage.request(1, workspace: nil), row: "c"))
-    #expect(await eventually { await stage.spawner.specs.count == 1 })
+    try #require(await stage.spawner.until { $0.specs.count == 1 })
 
     #expect(await stage.spawner.specs[0].workingDirectory == "/work/theirs")
     await stage.stop(running)
@@ -104,7 +97,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     await session.greeted()
 
     await session.ask(.start(stage.request(1, workspace: "/granted"), row: "c"))
-    #expect(await eventually { await stage.spawner.specs.count == 1 })
+    try #require(await stage.spawner.until { $0.specs.count == 1 })
 
     #expect(await stage.spawner.specs[0].workingDirectory == "/granted")
     await stage.stop(running)

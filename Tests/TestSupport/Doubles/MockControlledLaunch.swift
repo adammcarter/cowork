@@ -2,10 +2,14 @@ import CoworkRecords
 import CoworkWorkers
 import Foundation
 
-public actor MockControlledLaunch: LaunchHandle {
+public actor MockControlledLaunch: LaunchHandle, Changing {
+  public nonisolated let changes = Tally()
   public nonisolated let id: DispatchID
   public nonisolated let cancellation: Suspension
-  public private(set) var cancelled = false
+  public private(set) var cancelled = false {
+    didSet { changes.add("changed") }
+  }
+
   private var ending: Ending?
   private var waiting: [CheckedContinuation<Ending, Never>] = []
 
