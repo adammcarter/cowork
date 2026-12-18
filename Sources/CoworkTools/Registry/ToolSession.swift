@@ -19,6 +19,7 @@ struct ToolSession: SessionHosting {
     acknowledgingRenderedMessages: Bool,
     namingWaitingWorkers: Bool = false,
     resolvingTasks tasks: (any TaskResolving)? = nil,
+    rolesReported: Bool = false,
   ) {
     self.daemon = daemon
     self.hello = hello
@@ -26,7 +27,11 @@ struct ToolSession: SessionHosting {
     waiting = namingWaitingWorkers
       ? WaitingWorkers(daemon: daemon, session: hello.origin.session) : nil
     resources = TranscriptResources(daemon: daemon, session: hello.origin.session, tasks: tasks)
-    diagnostics = SessionDiagnostics(daemon: daemon, session: hello.origin.session)
+    diagnostics = SessionDiagnostics(
+      daemon: daemon,
+      session: hello.origin.session,
+      rolesReported: rolesReported,
+    )
   }
 
   var serverInfo: JSON {

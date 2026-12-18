@@ -1,0 +1,269 @@
+import CoworkConfig
+import CoworkRecords
+import CoworkToolKit
+import CoworkTools
+import Foundation
+import Testing
+import TestSupport
+
+@Suite(
+  "tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line",
+  .timeLimit(.minutes(1)),
+)
+struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.no-logging
+  @Test
+  func `the session offers no logging and refuses setLevel as an unknown method`() async {
+    let rig = ToolsRig(throughSDK: true)
+
+    let discovered = await rig.request("server/discover")
+    let refused = await rig.request("logging/setLevel", params: ["level": "info"])
+
+    #expect(discovered["result"]["capabilities"]["tools"] != .null)
+    #expect(discovered["result"]["capabilities"]["logging"] == .null)
+    #expect(refused["error"]["code"] == -32601)
+    #expect(!rig.messages.contains { $0["method"] == "notifications/message" })
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.no-logging
+
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.one-line-per-event
+  @Test
+  func `a watched dispatch's events are each one line on stderr, said once`() async throws {
+    let daemon = MockTaskDaemon()
+    let rig = Self.session(daemon)
+
+    let created = await rig.call("dispatch_start", arguments: Self.launch)
+    let id = try #require(Self.task(created)["taskId"].string)
+    #expect(await eventually { await rig.diagnostics.count("worker.spawned") == 1 })
+    await daemon.reckon(.ended(Ending(state: .succeeded, at: Date(timeIntervalSince1970: 3000))))
+    _ = await Self.settled(rig, task: id)
+
+    let lines = await rig.diagnostics.lines
+    #expect(await rig.diagnostics.count("worker.spawned") == 1)
+    #expect(lines.allSatisfy { $0.hasPrefix("cowork: ") && !$0.contains("\n") })
+    #expect(lines.contains("cowork: info worker.spawned dispatch=\(MockTaskDaemon.dispatch.value)"))
+    #expect(!lines.contains { $0.contains("Watch me") })
+    #expect(!rig.messages.contains { $0["method"] == "notifications/message" })
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.one-line-per-event
+
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.status-line
+  @Test
+  func `a working task's status line names its dispatch's latest event`() async throws {
+    let daemon = MockTaskDaemon()
+    let rig = Self.session(daemon)
+
+    let created = await rig.call("dispatch_start", arguments: Self.launch)
+    let id = try #require(Self.task(created)["taskId"].string)
+    let named = await eventually {
+      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["statusMessage"]
+        == "worker.spawned"
+    }
+
+    #expect(named)
+    #expect(await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
+      == "working")
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.status-line
+
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.hostile-role-name
+  @Test
+  func `a hostile role file name is escaped and bounded on one line`() async throws {
+    let directory = try TemporaryRoot()
+    try Self.refusedRoles(Self.hostileNames, in: directory.url)
+    let snapshot = RoleFiles().read(directory: directory.url.path, project: true)
+    let daemon = MockTaskDaemon()
+    await daemon.stageRoles(snapshot)
+    let rig = Self.session(daemon, refusing: snapshot.warnings)
+
+    #expect(await eventually { await rig.diagnostics.count("role.refused") == 2 })
+    _ = await rig.call("dispatch_start", arguments: Self.launch)
+    #expect(await eventually { await rig.diagnostics.count("worker.spawned") == 1 })
+
+    let refusals = await rig.diagnostics.lines
+      .filter { $0.hasPrefix("cowork: warning role.refused ") }
+    #expect(refusals.count == 2)
+    for line in refusals {
+      #expect(!line.unicodeScalars
+        .contains { $0.value == 0x1B || $0.value == 0x202E || $0 == "\n" })
+      #expect(line.utf8.count < 700)
+    }
+    #expect(refusals.contains { $0.contains(#"\u{1B}[31m"#) && $0.contains(#"\u{202E}"#) })
+    #expect(refusals.contains { $0.contains(#"\\x"#) && $0.contains(#"\u{A}"#) })
+    #expect(refusals.contains { $0.contains("…[truncated]") })
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.hostile-role-name
+
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.no-path
+  @Test
+  func `a refused role is named by its file, never by its path`() async throws {
+    let directory = try TemporaryRoot()
+    let role = directory.url.appending(path: "open.role")
+    try Data("not a role".utf8).write(to: role)
+    try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: role.path)
+    let snapshot = RoleFiles().read(directory: directory.url.path, project: false)
+    let daemon = MockTaskDaemon()
+    await daemon.stageRoles(snapshot)
+    let rig = Self.session(daemon, refusing: snapshot.warnings)
+
+    #expect(await eventually { await rig.diagnostics.count("role.refused") == 1 })
+    _ = await rig.call("dispatch_start", arguments: Self.launch)
+    #expect(await eventually { await rig.diagnostics.count("worker.spawned") == 1 })
+    #expect(await rig.diagnostics.count("role.refused") == 1)
+
+    let refusal = try #require(await rig.diagnostics.lines.first { $0.contains(" role.refused ") })
+    #expect(refusal.contains("open.role"))
+    #expect(refusal.contains("role.writable-by-another"))
+    #expect(!refusal.contains(directory.url.path), "\(refusal)")
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.no-path
+
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.real-process
+  @Test
+  func `in its own process each event word appears exactly once on stderr`() async throws {
+    let directory = try TemporaryRoot()
+    try Self.refusedRoles(Self.hostileNames.prefix(1), in: directory.url)
+
+    let run = try await Self.probe(roles: directory.url)
+
+    for word in Self.words {
+      #expect(run.events(word) == 1, "\(word) in \(run.stderr)")
+    }
+    #expect(!run.stderr.contains("PRIVATE-"))
+    #expect(!run.stdout.contains("notifications/message"))
+    #expect(run.exit == 0)
+  }
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.real-process
+}
+
+private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
+  static let words = [
+    "configuration.loaded", "role.refused", "worker.spawned",
+    "worker.reaped", "bound.expired", "settlement.faulted",
+  ]
+
+  static let launch: JSON = [
+    "backend": "backend", "task": "Watch me", "intent": "Watch me", "workspace": .null,
+  ]
+
+  /// Two role file names: one carrying an escape sequence and a bidi
+  /// override, one with a backslash, a line break, and a length past the echo
+  /// bound.
+  static let hostileNames = [
+    "evil\u{1B}[31m\u{202E}.role",
+    "slash\\x\n" + String(repeating: "n", count: 240) + ".role",
+  ]
+
+  /// A role file the session refuses under each of `names`.
+  static func refusedRoles(
+    _ names: some Sequence<String>,
+    in directory: URL,
+  ) throws {
+    for name in names {
+      try Data("not a role".utf8).write(to: directory.appending(path: name))
+    }
+  }
+
+  /// A parent session through the SDK; `refusing` is what it read and
+  /// refused among its role files at startup.
+  static func session(
+    _ daemon: MockTaskDaemon,
+    refusing refused: [String]? = nil,
+  ) -> ServedSessionRig {
+    let session = ToolsRig.hello.origin.session
+    return ServedSessionRig(
+      throughSDK: true,
+      daemon: daemon,
+      handlers: readTools(daemon: daemon, session: session)
+        + writeTools(daemon: daemon, session: session),
+      declaringTasks: true,
+      refusedRoles: refused,
+    )
+  }
+
+  static func task(_ reply: JSON) -> JSON {
+    let result = reply["result"]
+    if result["task"] != .null {
+      return result["task"]
+    }
+    return result["taskId"] == .null ? .null : result
+  }
+
+  static func settled(_ rig: ServedSessionRig, task id: String) async -> JSON {
+    _ = await eventually(within: .seconds(10)) {
+      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
+        != "working"
+    }
+    return await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]
+  }
+
+  struct Run {
+    let stdout: String
+    let stderr: String
+    let exit: Int32
+
+    /// How many stderr lines carry `word` as their event word.
+    func events(_ word: String) -> Int {
+      stderr.split(separator: "\n").count {
+        $0.split(separator: " ").dropFirst(2).first.map(String.init) == word
+      }
+    }
+  }
+
+  /// The SDK session in its own process on real stdio: one task run to its
+  /// end, then stdin closed, and stderr read to its end.
+  static func probe(roles: URL) async throws -> Run {
+    let path = try #require(PackageRoot.product("MCPProbe"), "MCPProbe must be built")
+    let process = Process()
+    process.executableURL = URL(filePath: path)
+    process.environment = ["COWORK_PROBE_SDK": "1", "COWORK_PROBE_ROLES": roles.path]
+    let input = Pipe()
+    let output = Pipe()
+    let errors = Pipe()
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = errors
+    try process.run()
+    // A probe that never says what it should is stopped, so its pipes close
+    // and every read below ends.
+    let watchdog = Task {
+      try? await Task.sleep(for: .seconds(15))
+      if process.isRunning {
+        process.terminate()
+      }
+    }
+    defer { watchdog.cancel() }
+
+    var params: [String: JSON] = ["name": "probe_watch", "arguments": [:]]
+    params["_meta"] = .object(ServedSessionRig.taskMeta)
+    let call: JSON = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": .object(params)]
+    try input.fileHandleForWriting.write(contentsOf: call.bytes() + [10])
+
+    var said = ""
+    for try await line in errors.fileHandleForReading.bytes.lines {
+      said += line + "\n"
+      if line.contains(" worker.reaped ") {
+        break
+      }
+    }
+    try input.fileHandleForWriting.close()
+    let rest = try errors.fileHandleForReading.readToEnd() ?? Data()
+    let stdout = try output.fileHandleForReading.readToEnd() ?? Data()
+    process.waitUntilExit()
+    return Run(
+      stdout: String(decoding: stdout, as: UTF8.self),
+      stderr: said + String(decoding: rest, as: UTF8.self),
+      exit: process.terminationStatus,
+    )
+  }
+}

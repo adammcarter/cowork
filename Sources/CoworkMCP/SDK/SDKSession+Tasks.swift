@@ -45,7 +45,10 @@ extension SDKSession {
           guard let id = task.taskID else {
             return await CallTool.Result(rendered: host.withDirectives(started, tool: handler.name))
           }
-          return await CallTool.Result(rendered: host.watched(watch(id)))
+          let answer = await self.reporting(on: task, about: started.fields["id"].string) {
+            await watch(id)
+          }
+          return await CallTool.Result(rendered: host.watched(answer))
         }
       } catch {
         // The work started but no task could be made for it: the caller is

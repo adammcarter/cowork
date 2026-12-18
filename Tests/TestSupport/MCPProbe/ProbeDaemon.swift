@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkDaemon
 import CoworkRecords
 import CoworkTools
@@ -10,9 +11,16 @@ actor ProbeDaemon: DaemonCalling {
   /// rather than only that a reply came back. The two are different facts: one
   /// measured run wrote the statement and still said nothing.
   private let journal: String?
+  /// A role directory read for the session's roles ask. Set, the probe also
+  /// answers the asks a session's diagnostics make: one backend listing, and
+  /// one dispatch seen running on the first read and ended on every later one.
+  private let roles: String?
+  /// How many times the session's dispatches were listed.
+  private(set) var listings = 0
 
-  init(journal: String? = nil) {
+  init(journal: String? = nil, roles: String? = nil) {
     self.journal = journal
+    self.roles = roles
   }
 
   func attach(_ hello: SessionHello) -> Greeting {
@@ -41,11 +49,43 @@ actor ProbeDaemon: DaemonCalling {
       note(String(describing: command))
       return .conversation(ConversationJournal())
     case .conversationStatus: return .conversationRefused(.notConversation)
+    case .backends where roles != nil:
+      return .backends(BackendsListing(rows: []))
+    case .sessionRoles:
+      guard let roles else { return .malformed("No roles staged in this probe") }
+      return .sessionRoles(RoleFiles().read(directory: roles, project: true))
+    case .list where roles != nil:
+      listings += 1
+      return .listed(token: "probe", records: [watched], nextOffset: nil, refusals: [])
     default: return .malformed("Only status and child calls are scripted in this probe")
     }
   }
 
   func close() {}
+
+  /// The one dispatch the probe's diagnostics watch: running at first, then
+  /// out of time with a settlement that faulted.
+  private var watched: Record {
+    var record = Record(
+      id: Self.dispatch,
+      backend: "probe",
+      intent: "Prove diagnostics",
+      origin: Origin(session: "probe"),
+      startedAt: Date(timeIntervalSince1970: 0),
+      pid: 4242,
+    )
+    if listings > 1 {
+      record.ending = Ending(state: .timedOut, at: Date(timeIntervalSince1970: 60), exitStatus: nil)
+      record.completion = Completion(at: Date(timeIntervalSince1970: 60), processObserved: true)
+      record.settlementFault = "PRIVATE-PATH"
+    }
+    return record
+  }
+
+  static let dispatch = DispatchID("d_00000000000000000000000002") ?? {
+    var generator = SystemRandomNumberGenerator()
+    return DispatchID(minting: &generator, at: 2)
+  }()
 
   private func note(_ line: String) {
     guard let journal else { return }

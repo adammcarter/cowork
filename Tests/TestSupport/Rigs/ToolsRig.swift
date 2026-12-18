@@ -26,6 +26,7 @@ public struct ToolsRig: Sendable {
         daemon: daemon,
         hello: Self.hello,
         handlers: custom,
+        diagnostics: MemoryDiagnosticLines(),
       )
       : toolServer(
         input: channel,

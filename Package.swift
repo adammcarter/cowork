@@ -406,6 +406,7 @@ let package = Package(
         "CoworkMCP",
         "CoworkToolKit",
         "CoworkTools",
+        "CoworkConfig",
         "CoworkDaemon",
         "CoworkTransport",
         "CoworkRecords",

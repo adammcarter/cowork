@@ -18,6 +18,8 @@ public struct ServedSessionRig: Sendable {
   /// Whether every request says the client runs tasks, as an interactive
   /// Claude Code does and `claude -p` does not.
   public let isDeclaringTasks: Bool
+  /// What the SDK session said on stderr.
+  public let diagnostics = MemoryDiagnosticLines()
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
 
@@ -29,6 +31,7 @@ public struct ServedSessionRig: Sendable {
     namingWaitingWorkers: Bool = false,
     acknowledgingRenderedMessages: Bool = false,
     declaringTasks: Bool = false,
+    refusedRoles: [String]? = nil,
   ) {
     isThroughSDK = throughSDK
     isDeclaringTasks = declaringTasks
@@ -42,6 +45,8 @@ public struct ServedSessionRig: Sendable {
         handlers: handlers,
         acknowledgingRenderedMessages: acknowledgingRenderedMessages,
         namingWaitingWorkers: namingWaitingWorkers,
+        diagnostics: diagnostics,
+        refusedRoles: refusedRoles,
       )
       : toolServer(
         input: input,

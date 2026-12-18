@@ -27,7 +27,11 @@ public struct RoleFiles: RoleReading {
         paths[role.toolName, default: []].append(entry)
         roles.append(role)
       } catch {
-        let reason = (error as? RoleFailure)?.rawValue ?? "\(error)"
+        // The entry already names the file; a failure that carries its whole
+        // path would put the user's directories into a diagnostic.
+        let reason = (error as? RoleFailure)?.rawValue
+          ?? (error as? FileAccessFailure)?.reason
+          ?? "\(error)"
         warnings.append("role.file_refused: \(entry): \(reason)")
       }
     }

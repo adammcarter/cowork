@@ -9,7 +9,10 @@ import CoworkTransport
 /// The host, handlers and rendering are the same values; only the server in
 /// front of them differs. A worker's session passes its `hangUp`, and then
 /// answers what it admitted before it leaves, as `toolServer` does; `clock`
-/// bounds that wait.
+/// bounds that wait. Diagnostics are written to `diagnostics`, stderr unless
+/// a test keeps them. `refusedRoles`, the warnings of the role files the
+/// session read as it started, are said there once as the session starts, and
+/// never again when its tasks read the daemon.
 ///
 /// Every tool and the transcript template that take a dispatch id take a task
 /// id here too, read through the task's note; the hand-rolled server does not.
@@ -23,6 +26,8 @@ public func sdkToolServer(
   hangUp: (any HangUpNoticing)? = nil,
   namingWaitingWorkers: Bool = false,
   clock: any Clock<Duration> = ContinuousClock(),
+  diagnostics: any DiagnosticWriting = StandardErrorLines(),
+  refusedRoles: [String]? = nil,
 ) -> any ToolServing {
   sdkServer(
     input: input,
@@ -33,6 +38,7 @@ public func sdkToolServer(
       acknowledgingRenderedMessages: acknowledgingRenderedMessages,
       namingWaitingWorkers: namingWaitingWorkers,
       resolvingTasks: TaskNoteResolver(daemon: daemon),
+      rolesReported: refusedRoles != nil,
     ),
     handlers: TaskAddressing.accepting(
       handlers ?? readTools(daemon: daemon, session: hello.origin.session),
@@ -40,5 +46,7 @@ public func sdkToolServer(
     ),
     hangUp: hangUp,
     clock: clock,
+    diagnostics: diagnostics,
+    opening: (refusedRoles ?? []).map(SessionDiagnostic.refusing),
   )
 }
