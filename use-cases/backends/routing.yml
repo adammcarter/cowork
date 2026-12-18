@@ -1,0 +1,26 @@
+prefix: backends.routing
+use_cases:
+  - id: a-name-nothing-configures-is-refused-as-unknown
+    title: A backend name nothing configures is refused as backend.unknown, apart from a configured backend that cannot run
+    description: "Actor: A caller, such as Claude Code, starting work on a backend by name."
+    value_tier: core
+    intent: Tell the caller whether the name is wrong or the backend it names cannot be used right now, so it fixes the right thing.
+    scenarios:
+      - id: unknown-name
+        given: [A configuration with a CLI row and a provider row.]
+        when: ["A dispatch starts on a name that matches no row, bare or as row/model."]
+        then: [It is refused as backend.unknown before any launcher is called.]
+      - id: masked-name
+        given: [A project selection that hides a configured CLI row.]
+        when: [A dispatch starts on the hidden row.]
+        then:
+          - It is refused as backend.unknown, exactly as a name nothing configures, so the refusal never says the hidden row exists.
+      - id: configured-but-refused
+        given: [A project selection that shows a CLI row but grants only some of its models.]
+        when: [A dispatch starts on that row with a model it does not grant.]
+        then:
+          - It is refused as backend.unavailable, not backend.unknown, and no launcher is called.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [unknown-name, masked-name, configured-but-refused]
