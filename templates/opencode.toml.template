@@ -14,7 +14,9 @@ args = ["run", "--format", "json", "{task}"]
 approval = "auto"
 task_delivery = "argv"
 workspace_args = ["--dir", "{workspace}"]
-output = "raw"
+# run --format json writes JSON-lines steps with no closing result frame; stream_json_steps
+# takes the answer from the last finished step's text.
+output = "stream_json_steps"
 verdict = "exit_code"
 
 continuation_field = "sessionID"

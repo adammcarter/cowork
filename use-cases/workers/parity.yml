@@ -297,3 +297,42 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "3082f25919d1f760f4e19a75c445a6070bbf735d00bef5544acf32dfb1476a6f"
+  - id: a-step-stream-answers-with-its-final-step-text
+    title: A step stream answers with its final step's text
+    description: "Actor: A caller launching a worker whose row declares output = \"stream_json_steps\"."
+    value_tier: critical
+    intent: "A worker that writes JSON lines of steps (step_start, text, tool_use, step_finish, error) and no terminal result frame ends with its final answer on the ending: the text frames of the message whose step_finish comes last, concatenated in stream order, when that step did not finish for tool calls and no error frame was written. Anything less leaves the answer absent and says so; the transcript is the worker's bytes either way."
+    out_of_scope:
+      - "Judging success: the row's verdict still decides the state; this rule only finds the answer."
+      - Rows on stream_json_result and json_field, which keep their grammars.
+    scenarios:
+      - id: golden
+        given:
+          - A row whose output rule is stream_json_steps.
+          - A captured opencode run that answers PONG in one step that finishes with reason stop.
+        when: [The worker writes its frames and exits 0.]
+        then:
+          - The ending's answer is PONG.
+          - The transcript is every byte the worker wrote.
+          - The top-level sessionID is kept as the continuation.
+      - id: bad
+        given: [A row whose output rule is stream_json_steps.]
+        when:
+          - "The stream has no final text: the last step finishes with tool-calls, or a step starts and the stream is cut before its step_finish, or the stream ends on an error frame, or no step ever finishes."
+        then:
+          - The ending carries no answer.
+          - The ending's reason names stream.result.absent.
+          - No earlier step's text stands in for the missing final answer.
+      - id: edge
+        given: [A row whose output rule is stream_json_steps.]
+        when:
+          - A captured opencode run reads a file with a tool in one step and answers in the next; or the final message's text arrives as several text frames, including one written after its step_finish; or a frame of the final step is too large to parse; or the text is empty or unicode.
+        then:
+          - Only the final step's text is the answer; the tool step's frames never are.
+          - Several text frames of the final message join in stream order with nothing added between them.
+          - An unparseable frame inside the final step leaves the answer absent rather than partial.
+          - Empty and unicode text are kept exactly.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
