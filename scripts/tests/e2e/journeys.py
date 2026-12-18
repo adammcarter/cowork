@@ -301,9 +301,9 @@ def launch(session, installation, options):
     # @use-case:e2e.launch.a-task-wakes-the-session-with-its-answer#real-run-provider.answer-in-result
     # @use-case:e2e.launch.a-task-wakes-the-session-with-its-answer#real-run-cli-raw.answer-in-result
     # @use-case:e2e.launch.a-task-on-a-json-stream-cli-wakes-the-session-with-its-answer#real-run-cli-json-stream.answer-in-result
-    shown = field(result(final), 'answer-display')
+    shown = field(result(final), 'answer')
     checks.append(Check(f"the task's result, as the server sent it, gives the worker's answer as {answer}",
-                        shown == answer, dict(answer_display=shown)))
+                        shown == answer, dict(answer=shown)))
     # @use-case:end e2e.launch.a-task-on-a-json-stream-cli-wakes-the-session-with-its-answer#real-run-cli-json-stream.answer-in-result
     # @use-case:end e2e.launch.a-task-wakes-the-session-with-its-answer#real-run-cli-raw.answer-in-result
     # @use-case:end e2e.launch.a-task-wakes-the-session-with-its-answer#real-run-provider.answer-in-result
@@ -322,7 +322,7 @@ def launch(session, installation, options):
         # @use-case:e2e.launch.a-task-on-a-json-stream-cli-wakes-the-session-with-its-answer#real-run-cli-json-stream.planted-failure
         wrong = str(int(answer) + 1)
         checks.append(Check(f'PLANTED: the result gives the answer as {wrong}, which it is not',
-                            field(result(final), 'answer-display') == wrong, dict(planted=True, looked_for=wrong)))
+                            field(result(final), 'answer') == wrong, dict(planted=True, looked_for=wrong)))
         # @use-case:end e2e.launch.a-task-on-a-json-stream-cli-wakes-the-session-with-its-answer#real-run-cli-json-stream.planted-failure
         # @use-case:end e2e.launch.a-task-wakes-the-session-with-its-answer#real-run-cli-raw.planted-failure
         # @use-case:end e2e.launch.a-task-wakes-the-session-with-its-answer#real-run-provider.planted-failure
@@ -424,9 +424,9 @@ def resume(session, installation, options):
                              task_status=final and result(final).get('status'), first=first, second=second)))
     # @use-case:end e2e.resume.a-finished-dispatch-resumes-with-its-conversation#real-run.new-dispatch-as-a-task
     # @use-case:e2e.resume.a-finished-dispatch-resumes-with-its-conversation#real-run.remembers-the-word
-    shown = field(result(final), 'answer-display') or ''
+    shown = field(result(final), 'answer') or ''
     checks.append(Check('its answer holds the word from the first turn', word in shown.lower(),
-                        dict(answer_display=shown, ending=record.get('ending'))))
+                        dict(answer=shown, ending=record.get('ending'))))
     # @use-case:end e2e.resume.a-finished-dispatch-resumes-with-its-conversation#real-run.remembers-the-word
     # @use-case:e2e.resume.a-finished-dispatch-resumes-with-its-conversation#real-run.names-what-it-continued
     checks.append(Check('the new dispatch names the one it continued', first is not None and first in json.dumps(record),
@@ -495,9 +495,9 @@ def roles(session, installation, options):
                              refused=begun and refused(begun[1]), task=record.get('task'))))
     # @use-case:end e2e.resume.a-role-tool-launches-its-role#real-run.starts-with-the-rendered-task
     # @use-case:e2e.resume.a-role-tool-launches-its-role#real-run.woken-with-the-answer
-    shown = field(result(final), 'answer-display')
+    shown = field(result(final), 'answer')
     checks.append(Check('Claude is woken when it ends, with the answer', shown == '391' and bool(wakes(session)),
-                        dict(answer_display=shown, wakes=wakes(session))))
+                        dict(answer=shown, wakes=wakes(session))))
     # @use-case:end e2e.resume.a-role-tool-launches-its-role#real-run.woken-with-the-answer
     # @use-case:e2e.resume.a-role-tool-launches-its-role#real-run.missing-slot-refused
     checks.append(Check("called without a slot the role needs, it is refused at once with the role's reason, and no worker starts",
@@ -581,10 +581,10 @@ def reconnect(session, installation, options):
                         dict(task=task_id, asks_after_reconnect=len(asks_after), connections=len(session.wire.connections()))))
     # @use-case:end e2e.reconnect.a-reconnected-session-still-gets-its-answer#real-run.same-task-after-reconnect
     # @use-case:e2e.reconnect.a-reconnected-session-still-gets-its-answer#real-run.woken-with-the-answer
-    shown = field(result(final), 'answer-display')
+    shown = field(result(final), 'answer')
     checks.append(Check('Claude is woken when it ends, with the answer',
                         shown == '391' and bool(wakes(session, after=reconnected_at)),
-                        dict(task_status=final and result(final).get('status'), answer_display=shown,
+                        dict(task_status=final and result(final).get('status'), answer=shown,
                              wakes_after_reconnect=wakes(session, after=reconnected_at))))
     # @use-case:end e2e.reconnect.a-reconnected-session-still-gets-its-answer#real-run.woken-with-the-answer
     return checks
@@ -611,7 +611,7 @@ def daemon_restart(session, installation, options):
     session.wait_for(lambda: said_after(session, killed_at) is not None, 60)
     wait_gone(pid, options.timeout)
     asked_at = time.time()
-    session.prompt(f'Call dispatch_status with id "{dispatch}", then reply with one line: STATE <its state> ANSWER <its answer-display>.')
+    session.prompt(f'Call dispatch_status with id "{dispatch}", then reply with one line: STATE <its state> ANSWER <its answer>.')
     session.wait_for(lambda: nth_call(session, 'dispatch_status') and nth_call(session, 'dispatch_status')[1]
                      and said_after(session, asked_at + 1) is not None, 120)
     status = nth_call(session, 'dispatch_status')
@@ -630,10 +630,10 @@ def daemon_restart(session, installation, options):
     checks = []
     # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.told-the-daemon-was-lost
     words = (text(result(told)) + ' ' + json.dumps(result(told))).lower() if told else ''
-    checks.append(Check('Claude is woken with a result that says the daemon was lost, not that the work was cancelled',
-                        told is not None and 'daemon' in words and result(told).get('status') != 'cancelled'
-                        and bool(wakes(session, after=killed_at)),
-                        dict(task_status=told and result(told).get('status'), said=words[:400],
+    checks.append(Check('Claude is woken with the finished answer, not told the work was cancelled',
+                        told is not None and result(told).get('status') == 'completed'
+                        and field(result(told), 'answer') == '391' and bool(wakes(session, after=killed_at)),
+                        dict(task_status=told and result(told).get('status'), answer=field(result(told), 'answer'), said=words[:400],
                              wakes_after_kill=wakes(session, after=killed_at), claude_said=said_after(session, killed_at))))
     # @use-case:end e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.told-the-daemon-was-lost
     # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.worker-keeps-running
@@ -712,7 +712,7 @@ def talk_back(session, installation, options):
     final = ended(session, task_id)
     dispatch = dispatch_for(installation, task)
     record = keep_record(session, installation, dispatch) or {}
-    summary = field(result(final), 'answer-display') or (record.get('ending') or {}).get('answer') or ''
+    summary = field(result(final), 'answer') or (record.get('ending') or {}).get('answer') or ''
     named = summary.split('tools:', 1)[1] if 'tools:' in summary else ''
     names = {re.split(r'[./]|__', n.strip())[-1] for n in named.split(',') if n.strip()}
     checks = []
@@ -731,7 +731,7 @@ def talk_back(session, installation, options):
     checks.append(Check('Claude is woken with the finish summary as the result',
                         final is not None and result(final).get('status') == 'completed' and 'tools:' in summary
                         and bool(wakes(session)),
-                        dict(task_status=final and result(final).get('status'), answer_display=summary[:300], wakes=wakes(session))))
+                        dict(task_status=final and result(final).get('status'), answer=summary[:300], wakes=wakes(session))))
     # @use-case:end e2e.talk-back.a-worker-sees-only-ask-tell-and-finish#real-run.woken-with-the-summary
     return checks
 

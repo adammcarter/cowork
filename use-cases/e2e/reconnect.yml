@@ -40,7 +40,7 @@ use_cases:
           - A detached task running in the background.
         when: [The daemon is killed while it runs.]
         then:
-          - Claude is woken with a result that says the daemon was lost, not that the work was cancelled.
+          - Claude is woken with the finished answer, not told the work was cancelled.
           - The worker keeps running.
           - A later dispatch_status, through a new daemon, reads the dispatch ended with its answer.
     validation:
