@@ -145,28 +145,8 @@ public extension Daemon {
     /// cowork would have to undo. Losing the race is not a failure: it means
     /// somebody else is already serving this configuration, which is exactly
     /// what whoever started this one wanted.
-    let held: any LockHolding
-    do {
-      held = try await NativeRecordsLock(root: recordsPath, locking: locking)
-        .take(for: configurationPath)
-    } catch let refusal {
-      if case .alreadyServed = refusal {
-        return .alreadyServed
-      }
-      return .refused(message: refusal.description, status: 74)
-    }
-
-    do {
-      let rootLock = try await locking.takeOwnership(
-        at: URL(filePath: recordsPath).appending(path: ".serving").path(),
-      )
-      await lease.hold(configuration: held, records: rootLock)
-    } catch {
-      await held.release()
-      if case .alreadyServed = error {
-        return .alreadyServed
-      }
-      return .refused(message: error.description, status: 74)
+    if let lost = await takeTheLease(noting: paths.servingProcess) {
+      return lost
     }
 
     /// Only now, because a cowork that lost the race must never leave a note
@@ -201,6 +181,43 @@ public extension Daemon {
     await lease.surrender(accepting)
     await ownership.releaseAll()
     return departure
+  }
+
+  /// Both serving locks, held by the lease; nil once they are, or how this
+  /// cowork departs when it cannot have them. From here every departure
+  /// surrenders the lease, and the lease takes back the note detaching is
+  /// about to write — whether or not it got that far — so no refusal leaves a
+  /// note naming a process that is not serving.
+  private func takeTheLease(noting note: String) async -> Departure? {
+    let held: any LockHolding
+    do {
+      held = try await NativeRecordsLock(root: recordsPath, locking: locking)
+        .take(for: configurationPath)
+    } catch let refusal {
+      if case .alreadyServed = refusal {
+        return .alreadyServed
+      }
+      return .refused(message: refusal.description, status: 74)
+    }
+
+    do {
+      let rootLock = try await locking.takeOwnership(
+        at: URL(filePath: recordsPath).appending(path: ".serving").path(),
+      )
+      await lease.hold(
+        configuration: held,
+        records: rootLock,
+        noteAt: note,
+        writtenBy: detaching,
+      )
+      return nil
+    } catch {
+      await held.release()
+      if case .alreadyServed = error {
+        return .alreadyServed
+      }
+      return .refused(message: error.description, status: 74)
+    }
   }
 
   /// One startup snapshot fixes the shared budget across session reloads.

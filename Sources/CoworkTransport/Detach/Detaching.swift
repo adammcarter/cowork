@@ -18,6 +18,11 @@ public protocol Detaching: Sendable {
   /// machine, which killing by program name cannot do without reaching somebody
   /// else's session.
   func recordServingProcess(at path: String) async throws(DetachRefusal) -> Int32
+  /// Takes the note back, but only while it still names this process: a
+  /// note that names another — a successor's, or one never written by this
+  /// daemon — is left exactly as it is, and a note already gone is no fault.
+  /// Called while the lock is still held, so no successor can be writing.
+  func withdrawServingProcess(at path: String) async
 }
 
 public extension Detaching {
