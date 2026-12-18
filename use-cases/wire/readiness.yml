@@ -8,7 +8,7 @@ prefix: wire.readiness
 use_cases:
   - id: one-loop-serves-every-descriptor
     title: One readiness loop serves every descriptor
-    description: "Actor: The cowork daemon. A real child's exit waited on through this loop is proven against the OS by python3 scripts/tests/process-journey.py waiters (and scripts/tests/detached-journey.py), in the watched scenario. The binary never parks two waits on one pid: each detached worker has one exit waiter, and the wire offers no blocking wait (tasks/result is refused at protocol 2026-07-28). The unit tests on the overlap scenario share readable and writable registrations; no automated test proves that several process-exit waiters share one EVFILT_PROC registration, or that cancelling one leaves the others parked."
+    description: "Actor: The cowork daemon. A real child's exit waited on through this loop is proven against the OS by python3 scripts/tests/process-journey.py waiters (and scripts/tests/detached-journey.py), in the watched scenario. The binary never parks two waits on one pid: each detached worker has one exit waiter, and the wire offers no blocking wait (tasks/result is refused at protocol 2026-07-28). The unit tests on the overlap scenario park several readable waits on one descriptor; no automated test proves that several process-exit waiters share one EVFILT_PROC registration, or that cancelling one leaves the others parked."
     value_tier: critical
     intent: Hold any number of idle connections without spending a thread on each.
     scenarios:
