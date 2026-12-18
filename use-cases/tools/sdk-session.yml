@@ -370,3 +370,43 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+  - id: diagnostics-reach-stderr-and-the-task-status-line
+    title: Through the SDK, what the session notices is written to stderr, one line per event, and onto the status line of the task watching that dispatch
+    description: "Actor: A person running Claude Code attached to `cowork stdio`, reading the server's log or the /tasks list. MCP logging is deprecated at 2026-07-28 and is not offered on this session."
+    value_tier: core
+    intent: Let the person see what the session noticed (configuration loaded, a role file refused, a worker spawned, reaped, out of time, or its settlement faulted) without MCP logging, and without anything found on disk reaching them unescaped.
+    scenarios:
+      - id: golden
+        given: ["A session served through the SDK, with a client that runs tasks."]
+        when:
+          - The client starts a dispatch, and the session watches it as a task until the worker ends.
+        then:
+          - "While a task watches, the session reads its own dispatches and says each new event once on stderr, as one line: `cowork: <level> <event word>` and the event's fields."
+          - role.refused is said once for the session, at startup, before any task runs, and is not said again when a task reads the daemon; configuration.loaded is said once for the session; worker.spawned, worker.reaped, bound.expired and settlement.faulted once per dispatch.
+          - The task watching a dispatch carries that dispatch's latest event as its status message while it is working, so /tasks shows it.
+          - Nothing is written to stdout but protocol frames.
+      - id: bad
+        given: [A session served through the SDK.]
+        when: ["A client asks for the logging capability, or sends logging/setLevel."]
+        then:
+          - The session does not declare the logging capability, and logging/setLevel is refused as an unknown method.
+          - No notifications/message is ever sent.
+      - id: edge
+        given:
+          - A role file whose name holds control characters, a line break, a backslash, a bidi override, or is longer than the echo bound; or one refused for who may write it.
+        when: ["The session starts, and the refusal is said on stderr."]
+        then:
+          - Every field is escaped through the one escape grammar and cut to the echo bound, so the line stays one line and shows the name's characters visibly escaped.
+          - A refused file is named by its file name and cowork's word for why, never by the directory it sits in.
+          - "The task, credentials, paths and worker output never appear: only the closed event words, dispatch ids, states, counts and the role note."
+          - The real binary says the refusal at startup as that escaped line, exactly once, and never as the raw warning, even when no task ever runs.
+      - id: real-process
+        given:
+          - The session in its own process on real stdio, with a refused role file, over a daemon whose dispatch is seen running and then ended past its bound with a faulted settlement.
+        when: [A client runs one task to its end and closes stdin.]
+        then:
+          - Each event word appears exactly once on the process's stderr, role.refused included across startup and the task.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, real-process]

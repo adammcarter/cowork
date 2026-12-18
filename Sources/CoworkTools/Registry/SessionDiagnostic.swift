@@ -15,6 +15,12 @@ enum SessionDiagnostic: DiagnosticReporting {
   /// text found on disk and never cowork speaking.
   case roleRefused(kind: String, note: String)
 
+  /// The refusal a role warning states, its kind the warning's first word.
+  static func refusing(_ warning: String) -> SessionDiagnostic {
+    let kind = warning.split(separator: ":", maxSplits: 1).first.map(String.init) ?? warning
+    return .roleRefused(kind: kind, note: warning)
+  }
+
   var level: DiagnosticLevel {
     if case .boundExpired = self {
       return .warning
@@ -26,6 +32,41 @@ enum SessionDiagnostic: DiagnosticReporting {
       return .warning
     }
     return .info
+  }
+
+  var event: String {
+    switch self {
+    case .configurationLoaded: "configuration.loaded"
+    case .workerSpawned: "worker.spawned"
+    case .workerReaped: "worker.reaped"
+    case .boundExpired: "bound.expired"
+    case .settlementFaulted: "settlement.faulted"
+    case .roleRefused: "role.refused"
+    }
+  }
+
+  var dispatch: String? {
+    switch self {
+    case let .workerSpawned(id), let .workerReaped(id, _), let .boundExpired(id),
+         let .settlementFaulted(id):
+      id.value
+    case .configurationLoaded, .roleRefused:
+      nil
+    }
+  }
+
+  /// The note last: it is the one field carrying text found on disk.
+  var fields: [(name: String, value: String)] {
+    switch self {
+    case let .configurationLoaded(count):
+      [("backends", String(count))]
+    case let .workerReaped(_, state):
+      [("state", state.rawValue)]
+    case let .roleRefused(kind, note):
+      [("kind", kind), ("note", note)]
+    case .workerSpawned, .boundExpired, .settlementFaulted:
+      []
+    }
   }
 
   var data: JSON {

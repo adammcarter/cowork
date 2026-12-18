@@ -12,6 +12,10 @@ import CoworkTransport
 /// hang-up and answers every call it admitted before it leaves, for at most
 /// `ChannelTransport.drainBound` on `clock`. Without one, end of input ends
 /// the session and cancels its calls, as it always has.
+///
+/// What the session notices is said on `diagnostics`, one line per event,
+/// and never through MCP logging, which this session does not offer;
+/// `opening` is said there before the first request is read.
 package func sdkServer(
   input: any ByteChannel,
   output: any ByteChannel,
@@ -19,6 +23,8 @@ package func sdkServer(
   handlers: [any ToolHandling],
   hangUp: (any HangUpNoticing)? = nil,
   clock: any Clock<Duration> = ContinuousClock(),
+  diagnostics: any DiagnosticWriting = StandardErrorLines(),
+  opening: [any DiagnosticReporting] = [],
 ) -> any ToolServing {
   SDKSession(
     transport: ChannelTransport(
@@ -30,5 +36,8 @@ package func sdkServer(
     ),
     host: host,
     handlers: handlers,
+    diagnostics: diagnostics,
+    opening: opening,
+    clock: clock,
   )
 }

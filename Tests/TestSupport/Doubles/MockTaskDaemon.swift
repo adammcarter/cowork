@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
@@ -50,6 +51,8 @@ public actor MockTaskDaemon: DaemonCalling {
   private var asked: Question?
   /// The turn the worker ended and waits for a reply to.
   private var awaiting: Int?
+  /// What the session's roles ask answers, once staged.
+  private var roles: RoleSnapshot?
 
   public init() {
     record = Record(
@@ -129,6 +132,11 @@ public actor MockTaskDaemon: DaemonCalling {
     notes[note.task.value] = note
   }
 
+  /// The roles the session's roles ask answers with, refusals included.
+  public func stageRoles(_ snapshot: RoleSnapshot) {
+    roles = snapshot
+  }
+
   public func count(_ name: String) -> Int {
     asks.count { $0 == name }
   }
@@ -143,10 +151,23 @@ public actor MockTaskDaemon: DaemonCalling {
     if let named = Self.addressed(by: ask) {
       addressed.append(named)
     }
-    return task(ask) ?? dispatch(ask)
+    return task(ask) ?? diagnosed(ask) ?? dispatch(ask)
   }
 
   public func close() {}
+
+  /// What a session's diagnostics read: the one dispatch as it stands, and
+  /// the staged roles.
+  private func diagnosed(_ ask: SessionAsk) -> RegistryResult? {
+    switch ask {
+    case .list:
+      .listed(token: "snap", records: [record], nextOffset: nil, refusals: [])
+    case .sessionRoles:
+      roles.map(RegistryResult.sessionRoles)
+    default:
+      nil
+    }
+  }
 
   private func dispatch(_ ask: SessionAsk) -> RegistryResult {
     switch ask {

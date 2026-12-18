@@ -1,5 +1,6 @@
 import CoworkConfig
 import CoworkDaemon
+import CoworkMCP
 import CoworkRecords
 import CoworkToolKit
 import CoworkTools
@@ -16,12 +17,17 @@ public enum BinaryRuntime {
     let identity = try workerIdentity(of: hello, worker: worker)
     let client = try await SessionConnector(host: LocalConnection()).connect(hello)
     let greeting = try await client.attach(hello)
+    // stderr is written all session long: a reader that went away must cost
+    // a line, never the process.
+    _ = fcntl(STDERR_FILENO, F_SETNOSIGPIPE, 1)
+    let lines = StandardErrorLines()
     if case let .serving(notes, _) = greeting {
       for note in notes {
-        FileHandle.standardError.write(Data((note + "\n").utf8))
+        await lines.write(HostileScalars.escaping(note))
       }
     }
-    let roles = worker ? [] : try await BinaryRoles.read(from: client)
+    // A parent session's refused roles are said once, escaped, as it starts.
+    let roles = worker ? nil : try await BinaryRoles.snapshot(from: client)
     _ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
     // Only the WORKER surface answers after its harness hangs up. `finish` is
     // the call a harness is most likely to interrupt, and a lost report makes
@@ -37,12 +43,14 @@ public enum BinaryRuntime {
         daemon: client,
         session: hello.origin.session,
         worker: identity,
-        roles: roles,
+        roles: roles?.roles ?? [],
         hangUp: hangUp,
       ),
       acknowledgingRenderedMessages: true,
       hangUp: hangUp,
       namingWaitingWorkers: identity == nil,
+      diagnostics: lines,
+      refusedRoles: roles?.warnings,
     ).run()
   }
 

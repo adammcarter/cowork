@@ -7,6 +7,9 @@ actor SDKSession: ToolServing {
   private let transport: ChannelTransport
   let host: any SessionHosting
   private let handlers: [any ToolHandling]
+  let reporter: DiagnosticReporter
+  let clock: any Clock<Duration>
+  private let opening: [any DiagnosticReporting]
   private var introduction: Task<Void, any Error>?
   private var ran = false
 
@@ -14,15 +17,22 @@ actor SDKSession: ToolServing {
     transport: ChannelTransport,
     host: any SessionHosting,
     handlers: [any ToolHandling],
+    diagnostics: any DiagnosticWriting,
+    opening: [any DiagnosticReporting],
+    clock: any Clock<Duration>,
   ) {
     self.transport = transport
     self.host = host
     self.handlers = handlers
+    reporter = DiagnosticReporter(sampling: host, lines: diagnostics)
+    self.opening = opening
+    self.clock = clock
   }
 
   func run() async {
     guard !ran else { return }
     ran = true
+    await reporter.announce(opening)
 
     let server = Server(
       info: Implementation(

@@ -14,9 +14,16 @@ actor SessionDiagnostics: DiagnosticSampling {
   private var scanToken: String?
   private var scanOffset: Int?
 
-  init(daemon: any DaemonCalling, session: String) {
+  /// `rolesReported` is true for a session that said its refused roles
+  /// itself, as it started: they are not said again.
+  init(
+    daemon: any DaemonCalling,
+    session: String,
+    rolesReported: Bool = false,
+  ) {
     self.daemon = daemon
     self.session = session
+    self.rolesReported = rolesReported
   }
 
   func sample() async -> [any DiagnosticReporting] {
@@ -39,10 +46,7 @@ actor SessionDiagnostics: DiagnosticSampling {
        case let .sessionRoles(snapshot) = result
     {
       rolesReported = true
-      for warning in snapshot.warnings {
-        let kind = warning.split(separator: ":", maxSplits: 1).first.map(String.init) ?? warning
-        events.append(.roleRefused(kind: kind, note: warning))
-      }
+      events += snapshot.warnings.map(SessionDiagnostic.refusing)
     }
     // One bounded page per sample; continue the snapshot on the next tick.
     guard !Task.isCancelled,
