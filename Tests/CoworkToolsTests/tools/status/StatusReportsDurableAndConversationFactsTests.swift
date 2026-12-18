@@ -43,13 +43,14 @@ struct StatusReportsDurableAndConversationFactsTests {
 
   // @use-case:tools.status.status-reports-durable-and-conversation-facts#unit-tests.a-record-serves-its-transcript-however-it-was-attached
   /// What is KEPT is the transcript however the worker was attached, so both
-  /// say so. The row's rule chose the answer on every path, an explicitly
-  /// detached worker's transcript being read through it once the worker ends,
-  /// so every path names it.
+  /// say so. What RAN is narrower: an explicitly detached worker's kernel
+  /// streams are never read through a parser, so no rule extracted its answer
+  /// and none is named. An attachment that merely resolved to detached is
+  /// parsed like any other, so its rule is named.
   @Test func `a record serves its transcript however it was attached`() async {
     let rig = ToolsRig()
     for (workers, provenance, extractor) in [
-      ("detached", AttachmentProvenance.explicit, JSON.string("stream_json_result")),
+      ("detached", AttachmentProvenance.explicit, JSON.null),
       ("detached", .resolvedDefault, .string("stream_json_result")),
       ("attached", .explicit, .string("stream_json_result")),
       ("attached", .resolvedDefault, .string("stream_json_result")),
