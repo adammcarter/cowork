@@ -80,7 +80,7 @@ extension Daemon {
       source = fresh
     case let .keptLastGood(held, because: reason):
       guard let held else {
-        await connection.say(.refused(message: "cowork: \(reason)", status: 78))
+        await connection.say(.refused(reason, status: 78))
         await connection.close()
         return
       }
@@ -89,7 +89,7 @@ extension Daemon {
       /// that is not what the file says is a fact it is entitled to, and the
       /// silent version of this is somebody editing a file and wondering why
       /// nothing changed.
-      notes.append("cowork: \(reason) — serving the last configuration that loaded.")
+      notes.append("cowork: \(reason.description) — serving the last configuration that loaded.")
     }
 
     guard let selected = await sessionConfiguration(source, hello: hello, on: connection)

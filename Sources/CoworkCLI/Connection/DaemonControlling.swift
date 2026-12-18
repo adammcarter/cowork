@@ -42,5 +42,5 @@ public func stopDaemon(
     }
     try await clock.sleep(for: delay)
   }
-  throw BinaryFailure(message: "cowork: daemon did not stop within 30 seconds", status: 69)
+  throw BinaryFailure(DaemonControlFailure.stopTimedOut, status: 69)
 }

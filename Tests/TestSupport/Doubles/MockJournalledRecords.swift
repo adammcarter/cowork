@@ -32,6 +32,12 @@ public actor MockJournalledRecords: RecordStoring {
     await records.read(id)
   }
 
+  public func inventory() async throws(RecordStoreFailure) -> RecordInventory {
+    // Through the protocol, so the memory store's own inventory answers: called
+    // on the actor by name from async code, the extension's default would.
+    try await (records as any RecordStoring).inventory()
+  }
+
   public func recordTeardown(
     _ id: DispatchID,
     stdout: Data,

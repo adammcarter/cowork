@@ -96,7 +96,7 @@ struct DaemonService: Sendable {
         break
       }
       do { try await tick() } catch {
-        saying.yield(.refused(message: "cowork could not inherit: \(error)", status: 74))
+        saying.yield(.refused(InheritanceFault(error), status: 74))
         break
       }
       guard await attachments.mayLeave else { continue }
@@ -110,14 +110,14 @@ struct DaemonService: Sendable {
   ) async {
     let arrivals = await accepting.arrivals()
     if let refusal = await accepting.refusal {
-      saying.yield(.refused(message: refusal.description, status: 74))
+      saying.yield(.refused(refusal, status: 74))
       return
     }
     for await connection in arrivals {
       await connections.start(connection, serving: attend)
     }
     if let refusal = await accepting.refusal {
-      saying.yield(.refused(message: refusal.description, status: 74))
+      saying.yield(.refused(refusal, status: 74))
     }
   }
 }

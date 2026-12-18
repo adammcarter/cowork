@@ -50,7 +50,12 @@ struct StartsOnceAndRetriesTests {
     do {
       _ = try await SessionConnector(host: host, delay: .zero, attempts: 3).connect(ToolsRig.hello)
       Issue.record("startup failure accepted")
-    } catch { #expect((error as? BinaryFailure)?.status == status) }
+    } catch {
+      let failure = error as? BinaryFailure
+      #expect(failure?.status == status)
+      #expect(failure?.message.hasPrefix("cowork: error daemon.start_failed detail=") == true)
+      #expect(failure?.message.contains("exit \(status)") == true)
+    }
     #expect(await host.starts == 1)
   }
 
@@ -62,7 +67,10 @@ struct StartsOnceAndRetriesTests {
     do {
       _ = try await SessionConnector(host: host, delay: .zero, attempts: 2).connect(ToolsRig.hello)
       Issue.record("unavailable accepted")
-    } catch { #expect((error as? BinaryFailure)?.status == 69) }
+    } catch {
+      #expect((error as? BinaryFailure)?.status == 69)
+      #expect((error as? BinaryFailure)?.message == "cowork: error daemon.unavailable")
+    }
     #expect(await host.starts == 1)
   }
 

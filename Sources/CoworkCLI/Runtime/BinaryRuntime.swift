@@ -71,10 +71,7 @@ public enum BinaryRuntime {
     guard worker else { return nil }
     let identity = hello.environment["COWORK_DISPATCH_ID"]
     guard identity.flatMap(DispatchID.native) != nil else {
-      throw BinaryFailure(
-        message: "cowork: worker.identity_missing: COWORK_DISPATCH_ID",
-        status: 78,
-      )
+      throw BinaryFailure(CommandLineRefusal.workerUnnamed, status: 78)
     }
     return identity
   }

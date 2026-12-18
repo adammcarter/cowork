@@ -19,7 +19,7 @@ actor LocalConnection: BinaryConnecting {
 
   func start(_ hello: SessionHello) throws {
     guard let executable = hello.executablePath else {
-      throw BinaryFailure(message: "cowork: no executable path", status: 70)
+      throw BinaryFailure(DaemonStartFailure.executableUnknown, status: 70)
     }
     let paths = DaemonPaths(configuration: hello.configurationPath)
     let directory = URL(filePath: paths.directory)
@@ -48,7 +48,10 @@ actor LocalConnection: BinaryConnecting {
         log: path.path,
       )
       status = nil
-    } catch { throw BinaryFailure(message: "cowork: daemon startup: \(error)", status: 74) }
+    } catch { throw BinaryFailure(
+      DaemonStartFailure.startupFailed("\(error)"),
+      status: 74,
+    ) }
   }
 
   /// Only the process this connection spawned, and only while it has not

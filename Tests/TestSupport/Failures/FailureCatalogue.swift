@@ -41,6 +41,10 @@ public enum FailureCatalogue {
     AttachRefusalSamples.catalogued,
     ConfigurationFaultSamples.catalogued,
     DaemonRefusalSamples.catalogued,
+    InheritanceFaultSamples.catalogued,
+    DaemonStartFailureSamples.catalogued,
+    DaemonControlFailureSamples.catalogued,
+    CommandLineRefusalSamples.catalogued,
     SessionFailureSamples.catalogued,
   ]
 }

@@ -66,11 +66,7 @@ public struct SessionConnector: DaemonConnecting {
         }
       } else if started {
         if let status = await host.startupStatus(), status != 0 {
-          throw BinaryFailure(
-            message: "cowork: daemon could not start (exit \(status)); "
-              + "run `cowork serve` to see its reason",
-            status: status,
-          )
+          throw BinaryFailure(DaemonStartFailure.exited(status), status: status)
         }
       } else {
         try Task.checkCancellation()
@@ -79,9 +75,6 @@ public struct SessionConnector: DaemonConnecting {
       }
       try await clock.sleep(for: delay)
     }
-    throw BinaryFailure(
-      message: "cowork: no cowork became available to serve this session",
-      status: 69,
-    )
+    throw BinaryFailure(DaemonStartFailure.unavailable, status: 69)
   }
 }

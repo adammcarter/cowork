@@ -15,7 +15,7 @@ public actor LastGood {
   /// What a session gets, and whether it is today's file.
   public enum Read: Sendable {
     case loaded(any ConfigurationDescribing)
-    case keptLastGood((any ConfigurationDescribing)?, because: String)
+    case keptLastGood((any ConfigurationDescribing)?, because: ConfigurationFault)
   }
 
   // @use-case:backends.capabilities.a-reader-refused-row-still-gets-its-row#refusal-worded
@@ -85,7 +85,7 @@ public actor LastGood {
       // one — so the nil case is unreachable in the daemon. It is written as an
       // answer rather than a crash because forcing it here would turn a
       // situation nobody has met into the one thing a daemon may never do.
-      return .keptLastGood(held, because: error.description)
+      return .keptLastGood(held, because: error)
     }
   }
 

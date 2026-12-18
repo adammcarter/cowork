@@ -107,7 +107,7 @@ struct ProjectSelectionTests {
       return
     }
     #expect(status == 78)
-    #expect(message == "cowork: project.invalid_selection")
+    #expect(message == "cowork: notice project.invalid_selection")
     _ = await stage.stop(running)
   }
   // @use-case:end config.parity.project-selection#unit-tests.invalid-project-never-serves-broader-snapshot

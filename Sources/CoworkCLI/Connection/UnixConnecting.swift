@@ -8,7 +8,7 @@ struct UnixConnecting: Sendable {
     let address = try SocketAddress(forConfigurationAt: configuration)
     let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
     guard descriptor >= 0 else { throw BinaryFailure(
-      message: "cowork: socket errno \(errno)",
+      DaemonControlFailure.socketUnavailable(errno),
       status: 74,
     ) }
     _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC)
@@ -26,7 +26,10 @@ struct UnixConnecting: Sendable {
       if code == ENOENT || code == ECONNREFUSED {
         return nil
       }
-      throw BinaryFailure(message: "cowork: connect \(address.path): errno \(code)", status: 74)
+      throw BinaryFailure(
+        DaemonControlFailure.connectFailed(path: address.path, errno: code),
+        status: 74,
+      )
     }
     return descriptor
   }

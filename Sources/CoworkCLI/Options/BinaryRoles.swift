@@ -18,7 +18,7 @@ enum BinaryRoles {
     guard case let .sessionRoles(snapshot) = try await daemon
       .call(.sessionRoles(request: UUID().uuidString))
     else {
-      throw BinaryFailure(message: "cowork: session roles unavailable", status: 78)
+      throw BinaryFailure(CommandLineRefusal.rolesUnavailable, status: 78)
     }
     return snapshot
   }

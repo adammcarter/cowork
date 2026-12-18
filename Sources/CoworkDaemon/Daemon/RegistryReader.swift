@@ -64,7 +64,7 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
       let result: RegistryResult
       do {
         let view = try await ledger.snapshot(filter)
-        result = .tags(view.currentTags, refusals: view.refusals.map(\.said))
+        result = await .tags(view.currentTags, refusals: writtenDown(view.refusals))
       } catch { result = await say(LedgerFailure.storage(error)) }
       return SessionAnswer(request: request, result: result)
     case let .wait(request, value, milliseconds):
@@ -92,11 +92,11 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
           cursor: requested == "keyset:" ? nil : requested,
           limit: limit,
         )
-        return .listed(
+        return await .listed(
           token: view.cursor ?? "",
           records: view.records,
           nextOffset: view.cursor == nil ? nil : 1,
-          refusals: view.refusals.map(\.said),
+          refusals: writtenDown(view.refusals),
         )
       } catch {
         return await say(DaemonRefusal.cursorInvalid(
@@ -123,6 +123,9 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
       capturedFilter = (try? WireCoder().encode(filter)) ?? []
       snapshot = captured
       token = capturedToken
+      for refusal in captured.refusals {
+        await writeDown(refusal)
+      }
       return await page(captured, token: capturedToken, offset: 0, limit: limit)
     } catch { return await say(LedgerFailure.storage(error)) }
   }
@@ -142,6 +145,16 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
         refusals: view.refusals.map(\.said),
       )
     } catch { return await say(error) }
+  }
+
+  /// The refusals one read met, each written down where it was met. A page
+  /// of a snapshot already held repeats its snapshot's refusals and writes
+  /// nothing more.
+  private func writtenDown(_ refusals: [RecordStoreFailure]) async -> [SaidFailure] {
+    for refusal in refusals {
+      await writeDown(refusal)
+    }
+    return refusals.map(\.said)
   }
 
   /// A snapshot token this connection does not hold, or a snapshot taken as

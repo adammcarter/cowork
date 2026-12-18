@@ -159,7 +159,7 @@ public extension Daemon {
       if case .alreadyServed = refusal {
         return .alreadyServed
       }
-      return .refused(message: refusal.description, status: 74)
+      return .refused(refusal, status: 74)
     }
 
     do {
@@ -172,7 +172,7 @@ public extension Daemon {
       if case .alreadyServed = error {
         return .alreadyServed
       }
-      return .refused(message: error.description, status: 74)
+      return .refused(error, status: 74)
     }
 
     /// Only now, because a cowork that lost the race must never leave a note
@@ -181,7 +181,7 @@ public extension Daemon {
       _ = try await detaching.detach(recordingServingProcessAt: paths.servingProcess)
     } catch let refusal {
       await lease.surrender(accepting)
-      return .refused(message: refusal.description, status: 74)
+      return .refused(refusal, status: 74)
     }
 
     let configured: Daemon
@@ -189,7 +189,7 @@ public extension Daemon {
       configured = try await configuredForServing()
     } catch let fault {
       await lease.surrender(accepting)
-      return .refused(message: "cowork: \(fault.description)", status: 78)
+      return .refused(fault, status: 78)
     }
 
     do {
@@ -197,7 +197,7 @@ public extension Daemon {
     } catch {
       await ownership.releaseAll()
       await lease.surrender(accepting)
-      return .refused(message: "cowork could not inherit: \(error)", status: 74)
+      return .refused(InheritanceFault(error), status: 74)
     }
     await configured.reconcileStandingCarriers()
     await conversationService.noticeQuestions(with: waits)

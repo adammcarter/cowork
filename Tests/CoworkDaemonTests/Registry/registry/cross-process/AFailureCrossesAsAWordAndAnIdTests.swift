@@ -1,5 +1,6 @@
 import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
 import Foundation
 import Testing
 import TestSupport
@@ -101,6 +102,38 @@ struct AFailureCrossesAsAWordAndAnIdTests {
   }
 
   // @use-case:end registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.an-ask-about-an-id-names-it
+
+  // @use-case:registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.a-listing-refusal-is-written-once
+  @Test
+  func `a record a listing cannot read is written down once, however many pages cross`(
+  ) async throws {
+    let stage = try DaemonStage()
+    let rig = DaemonRig(stage: stage)
+    let (running, _) = rig.start()
+    let session = await rig.attach()
+    try await stage.records.create(stage.leftRunning(1))
+    try await stage.records.create(stage.leftRunning(2))
+    let unreadable = DaemonStage.id(3)
+    await stage.records.records.refuseInventory([.unreadable(unreadable, Self.hostile)])
+
+    let first = try await Self.listed(on: session, request: "first", token: nil, offset: nil)
+    let second = try await Self.listed(
+      on: session,
+      request: "second",
+      token: first.token,
+      offset: first.next,
+    )
+    await session.ask(.tags(request: "tags", filter: LedgerFilter()))
+    _ = await session.answer(for: "tags")
+
+    #expect(first.refusals.map(\.id) == [unreadable.value])
+    #expect(second.refusals == first.refusals, "every page still names the refusal")
+    let written = await stage.failures.lines.filter { $0.contains("id=" + unreadable.value) }
+    #expect(written.count == 2, "once for the listing's snapshot, once for the tags read")
+    await rig.stop(running)
+  }
+
+  // @use-case:end registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.a-listing-refusal-is-written-once
 
   // @use-case:registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.stress
   @Test
@@ -217,6 +250,33 @@ private extension AFailureCrossesAsAWordAndAnIdTests {
   /// The daemon's say step, as every answering part of the daemon has it.
   struct Speaker: FailureSaying {
     let failures: any FailureReporting
+  }
+
+  struct Listed {
+    let token: String
+    let next: Int?
+    let refusals: [SaidFailure]
+  }
+
+  static func listed(
+    on session: MemorySession,
+    request: String,
+    token: String?,
+    offset: Int?,
+  ) async throws -> Listed {
+    await session.ask(.list(
+      request: request,
+      filter: LedgerFilter(),
+      token: token,
+      offset: offset,
+      limit: 1,
+    ))
+    let answer = try #require(await session.answer(for: request))
+    guard case let .listed(token, _, next, refusals) = answer.result else {
+      Issue.record("\(request) was not listed: \(answer.result)")
+      return Listed(token: "", next: nil, refusals: [])
+    }
+    return Listed(token: token, next: next, refusals: refusals)
   }
 
   static func line(_ answer: SessionAnswer) throws -> String {

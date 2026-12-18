@@ -15,7 +15,7 @@ extension Daemon {
   ) async -> (any ConfigurationDescribing)? {
     do { return try ProjectConfiguration.read(root: hello.workingDirectory, configuration: source)
     } catch {
-      await connection.say(.refused(message: "cowork: project.invalid_selection", status: 78))
+      await connection.say(.refused(DaemonRefusal.invalidSelection, status: 78))
       await connection.close()
       return nil
     }

@@ -8,6 +8,29 @@ extension ExpectedFailureWords {
     "ConfigurationFault": [
       "whole": fault("configuration.unloadable", text: true),
     ],
+    "InheritanceFault": [
+      "whole": fault("daemon.inherit_failed", text: true),
+    ],
+    "DaemonStartFailure": [
+      "exited": fault("daemon.start_failed"),
+      "unavailable": fault("daemon.unavailable"),
+      "spawnFailed": fault("daemon.spawn_failed"),
+      "startupFailed": fault("daemon.startup_failed", text: true),
+      "executableUnknown": fault("daemon.executable_unknown"),
+    ],
+    "DaemonControlFailure": [
+      "stopTimedOut": fault("daemon.stop_timed_out"),
+      "socketUnavailable": fault("socket.unavailable"),
+      "connectFailed": fault("socket.connect_failed", text: true),
+      "peerUnidentified": fault("daemon.peer_unidentified"),
+      "identityUnverified": fault("daemon.identity_unverified"),
+      "signalFailed": fault("daemon.signal_failed"),
+    ],
+    "CommandLineRefusal": [
+      "pathInvalid": refused("path.invalid"),
+      "rolesUnavailable": fault("roles.unavailable"),
+      "workerUnnamed": refused("worker.identity_missing"),
+    ],
     "DaemonRefusal": [
       "cancelNotOwned": refused("cancel.not_owned"),
       "cancelNotLive": refused("cancel.not_live"),

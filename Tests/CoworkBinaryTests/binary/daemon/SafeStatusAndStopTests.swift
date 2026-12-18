@@ -61,5 +61,20 @@ struct SafeStatusAndStopTests {
     #expect(await control.signalled == [4321])
     #expect(clock.sleeping == 0)
   }
+
   // @use-case:end binary.daemon.safe-status-and-stop#unit-tests.stop-looks-again-every-tenth-of-a-second
+
+  // @use-case:binary.daemon.safe-status-and-stop#unit-tests.a-stop-that-outlasts-its-wait-is-said-by-its-word
+  @Test func `a stop that outlasts its wait is said by its word`() async throws {
+    let control = MockDaemonControl(pid: 4321, lingering: .max)
+
+    let failure = await #expect(throws: BinaryFailure.self) {
+      try await stopDaemon(using: control, socket: "/test", delay: .zero)
+    }
+
+    #expect(failure?.message == "cowork: error daemon.stop_timed_out")
+    #expect(failure?.status == 69)
+    #expect(await control.signalled == [4321])
+  }
+  // @use-case:end binary.daemon.safe-status-and-stop#unit-tests.a-stop-that-outlasts-its-wait-is-said-by-its-word
 }
