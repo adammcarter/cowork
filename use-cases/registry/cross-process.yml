@@ -47,32 +47,36 @@ use_cases:
     title: Remote status preserves durable facts and named read failures
     description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    intent: A remote status reports exactly what the durable reader established.
+    intent: A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
     scenarios:
       - id: golden
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - Read running, ended-but-uncompleted, completed, lost and settlement-fault records through daemon status.
-        then: [A remote status reports exactly what the durable reader established.]
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
       - id: bad
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - Malformed id is invalidID; valid absent id is notFound; damaged record is a storage failure, never absence.
-        then: [A remote status reports exactly what the durable reader established.]
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
       - id: edge
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - An empty id is invalid; zero, one and many retained records do not change lookup semantics; optional persisted metadata remains absent rather than invented.
-        then: [A remote status reports exactly what the durable reader established.]
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
       - id: stress
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - Many connections read the same completed record and receive equal persisted facts.
-        then: [A remote status reports exactly what the durable reader established.]
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -435,32 +439,36 @@ use_cases:
     title: Echoed diagnostic input never exceeds the excerpt bound
     description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    intent: Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.
+    intent: A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
     scenarios:
       - id: golden
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Malformed ask, bad snapshot token and storage fault diagnostic echoes all use ClientExcerpt.
-        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+          - A malformed ask, a bad snapshot token and a storage fault are each refused by their word; the request key they answer is echoed through ClientExcerpt.
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
       - id: bad
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - A large hostile value cannot be reflected verbatim into a refusal or retained as an unbounded last-refusal payload.
-        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+          - A large hostile value is not reflected into a refusal at all, and is not retained as an unbounded last-refusal payload.
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
       - id: edge
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - Empty, 255-, 256- and 257-byte values; multibyte scalar at the cut; escaped controls; visible truncation marker counts inside the 256-byte ceiling.
-        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
       - id: stress
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - Many large malformed asks keep bounded retained diagnostics and complete valid requests afterwards.
-        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -507,3 +515,39 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "18de87ff4052c9361494178b0783bca441e73d1bfc6994d127d02c8a4ce734c1"
+  - id: a-failure-crosses-as-a-word-and-an-id
+    title: A failure crosses the daemon socket as a word and an id, and its detail is written to the daemon's own stderr
+    description: "Actor: a session process reading its daemon's answers. The daemon's stderr is the log file beside its socket."
+    value_tier: critical
+    intent: Let no failure text leave the daemon by the socket, while a person can still find what happened in the daemon's own log.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when: ["A registry, tool, conversation or task ask is refused or faults."]
+        then:
+          - The answer line carries the request it answers, whether it was refused or faulted, the word, and the id of the dispatch or task when there is one.
+          - Nothing else about the failure is on the line. The one exception is the backend-changed refusal, which carries its typed diff and fingerprints.
+          - A refusal that is routine and has no detail writes nothing to the daemon's stderr.
+      - id: bad
+        given:
+          - A record store that fails with system text holding a path, a type name, an escape sequence and a newline.
+        when: [The session asks for that record.]
+        then:
+          - No byte of that text is on the answer line.
+          - The daemon's stderr gains one line carrying the same word and id and the text, escaped through the one escape grammar, on one line.
+      - id: edge
+        given: ["An answer line whose word is not one of cowork's words, or whose id is not an id."]
+        when: [The session decodes it.]
+        then:
+          - The word reads failure.unworded and the id is dropped.
+          - A list or tags answer names each unreadable record by word and id, beside the records that were read.
+      - id: stress
+        given: [Many connections whose asks all fail at once.]
+        when: [The daemon answers them.]
+        then:
+          - Each ask is answered with its own failure's word.
+          - Each fault, and each failure that has detail, is one whole line on the daemon's stderr; none is interleaved or lost.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

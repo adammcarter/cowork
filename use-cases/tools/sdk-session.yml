@@ -401,7 +401,7 @@ use_cases:
         then:
           - Every field is escaped through the one escape grammar and cut to the echo bound, so the line stays one line and shows the name's characters visibly escaped.
           - A refused file is named by its file name and cowork's word for why, never by the directory it sits in.
-          - "The task, credentials, paths and worker output never appear: only the closed event words, dispatch ids, states, counts and the role note."
+          - "On an event line the task, credentials, paths and worker output never appear: only the closed event words, dispatch ids, states, counts and the role note."
           - The real binary says the refusal at startup as that escaped line, exactly once, and never as the raw warning, even when no task ever runs.
       - id: real-process
         given:
@@ -409,7 +409,15 @@ use_cases:
         when: [A client runs one task to its end and closes stdin.]
         then:
           - Each event word appears exactly once on the process's stderr, role.refused included across startup and the task.
+      - id: a-failure-says-its-detail-on-stderr
+        given:
+          - A session whose daemon call fails while a task watches, with a detail holding a path and an escape sequence.
+        when: [The tool answers the failure.]
+        then:
+          - One line on stderr carries the failure's word, its id and its detail, the detail escaped through the one escape grammar and cut to the bound.
+          - The watching task's status message carries no part of the detail.
+          - No credential value is in the line.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, real-process]
+        covers: [golden, bad, edge, real-process, a-failure-says-its-detail-on-stderr]
