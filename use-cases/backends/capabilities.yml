@@ -1,352 +1,262 @@
-schema_version: 1
-feature:
-  id: backends.capabilities
-  name: "What a caller is told about a backend before dispatching"
-  summary: >-
-    A backend listing is evidence, never advice. Each row states its layers separately — what the configuration admitted, what a look at the filesystem bought, what a bounded probe observed on the wire — and never recombines them into a word like available or runnable that a caller would read as a promise. A listing starts nothing, records nothing, and discloses nothing the caller did not already configure.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id backends.capabilities): What a caller is told about a backend before dispatching
+# A backend listing is evidence, never advice. Each row states its layers separately —
+# what the configuration admitted, what a look at the filesystem bought, what a bounded
+# probe observed on the wire — and never recombines them into a word like available or
+# runnable that a caller would read as a promise. A listing starts nothing, records
+# nothing, and discloses nothing the caller did not already configure.
+prefix: backends.capabilities
 use_cases:
-  - id: backends.capabilities.a_row_states_evidence_and_never_a_verdict
-    title: "Every row states its evidence layers separately and never an aggregate verdict"
-    lifecycle: active
+  - id: a-row-states-evidence-and-never-a-verdict
+    title: Every row states its evidence layers separately and never an aggregate verdict
+    description: "Actor: A caller — a person or an orchestrating model — picking a backend."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, backends, truthfulness]
-    actor: "A caller — a person or an orchestrating model — picking a backend"
-    intent: "Read what is actually known about a backend, without a summary word standing in for it."
-    preconditions:
-      - "A snapshot holding backends of every shape, including one declaring session support."
-    trigger: "A caller asks what this cowork can dispatch to."
+    intent: Read what is actually known about a backend, without a summary word standing in for it.
     scenarios:
-      - id: backends.capabilities.a_row_states_evidence_and_never_a_verdict.golden
-        kind: steps
-        steps:
-          - "List a snapshot holding a CLI whose executable is present, a CLI whose executable is not, and an endpoint; read each row's layers."
-      - id: backends.capabilities.a_row_states_evidence_and_never_a_verdict.bad
-        kind: steps
-        steps:
-          - "Search the whole encoded answer for an aggregate word."
-      - id: backends.capabilities.a_row_states_evidence_and_never_a_verdict.edge
-        kind: steps
-        steps:
-          - "A row declaring session support is read for its session and interactive fields."
-    observable_outcomes:
-      - "The words runnable, available, usable, recommended and context_dependent appear nowhere on the wire."
-      - "No row carries a verdict or other aggregate that recombines its independent evidence layers."
-      - "A CLI row whose pathname names an executable file reads candidate_by_metadata — the ceiling a look can buy — and one that names nothing reads unavailable with the reason named."
-      - "Interactive and session support read configured_unverified however good the filesystem evidence is, because a look is not a handshake."
-      - "Each row names the configuration snapshot revision its facts came from."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.a_reader_refused_row_still_gets_its_row
-    title: "A snapshot the reader refused still enumerates its rows, with the reader's own reason"
-    lifecycle: active
+      - id: golden
+        given:
+          - A snapshot holding backends of every shape, including one declaring session support.
+        when:
+          - A caller asks what this cowork can dispatch to.
+          - List a snapshot holding a CLI whose executable is present, a CLI whose executable is not, and an endpoint; read each row's layers.
+        then:
+          - A CLI row whose pathname names an executable file reads candidate_by_metadata — the ceiling a look can buy — and one that names nothing reads unavailable with the reason named.
+          - Each row names the configuration snapshot revision its facts came from.
+      - id: bad
+        given:
+          - A snapshot holding backends of every shape, including one declaring session support.
+        when:
+          - A caller asks what this cowork can dispatch to.
+          - Search the whole encoded answer for an aggregate word.
+        then:
+          - The words runnable, available, usable, recommended and context_dependent appear nowhere on the wire.
+          - No row carries a verdict or other aggregate that recombines its independent evidence layers.
+      - id: edge
+        given:
+          - A snapshot holding backends of every shape, including one declaring session support.
+        when:
+          - A caller asks what this cowork can dispatch to.
+          - A row declaring session support is read for its session and interactive fields.
+        then:
+          - Interactive and session support read configured_unverified however good the filesystem evidence is, because a look is not a handshake.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-reader-refused-row-still-gets-its-row
+    title: A snapshot the reader refused still enumerates its rows, with the reader's own reason
+    description: "Actor: Someone editing a configuration file while a session is attached."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, backends, truthfulness]
-    actor: "Someone editing a configuration file while a session is attached"
-    intent: "Find out that the rows being listed are not what the file on disk now says."
-    preconditions:
-      - "A daemon serving a snapshot that loaded, and a file on disk the reader now refuses."
-    trigger: "A caller lists backends while the file will not load."
+    intent: Find out that the rows being listed are not what the file on disk now says.
     scenarios:
-      - id: backends.capabilities.a_reader_refused_row_still_gets_its_row.golden
-        kind: steps
-        steps:
-          - "List backends against a snapshot that loaded and a file that still does; every row is enumerated and the answer reads unchanged."
-      - id: backends.capabilities.a_reader_refused_row_still_gets_its_row.bad
-        kind: steps
-        steps:
-          - "Break the file, then list; the rows still come back and the reader's refusal is quoted."
-    observable_outcomes:
-      - "Every row of the snapshot in force is enumerated, and nothing is silently dropped because the file stopped loading."
-      - "The reader's reason is carried word for word, and no competing reason is computed here."
-      - "No row is described by a filesystem word on account of the reader's refusal — the preflight it states is still its own."
-      - "The rows keep the revision of the snapshot that authorised them, because a file that will not load has replaced nothing."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.an_endpoint_row_carries_a_live_reachability_observation
-    title: "An endpoint row carries one fresh bounded probe and says when it was observed"
-    lifecycle: active
+      - id: golden
+        given:
+          - A daemon serving a snapshot that loaded, and a file on disk the reader now refuses.
+        when:
+          - A caller lists backends while the file will not load.
+          - List backends against a snapshot that loaded and a file that still does; every row is enumerated and the answer reads unchanged.
+        then:
+          - Every row of the snapshot in force is enumerated, and nothing is silently dropped because the file stopped loading.
+          - The rows keep the revision of the snapshot that authorised them, because a file that will not load has replaced nothing.
+      - id: bad
+        given:
+          - A daemon serving a snapshot that loaded, and a file on disk the reader now refuses.
+        when:
+          - A caller lists backends while the file will not load.
+          - Break the file, then list; the rows still come back and the reader's refusal is quoted.
+        then:
+          - Every row of the snapshot in force is enumerated, and nothing is silently dropped because the file stopped loading.
+          - The reader's reason is carried word for word, and no competing reason is computed here.
+          - No row is described by a filesystem word on account of the reader's refusal — the preflight it states is still its own.
+          - The rows keep the revision of the snapshot that authorised them, because a file that will not load has replaced nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: an-endpoint-row-carries-a-live-reachability-observation
+    title: An endpoint row carries one fresh bounded probe and says when it was observed
+    description: "Actor: A caller choosing between endpoint backends."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, backends, reachability]
-    actor: "A caller choosing between endpoint backends"
-    intent: "Know whether an endpoint answered just now, rather than whether it was configured."
-    preconditions:
-      - "A configuration holds an endpoint with a models path, and any declared credential resolves."
-    trigger: "A caller lists backends."
+    intent: Know whether an endpoint answered just now, rather than whether it was configured.
     scenarios:
-      - id: backends.capabilities.an_endpoint_row_carries_a_live_reachability_observation.golden
-        kind: steps
-        steps:
-          - "List against an endpoint that answers 200, one that answers 401 and one that answers 302; read reachability, the carried status and the observation time."
-      - id: backends.capabilities.an_endpoint_row_carries_a_live_reachability_observation.edge
-        kind: steps
-        steps:
+      - id: golden
+        given:
+          - A configuration holds an endpoint with a models path, and any declared credential resolves.
+        when:
+          - A caller lists backends.
+          - List against an endpoint that answers 200, one that answers 401 and one that answers 302; read reachability, the carried status and the observation time.
+        then:
+          - Any HTTP response means reachable; 200, 401 and 3xx are carried verbatim under reachability-http and never judged.
+          - "A row reached on the wire carries reachability-basis: live_probe and a parseable UTC reachability-observed-at."
+      - id: edge
+        given:
+          - A configuration holds an endpoint with a models path, and any declared credential resolves.
+        when:
+          - A caller lists backends.
           - "Inspect the probe request itself: method, body, headers and path."
-    observable_outcomes:
-      - "Any HTTP response means reachable; 200, 401 and 3xx are carried verbatim under reachability-http and never judged."
-      - "A row reached on the wire carries reachability-basis: live_probe and a parseable UTC reachability-observed-at."
-      - "The probe is one GET to the models path with no body, carrying a Bearer header only where the row declares a credential."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.an_unreachable_endpoint_names_the_stop_it_reached
-    title: "An endpoint that did not answer names which transport stop it reached"
-    lifecycle: active
+        then:
+          - The probe is one GET to the models path with no body, carrying a Bearer header only where the row declares a credential.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: an-unreachable-endpoint-names-the-stop-it-reached
+    title: An endpoint that did not answer names which transport stop it reached
+    description: "Actor: A caller whose endpoint is not answering."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, backends, reachability, bounded]
-    actor: "A caller whose endpoint is not answering"
-    intent: "Tell a refused port from a hung one without reading a log."
-    preconditions:
-      - "One endpoint answers, one port has been vacated, and one listener accepts without answering."
-    trigger: "A caller lists backends."
+    intent: Tell a refused port from a hung one without reading a log.
     scenarios:
-      - id: backends.capabilities.an_unreachable_endpoint_names_the_stop_it_reached.bad
-        kind: steps
-        steps:
-          - "List all three; read each row's fault word, basis and observation time."
-      - id: backends.capabilities.an_unreachable_endpoint_names_the_stop_it_reached.stress
-        kind: steps
-        steps:
-          - "Time the whole call against three probes, one of which hangs to its bound."
-    observable_outcomes:
-      - "No HTTP response means unreachable with exactly one of connection_refused, timeout, host_not_found, connection_lost or transport_fault."
-      - "Refused and hanging endpoints remain distinct, and both carry live-probe basis and an observation time."
-      - "The hanging row settles at the probe bound and does not prevent the other rows from answering honestly."
-      - "Probes run concurrently, so the whole call costs less than two probe bounds rather than their sum."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.a_row_that_was_not_probed_says_why
-    title: "A row stopped before transport says so, and contacts nothing"
-    lifecycle: active
+      - id: bad
+        given:
+          - One endpoint answers, one port has been vacated, and one listener accepts without answering.
+        when:
+          - A caller lists backends.
+          - List all three; read each row's fault word, basis and observation time.
+        then:
+          - No HTTP response means unreachable with exactly one of connection_refused, timeout, host_not_found, connection_lost or transport_fault.
+          - Refused and hanging endpoints remain distinct, and both carry live-probe basis and an observation time.
+          - The hanging row settles at the probe bound and does not prevent the other rows from answering honestly.
+      - id: stress
+        given:
+          - One endpoint answers, one port has been vacated, and one listener accepts without answering.
+        when:
+          - A caller lists backends.
+          - Time the whole call against three probes, one of which hangs to its bound.
+        then:
+          - The hanging row settles at the probe bound and does not prevent the other rows from answering honestly.
+          - Probes run concurrently, so the whole call costs less than two probe bounds rather than their sum.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, stress]
+  - id: a-row-that-was-not-probed-says-why
+    title: A row stopped before transport says so, and contacts nothing
+    description: "Actor: A caller whose credential is not set."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, backends, reachability]
-    actor: "A caller whose credential is not set"
-    intent: "Tell a backend that failed from one that was never tried."
-    preconditions:
-      - "One endpoint's credential resolves to nothing, and another declares no models path."
-    trigger: "A caller lists backends."
+    intent: Tell a backend that failed from one that was never tried.
     scenarios:
-      - id: backends.capabilities.a_row_that_was_not_probed_says_why.bad
-        kind: steps
-        steps:
-          - "List both rows and read their reachability, fault word and credential reference."
-      - id: backends.capabilities.a_row_that_was_not_probed_says_why.edge
-        kind: steps
-        steps:
-          - "Confirm nothing was sent, and that no live-probe basis, status or observation time appears."
-    observable_outcomes:
-      - "Each row reads not_probed with credential_missing or no_models_path as its closed fault word."
-      - "The missing credential names its env:NAME reference and never a value."
-      - "A row stopped before transport contacts nothing."
-      - "A not-probed row carries no live-probe basis, HTTP status or observation timestamp."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.an_endpoint_row_discloses_only_observed_facts
-    title: "An endpoint row shows scheme, host and port, and nothing the endpoint wrote"
-    lifecycle: active
+      - id: bad
+        given:
+          - One endpoint's credential resolves to nothing, and another declares no models path.
+        when:
+          - A caller lists backends.
+          - List both rows and read their reachability, fault word and credential reference.
+        then:
+          - Each row reads not_probed with credential_missing or no_models_path as its closed fault word.
+          - The missing credential names its env:NAME reference and never a value.
+      - id: edge
+        given:
+          - One endpoint's credential resolves to nothing, and another declares no models path.
+        when:
+          - A caller lists backends.
+          - Confirm nothing was sent, and that no live-probe basis, status or observation time appears.
+        then:
+          - A row stopped before transport contacts nothing.
+          - A not-probed row carries no live-probe basis, HTTP status or observation timestamp.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: an-endpoint-row-discloses-only-observed-facts
+    title: An endpoint row shows scheme, host and port, and nothing the endpoint wrote
+    description: "Actor: Someone whose endpoint is not entirely friendly."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, backends, security]
-    actor: "Someone whose endpoint is not entirely friendly"
-    intent: "Keep an endpoint's own bytes, and the caller's own secret, out of what is displayed."
-    preconditions:
-      - "A provider row names a credential and a URL with a path and a query; its endpoint reflects the credential and redirects elsewhere."
-    trigger: "A caller lists backends."
+    intent: Keep an endpoint's own bytes, and the caller's own secret, out of what is displayed.
     scenarios:
-      - id: backends.capabilities.an_endpoint_row_discloses_only_observed_facts.bad
-        kind: steps
-        steps:
-          - "List against an endpoint that answers 302 with a Location, a reason phrase and a body echoing the credential."
-      - id: backends.capabilities.an_endpoint_row_discloses_only_observed_facts.edge
-        kind: steps
-        steps:
-          - "Read the displayed endpoint for path, query and fragment."
-    observable_outcomes:
-      - "The endpoint row says its launch preflight is not applicable — there is no process image — and reports the HTTP status as a live observation."
-      - "The endpoint is reported as scheme, host and port only, so the path, query and fragment never reach the caller."
-      - "Nothing the endpoint wrote — body, header, reason phrase or redirect target — appears in any row."
-      - "A redirect status is carried verbatim and its Location host is not contacted."
-      - "The resolved credential appears nowhere in the answer."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.a_probe_never_re_decides_admission
-    title: "A probe is an observation, and never re-decides what the configuration admitted"
-    lifecycle: active
+      - id: bad
+        given:
+          - A provider row names a credential and a URL with a path and a query; its endpoint reflects the credential and redirects elsewhere.
+        when:
+          - A caller lists backends.
+          - List against an endpoint that answers 302 with a Location, a reason phrase and a body echoing the credential.
+        then:
+          - The endpoint row says its launch preflight is not applicable — there is no process image — and reports the HTTP status as a live observation.
+          - Nothing the endpoint wrote — body, header, reason phrase or redirect target — appears in any row.
+          - A redirect status is carried verbatim and its Location host is not contacted.
+          - The resolved credential appears nowhere in the answer.
+      - id: edge
+        given:
+          - A provider row names a credential and a URL with a path and a query; its endpoint reflects the credential and redirects elsewhere.
+        when:
+          - A caller lists backends.
+          - Read the displayed endpoint for path, query and fragment.
+        then:
+          - The endpoint is reported as scheme, host and port only, so the path, query and fragment never reach the caller.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: a-probe-never-re-decides-admission
+    title: A probe is an observation, and never re-decides what the configuration admitted
+    description: "Actor: A caller listing twice across an endpoint going away."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, backends, reachability]
-    actor: "A caller listing twice across an endpoint going away"
-    intent: "See reachability move without configuration facts moving under it."
-    preconditions:
-      - "One server holds one snapshot, and its endpoint answers once before being torn down."
-    trigger: "A caller lists backends twice."
+    intent: See reachability move without configuration facts moving under it.
     scenarios:
-      - id: backends.capabilities.a_probe_never_re_decides_admission.golden
-        kind: steps
-        steps:
-          - "List, tear the endpoint down, list again, and compare the two answers field by field."
-    observable_outcomes:
-      - "The first row is reachable and the second unreachable, proving a fresh per-call probe rather than a cache."
-      - "The configuration verdict and the snapshot revision are byte-identical across both observations."
-      - "Probe results never enter snapshot identity and never overturn the reader's admission verdict."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.a_listing_starts_nothing_and_records_nothing
-    title: "A listing starts no process and leaves the records root unchanged"
-    lifecycle: active
+      - id: golden
+        given:
+          - One server holds one snapshot, and its endpoint answers once before being torn down.
+        when:
+          - A caller lists backends twice.
+          - List, tear the endpoint down, list again, and compare the two answers field by field.
+        then:
+          - The first row is reachable and the second unreachable, proving a fresh per-call probe rather than a cache.
+          - The configuration verdict and the snapshot revision are byte-identical across both observations.
+          - Probe results never enter snapshot identity and never overturn the reader's admission verdict.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+  - id: a-listing-starts-nothing-and-records-nothing
+    title: A listing starts no process and leaves the records root unchanged
+    description: "Actor: A caller deciding where to send work."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, backends]
-    actor: "A caller deciding where to send work"
-    intent: "Look at every option without any of them being run."
-    preconditions:
-      - "A snapshot holding CLI rows and endpoint rows, and a records root."
-    trigger: "A caller lists backends."
+    intent: Look at every option without any of them being run.
     scenarios:
-      - id: backends.capabilities.a_listing_starts_nothing_and_records_nothing.golden
-        kind: steps
-        steps:
-          - "List every backend, then look for anything spawned and any record written."
-      - id: backends.capabilities.a_listing_starts_nothing_and_records_nothing.stress
-        kind: steps
-        steps:
-          - "List repeatedly and confirm the count of spawned processes and written records stays zero."
-    observable_outcomes:
-      - "One row comes back for every backend the snapshot lists."
-      - "No process is started and no dispatch record is written."
-      - "Each probeable endpoint receives one bounded GET to its models path and nothing else."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.capabilities.every_row_string_is_rendered_and_bounded
-    title: "Every configured string in a row is escaped, framed and bounded"
-    lifecycle: active
+      - id: golden
+        given: ["A snapshot holding CLI rows and endpoint rows, and a records root."]
+        when:
+          - A caller lists backends.
+          - List every backend, then look for anything spawned and any record written.
+        then:
+          - One row comes back for every backend the snapshot lists.
+          - No process is started and no dispatch record is written.
+          - Each probeable endpoint receives one bounded GET to its models path and nothing else.
+      - id: stress
+        given: ["A snapshot holding CLI rows and endpoint rows, and a records root."]
+        when:
+          - A caller lists backends.
+          - List repeatedly and confirm the count of spawned processes and written records stays zero.
+        then: [No process is started and no dispatch record is written.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+  - id: every-row-string-is-rendered-and-bounded
+    title: Every configured string in a row is escaped, framed and bounded
+    description: "Actor: Someone reading a listing in a terminal."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: rare
-    tags: [decided, backends, security, escaping]
-    actor: "Someone reading a listing in a terminal"
-    intent: "Read a configured value without it rewriting the display around it."
-    preconditions:
-      - "A configuration names a path carrying a bidi override and a backslash, a backend name in a right-to-left script, and a path longer than any filesystem produces."
-    trigger: "A caller lists backends."
+    intent: Read a configured value without it rewriting the display around it.
     scenarios:
-      - id: backends.capabilities.every_row_string_is_rendered_and_bounded.edge
-        kind: steps
-        steps:
-          - "List and read each configured value's display form and its length."
-      - id: backends.capabilities.every_row_string_is_rendered_and_bounded.stress
-        kind: steps
-        steps:
-          - "Encode the whole answer and measure each row against the row ceiling."
-    observable_outcomes:
-      - "Every configured value travels under a display key, wrapped in one renderer-owned isolate frame."
-      - "Hostile scalars arrive as visible escapes and a backslash renders as two, so a rendered field decodes to exactly one source text."
-      - "Ordinary right-to-left text is framed and not escaped, because escaping real text would make the tool worse than the attack."
-      - "An oversized value is bounded and the row says it was truncated, so nothing a caller reads was quietly cut."
-      - "Every encoded row stays under the row ceiling."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: edge
+        given:
+          - A configuration names a path carrying a bidi override and a backslash, a backend name in a right-to-left script, and a path longer than any filesystem produces.
+        when:
+          - A caller lists backends.
+          - List and read each configured value's display form and its length.
+        then:
+          - Every configured value travels under a display key, wrapped in one renderer-owned isolate frame.
+          - Hostile scalars arrive as visible escapes and a backslash renders as two, so a rendered field decodes to exactly one source text.
+          - Ordinary right-to-left text is framed and not escaped, because escaping real text would make the tool worse than the attack.
+          - An oversized value is bounded and the row says it was truncated, so nothing a caller reads was quietly cut.
+      - id: stress
+        given:
+          - A configuration names a path carrying a bidi override and a backslash, a backend name in a right-to-left script, and a path longer than any filesystem produces.
+        when:
+          - A caller lists backends.
+          - Encode the whole answer and measure each row against the row ceiling.
+        then:
+          - An oversized value is bounded and the row says it was truncated, so nothing a caller reads was quietly cut.
+          - Every encoded row stays under the row ceiling.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [edge, stress]

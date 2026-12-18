@@ -1,203 +1,152 @@
-schema_version: 1
-feature:
-  id: wire.address
-  name: "Where the socket lives, and who may take it"
-  summary: >-
-    A cowork is one daemon per configuration file, so the socket sits beside that file in an owner-only directory, owner-only itself: everything crossing it is one user's environment and one user's work. A unix address is 104 bytes and no more, which a real path can miss, so a path that will not fit is refused BY NAME rather than truncated into somebody else's address. A socket file is not a lock — an abandoned one from a daemon that crashed looks exactly like a live one — so litter is cleared only by whoever already holds the lock, and a daemon that lost the race never touches the file at all.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id wire.address): Where the socket lives, and who may take it
+# A cowork is one daemon per configuration file, so the socket sits beside that file in
+# an owner-only directory, owner-only itself: everything crossing it is one user's
+# environment and one user's work. A unix address is 104 bytes and no more, which a real
+# path can miss, so a path that will not fit is refused BY NAME rather than truncated
+# into somebody else's address. A socket file is not a lock — an abandoned one from a
+# daemon that crashed looks exactly like a live one — so litter is cleared only by
+# whoever already holds the lock, and a daemon that lost the race never touches the file
+# at all.
+prefix: wire.address
 use_cases:
-  - id: wire.address.the_socket_sits_beside_the_configuration
-    title: "The socket sits beside the configuration, owner-only, inside an owner-only directory"
-    lifecycle: active
+  - id: the-socket-sits-beside-the-configuration
+    title: The socket sits beside the configuration, owner-only, inside an owner-only directory
+    description: "Actor: Any session looking for the cowork that serves its configuration."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, address, security]
-    actor: "Any session looking for the cowork that serves its configuration"
-    intent: "Find the one cowork for my configuration, and know nobody else can read what I send it."
-    preconditions:
-      - "A configuration file path."
-    trigger: "A daemon takes its socket."
+    intent: Find the one cowork for my configuration, and know nobody else can read what I send it.
     scenarios:
-      - id: wire.address.the_socket_sits_beside_the_configuration.golden
-        kind: steps
-        steps:
-          - "Derive the address from a configuration path and bind it; read the directory's and the socket's modes."
-      - id: wire.address.the_socket_sits_beside_the_configuration.edge
-        kind: steps
-        steps:
-          - "Two configuration files in one directory; a configuration path with no directory part; a run directory that already exists open to everybody."
-    observable_outcomes:
-      - "The socket is under the run directory beside the configuration file and is named after that file."
-      - "The socket file is mode 0600 and the run directory is mode 0700, from the moment each exists."
-      - "Two configuration files side by side get two different sockets."
-      - "A run directory reachable by anybody else is refused by name rather than served from."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.address.a_path_too_long_is_refused_by_name
-    title: "A path too long for the kernel's limit is refused by name, never truncated"
-    lifecycle: active
+      - id: golden
+        given: [A configuration file path.]
+        when:
+          - A daemon takes its socket.
+          - Derive the address from a configuration path and bind it; read the directory's and the socket's modes.
+        then:
+          - The socket is under the run directory beside the configuration file and is named after that file.
+          - The socket file is mode 0600 and the run directory is mode 0700, from the moment each exists.
+      - id: edge
+        given: [A configuration file path.]
+        when:
+          - A daemon takes its socket.
+          - Two configuration files in one directory; a configuration path with no directory part; a run directory that already exists open to everybody.
+        then:
+          - Two configuration files side by side get two different sockets.
+          - A run directory reachable by anybody else is refused by name rather than served from.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-path-too-long-is-refused-by-name
+    title: A path too long for the kernel's limit is refused by name, never truncated
+    description: "Actor: A session whose configuration lives somewhere deep."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: rare
-    tags: [decided, wire, address, regression]
-    actor: "A session whose configuration lives somewhere deep"
-    intent: "Be told my path will not fit, rather than share a stranger's socket."
-    preconditions:
-      - "A configuration path long enough that the socket beside it exceeds the address ceiling."
-    trigger: "The address is derived."
+    intent: Be told my path will not fit, rather than share a stranger's socket.
     scenarios:
-      - id: wire.address.a_path_too_long_is_refused_by_name.bad
-        kind: steps
-        steps:
-          - "Derive an address from a configuration path one byte past the ceiling."
-      - id: wire.address.a_path_too_long_is_refused_by_name.edge
-        kind: steps
-        steps:
-          - "Exactly at the ceiling; one byte under; a path whose length is in bytes rather than characters because it is not ascii."
-    observable_outcomes:
-      - "A path past the ceiling is refused by name and says which path and what the ceiling is."
-      - "A path exactly at the ceiling is accepted, and one byte past it is not."
-      - "The ceiling counts bytes, so a multi-byte path is measured as the kernel measures it."
-      - "No address is ever produced by shortening the path that was asked for."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.address.a_dead_daemons_socket_is_cleared_before_binding
-    title: "A socket file left by a daemon that died is cleared before binding"
-    lifecycle: active
+      - id: bad
+        given:
+          - A configuration path long enough that the socket beside it exceeds the address ceiling.
+        when:
+          - The address is derived.
+          - Derive an address from a configuration path one byte past the ceiling.
+        then:
+          - A path past the ceiling is refused by name and says which path and what the ceiling is.
+          - No address is ever produced by shortening the path that was asked for.
+      - id: edge
+        given:
+          - A configuration path long enough that the socket beside it exceeds the address ceiling.
+        when:
+          - The address is derived.
+          - Exactly at the ceiling; one byte under; a path whose length is in bytes rather than characters because it is not ascii.
+        then:
+          - A path exactly at the ceiling is accepted, and one byte past it is not.
+          - The ceiling counts bytes, so a multi-byte path is measured as the kernel measures it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: a-dead-daemons-socket-is-cleared-before-binding
+    title: A socket file left by a daemon that died is cleared before binding
+    description: "Actor: The next cowork after a crash."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, address, regression]
-    actor: "The next cowork after a crash"
-    intent: "Start normally after a crash rather than be locked out by litter."
-    preconditions:
-      - "A socket file at the address, left by a process that is gone."
-    trigger: "A daemon holding the lock takes the address."
+    intent: Start normally after a crash rather than be locked out by litter.
     scenarios:
-      - id: wire.address.a_dead_daemons_socket_is_cleared_before_binding.golden
-        kind: steps
-        steps:
-          - "Leave a socket file at the address, then take it while holding the lock."
-      - id: wire.address.a_dead_daemons_socket_is_cleared_before_binding.edge
-        kind: steps
-        steps:
-          - "Litter that is a plain file rather than a socket; no litter at all; taking twice in a row."
-    observable_outcomes:
-      - "The address is taken and connections arrive on it."
-      - "The clearing happens before the bind, and nothing is refused for the litter."
-      - "Taking an address with nothing there does the same thing without complaint."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.address.a_live_daemons_socket_is_never_removed
-    title: "A live daemon's socket is never removed by another daemon starting up"
-    lifecycle: active
+      - id: golden
+        given: ["A socket file at the address, left by a process that is gone."]
+        when:
+          - A daemon holding the lock takes the address.
+          - Leave a socket file at the address, then take it while holding the lock.
+        then:
+          - The address is taken and connections arrive on it.
+          - The clearing happens before the bind, and nothing is refused for the litter.
+      - id: edge
+        given: ["A socket file at the address, left by a process that is gone."]
+        when:
+          - A daemon holding the lock takes the address.
+          - Litter that is a plain file rather than a socket; no litter at all; taking twice in a row.
+        then:
+          - The clearing happens before the bind, and nothing is refused for the litter.
+          - Taking an address with nothing there does the same thing without complaint.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-live-daemons-socket-is-never-removed
+    title: A live daemon's socket is never removed by another daemon starting up
+    description: "Actor: Every session already attached to the cowork that is serving."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, address, regression]
-    actor: "Every session already attached to the cowork that is serving"
-    intent: "Not be cut off because somebody else ran cowork."
-    preconditions:
-      - "One daemon serving, holding the lock and the socket."
-    trigger: "A second daemon starts on the same configuration."
+    intent: Not be cut off because somebody else ran cowork.
     scenarios:
-      - id: wire.address.a_live_daemons_socket_is_never_removed.bad
-        kind: steps
-        steps:
-          - "Start a second daemon against a lock the first one holds."
-      - id: wire.address.a_live_daemons_socket_is_never_removed.edge
-        kind: steps
-        steps:
-          - "Two real daemons on one configuration, the second losing the race; sessions attached to the first throughout."
-    observable_outcomes:
-      - "The daemon that loses the race never asks for the address at all: nothing is cleared and nothing is bound."
-      - "The first daemon's socket still accepts connections afterwards."
-      - "Losing the race is success, not a failure, and says so."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.address.daemon_files_discard_inherited_acls
-    title: "Daemon files discard inherited ACLs"
-    lifecycle: active
+      - id: bad
+        given: ["One daemon serving, holding the lock and the socket."]
+        when:
+          - A second daemon starts on the same configuration.
+          - Start a second daemon against a lock the first one holds.
+        then:
+          - "The daemon that loses the race never asks for the address at all: nothing is cleared and nothing is bound."
+          - Losing the race is success, not a failure, and says so.
+      - id: edge
+        given: ["One daemon serving, holding the lock and the socket."]
+        when:
+          - A second daemon starts on the same configuration.
+          - Two real daemons on one configuration, the second losing the race; sessions attached to the first throughout.
+        then:
+          - "The daemon that loses the race never asks for the address at all: nothing is cleared and nothing is bound."
+          - The first daemon's socket still accepts connections afterwards.
+          - Losing the race is success, not a failure, and says so.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: daemon-files-discard-inherited-acls
+    title: Daemon files discard inherited ACLs
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "Daemon files discard inherited ACLs"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: Daemon files discard inherited ACLs
     scenarios:
-      - id: wire.address.daemon_files_discard_inherited_acls.golden
-        kind: steps
-        steps:
-          - "Records, output, launch files, locks, pid, run directory and socket contain no ACL entries after creation under an inheritable ACL."
-      - id: wire.address.daemon_files_discard_inherited_acls.bad
-        kind: steps
-        steps:
-          - "Failure to clear an ACL refuses the operation rather than leaving a usable exposed object."
-      - id: wire.address.daemon_files_discard_inherited_acls.edge
-        kind: steps
-        steps:
-          - "Output trimming and sealing and repeated atomic writes preserve an empty ACL."
-      - id: wire.address.daemon_files_discard_inherited_acls.stress
-        kind: steps
-        steps:
-          - "Repeated creates under inherited grants never accumulate grants."
-    observable_outcomes:
-      - "One shared helper clears ACLs on every daemon-created file and directory."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Records, output, launch files, locks, pid, run directory and socket contain no ACL entries after creation under an inheritable ACL.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Failure to clear an ACL refuses the operation rather than leaving a usable exposed object.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Output trimming and sealing and repeated atomic writes preserve an empty ACL.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Repeated creates under inherited grants never accumulate grants.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

@@ -1,261 +1,159 @@
-schema_version: 1
-feature:
-  id: workers.tool_servers
-  name: "Tool servers handed to a worker"
-  summary: >-
-    The servers a dispatch names reach the worker by flag or by file, the built-in worker server first, overrides applied except protected names.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id workers.tool_servers): Tool servers handed to a worker
+# The servers a dispatch names reach the worker by flag or by file, the built-in worker
+# server first, overrides applied except protected names.
+prefix: workers.tool-servers
 use_cases:
-  - id: workers.tool_servers.naming_nothing_hands_over_nothing
-    title: "A dispatch naming no servers hands over nothing, not even the built-in one, and needs no workspace"
-    lifecycle: active
+  - id: naming-nothing-hands-over-nothing
+    title: A dispatch naming no servers hands over nothing, not even the built-in one, and needs no workspace
+    description: "Actor: A dispatch naming tool servers."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, tool-servers]
-    actor: "A dispatch naming tool servers"
-    intent: "Let the worker reach the servers it was given, and nothing it was not."
-    preconditions:
-      - "Declared servers, a row, and a dispatch naming some."
-    trigger: "The servers are resolved."
+    intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
-      - id: workers.tool_servers.naming_nothing_hands_over_nothing.golden
-        kind: steps
-        steps:
-          - "Resolve an empty list on a flag row and on a file row without a workspace."
-    observable_outcomes:
-      - "The handover is none: no servers, no arguments, no file."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.tool_servers.the_built_in_worker_server_comes_first
-    title: "Naming any server on a capable row adds the built-in worker server first, as this cowork in worker mode"
-    lifecycle: active
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Resolve an empty list on a flag row and on a file row without a workspace.
+        then: ["The handover is none: no servers, no arguments, no file."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+  - id: the-built-in-worker-server-comes-first
+    title: Naming any server on a capable row adds the built-in worker server first, as this cowork in worker mode
+    description: "Actor: A dispatch naming tool servers."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, tool-servers]
-    actor: "A dispatch naming tool servers"
-    intent: "Let the worker reach the servers it was given, and nothing it was not."
-    preconditions:
-      - "Declared servers, a row, and a dispatch naming some."
-    trigger: "The servers are resolved."
+    intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
-      - id: workers.tool_servers.the_built_in_worker_server_comes_first.golden
-        kind: steps
-        steps:
-          - "Resolve one server."
-      - id: workers.tool_servers.the_built_in_worker_server_comes_first.bad
-        kind: steps
-        steps:
-          - "Name worker yourself."
-    observable_outcomes:
-      - "worker is first with this cowork's path and the worker argument."
-      - "Naming worker yourself is refused as named twice."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.tool_servers.an_undeclared_twice_named_or_unsupported_server_is_refused
-    title: "A server nobody declared, a server named twice, or any server on a row that takes none, is refused by name"
-    lifecycle: active
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., Resolve one server.]
+        then: [worker is first with this cowork's path and the worker argument.]
+      - id: bad
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., Name worker yourself.]
+        then: [Naming worker yourself is refused as named twice.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: an-undeclared-twice-named-or-unsupported-server-is-refused
+    title: A server nobody declared, a server named twice, or any server on a row that takes none, is refused by name
+    description: "Actor: A dispatch naming tool servers."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, workers, tool-servers]
-    actor: "A dispatch naming tool servers"
-    intent: "Let the worker reach the servers it was given, and nothing it was not."
-    preconditions:
-      - "Declared servers, a row, and a dispatch naming some."
-    trigger: "The servers are resolved."
+    intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
-      - id: workers.tool_servers.an_undeclared_twice_named_or_unsupported_server_is_refused.bad
-        kind: steps
-        steps:
-          - "An undeclared name; a duplicate; a server on a bare row."
-    observable_outcomes:
-      - "Each is refused by name."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.tool_servers.tokens_fill_args_and_env_but_never_the_command
-    title: "Tokens are filled in a server's args and env values, never its command"
-    lifecycle: active
+      - id: bad
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., An undeclared name; a duplicate; a server on a bare row.]
+        then: [Each is refused by name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: tokens-fill-args-and-env-but-never-the-command
+    title: Tokens are filled in a server's args and env values, never its command
+    description: "Actor: A dispatch naming tool servers."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, tool-servers, security]
-    actor: "A dispatch naming tool servers"
-    intent: "Let the worker reach the servers it was given, and nothing it was not."
-    preconditions:
-      - "Declared servers, a row, and a dispatch naming some."
-    trigger: "The servers are resolved."
+    intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
-      - id: workers.tool_servers.tokens_fill_args_and_env_but_never_the_command.golden
-        kind: steps
-        steps:
-          - "Resolve with a model value."
-      - id: workers.tool_servers.tokens_fill_args_and_env_but_never_the_command.launch
-        kind: steps
-        steps:
-          - "Launch with command {model}, args and env containing values with token text; inspect the final spawned argv, with and without mcp_args."
-    observable_outcomes:
-      - "{model} in args and env is filled; the command is unchanged."
-      - "The final server flags equal the resolver output with only {mcp_config} filled; a command and inserted token text stay verbatim."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.tool_servers.a_dispatchs_override_applies_except_to_protected_names
-    title: "A dispatch's per-server env override replaces or adds an entry, filled; a protected name is refused by server and variable"
-    lifecycle: active
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., Resolve with a model value.]
+        then: ["{model} in args and env is filled; the command is unchanged."]
+      - id: launch
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Launch with command {model}, args and env containing values with token text; inspect the final spawned argv, with and without mcp_args.
+        then:
+          - The final server flags equal the resolver output with only {mcp_config} filled; a command and inserted token text stay verbatim.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, launch]
+  - id: a-dispatchs-override-applies-except-to-protected-names
+    title: A dispatch's per-server env override replaces or adds an entry, filled; a protected name is refused by server and variable
+    description: "Actor: A dispatch naming tool servers."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, tool-servers, security]
-    actor: "A dispatch naming tool servers"
-    intent: "Let the worker reach the servers it was given, and nothing it was not."
-    preconditions:
-      - "Declared servers, a row, and a dispatch naming some."
-    trigger: "The servers are resolved."
+    intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
-      - id: workers.tool_servers.a_dispatchs_override_applies_except_to_protected_names.golden
-        kind: steps
-        steps:
-          - "Override one entry and add one."
-      - id: workers.tool_servers.a_dispatchs_override_applies_except_to_protected_names.bad
-        kind: steps
-        steps:
-          - "Override PATH, HOME, DYLD_INSERT_LIBRARIES, LD_PRELOAD."
-      - id: workers.tool_servers.a_dispatchs_override_applies_except_to_protected_names.grammar
-        kind: steps
-        steps:
-          - "Override keys must match ASCII [A-Z_][A-Z0-9_]*; refuse quotes, dots, whitespace, hyphens, digits first, empty strings and non-ASCII letters, for flag, JSON and TOML handovers."
-    observable_outcomes:
-      - "The override lands, filled; each protected override is refused naming the server and the variable."
-      - "Invalid override keys are refused naming the server and variable before rendering."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.tool_servers.a_flag_row_gets_flags_per_server_and_per_entry
-    title: "A flag row gets mcp_args once, mcp_server_args once per server and mcp_env_args once per env entry, in codex's -c shape too"
-    lifecycle: active
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., Override one entry and add one.]
+        then:
+          - The override lands, filled; each protected override is refused naming the server and the variable.
+      - id: bad
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., "Override PATH, HOME, DYLD_INSERT_LIBRARIES, LD_PRELOAD."]
+        then:
+          - The override lands, filled; each protected override is refused naming the server and the variable.
+      - id: grammar
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Override keys must match ASCII [A-Z_][A-Z0-9_]*; refuse quotes, dots, whitespace, hyphens, digits first, empty strings and non-ASCII letters, for flag, JSON and TOML handovers.
+        then: [Invalid override keys are refused naming the server and variable before rendering.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, grammar]
+  - id: a-flag-row-gets-flags-per-server-and-per-entry
+    title: A flag row gets mcp_args once, mcp_server_args once per server and mcp_env_args once per env entry, in codex's -c shape too
+    description: "Actor: A dispatch naming tool servers."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, tool-servers]
-    actor: "A dispatch naming tool servers"
-    intent: "Let the worker reach the servers it was given, and nothing it was not."
-    preconditions:
-      - "Declared servers, a row, and a dispatch naming some."
-    trigger: "The servers are resolved."
+    intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
-      - id: workers.tool_servers.a_flag_row_gets_flags_per_server_and_per_entry.golden
-        kind: steps
-        steps:
-          - "Resolve on the claude shape and on the codex shape."
-      - id: workers.tool_servers.a_flag_row_gets_flags_per_server_and_per_entry.required
-        kind: steps
-        steps:
-          - "Load the shipped Codex template and launch fresh and resumed dispatches naming zero, one or several servers."
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., Resolve on the claude shape and on the codex shape.]
+        then:
+          - The argument list is exactly the row's templates filled per server and per entry, with TOML spellings for codex.
+          - No file is produced.
+      - id: required
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Load the shipped Codex template and launch fresh and resumed dispatches naming zero, one or several servers.
           - "Inspect the spawned argv: every selected server and the built-in worker is required=true, before any resume arguments; no server is handed over when none is selected."
-    observable_outcomes:
-      - "The argument list is exactly the row's templates filled per server and per entry, with TOML spellings for codex."
-      - "No file is produced."
-      - "The shipped Codex handoff makes selected servers required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace
-    title: "A file row gets no arguments and a JSON or TOML file to write into its workspace, and is refused by name without a provisioned one"
-    lifecycle: active
+        then:
+          - The shipped Codex handoff makes selected servers required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, required]
+  - id: a-file-row-gets-a-file-in-its-provisioned-workspace
+    title: A file row gets no arguments and a JSON or TOML file to write into its workspace, and is refused by name without a provisioned one
+    description: "Actor: A dispatch naming tool servers."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, tool-servers]
-    actor: "A dispatch naming tool servers"
-    intent: "Let the worker reach the servers it was given, and nothing it was not."
-    preconditions:
-      - "Declared servers, a row, and a dispatch naming some."
-    trigger: "The servers are resolved."
+    intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
-      - id: workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace.golden
-        kind: steps
-        steps:
-          - "Resolve on a JSON file row and a TOML file row with a provisioned workspace."
-      - id: workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace.bad
-        kind: steps
-        steps:
-          - "A file row without a provisioned workspace."
-      - id: workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace.edge
-        kind: steps
-        steps:
-          - "Every hostile value survives both shapes and round-trips through the TOML reader."
-      - id: workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace.keys
-        kind: steps
-        steps:
-          - "Render TOML directly with hostile server names and env keys including quoted PATH, dots, brackets and newlines; parse it back."
-    observable_outcomes:
-      - "The JSON holds mcpServers with worker and the named server; the TOML is one table per server with enabled and an env table."
-      - "Without a provisioned workspace the refusal names the file."
-      - "Every serialized key retains its exact spelling and table position; no key is reinterpreted as TOML syntax."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Resolve on a JSON file row and a TOML file row with a provisioned workspace.
+        then:
+          - The JSON holds mcpServers with worker and the named server; the TOML is one table per server with enabled and an env table.
+      - id: bad
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., A file row without a provisioned workspace.]
+        then: [Without a provisioned workspace the refusal names the file.]
+      - id: edge
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Every hostile value survives both shapes and round-trips through the TOML reader.
+        then:
+          - Every serialized key retains its exact spelling and table position; no key is reinterpreted as TOML syntax.
+      - id: keys
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Render TOML directly with hostile server names and env keys including quoted PATH, dots, brackets and newlines; parse it back.
+        then:
+          - Every serialized key retains its exact spelling and table position; no key is reinterpreted as TOML syntax.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, keys]

@@ -1,324 +1,243 @@
-schema_version: 1
-feature:
-  id: wire.framing
-  name: "One message per line"
-  summary: >-
-    The wire carries newline-delimited JSON and nothing else, which means a reader has exactly one job: turn whatever sizes the kernel hands it into whole messages. A socket read boundary has no relationship to a message boundary — one message can arrive in forty pieces and forty can arrive in one read — so the framing is the difference between a protocol and a stream of bytes that happens to look like one. Everything it refuses it refuses BY NAME, and refusing a line is never refusing the connection: one bad message from a session must not cost that session its cowork.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id wire.framing): One message per line
+# The wire carries newline-delimited JSON and nothing else, which means a reader has
+# exactly one job: turn whatever sizes the kernel hands it into whole messages. A socket
+# read boundary has no relationship to a message boundary — one message can arrive in
+# forty pieces and forty can arrive in one read — so the framing is the difference
+# between a protocol and a stream of bytes that happens to look like one. Everything it
+# refuses it refuses BY NAME, and refusing a line is never refusing the connection: one
+# bad message from a session must not cost that session its cowork.
+prefix: wire.framing
 use_cases:
-  - id: wire.framing.a_message_is_one_newline_terminated_line
-    title: "A message is one newline-terminated line"
-    lifecycle: active
+  - id: a-message-is-one-newline-terminated-line
+    title: A message is one newline-terminated line
+    description: "Actor: Both ends of a cowork connection."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, framing]
-    actor: "Both ends of a cowork connection"
-    intent: "Agree where one message stops and the next starts."
-    preconditions:
-      - "A connection."
-    trigger: "A message is written or read."
+    intent: Agree where one message stops and the next starts.
     scenarios:
-      - id: wire.framing.a_message_is_one_newline_terminated_line.golden
-        kind: steps
-        steps:
-          - "Write one message and read it back; frame one complete line of bytes."
-      - id: wire.framing.a_message_is_one_newline_terminated_line.edge
-        kind: steps
-        steps:
-          - "An empty line; a line that is only whitespace; trailing bytes with no newline yet; a carriage return before the newline."
-    observable_outcomes:
-      - "Every message written carries exactly one trailing newline and the message itself contains none."
-      - "A complete line is delivered without its newline; bytes after the last newline are held, not delivered."
-      - "An empty line is not a message and is passed to nobody."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.framing.a_message_split_across_arrivals_is_read_whole
-    title: "A message split across many arrivals is read whole"
-    lifecycle: active
+      - id: golden
+        given: [A connection.]
+        when:
+          - A message is written or read.
+          - Write one message and read it back; frame one complete line of bytes.
+        then:
+          - Every message written carries exactly one trailing newline and the message itself contains none.
+          - A complete line is delivered without its newline; bytes after the last newline are held, not delivered.
+      - id: edge
+        given: [A connection.]
+        when:
+          - A message is written or read.
+          - An empty line; a line that is only whitespace; trailing bytes with no newline yet; a carriage return before the newline.
+        then:
+          - A complete line is delivered without its newline; bytes after the last newline are held, not delivered.
+          - An empty line is not a message and is passed to nobody.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-message-split-across-arrivals-is-read-whole
+    title: A message split across many arrivals is read whole
+    description: "Actor: A session sending a large ask."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, framing, regression]
-    actor: "A session sending a large ask"
-    intent: "Have my message understood, not truncated at a read boundary."
-    preconditions:
-      - "A connection."
-    trigger: "The kernel hands the reader part of a message."
+    intent: Have my message understood, not truncated at a read boundary.
     scenarios:
-      - id: wire.framing.a_message_split_across_arrivals_is_read_whole.bad
-        kind: steps
-        steps:
-          - "Feed one message a byte at a time, then the newline."
-      - id: wire.framing.a_message_split_across_arrivals_is_read_whole.edge
-        kind: steps
-        steps:
-          - "A split inside a multi-byte character; a split immediately before the newline; a message that never finishes arriving."
-    observable_outcomes:
-      - "Nothing is delivered until the newline arrives, and then the whole message is."
-      - "A split through the middle of a multi-byte character costs nothing: the message reassembles byte-identical."
-      - "A message that never finishes is never delivered and never mistaken for a shorter one."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.framing.several_messages_in_one_read_are_delivered_as_several
-    title: "Several messages arriving in one read are delivered as several"
-    lifecycle: active
+      - id: bad
+        given: [A connection.]
+        when:
+          - The kernel hands the reader part of a message.
+          - Feed one message a byte at a time, then the newline.
+        then: ["Nothing is delivered until the newline arrives, and then the whole message is."]
+      - id: edge
+        given: [A connection.]
+        when:
+          - The kernel hands the reader part of a message.
+          - A split inside a multi-byte character; a split immediately before the newline; a message that never finishes arriving.
+        then:
+          - "A split through the middle of a multi-byte character costs nothing: the message reassembles byte-identical."
+          - A message that never finishes is never delivered and never mistaken for a shorter one.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: several-messages-in-one-read-are-delivered-as-several
+    title: Several messages arriving in one read are delivered as several
+    description: "Actor: A session sending several asks at once."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, framing]
-    actor: "A session sending several asks at once"
-    intent: "Have every ask acted on, not just the first one in the buffer."
-    preconditions:
-      - "A connection."
-    trigger: "The kernel hands the reader several messages in one read."
+    intent: Have every ask acted on, not just the first one in the buffer.
     scenarios:
-      - id: wire.framing.several_messages_in_one_read_are_delivered_as_several.golden
-        kind: steps
-        steps:
-          - "Feed three complete messages in one arrival."
-      - id: wire.framing.several_messages_in_one_read_are_delivered_as_several.edge
-        kind: steps
-        steps:
-          - "Three complete plus a partial fourth; empty lines interleaved; a thousand messages in one arrival."
-    observable_outcomes:
-      - "All three arrive, in the order they were sent, each whole."
-      - "A trailing partial message is held for the next arrival rather than delivered short."
-      - "Empty lines between messages are dropped and change nothing about the order of the rest."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.framing.a_line_beyond_the_ceiling_is_refused
-    title: "A line beyond the ceiling is refused rather than buffered without end"
-    lifecycle: active
+      - id: golden
+        given: [A connection.]
+        when:
+          - The kernel hands the reader several messages in one read.
+          - Feed three complete messages in one arrival.
+        then: ["All three arrive, in the order they were sent, each whole."]
+      - id: edge
+        given: [A connection.]
+        when:
+          - The kernel hands the reader several messages in one read.
+          - Three complete plus a partial fourth; empty lines interleaved; a thousand messages in one arrival.
+        then:
+          - A trailing partial message is held for the next arrival rather than delivered short.
+          - Empty lines between messages are dropped and change nothing about the order of the rest.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-line-beyond-the-ceiling-is-refused
+    title: A line beyond the ceiling is refused rather than buffered without end
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: rare
-    tags: [decided, wire, framing, security]
-    actor: "The cowork daemon"
-    intent: "Not have one connection's unterminated line eat the machine's memory."
-    preconditions:
-      - "A connection sending bytes with no newline in them."
-    trigger: "The pending bytes pass the ceiling."
+    intent: Not have one connection's unterminated line eat the machine's memory.
     scenarios:
-      - id: wire.framing.a_line_beyond_the_ceiling_is_refused.bad
-        kind: steps
-        steps:
-          - "Feed one byte past the ceiling with no newline."
-      - id: wire.framing.a_line_beyond_the_ceiling_is_refused.edge
-        kind: steps
-        steps:
-          - "Exactly at the ceiling; one byte under; a line at the ceiling followed by a valid one."
-      - id: wire.framing.a_line_beyond_the_ceiling_is_refused.suffix
-        kind: steps
-        steps:
-          - "Feed 4,194,305 x bytes in read-sized chunks, then encoded SessionAsk.cancel(id) and newline without a newline between garbage and JSON; follow with a separate valid line."
-    observable_outcomes:
-      - "A line past the ceiling is refused by name, saying how many bytes were pending."
-      - "Nothing is held after the refusal: the buffer is dropped rather than grown."
-      - "A line exactly at the ceiling is a message; one byte more is a refusal."
-      - "Exactly one refusal per oversized line; discard all remaining bytes through its newline across arrivals; the suffix is never a message and the next line survives."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.framing.an_unparseable_line_is_refused_and_the_connection_survives
-    title: "An unparseable line is refused by name and the connection survives it"
-    lifecycle: active
+      - id: bad
+        given: [A connection sending bytes with no newline in them.]
+        when: [The pending bytes pass the ceiling., Feed one byte past the ceiling with no newline.]
+        then:
+          - A line past the ceiling is refused by name, saying how many bytes were pending.
+          - "Nothing is held after the refusal: the buffer is dropped rather than grown."
+      - id: edge
+        given: [A connection sending bytes with no newline in them.]
+        when:
+          - The pending bytes pass the ceiling.
+          - Exactly at the ceiling; one byte under; a line at the ceiling followed by a valid one.
+        then: [A line exactly at the ceiling is a message; one byte more is a refusal.]
+      - id: suffix
+        given: [A connection sending bytes with no newline in them.]
+        when:
+          - The pending bytes pass the ceiling.
+          - Feed 4,194,305 x bytes in read-sized chunks, then encoded SessionAsk.cancel(id) and newline without a newline between garbage and JSON; follow with a separate valid line.
+        then:
+          - Exactly one refusal per oversized line; discard all remaining bytes through its newline across arrivals; the suffix is never a message and the next line survives.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge, suffix]
+  - id: an-unparseable-line-is-refused-and-the-connection-survives
+    title: An unparseable line is refused by name and the connection survives it
+    description: "Actor: An attached session that sent something wrong."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, framing]
-    actor: "An attached session that sent something wrong"
-    intent: "Not lose my cowork and my running workers over one bad message."
-    preconditions:
-      - "An attached session."
-    trigger: "A line arrives that is not something cowork says."
+    intent: Not lose my cowork and my running workers over one bad message.
     scenarios:
-      - id: wire.framing.an_unparseable_line_is_refused_and_the_connection_survives.bad
-        kind: steps
-        steps:
-          - "Send a line that is not JSON, then a valid ask on the same connection."
-      - id: wire.framing.an_unparseable_line_is_refused_and_the_connection_survives.edge
-        kind: steps
-        steps:
-          - "JSON that is not an ask; an ask naming no kind; several bad lines in a row; hostile strings from the shared corpus; EOF with zero, one, or several complete asks queued behind a blocked refusal reply and an unfinished trailing line."
-    observable_outcomes:
-      - "The bad line is refused by name and reaches no handler."
-      - "The valid ask that follows on the same connection is delivered and acted on."
-      - "Several bad lines in a row cost the connection nothing. Complete frames queued before EOF drain in order before the asks stream ends, even while a refusal reply is blocked; an unfinished trailing line is never delivered."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.framing.bytes_that_are_not_text_are_refused_rather_than_mangled
-    title: "Bytes that are not valid text are refused rather than mangled"
-    lifecycle: active
+      - id: bad
+        given: [An attached session.]
+        when:
+          - A line arrives that is not something cowork says.
+          - Send a line that is not JSON, then a valid ask on the same connection.
+        then:
+          - The bad line is refused by name and reaches no handler.
+          - The valid ask that follows on the same connection is delivered and acted on.
+      - id: edge
+        given: [An attached session.]
+        when:
+          - A line arrives that is not something cowork says.
+          - JSON that is not an ask; an ask naming no kind; several bad lines in a row; hostile strings from the shared corpus; EOF with zero, one, or several complete asks queued behind a blocked refusal reply and an unfinished trailing line.
+        then:
+          - The bad line is refused by name and reaches no handler.
+          - Several bad lines in a row cost the connection nothing. Complete frames queued before EOF drain in order before the asks stream ends, even while a refusal reply is blocked; an unfinished trailing line is never delivered.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: bytes-that-are-not-text-are-refused-rather-than-mangled
+    title: Bytes that are not valid text are refused rather than mangled
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: rare
-    tags: [decided, wire, framing, security]
-    actor: "The cowork daemon"
-    intent: "Never act on a message that was silently repaired into a different one."
-    preconditions:
-      - "A connection."
-    trigger: "A line arrives whose bytes are not valid UTF-8."
+    intent: Never act on a message that was silently repaired into a different one.
     scenarios:
-      - id: wire.framing.bytes_that_are_not_text_are_refused_rather_than_mangled.bad
-        kind: steps
-        steps:
-          - "Feed a line containing a lone continuation byte and one containing a truncated multi-byte sequence."
-      - id: wire.framing.bytes_that_are_not_text_are_refused_rather_than_mangled.edge
-        kind: steps
-        steps:
-          - "A NUL byte inside an otherwise valid line; an overlong encoding; a surrogate half; valid text that merely looks odd."
-    observable_outcomes:
-      - "A line that is not valid UTF-8 is refused by name and never replaced with a substitution character."
-      - "No refused line is ever delivered in any repaired form."
-      - "A NUL inside valid text is text, and survives whole."
-      - "The connection carries on: the next valid line is delivered."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.framing.raw_bytes_pause_at_the_water_marks
-    title: "Raw bytes pause at the water marks"
-    lifecycle: active
+      - id: bad
+        given: [A connection.]
+        when:
+          - A line arrives whose bytes are not valid UTF-8.
+          - Feed a line containing a lone continuation byte and one containing a truncated multi-byte sequence.
+        then:
+          - A line that is not valid UTF-8 is refused by name and never replaced with a substitution character.
+          - No refused line is ever delivered in any repaired form.
+          - "The connection carries on: the next valid line is delivered."
+      - id: edge
+        given: [A connection.]
+        when:
+          - A line arrives whose bytes are not valid UTF-8.
+          - A NUL byte inside an otherwise valid line; an overlong encoding; a surrogate half; valid text that merely looks odd.
+        then:
+          - A line that is not valid UTF-8 is refused by name and never replaced with a substitution character.
+          - No refused line is ever delivered in any repaired form.
+          - A NUL inside valid text is text, and survives whole.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: raw-bytes-pause-at-the-water-marks
+    title: Raw bytes pause at the water marks
+    description: "Actor: A socket peer."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, backpressure]
-    actor: "A socket peer"
-    intent: "Make progress within bounded transport memory."
-    preconditions:
-      - "A connected transport with configured queue limits."
-    trigger: "The consumer stalls while a peer floods."
+    intent: Make progress within bounded transport memory.
     scenarios:
-      - id: wire.framing.raw_bytes_pause_at_the_water_marks.golden
-        kind: steps
-        steps:
-          - "A stalled consumer fills N exactly; consumption drains and restarts the reader without loss."
-      - id: wire.framing.raw_bytes_pause_at_the_water_marks.bad
-        kind: steps
-        steps:
-          - "Close and cancellation wake a reader parked on capacity or readiness."
-      - id: wire.framing.raw_bytes_pause_at_the_water_marks.edge
-        kind: steps
-        steps:
-          - "N=0, 1, many; N-1, N, N+1 input bytes; EOF drains accepted bytes."
-      - id: wire.framing.raw_bytes_pause_at_the_water_marks.stress
-        kind: steps
-        steps:
-          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
-    observable_outcomes:
-      - "Receive queues retain at most N bytes (default 1048576); reads stop at the high water mark and resume when consumption reaches N/2, through Readiness. Zero normalizes to one byte."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.framing.framed_asks_wait_for_consumption
-    title: "Framed asks wait for consumption"
-    lifecycle: active
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - A stalled consumer fills N exactly; consumption drains and restarts the reader without loss.
+        then:
+          - Receive queues retain at most N bytes (default 1048576); reads stop at the high water mark and resume when consumption reaches N/2, through Readiness. Zero normalizes to one byte.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Close and cancellation wake a reader parked on capacity or readiness.
+        then:
+          - Receive queues retain at most N bytes (default 1048576); reads stop at the high water mark and resume when consumption reaches N/2, through Readiness. Zero normalizes to one byte.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - N=0, 1, many; N-1, N, N+1 input bytes; EOF drains accepted bytes.
+        then:
+          - Receive queues retain at most N bytes (default 1048576); reads stop at the high water mark and resume when consumption reaches N/2, through Readiness. Zero normalizes to one byte.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - Receive queues retain at most N bytes (default 1048576); reads stop at the high water mark and resume when consumption reaches N/2, through Readiness. Zero normalizes to one byte.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: framed-asks-wait-for-consumption
+    title: Framed asks wait for consumption
+    description: "Actor: A socket peer."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, backpressure]
-    actor: "A socket peer"
-    intent: "Make progress within bounded transport memory."
-    preconditions:
-      - "A connected transport with configured queue limits."
-    trigger: "The consumer stalls while a peer floods."
+    intent: Make progress within bounded transport memory.
     scenarios:
-      - id: wire.framing.framed_asks_wait_for_consumption.golden
-        kind: steps
-        steps:
-          - "Drain a pipelined sequence in order after a stalled consumer resumes."
-      - id: wire.framing.framed_asks_wait_for_consumption.bad
-        kind: steps
-        steps:
-          - "Malformed and oversized lines retain bounded refusal descriptions; close wakes a full queue."
-      - id: wire.framing.framed_asks_wait_for_consumption.edge
-        kind: steps
-        steps:
-          - "M=0, 1, many; M-1, M, M+1; empty lines, Unicode, 4 MiB ceiling."
-      - id: wire.framing.framed_asks_wait_for_consumption.stress
-        kind: steps
-        steps:
-          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
-    observable_outcomes:
-      - "At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Drain a pipelined sequence in order after a stalled consumer resumes.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Malformed and oversized lines retain bounded refusal descriptions; close wakes a full queue.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - M=0, 1, many; M-1, M, M+1; empty lines, Unicode, 4 MiB ceiling.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

@@ -1,165 +1,122 @@
-schema_version: 1
-feature:
-  id: wire.stress
-  name: "The wire under load"
-  summary: >-
-    The defects this transport exists to prevent are races, and a race is a thing that passes once and fails at four in the afternoon. These three run the wire hard against a REAL socket — far more bytes than any buffer holds, far more senders than one — because the splice that cost a client a parse error on 2026-09-02 was invisible at one message and obvious at a thousand. They carry the soak trait and run only under COWORK_STRESS=1, so the gate stays fast and the proof still exists.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id wire.stress): The wire under load
+# The defects this transport exists to prevent are races, and a race is a thing that
+# passes once and fails at four in the afternoon. These three run the wire hard against
+# a REAL socket — far more bytes than any buffer holds, far more senders than one —
+# because the splice that cost a client a parse error on 2026-09-02 was invisible at one
+# message and obvious at a thousand. They carry the soak trait and run only under
+# COWORK_STRESS=1, so the gate stays fast and the proof still exists.
+prefix: wire.stress
 use_cases:
-  - id: wire.stress.a_reply_larger_than_any_buffer_arrives_byte_identical
-    title: "A reply far larger than any socket buffer arrives whole and byte-identical"
-    lifecycle: active
+  - id: a-reply-larger-than-any-buffer-arrives-byte-identical
+    title: A reply far larger than any socket buffer arrives whole and byte-identical
+    description: "Actor: A session reading a large worker transcript."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, stress, soak]
-    actor: "A session reading a large worker transcript"
-    intent: "Get exactly the bytes that were sent, however many there are."
-    preconditions:
-      - "A real connected socket."
-    trigger: "A reply many times the socket buffer is sent."
+    intent: Get exactly the bytes that were sent, however many there are.
     scenarios:
-      - id: wire.stress.a_reply_larger_than_any_buffer_arrives_byte_identical.stress
-        kind: steps
-        steps:
-          - "Send several megabytes as one message over a real socket and compare what arrives with what was sent."
-      - id: wire.stress.a_reply_larger_than_any_buffer_arrives_byte_identical.edge
-        kind: steps
-        steps:
-          - "A far end that reads slowly; a message of multi-byte characters; many large messages one after another."
-    observable_outcomes:
-      - "What arrives is byte-identical to what was sent, and arrives as exactly one message."
-      - "A far end reading slowly costs correctness nothing: the sender waits for room and finishes."
-      - "Many large messages in a row all arrive whole and in order."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.stress.many_connections_at_once_never_interleave_a_message
-    title: "Many connections sending at once never interleave a single message"
-    lifecycle: active
+      - id: stress
+        given: [A real connected socket.]
+        when:
+          - A reply many times the socket buffer is sent.
+          - Send several megabytes as one message over a real socket and compare what arrives with what was sent.
+        then:
+          - What arrives is byte-identical to what was sent, and arrives as exactly one message.
+          - Many large messages in a row all arrive whole and in order.
+      - id: edge
+        given: [A real connected socket.]
+        when:
+          - A reply many times the socket buffer is sent.
+          - A far end that reads slowly; a message of multi-byte characters; many large messages one after another.
+        then:
+          - "A far end reading slowly costs correctness nothing: the sender waits for room and finishes."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+  - id: many-connections-at-once-never-interleave-a-message
+    title: Many connections sending at once never interleave a single message
+    description: "Actor: Every session on a busy machine."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, stress, soak, concurrency, regression]
-    actor: "Every session on a busy machine"
-    intent: "Never see a parse error because the machine was busy."
-    preconditions:
-      - "Several real connections, each with several senders."
-    trigger: "They all send large and small messages at once."
+    intent: Never see a parse error because the machine was busy.
     scenarios:
-      - id: wire.stress.many_connections_at_once_never_interleave_a_message.stress
-        kind: steps
-        steps:
-          - "Eight real connections, each with large and small messages sent from many tasks at once; read every line back and check each one whole."
-      - id: wire.stress.many_connections_at_once_never_interleave_a_message.edge
-        kind: steps
-        steps:
-          - "Messages of wildly different sizes on the same connection; a connection that goes away mid-run."
-    observable_outcomes:
-      - "Every line read back is exactly one of the messages sent, whole, with nothing spliced into it."
-      - "Every message sent is accounted for, and none appears twice."
-      - "A connection going away mid-run costs the other connections nothing."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.stress.hostile_bytes_in_a_hello_never_escape
-    title: "Hostile bytes in a hello never escape into a record or a log line"
-    lifecycle: active
+      - id: stress
+        given: ["Several real connections, each with several senders."]
+        when:
+          - They all send large and small messages at once.
+          - Eight real connections, each with large and small messages sent from many tasks at once; read every line back and check each one whole.
+        then:
+          - Every line read back is exactly one of the messages sent, whole, with nothing spliced into it.
+          - Every message sent is accounted for, and none appears twice.
+      - id: edge
+        given: ["Several real connections, each with several senders."]
+        when:
+          - They all send large and small messages at once.
+          - Messages of wildly different sizes on the same connection; a connection that goes away mid-run.
+        then: [A connection going away mid-run costs the other connections nothing.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+  - id: hostile-bytes-in-a-hello-never-escape
+    title: Hostile bytes in a hello never escape into a record or a log line
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: rare
-    tags: [decided, wire, stress, soak, security]
-    actor: "The cowork daemon"
-    intent: "Take whatever a session says without any of it changing the meaning of anything else."
-    preconditions:
-      - "A real connection."
-    trigger: "A hello full of hostile strings arrives."
+    intent: Take whatever a session says without any of it changing the meaning of anything else.
     scenarios:
-      - id: wire.stress.hostile_bytes_in_a_hello_never_escape.stress
-        kind: steps
-        steps:
-          - "Attach with every hostile string from the shared corpus in every field of the hello, over a real connection, many times."
-      - id: wire.stress.hostile_bytes_in_a_hello_never_escape.edge
-        kind: steps
-        steps:
-          - "Control characters and newlines in a session name; shell metacharacters in a working directory; very long values."
-    observable_outcomes:
-      - "Every field arrives byte-identical to what was sent, whatever is in it."
-      - "A newline inside a value never becomes a second message: one hello is one line."
-      - "What the daemon says back is one line too, and a hostile value in it does not break the framing."
-      - "Nothing in a hostile value is interpreted: it is data everywhere it goes."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.stress.stalled_socket_consumers_bound_retained_bytes
-    title: "Stalled socket consumers bound retained bytes"
-    lifecycle: active
+      - id: stress
+        given: [A real connection.]
+        when:
+          - A hello full of hostile strings arrives.
+          - Attach with every hostile string from the shared corpus in every field of the hello, over a real connection, many times.
+        then:
+          - Every field arrives byte-identical to what was sent, whatever is in it.
+          - "A newline inside a value never becomes a second message: one hello is one line."
+          - What the daemon says back is one line too, and a hostile value in it does not break the framing.
+          - "Nothing in a hostile value is interpreted: it is data everywhere it goes."
+      - id: edge
+        given: [A real connection.]
+        when:
+          - A hello full of hostile strings arrives.
+          - Control characters and newlines in a session name; shell metacharacters in a working directory; very long values.
+        then: ["A newline inside a value never becomes a second message: one hello is one line."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+  - id: stalled-socket-consumers-bound-retained-bytes
+    title: Stalled socket consumers bound retained bytes
+    description: "Actor: A socket peer."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, backpressure]
-    actor: "A socket peer"
-    intent: "Make progress within bounded transport memory."
-    preconditions:
-      - "A connected transport with configured queue limits."
-    trigger: "The consumer stalls while a peer floods."
+    intent: Make progress within bounded transport memory.
     scenarios:
-      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.golden
-        kind: steps
-        steps:
-          - "Repeated stalls and drains preserve complete messages."
-      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.bad
-        kind: steps
-        steps:
-          - "Never-reading and flooding peers cannot grow transport payload queues without bound."
-      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.edge
-        kind: steps
-        steps:
-          - "Measure exact retained byte high water and stalled peer send across small and default budgets."
-      - id: wire.stress.stalled_socket_consumers_bound_retained_bytes.stress
-        kind: steps
-        steps:
-          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
-    observable_outcomes:
-      - "A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Repeated stalls and drains preserve complete messages.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Never-reading and flooding peers cannot grow transport payload queues without bound.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Measure exact retained byte high water and stalled peer send across small and default budgets.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

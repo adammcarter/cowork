@@ -1,1011 +1,753 @@
-schema_version: 1
-feature:
-  id: workers.launch
-  name: "Starting a worker for real"
-  summary: >-
-    The launcher puts the pure pieces together: it creates the record, writes any files the row needs, builds the process, streams what it says into the output store, and settles the record when it ends, by exit, cancel or timeout. Nothing is ever left running on paper that is not running in fact.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id workers.launch): Starting a worker for real
+# The launcher puts the pure pieces together: it creates the record, writes any files
+# the row needs, builds the process, streams what it says into the output store, and
+# settles the record when it ends, by exit, cancel or timeout. Nothing is ever left
+# running on paper that is not running in fact.
+prefix: workers.launch
 use_cases:
-  - id: workers.launch.the_record_exists_before_the_process_starts
-    title: "A launch creates the record as running before the process starts, and a refused spawn ends it as failed"
-    lifecycle: active
+  - id: the-record-exists-before-the-process-starts
+    title: A launch creates the record as running before the process starts, and a refused spawn ends it as failed
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, launch, records]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.the_record_exists_before_the_process_starts.golden
-        kind: steps
-        steps:
-          - "Launch on a fake spawner and read the record while the worker runs."
-      - id: workers.launch.the_record_exists_before_the_process_starts.bad
-        kind: steps
-        steps:
-          - "Launch against a spawner that refuses."
-    observable_outcomes:
-      - "The output store creates and owns the ledger before spawn; all honest worker output counts toward its live total."
-      - "The record is running before spawn is called."
-      - "A refused spawn ends the record as failed with the refusal in its reason; it is never left running."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.the_worker_gets_what_the_pure_pieces_built
-    title: "The spawner receives exactly the invocation's argv, the built environment, the shaped stdin and the workspace"
-    lifecycle: active
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch on a fake spawner and read the record while the worker runs.
+        then:
+          - The output store creates and owns the ledger before spawn; all honest worker output counts toward its live total.
+          - The record is running before spawn is called.
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Launch against a spawner that refuses.]
+        then:
+          - A refused spawn ends the record as failed with the refusal in its reason; it is never left running.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: the-worker-gets-what-the-pure-pieces-built
+    title: The spawner receives exactly the invocation's argv, the built environment, the shaped stdin and the workspace
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, launch, contract]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.the_worker_gets_what_the_pure_pieces_built.golden
-        kind: steps
-        steps:
-          - "Launch on the fake spawner and read the spec it was handed; launch on the real spawner with the recording harness."
-      - id: workers.launch.the_worker_gets_what_the_pure_pieces_built.edge
-        kind: steps
-        steps:
-          - "A task with newlines and shell syntax; a workspace with spaces."
-    observable_outcomes:
-      - "argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item."
-      - "The recording harness confirms the same on a real process."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement
-    title: "A file row's servers file is written owner-only into the provisioned workspace before spawn and removed once the dispatch settles"
-    lifecycle: active
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch on the fake spawner and read the spec it was handed; launch on the real spawner with the recording harness.
+        then:
+          - argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item.
+          - The recording harness confirms the same on a real process.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - A task with newlines and shell syntax; a workspace with spaces.
+        then:
+          - argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item.
+          - The recording harness confirms the same on a real process.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-servers-file-is-written-before-launch-and-gone-at-settlement
+    title: A file row's servers file is written owner-only into the provisioned workspace before spawn and removed once the dispatch settles
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, launch, tool-servers]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement.golden
-        kind: steps
-        steps:
-          - "Launch a file row naming a server with a provisioned workspace."
-      - id: workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement.bad
-        kind: steps
-        steps:
-          - "Launch a file row naming a server without a provisioned workspace."
-    observable_outcomes:
-      - "Real launch files begin at 0600 and every newly created intermediate directory is 0700; existing workspace modes are preserved."
-      - "Cleanup removes only the regular inode written by this launch; replacements, symlinks and redirected ancestors survive unchanged."
-      - "The file exists with the resolved contents and mode 0600 when spawn is called."
-      - "The file is gone after the ending is recorded."
-      - "Without a provisioned workspace the launch is refused by name and no record is left running."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_standing_file_is_written_before_launch
-    title: "The carrier is written under cowork's records at the path the invocation named, owner-only, before spawn"
-    lifecycle: active
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch a file row naming a server with a provisioned workspace.
+        then:
+          - Real launch files begin at 0600 and every newly created intermediate directory is 0700; existing workspace modes are preserved.
+          - Cleanup removes only the regular inode written by this launch; replacements, symlinks and redirected ancestors survive unchanged.
+          - The file exists with the resolved contents and mode 0600 when spawn is called.
+          - The file is gone after the ending is recorded.
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch a file row naming a server without a provisioned workspace.
+        then:
+          - Without a provisioned workspace the launch is refused by name and no record is left running.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: a-standing-file-is-written-before-launch
+    title: The carrier is written under cowork's records at the path the invocation named, owner-only, before spawn
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, launch]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.a_standing_file_is_written_before_launch.golden
-        kind: steps
-        steps:
-          - "Launch a row with a standing file and text."
-      - id: workers.launch.a_standing_file_is_written_before_launch.edge
-        kind: steps
-        steps:
-          - "Empty standing text; no caller prose at all; an unprovisioned caller workspace remains supported; a dispatch with no workspace at all; an existing name refuses without replacement."
-    observable_outcomes:
-      - "The file exists at the named path with cowork's denial rule, then the caller's text, at mode 0600 when spawn is called."
-      - "The named path is under the dispatch's own standing directory in the records root, and nothing is written into the caller's workspace."
-      - "A dispatch with no caller prose still gets a carrier, holding cowork's rule on its own; a row that declares no standing file gets none."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.output_reaches_the_store_as_it_arrives
-    title: "Everything the worker writes is appended to its stream while it runs, and the record stays running throughout"
-    lifecycle: active
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Launch a row with a standing file and text.]
+        then:
+          - The file exists at the named path with cowork's denial rule, then the caller's text, at mode 0600 when spawn is called.
+          - The named path is under the dispatch's own standing directory in the records root, and nothing is written into the caller's workspace.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Empty standing text; no caller prose at all; an unprovisioned caller workspace remains supported; a dispatch with no workspace at all; an existing name refuses without replacement.
+        then:
+          - The named path is under the dispatch's own standing directory in the records root, and nothing is written into the caller's workspace.
+          - A dispatch with no caller prose still gets a carrier, holding cowork's rule on its own; a row that declares no standing file gets none.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: output-reaches-the-store-as-it-arrives
+    title: Everything the worker writes is appended to its stream while it runs, and the record stays running throughout
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, launch, output]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.output_reaches_the_store_as_it_arrives.golden
-        kind: steps
-        steps:
-          - "A scripted worker writes on both streams and lingers."
-      - id: workers.launch.output_reaches_the_store_as_it_arrives.edge
-        kind: steps
-        steps:
-          - "Binary bytes; a hostile string."
-    observable_outcomes:
-      - "Queued stdout and stderr are appended before any seal; retention trims remain visible as dropped-byte counts."
-      - "Each chunk is in the output store on its stream before the worker ends."
-      - "The record reads as running while the worker lingers."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order
-    title: "Exit 0 settles as succeeded, non-zero as failed with the status; output is sealed after the ending is written, never before"
-    lifecycle: active
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., A scripted worker writes on both streams and lingers.]
+        then:
+          - Queued stdout and stderr are appended before any seal; retention trims remain visible as dropped-byte counts.
+          - Each chunk is in the output store on its stream before the worker ends.
+          - The record reads as running while the worker lingers.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Binary bytes; a hostile string.]
+        then:
+          - Queued stdout and stderr are appended before any seal; retention trims remain visible as dropped-byte counts.
+          - Each chunk is in the output store on its stream before the worker ends.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: an-exit-settles-the-record-and-seals-the-output-in-that-order
+    title: Exit 0 settles as succeeded, non-zero as failed with the status; output is sealed after the ending is written, never before
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, launch]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order.golden
-        kind: steps
-        steps:
-          - "Workers that exit 0 and 3."
-    observable_outcomes:
-      - "Cancellation and timeout join the follower after process stop, then record the ending and seal."
-      - "Exit 0 is succeeded with exit status 0; exit 3 is failed with exit status 3."
-      - "At the moment the ending is written the output is not yet sealed; afterwards it is."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_timeout_stops_the_worker_and_says_so
-    title: "Past the row's timeout the worker is stopped and the record ends timed out, naming the bound"
-    lifecycle: active
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Workers that exit 0 and 3.]
+        then:
+          - Cancellation and timeout join the follower after process stop, then record the ending and seal.
+          - Exit 0 is succeeded with exit status 0; exit 3 is failed with exit status 3.
+          - At the moment the ending is written the output is not yet sealed; afterwards it is.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+  - id: a-timeout-stops-the-worker-and-says-so
+    title: Past the row's timeout the worker is stopped and the record ends timed out, naming the bound
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, workers, launch, timeout]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.a_timeout_stops_the_worker_and_says_so.bad
-        kind: steps
-        steps:
-          - "A row with a one-second timeout and a worker that lingers."
-      - id: workers.launch.a_timeout_stops_the_worker_and_says_so.edge
-        kind: steps
-        steps:
-          - "A row with no timeout and a lingering worker is not stopped."
-    observable_outcomes:
-      - "The worker is stopped once the bound passes; the ending is timed_out and its reason names the bound."
-      - "Without a timeout nothing stops the worker."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_cancel_stops_the_worker_and_says_so
-    title: "Cancellation persists its cause, stops the worker and completes settlement"
-    lifecycle: active
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., A row with a one-second timeout and a worker that lingers.]
+        then:
+          - The worker is stopped once the bound passes; the ending is timed_out and its reason names the bound.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - A row with no timeout and a lingering worker is not stopped.
+        then: [Without a timeout nothing stops the worker.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: a-cancel-stops-the-worker-and-says-so
+    title: Cancellation persists its cause, stops the worker and completes settlement
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, workers, launch, cancel]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Keep the first chosen outcome and discharge cancellation obligations before announcing completion."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Keep the first chosen outcome and discharge cancellation obligations before announcing completion.
     scenarios:
-      - id: workers.launch.a_cancel_stops_the_worker_and_says_so.bad
-        kind: steps
-        steps:
-          - "Cancel a lingering worker."
-      - id: workers.launch.a_cancel_stops_the_worker_and_says_so.edge
-        kind: steps
-        steps:
-          - "An ending without completion is unfinished; cancellation after completed settlement changes nothing. An earlier durable outcome remains authoritative."
-    observable_outcomes:
-      - "A cancellation decision is durable before the signal that provokes exit."
-      - "Stopping and output consumption finish before sealing, launch-file cleanup and completion."
-      - "A completed dispatch keeps its ending and receives no new stop; a settlement fault never invents completion."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_launch_cannot_be_settled_twice
-    title: "A second exit, cancel or timeout after an ending is ignored and the first ending stands"
-    lifecycle: active
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Cancel a lingering worker.]
+        then:
+          - A cancellation decision is durable before the signal that provokes exit.
+          - Stopping and output consumption finish before sealing, launch-file cleanup and completion.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - An ending without completion is unfinished; cancellation after completed settlement changes nothing. An earlier durable outcome remains authoritative.
+        then:
+          - A completed dispatch keeps its ending and receives no new stop; a settlement fault never invents completion.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: a-launch-cannot-be-settled-twice
+    title: A second exit, cancel or timeout after an ending is ignored and the first ending stands
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, workers, launch]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.a_launch_cannot_be_settled_twice.bad
-        kind: steps
-        steps:
-          - "Cancel after exit; a timeout firing after a cancel."
-    observable_outcomes:
-      - "The first ending stands; no second ending is written; nothing is thrown."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly
-    title: "A task the worker never took is not a success, and cowork is untouched by the broken pipe"
-    lifecycle: active
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Cancel after exit; a timeout firing after a cancel.]
+        then: [The first ending stands; no second ending is written; nothing is thrown.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: a-worker-that-exits-before-reading-stdin-settles-cleanly
+    title: A task the worker never took is not a success, and cowork is untouched by the broken pipe
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, workers, launch, regression, truthfulness]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Never hand a caller a success verdict for a run whose brief provably never reached the worker, and never let one worker's broken pipe touch cowork or another dispatch."
-    preconditions:
-      - "A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched with a task larger than a pipe holds."
+    intent: Never hand a caller a success verdict for a run whose brief provably never reached the worker, and never let one worker's broken pipe touch cowork or another dispatch.
     scenarios:
-      - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly.bad
-        kind: steps
-        steps:
-          - "A real program that exits 0 without reading eight megabytes of stdin."
-      - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly.golden
-        kind: steps
-        steps:
-          - "A real program that reads the same eight megabytes whole and exits 0."
-      - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly.edge
-        kind: steps
-        steps:
-          - "A task small enough for the pipe buffer, and a row with no stdin task at all."
-          - "A worker that exits non-zero without reading its task keeps its own exit as the reason."
-    observable_outcomes:
-      - "The dispatch whose task went unread ends failed with the reason task_not_taken, never succeeded off its exit code."
-      - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
-      - "A worker that read the whole task and exited 0 ends succeeded, so the rule is not a way to fail everything."
-      - "KNOWN LIMIT, stated rather than left to be discovered: the fact cowork holds is about the HAND-OVER, not about a worker having held the brief. A task small enough for the pipe buffer leaves cowork's hands whole even when nothing reads it, so the demotion protects briefs larger than the buffer — which is every real one."
-      - "A run with no task bytes to deliver, and one whose worker failed on its own, are judged exactly as before."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.many_launches_at_once_keep_their_records_apart
-    title: "Twenty launches at once each keep their own record, output and ending"
-    lifecycle: active
+      - id: bad
+        given:
+          - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
+        when:
+          - A dispatch is launched with a task larger than a pipe holds.
+          - A real program that exits 0 without reading eight megabytes of stdin.
+        then:
+          - The dispatch whose task went unread ends failed with the reason task_not_taken, never succeeded off its exit code.
+          - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
+      - id: golden
+        given:
+          - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
+        when:
+          - A dispatch is launched with a task larger than a pipe holds.
+          - A real program that reads the same eight megabytes whole and exits 0.
+        then:
+          - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
+          - A worker that read the whole task and exited 0 ends succeeded, so the rule is not a way to fail everything.
+      - id: edge
+        given:
+          - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
+        when:
+          - A dispatch is launched with a task larger than a pipe holds.
+          - A task small enough for the pipe buffer, and a row with no stdin task at all.
+          - A worker that exits non-zero without reading its task keeps its own exit as the reason.
+        then:
+          - "KNOWN LIMIT, stated rather than left to be discovered: the fact cowork holds is about the HAND-OVER, not about a worker having held the brief. A task small enough for the pipe buffer leaves cowork's hands whole even when nothing reads it, so the demotion protects briefs larger than the buffer — which is every real one."
+          - A run with no task bytes to deliver, and one whose worker failed on its own, are judged exactly as before.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+  - id: many-launches-at-once-keep-their-records-apart
+    title: Twenty launches at once each keep their own record, output and ending
+    description: "Actor: Cowork, starting a worker for a dispatch."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, launch, concurrency]
-    actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
-    preconditions:
-      - "A loaded row, a request, a record store, an output store and a spawner."
-    trigger: "A dispatch is launched."
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
     scenarios:
-      - id: workers.launch.many_launches_at_once_keep_their_records_apart.stress
-        kind: steps
-        steps:
-          - "Twenty scripted workers at once, each writing its own number."
-    observable_outcomes:
-      - "Twenty records, each ended with its own status and holding only its own bytes."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.credential_file_faults_refuse_the_launch
-    title: "A credential file fault refuses launch with its own name and never falls through to the shell"
-    lifecycle: active
+      - id: stress
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Twenty scripted workers at once, each writing its own number.
+        then: ["Twenty records, each ended with its own status and holding only its own bytes."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress]
+  - id: credential-file-faults-refuse-the-launch
+    title: A credential file fault refuses launch with its own name and never falls through to the shell
+    description: "Actor: Cowork."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, security]
-    actor: "Cowork"
-    intent: "A credential file fault refuses launch with its own name and never falls through to the shell"
-    preconditions:
-      - "A declared CLI row and its dispatch."
-    trigger: "The configuration is loaded or a worker launch is prepared."
+    intent: A credential file fault refuses launch with its own name and never falls through to the shell
     scenarios:
-      - id: workers.launch.credential_file_faults_refuse_the_launch.golden
-        kind: steps
-        steps:
-          - "A missing file or absent key may use the shell; a trusted file wins."
-      - id: workers.launch.credential_file_faults_refuse_the_launch.bad
-        kind: steps
-        steps:
-          - "Launch with an untrusted or malformed .env and a shell fallback present or absent."
-      - id: workers.launch.credential_file_faults_refuse_the_launch.edge
-        kind: steps
-        steps:
-          - "Both row credentials and fronted-provider credentials use the throwing source."
-    observable_outcomes:
-      - "The launcher returns the named credential-source fault, spawns no process and settles its record failed."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.settlement_failures_are_faults
-    title: "Settlement failures are faults"
-    lifecycle: active
+      - id: golden
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - A missing file or absent key may use the shell; a trusted file wins.
+        then:
+          - The launcher returns the named credential-source fault, spawns no process and settles its record failed.
+      - id: bad
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - Launch with an untrusted or malformed .env and a shell fallback present or absent.
+        then:
+          - The launcher returns the named credential-source fault, spawns no process and settles its record failed.
+      - id: edge
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - Both row credentials and fronted-provider credentials use the throwing source.
+        then:
+          - The launcher returns the named credential-source fault, spawns no process and settles its record failed.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: settlement-failures-are-faults
+    title: Settlement failures are faults
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Settlement failures are faults."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Settlement failures are faults.
     scenarios:
-      - id: workers.launch.settlement_failures_are_faults.golden
-        kind: steps
-        steps:
-          - "Successful settlement returns the ending actually held by the record, including a previously installed ending."
-      - id: workers.launch.settlement_failures_are_faults.bad
-        kind: steps
-        steps:
-          - "Fail records.end or output.seal; return a distinct typed settlement fault, never a successful ending; notify the watcher of the same fault."
-      - id: workers.launch.settlement_failures_are_faults.edge
-        kind: steps
-        steps:
-          - "Early and late launch waiters receive the same fault; a failed record write leaves a running ledger explicitly reported as a fault, and a failed seal leaves the recorded ending intact."
-    observable_outcomes:
-      - "An append refusal is retained as an output settlement fault and delivered to early and late waiters and the settlement watcher; the transcript is not sealed as complete."
-      - "LaunchHandle.settled throws SettlementFault naming the failed stage and original storage error. No unwritten fallback ending is published."
-      - "A fault is terminal for this launch; storage is not assumed repairable. Successful settlement is published only after ending, seal and cleanup."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.launch.late_waiters_wait_for_persistence
-    title: "Late waiters wait for persistence"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Successful settlement returns the ending actually held by the record, including a previously installed ending.
+        then:
+          - A fault is terminal for this launch; storage is not assumed repairable. Successful settlement is published only after ending, seal and cleanup.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Fail records.end or output.seal; return a distinct typed settlement fault, never a successful ending; notify the watcher of the same fault.
+        then:
+          - An append refusal is retained as an output settlement fault and delivered to early and late waiters and the settlement watcher; the transcript is not sealed as complete.
+          - LaunchHandle.settled throws SettlementFault naming the failed stage and original storage error. No unwritten fallback ending is published.
+          - A fault is terminal for this launch; storage is not assumed repairable. Successful settlement is published only after ending, seal and cleanup.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Early and late launch waiters receive the same fault; a failed record write leaves a running ledger explicitly reported as a fault, and a failed seal leaves the recorded ending intact.
+        then:
+          - An append refusal is retained as an output settlement fault and delivered to early and late waiters and the settlement watcher; the transcript is not sealed as complete.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: late-waiters-wait-for-persistence
+    title: Late waiters wait for persistence
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Late waiters wait for persistence."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Late waiters wait for persistence.
     scenarios:
-      - id: workers.launch.late_waiters_wait_for_persistence.golden
-        kind: steps
-        steps:
-          - "Hold records.end, start a late waiter, then release the write."
-      - id: workers.launch.late_waiters_wait_for_persistence.edge
-        kind: steps
-        steps:
-          - "Hold output.seal and repeat; neither waiter nor watcher can finish early."
-    observable_outcomes:
-      - "Settled waiters return only after both durable operations complete, including waiters arriving during actor reentrancy."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.launch.stop_causes_precede_competing_exits
-    title: "Stop causes precede competing exits"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Hold records.end, start a late waiter, then release the write.
+        then:
+          - Settled waiters return only after both durable operations complete, including waiters arriving during actor reentrancy.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Hold output.seal and repeat; neither waiter nor watcher can finish early.
+        then:
+          - Settled waiters return only after both durable operations complete, including waiters arriving during actor reentrancy.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: stop-causes-precede-competing-exits
+    title: Stop causes precede competing exits
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Stop causes precede competing exits."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Stop causes precede competing exits.
     scenarios:
-      - id: workers.launch.stop_causes_precede_competing_exits.golden
-        kind: steps
-        steps:
-          - "Cancel a worker whose stop emits exited(0) before returning."
-      - id: workers.launch.stop_causes_precede_competing_exits.edge
-        kind: steps
-        steps:
-          - "Timeout a worker whose stop emits signalled(SIGTERM) before returning; prove both events for both causes."
-    observable_outcomes:
-      - "Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged."
-      - "Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_standing_file_never_replaces_the_users_file
-    title: "A standing file never replaces a name that already exists"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Cancel a worker whose stop emits exited(0) before returning.
+        then:
+          - Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged.
+          - Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Timeout a worker whose stop emits signalled(SIGTERM) before returning; prove both events for both causes.
+        then:
+          - Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged.
+          - Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-standing-file-never-replaces-the-users-file
+    title: A standing file never replaces a name that already exists
+    description: "Actor: Cowork."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, security]
-    actor: "Cowork"
-    intent: "Create the carrier or refuse; never write through a name somebody else already owns."
-    preconditions:
-      - "A configuration and a dispatch."
-    trigger: "Load the configuration or launch the dispatch."
+    intent: Create the carrier or refuse; never write through a name somebody else already owns.
     scenarios:
-      - id: workers.launch.a_standing_file_never_replaces_the_users_file.golden
-        kind: steps
-        steps:
-          - "An absent final name is created once with mode 0600."
-      - id: workers.launch.a_standing_file_never_replaces_the_users_file.bad
-        kind: steps
-        steps:
-          - "An existing file, symlink, dangling symlink or directory at the carrier's path refuses launch by path before spawn and survives cleanup."
-      - id: workers.launch.a_standing_file_never_replaces_the_users_file.edge
-        kind: steps
-        steps:
-          - "Empty text and Unicode names still use exclusive creation."
-      - id: workers.launch.a_standing_file_never_replaces_the_users_file.stress
-        kind: steps
-        steps:
-          - "Eight concurrent creators contend for one name; exactly one succeeds and only its cleanup removes the file."
-    observable_outcomes:
-      - "The existing file and its inode survive launch refusal; no worker is spawned."
-      - "No temporary file remains after refusal; competing launches cannot overwrite or remove the winner."
-      - "The rule holds for the carrier's own path under the records root, which is where the carrier now lives."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-
-  - id: workers.launch.completion_follows_every_settlement_obligation
-    title: "Completion follows durable ending, output seal and launch-file cleanup"
-    lifecycle: active
+      - id: golden
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - An absent final name is created once with mode 0600.
+        then:
+          - The rule holds for the carrier's own path under the records root, which is where the carrier now lives.
+      - id: bad
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - An existing file, symlink, dangling symlink or directory at the carrier's path refuses launch by path before spawn and survives cleanup.
+        then:
+          - The existing file and its inode survive launch refusal; no worker is spawned.
+          - No temporary file remains after refusal; competing launches cannot overwrite or remove the winner.
+      - id: edge
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - Empty text and Unicode names still use exclusive creation.
+        then:
+          - The rule holds for the carrier's own path under the records root, which is where the carrier now lives.
+      - id: stress
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - Eight concurrent creators contend for one name; exactly one succeeds and only its cleanup removes the file.
+        then:
+          - No temporary file remains after refusal; competing launches cannot overwrite or remove the winner.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: completion-follows-every-settlement-obligation
+    title: Completion follows durable ending, output seal and launch-file cleanup
+    description: "Actor: Cowork and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork and its successor"
-    intent: "Completion follows durable ending, output seal and launch-file cleanup"
-    preconditions:
-      - "The dispatch stores and lifecycle seams are available."
-    trigger: "Settlement or recovery crosses the named boundary."
+    intent: Completion follows durable ending, output seal and launch-file cleanup
     scenarios:
-      - id: workers.launch.completion_follows_every_settlement_obligation.golden
-        kind: steps
-        steps:
-          - "Hold sealing, then finish settlement and inspect the completed record."
-      - id: workers.launch.completion_follows_every_settlement_obligation.bad
-        kind: steps
-        steps:
-          - "Ending, seal, cleanup and completion-write faults leave completion absent and persist the fault when possible."
-      - id: workers.launch.completion_follows_every_settlement_obligation.edge
-        kind: steps
-        steps:
-          - "Retry an existing seal by reapplying stream permissions before completion, including legacy seal-before-permissions history. A failed fault write leaves completion absent. A pre-spawn refusal records that no process was launched."
-    observable_outcomes:
-      - "Completion is never published before cleanup; every settlement failure remains durable or uncompleted."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.launch.launch_file_cleanup_survives_its_writer
-    title: "Launch-file cleanup survives the writer and preserves replacement files"
-    lifecycle: active
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold sealing, then finish settlement and inspect the completed record.
+        then:
+          - Completion is never published before cleanup; every settlement failure remains durable or uncompleted.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Ending, seal, cleanup and completion-write faults leave completion absent and persist the fault when possible.
+        then:
+          - Completion is never published before cleanup; every settlement failure remains durable or uncompleted.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Retry an existing seal by reapplying stream permissions before completion, including legacy seal-before-permissions history. A failed fault write leaves completion absent. A pre-spawn refusal records that no process was launched.
+        then:
+          - Completion is never published before cleanup; every settlement failure remains durable or uncompleted.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: launch-file-cleanup-survives-its-writer
+    title: Launch-file cleanup survives the writer and preserves replacement files
+    description: "Actor: Cowork and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork and its successor"
-    intent: "Launch-file cleanup survives the writer and preserves replacement files"
-    preconditions:
-      - "The dispatch stores and lifecycle seams are available."
-    trigger: "Settlement or recovery crosses the named boundary."
+    intent: Launch-file cleanup survives the writer and preserves replacement files
     scenarios:
-      - id: workers.launch.launch_file_cleanup_survives_its_writer.golden
-        kind: steps
-        steps:
-          - "Persist the manifest before writing each file; a fresh writer cleans the original."
-      - id: workers.launch.launch_file_cleanup_survives_its_writer.bad
-        kind: steps
-        steps:
-          - "Refuse a manifest write before materializing a file; cleanup errors refuse settlement."
-      - id: workers.launch.launch_file_cleanup_survives_its_writer.edge
-        kind: steps
-        steps:
-          - "Missing files are already cleaned; replacement files, symlinks and redirected ancestors are retained and reported by a successor. The live writer uses its held directory descriptor to clean its original after an ancestor rename."
-    observable_outcomes:
-      - "Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.tags_preserve_exact_spelling
-    title: "Tags preserve exact spelling"
-    lifecycle: active
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Persist the manifest before writing each file; a fresh writer cleans the original.
+        then:
+          - Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Refuse a manifest write before materializing a file; cleanup errors refuse settlement.
+        then:
+          - Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Missing files are already cleaned; replacement files, symlinks and redirected ancestors are retained and reported by a successor. The live writer uses its held directory descriptor to clean its original after an ancestor rename.
+        then:
+          - Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: tags-preserve-exact-spelling
+    title: Tags preserve exact spelling
+    description: "Actor: A dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, launch-choices]
-    actor: "A dispatch caller"
-    intent: "Tags preserve exact spelling"
-    preconditions:
-      - "A loaded configuration and protocol-backed launch services."
-    trigger: "Start or follow up a dispatch."
+    intent: Tags preserve exact spelling
     scenarios:
-      - id: workers.launch.tags_preserve_exact_spelling.golden
-        kind: steps
-        steps:
-          - "Valid labels reach Record.tags without normalization."
-      - id: workers.launch.tags_preserve_exact_spelling.bad
-        kind: steps
-        steps:
-          - "Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn."
-      - id: workers.launch.tags_preserve_exact_spelling.edge
-        kind: steps
-        steps:
-          - "Empty list and canonically equivalent but byte-distinct Unicode labels remain valid."
-      - id: workers.launch.tags_preserve_exact_spelling.stress
-        kind: steps
-        steps:
-          - "Concurrent launches retain their own labels."
-    observable_outcomes:
-      - "Valid labels reach Record.tags without normalization."
-      - "Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.attachment_uses_the_most_specific_choice
-    title: "Attachment uses the most specific choice"
-    lifecycle: active
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Valid labels reach Record.tags without normalization.
+        then: [Valid labels reach Record.tags without normalization.]
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn.
+        then: ["Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn."]
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Empty list and canonically equivalent but byte-distinct Unicode labels remain valid.
+        then: [Valid labels reach Record.tags without normalization.]
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when: [Start or follow up a dispatch., Concurrent launches retain their own labels.]
+        then: [Valid labels reach Record.tags without normalization.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: attachment-uses-the-most-specific-choice
+    title: Attachment uses the most specific choice
+    description: "Actor: A dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, launch-choices]
-    actor: "A dispatch caller"
-    intent: "Attachment uses the most specific choice"
-    preconditions:
-      - "A loaded configuration and protocol-backed launch services."
-    trigger: "Start or follow up a dispatch."
+    intent: Attachment uses the most specific choice
     scenarios:
-      - id: workers.launch.attachment_uses_the_most_specific_choice.golden
-        kind: steps
-        steps:
-          - "Explicit workers overrides row then general attachment; retain the effective choice."
-      - id: workers.launch.attachment_uses_the_most_specific_choice.bad
-        kind: steps
-        steps:
-          - "Refuse detached interactive conversations before provisioning or spawn."
-      - id: workers.launch.attachment_uses_the_most_specific_choice.edge
-        kind: steps
-        steps:
-          - "Omitted workers is distinct from attached; credentials do not prohibit detached."
-      - id: workers.launch.attachment_uses_the_most_specific_choice.stress
-        kind: steps
-        steps:
-          - "Concurrent mixed choices do not leak across launches."
-    observable_outcomes:
-      - "Explicit workers overrides row then general attachment; retain the effective choice."
-      - "Refuse detached interactive conversations before provisioning or spawn."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.launch_facts_are_frozen
-    title: "Launch facts are frozen"
-    lifecycle: active
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Explicit workers overrides row then general attachment; retain the effective choice.
+        then: [Explicit workers overrides row then general attachment; retain the effective choice.]
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Refuse detached interactive conversations before provisioning or spawn.
+        then: [Refuse detached interactive conversations before provisioning or spawn.]
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Omitted workers is distinct from attached; credentials do not prohibit detached.
+        then: [Explicit workers overrides row then general attachment; retain the effective choice.]
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Concurrent mixed choices do not leak across launches.
+        then: [Explicit workers overrides row then general attachment; retain the effective choice.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: launch-facts-are-frozen
+    title: Launch facts are frozen
+    description: "Actor: A dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, launch-choices]
-    actor: "A dispatch caller"
-    intent: "Launch facts are frozen"
-    preconditions:
-      - "A loaded configuration and protocol-backed launch services."
-    trigger: "Start or follow up a dispatch."
+    intent: Launch facts are frozen
     scenarios:
-      - id: workers.launch.launch_facts_are_frozen.golden
-        kind: steps
-        steps:
-          - "Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint."
-      - id: workers.launch.launch_facts_are_frozen.bad
-        kind: steps
-        steps:
-          - "Standing text and resolved credentials never enter launch facts."
-      - id: workers.launch.launch_facts_are_frozen.edge
-        kind: steps
-        steps:
-          - "Absent optional choices remain proven absences; serialized facts round trip."
-      - id: workers.launch.launch_facts_are_frozen.stress
-        kind: steps
-        steps:
-          - "Independent launches keep independent facts."
-    observable_outcomes:
-      - "Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint."
-      - "Standing text and resolved credentials never enter launch facts."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn
-    title: "A file that replaced the one the snapshot admitted is refused, rather than launched under the same name"
-    lifecycle: active
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+        then:
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Standing text and resolved credentials never enter launch facts.
+        then: [Standing text and resolved credentials never enter launch facts.]
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Absent optional choices remain proven absences; serialized facts round trip.
+        then:
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when: [Start or follow up a dispatch., Independent launches keep independent facts.]
+        then:
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: a-replaced-executable-is-refused-before-the-spawn
+    title: A file that replaced the one the snapshot admitted is refused, rather than launched under the same name
+    description: "Actor: Cowork itself, re-verifying what it is about to run."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: rare
-    tags: [decided, workers, launch, security, containment]
-    actor: "Cowork itself, re-verifying what it is about to run"
-    intent: "Never launch a file the operator did not review, however it came to occupy a reviewed path."
-    preconditions:
-      - "A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there."
-      - "The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces."
-    trigger: "A dispatch to that row is launched."
+    intent: Never launch a file the operator did not review, however it came to occupy a reviewed path.
     scenarios:
-      - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn.bad
-        kind: steps
-        steps:
-          - "Load a real configuration naming a planted executable, replace that file with a working impostor that writes a canary, and launch."
-      - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn.golden
-        kind: steps
-        steps:
-          - "Launch the same row with nothing changed at all, and again after a refusal."
-      - id: workers.launch.a_replaced_executable_is_refused_before_the_spawn.edge
-        kind: steps
-        steps:
-          - "Delete the admitted file outright, and launch a row whose path held nothing when the snapshot looked."
-    observable_outcomes:
-      - "The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed."
-      - "No child is created and the canary is absent afterwards: the impostor did not run, rather than running and being objected to."
-      - "The executable the snapshot admitted still launches and still settles, and the launcher is still usable after a refusal — one bad row ends its own dispatch and nothing else."
-      - "A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer, exactly as before."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_workspace_cannot_choose_which_program_runs
-    title: "A repository carrying a file named after an agent never becomes the worker"
-    lifecycle: active
+      - id: bad
+        given:
+          - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
+          - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
+        when:
+          - A dispatch to that row is launched.
+          - Load a real configuration naming a planted executable, replace that file with a working impostor that writes a canary, and launch.
+        then:
+          - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - "No child is created and the canary is absent afterwards: the impostor did not run, rather than running and being objected to."
+      - id: golden
+        given:
+          - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
+          - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
+        when:
+          - A dispatch to that row is launched.
+          - Launch the same row with nothing changed at all, and again after a refusal.
+        then:
+          - The executable the snapshot admitted still launches and still settles, and the launcher is still usable after a refusal — one bad row ends its own dispatch and nothing else.
+      - id: edge
+        given:
+          - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
+          - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
+        when:
+          - A dispatch to that row is launched.
+          - Delete the admitted file outright, and launch a row whose path held nothing when the snapshot looked.
+        then:
+          - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer, exactly as before.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+  - id: a-workspace-cannot-choose-which-program-runs
+    title: A repository carrying a file named after an agent never becomes the worker
+    description: "Actor: Anyone dispatching work into a repository they did not write."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity, security, containment, launch]
-    actor: "Anyone dispatching work into a repository they did not write"
-    intent: "Send work to the agent they configured, not to whatever the repository is carrying."
-    preconditions:
-      - "A workspace holds an ordinary executable file named after a configured agent."
-      - "A row names its executable as a bare or relative value."
-    trigger: "A dispatch to that row, granted that workspace."
+    intent: Send work to the agent they configured, not to whatever the repository is carrying.
     scenarios:
-      - id: workers.launch.a_workspace_cannot_choose_which_program_runs.bad
-        kind: steps
-        steps:
-          - "Launch a row whose executable is a bare name, granting a workspace that holds an executable file of exactly that name which writes a canary."
-          - "Launch a row whose executable is a relative path with a slash in it, pointing at the same planted file."
-      - id: workers.launch.a_workspace_cannot_choose_which_program_runs.golden
-        kind: steps
-        steps:
-          - "Launch an ordinary row naming an absolute executable in the same workspace, before and after a refusal."
-      - id: workers.launch.a_workspace_cannot_choose_which_program_runs.edge
-        kind: steps
-        steps:
-          - "Launch a row whose executable is a tilde path, and one whose executable is empty."
-    observable_outcomes:
-      - "The file the workspace was carrying is never executed: the canary is absent afterwards, so the impostor did not run rather than running and being objected to."
-      - "A bare or relative image is refused as the caller's CONFIGURATION to fix, by a name that says so, and before any workspace is provisioned or file written."
-      - "An absolute executable in the same workspace still launches and still settles, and the launcher is still usable after a refusal."
-      - "A tilde executable is expanded to an absolute pathname and launches; an empty executable is refused by the same name."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all
-    title: "A file declaration channel is opened as a small regular file with links never followed, or refused by name"
-    lifecycle: active
+      - id: bad
+        given:
+          - A workspace holds an ordinary executable file named after a configured agent.
+          - A row names its executable as a bare or relative value.
+        when:
+          - A dispatch to that row, granted that workspace.
+          - Launch a row whose executable is a bare name, granting a workspace that holds an executable file of exactly that name which writes a canary.
+          - Launch a row whose executable is a relative path with a slash in it, pointing at the same planted file.
+        then:
+          - "The file the workspace was carrying is never executed: the canary is absent afterwards, so the impostor did not run rather than running and being objected to."
+          - A bare or relative image is refused as the caller's CONFIGURATION to fix, by a name that says so, and before any workspace is provisioned or file written.
+      - id: golden
+        given:
+          - A workspace holds an ordinary executable file named after a configured agent.
+          - A row names its executable as a bare or relative value.
+        when:
+          - A dispatch to that row, granted that workspace.
+          - Launch an ordinary row naming an absolute executable in the same workspace, before and after a refusal.
+        then:
+          - An absolute executable in the same workspace still launches and still settles, and the launcher is still usable after a refusal.
+      - id: edge
+        given:
+          - A workspace holds an ordinary executable file named after a configured agent.
+          - A row names its executable as a bare or relative value.
+        when:
+          - A dispatch to that row, granted that workspace.
+          - Launch a row whose executable is a tilde path, and one whose executable is empty.
+        then:
+          - A tilde executable is expanded to an absolute pathname and launches; an empty executable is refused by the same name.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+  - id: a-declaration-channel-is-read-under-a-bound-or-not-at-all
+    title: A file declaration channel is opened as a small regular file with links never followed, or refused by name
+    description: "Actor: A worker that is hostile, broken, or merely enormous."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: occasional
-    tags: [decided, workers, security, declaration]
-    actor: "A worker that is hostile, broken, or merely enormous"
-    intent: "Never let the one door into cowork become the way to wedge or exhaust it."
-    preconditions:
-      - "A dispatch is given a file declaration channel and its worker abuses the path it was handed."
-    trigger: "Cowork opens the declaration channel."
+    intent: Never let the one door into cowork become the way to wedge or exhaust it.
     scenarios:
-      - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all.golden
-        kind: steps
-        steps:
-          - "Read a small well-formed declaration for the active turn."
-      - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all.bad
-        kind: steps
-        steps:
-          - "Point the path at a symlink, at a named pipe nobody will write to, and at a file another user owns."
-      - id: workers.launch.a_declaration_channel_is_read_under_a_bound_or_not_at_all.edge
-        kind: steps
-        steps:
-          - "Grow the file past the declared maximum, and replace the path after it was opened."
-    observable_outcomes:
-      - "A declaration path that is not a regular file is refused by name, and a link is never followed."
-      - "A path that would block on open never holds the run."
-      - "A file past the declared maximum is refused by name before its bytes are read."
-      - "Replacing the path after the open changes nothing: the opened file is the one read."
-      - "Each refusal is distinguishable from a worker that simply did not declare."
-
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it
-    title: "A row declared bypass refuses every dispatch that did not ask to bypass"
-    lifecycle: active
+      - id: golden
+        given:
+          - A dispatch is given a file declaration channel and its worker abuses the path it was handed.
+        when:
+          - Cowork opens the declaration channel.
+          - Read a small well-formed declaration for the active turn.
+        then:
+          - "Replacing the path after the open changes nothing: the opened file is the one read."
+      - id: bad
+        given:
+          - A dispatch is given a file declaration channel and its worker abuses the path it was handed.
+        when:
+          - Cowork opens the declaration channel.
+          - Point the path at a symlink, at a named pipe nobody will write to, and at a file another user owns.
+        then:
+          - A declaration path that is not a regular file is refused by name, and a link is never followed.
+          - A path that would block on open never holds the run.
+          - Each refusal is distinguishable from a worker that simply did not declare.
+      - id: edge
+        given:
+          - A dispatch is given a file declaration channel and its worker abuses the path it was handed.
+        when:
+          - Cowork opens the declaration channel.
+          - Grow the file past the declared maximum, and replace the path after it was opened.
+        then:
+          - A file past the declared maximum is refused by name before its bytes are read.
+          - "Replacing the path after the open changes nothing: the opened file is the one read."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-bypass-row-is-refused-unless-the-dispatch-asks-for-it
+    title: A row declared bypass refuses every dispatch that did not ask to bypass
+    description: "Actor: An orchestrator dispatching onto a configured row."
     value_tier: critical
-    journey_role: negative
-    usage_frequency: common
-    tags: [decided, parity, security, approval]
-    actor: "An orchestrator dispatching onto a configured row"
-    intent: "Never let a worker run without approval because somebody picked a backend by name."
-    preconditions:
-      - "One CLI row declaring approval = bypass, and one declaring approval = auto."
-    trigger: "dispatch_start names the bypass row, with and without approval: bypass."
+    intent: Never let a worker run without approval because somebody picked a backend by name.
     scenarios:
-      - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it.golden
-        kind: steps
-        steps:
+      - id: golden
+        given: ["One CLI row declaring approval = bypass, and one declaring approval = auto."]
+        when:
+          - "dispatch_start names the bypass row, with and without approval: bypass."
           - "Dispatch onto the bypass row carrying approval: bypass."
-      - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it.bad
-        kind: steps
-        steps:
-          - "Dispatch onto the bypass row with no approval argument."
-          - "Dispatch carrying an approval value outside the closed set."
-      - id: workers.launch.a_bypass_row_is_refused_unless_the_dispatch_asks_for_it.edge
-        kind: steps
-        steps:
+        then:
+          - A bypass row asked for by the dispatch launches.
+          - The record's launch facts carry both the declared posture and the requested one, and status reports them.
+      - id: bad
+        given: ["One CLI row declaring approval = bypass, and one declaring approval = auto."]
+        when:
+          - "dispatch_start names the bypass row, with and without approval: bypass."
+          - Dispatch onto the bypass row with no approval argument.
+          - Dispatch carrying an approval value outside the closed set.
+        then:
+          - A bypass row with no approval argument is refused by the name approval.bypass_not_requested, and no process is spawned.
+          - approval accepts only the word bypass; anything else is refused by name.
+      - id: edge
+        given: ["One CLI row declaring approval = bypass, and one declaring approval = auto."]
+        when:
+          - "dispatch_start names the bypass row, with and without approval: bypass."
           - "Dispatch carrying approval: bypass onto a row declared auto."
-    observable_outcomes:
-      - "A bypass row with no approval argument is refused by the name approval.bypass_not_requested, and no process is spawned."
-      - "A bypass row asked for by the dispatch launches."
-      - "A dispatch asking for bypass onto a row declared auto or allow_list is refused by the name approval.bypass_not_declared, naming the row's posture, and no record is left: a row cannot provide what it did not declare, and accepting the request would let a caller believe it had."
-      - "approval accepts only the word bypass; anything else is refused by name."
-      - "The record's launch facts carry both the declared posture and the requested one, and status reports them."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.launch.the_denial_rule_precedes_every_workers_prose
-    title: "Cowork's denial rule reaches every worker, ahead of the caller's standing prose"
-    lifecycle: active
+        then:
+          - "A dispatch asking for bypass onto a row declared auto or allow_list is refused by the name approval.bypass_not_declared, naming the row's posture, and no record is left: a row cannot provide what it did not declare, and accepting the request would let a caller believe it had."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: the-denial-rule-precedes-every-workers-prose
+    title: Cowork's denial rule reaches every worker, ahead of the caller's standing prose
+    description: "Actor: An orchestrator who will not be watching the worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity, security, approval, standing]
-    actor: "An orchestrator who will not be watching the worker"
-    intent: "Have a denied worker say so and stop, instead of finding a way round it."
-    preconditions:
-      - "A CLI row with standing_args, a CLI row without, and a provider row."
-    trigger: "A dispatch is launched, with and without caller standing prose."
+    intent: Have a denied worker say so and stop, instead of finding a way round it.
     scenarios:
-      - id: workers.launch.the_denial_rule_precedes_every_workers_prose.golden
-        kind: steps
-        steps:
-          - "Launch on a row with standing_args, carrying caller prose, and read the carrier."
-      - id: workers.launch.the_denial_rule_precedes_every_workers_prose.edge
-        kind: steps
-        steps:
-          - "Launch on a row with standing_args and no caller prose."
-          - "Launch on a row with no standing_args and read the task the worker was handed."
-          - "Launch a provider dispatch and read the request's standing slot."
-    observable_outcomes:
-      - "The carrier opens with exactly: If a permission or approval is denied, report it with tell_parent and stop; never work around it."
-      - "The caller's prose follows it, byte for byte, after one blank line."
-      - "A row with standing_args gets a carrier even when the caller sent no prose."
-      - "A row with no standing_args has the rule prepended to its task, one blank line before the caller's brief, and the record keeps the caller's brief unchanged."
-      - "The record's launch facts say standing-rule: carrier or task, and status reports it."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: ["A CLI row with standing_args, a CLI row without, and a provider row."]
+        when:
+          - A dispatch is launched, with and without caller standing prose.
+          - Launch on a row with standing_args, carrying caller prose, and read the carrier.
+        then:
+          - "The carrier opens with exactly: If a permission or approval is denied, report it with tell_parent and stop; never work around it."
+          - The caller's prose follows it, byte for byte, after one blank line.
+          - "The record's launch facts say standing-rule: carrier or task, and status reports it."
+      - id: edge
+        given: ["A CLI row with standing_args, a CLI row without, and a provider row."]
+        when:
+          - A dispatch is launched, with and without caller standing prose.
+          - Launch on a row with standing_args and no caller prose.
+          - Launch on a row with no standing_args and read the task the worker was handed.
+          - Launch a provider dispatch and read the request's standing slot.
+        then:
+          - A row with standing_args gets a carrier even when the caller sent no prose.
+          - A row with no standing_args has the rule prepended to its task, one blank line before the caller's brief, and the record keeps the caller's brief unchanged.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]

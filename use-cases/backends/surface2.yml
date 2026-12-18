@@ -1,0 +1,41 @@
+prefix: backends.surface2
+use_cases:
+  - id: capability-warnings
+    title: Discovery shares admission capability validation
+    description: |-
+      Discovery shares admission capability validation. Discovery shares admission capability validation
+
+      Actor: A cowork caller.
+    value_tier: critical
+    intent: Discovery shares admission capability validation
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Isolation and valid retained and resume drivers have no unsupported warning
+        then:
+          - Journal and ACP drivers report supported through the admission predicate; MCP reports unsupported by name
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Unsupported driver warnings equal admission refusal
+        then:
+          - Journal and ACP drivers report supported through the admission predicate; MCP reports unsupported by name
+          - Discovery shares admission capability validation
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Incomplete resume-per-turn declarations warn by admission predicate
+        then: [Discovery shares admission capability validation]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Repeated discovery remains deterministic]
+        then:
+          - Journal and ACP drivers report supported through the admission predicate; MCP reports unsupported by name
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

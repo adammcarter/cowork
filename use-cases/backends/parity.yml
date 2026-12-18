@@ -1,0 +1,308 @@
+# Feature (old id backends.parity): parity
+# Legacy configuration and route parity
+#
+# Feature (old id backends.parity): One bounded answer from a configured model
+# A dispatch to a `provider/model` backend sends one chat request and records what came
+# back. The ending is judged in a fixed order that stops at the first thing
+# disqualifying the response, cowork never states more than it observed, and an ending
+# cowork claimed is never overwritten by bytes that landed after it.
+prefix: backends.parity
+use_cases:
+  - id: discovery-evidence
+    title: Discovery reports executable and handover evidence
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Discovery reports executable and handover evidence
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Availability, declared server names and admission-derived warnings are returned
+        then: [Discovery reports executable and handover evidence]
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Missing executable is configured but unavailable
+        then: [Discovery reports executable and handover evidence]
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - mcpFile supports servers under the launch predicate
+        then: [Discovery reports executable and handover evidence]
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when: ["The session loads, discovers or dispatches", Repeated discovery stays bounded]
+        then: [Discovery reports executable and handover evidence]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: a-response-is-judged-in-one-fixed-order
+    title: A response is judged in one order that stops at the first disqualifier, and a completion-shaped body inside an error status is never decoded
+    description: "Actor: A caller whose provider is having a bad day."
+    value_tier: critical
+    intent: Never be told a dispatch succeeded on evidence cowork did not have.
+    scenarios:
+      - id: golden
+        given: [An endpoint dispatch has been admitted and its one request has been sent.]
+        when:
+          - A response arrives.
+          - "An exact 200 carrying one plain assistant message and `finish_reason: stop` succeeds."
+        then:
+          - Exactly 200 is the gate. 200 is the only status this dialect declares for a completion, and a completion-shaped 202 means accepted for processing — which this build stores no continuation handle to come back to.
+          - "`finish_reason: stop` succeeds and anything else fails, quoted verbatim — the hedge lives in the evidence the ending carries, never in the state."
+      - id: bad
+        given: [An endpoint dispatch has been admitted and its one request has been sent.]
+        when:
+          - A response arrives.
+          - "A perfectly valid completion carrying `finish_reason: stop` under 401, 429, 500 and 502 fails, and the finish reason it carried appears nowhere in the record."
+          - "A truncated generation inside a 200 — `finish_reason: length` — fails, and the half answer is kept."
+        then:
+          - The status cowork actually saw is retained on the record, so a provider refusal, a gateway and a rate limit are told apart by a reader who was not there.
+          - "The order stops at the first disqualifier: a body under a non-200 status is never decoded, so no finish reason, dialect word or usage count from it can reach the verdict."
+          - "`finish_reason: stop` succeeds and anything else fails, quoted verbatim — the hedge lives in the evidence the ending carries, never in the state."
+      - id: edge
+        given: [An endpoint dispatch has been admitted and its one request has been sent.]
+        when:
+          - A response arrives.
+          - "The same completion-shaped body under 201, 202, 206 and 207 fails: the rejection is `not 200`, never `outside 2xx`."
+          - A redirect is refused where it stands and named as a redirect rather than as some declined status.
+          - A finish reason cowork has no rule for is failed and quoted exactly, so `content_filter` and `length` stay different facts.
+          - An unreadable body under an error status is still rejected on the STATUS — the record never complains about the body's shape, because the body was never opened.
+        then:
+          - Exactly 200 is the gate. 200 is the only status this dialect declares for a completion, and a completion-shaped 202 means accepted for processing — which this build stores no continuation handle to come back to.
+          - "The order stops at the first disqualifier: a body under a non-200 status is never decoded, so no finish reason, dialect word or usage count from it can reach the verdict."
+          - "`finish_reason: stop` succeeds and anything else fails, quoted verbatim — the hedge lives in the evidence the ending carries, never in the state."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-tool-call-is-a-continuation-and-never-an-answer
+    title: A message carrying a tool request fails on its SHAPE, even when it labels itself finish_reason stop
+    description: "Actor: A caller whose provider decided the question needed a tool."
+    value_tier: critical
+    intent: Be told the model asked for something cowork cannot give it, rather than being handed a continuation as an answer.
+    scenarios:
+      - id: golden
+        given: [An endpoint dispatch has been admitted and answered with HTTP 200.]
+        when:
+          - The single choice carries a tool request.
+          - The same plain assistant text with no continuation beside it still succeeds, so the rule is about the shape rather than about refusing everything.
+        then:
+          - Present and not null is the test. A provider writing `null` for a plain answer is saying there are none, and refusing that would be cowork reading absence as a continuation.
+      - id: bad
+        given: [An endpoint dispatch has been admitted and answered with HTTP 200.]
+        when:
+          - The single choice carries a tool request.
+          - "One assistant choice carrying `tool_calls`, null content and `finish_reason: stop` fails."
+          - The legacy `function_call` spelling fails the same way under the same label.
+          - "Real assistant text AND `tool_calls` under `finish_reason: stop` fails: text beside a continuation does not launder it."
+        then:
+          - The ending names the MESSAGE SHAPE as the disqualifier, so a caller is not sent to look at a field that said `stop`.
+          - "The finish reason is not what disqualifies it: a tool request labelled `stop` fails exactly as one labelled `tool_calls` does."
+          - Nothing acts on the tool request. This build has no tool authority to lend, so the call is failed rather than half-executed.
+      - id: edge
+        given: [An endpoint dispatch has been admitted and answered with HTTP 200.]
+        when:
+          - The single choice carries a tool request.
+          - "`\"tool_calls\": null` is JSON's own word for absence and is not read as a continuation; that answer still succeeds."
+          - An empty `tool_calls` array is a continuation nobody named and still fails, because the member is present.
+        then:
+          - Present and not null is the test. A provider writing `null` for a plain answer is saying there are none, and refusing that would be cowork reading absence as a continuation.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: usage-is-reported-only-when-the-transport-said-so
+    title: Usage is reported only when a validated transport reported an accepted count, and nothing is ever scavenged from a body cowork refused
+    description: "Actor: An orchestrating agent choosing between backend routes."
+    value_tier: core
+    intent: Read exactly the usage the transport reported, or an explicit reason none was.
+    scenarios:
+      - id: golden
+        given: [An endpoint dispatch has been admitted.]
+        when:
+          - The dispatch settles and its record is read.
+          - A validated completion carrying all three counts reports them with the source `endpoint.usage_object`.
+          - Prompt-only, prompt-and-completion-without-a-total, and total-only each report exactly the members that were read.
+        then:
+          - "`reported` means at least one accepted count was read. It never means zero and never means an estimate; a member that was not read is said out loud by its line being absent."
+          - Only `prompt_tokens`, `completion_tokens` and `total_tokens` are read. Picking between two members that could disagree would be cowork choosing which number to believe.
+      - id: bad
+        given: [An endpoint dispatch has been admitted.]
+        when:
+          - The dispatch settles and its record is read.
+          - A refused response — a non-200 carrying a usage object — reports `not_reported` with `endpoint.response_not_judged`, and no count from it appears anywhere.
+          - A cut response reports `not_reported` with `endpoint.response_not_judged`.
+        then:
+          - "The source word is closed and each word is a different fact: `usage_absent` is not the word for an unrecognised spelling, and `usage_unrecognized` is not the word for a body cowork refused to judge."
+          - Usage is read once, at the validation site, from a body that already passed the dialect gate — so a refused body's usage-shaped bytes are never scavenged.
+      - id: edge
+        given: [An endpoint dispatch has been admitted.]
+        when:
+          - The dispatch settles and its record is read.
+          - A valid completion with no `usage` member says `not_reported` with `endpoint.usage_absent`.
+          - A `usage` member that is not an object, or one carrying only aliases from another dialect, says `not_reported` with `endpoint.usage_unrecognized`.
+          - Negative, fractional, string and boolean counts are simply not read; the members beside them are unaffected.
+          - A `length` completion remains failed while its validated usage survives — the verdict and the counts are independent facts.
+        then:
+          - Only `prompt_tokens`, `completion_tokens` and `total_tokens` are read. Picking between two members that could disagree would be cowork choosing which number to believe.
+          - "The source word is closed and each word is a different fact: `usage_absent` is not the word for an unrecognised spelling, and `usage_unrecognized` is not the word for a body cowork refused to judge."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: whatever-arrived-survives-a-transport-fault
+    title: A transport fault keeps what did arrive, and "no response" is claimed only when nothing did
+    description: "Actor: A caller on a flaky link to a hosted provider."
+    value_tier: critical
+    intent: See what the provider was in the middle of saying, rather than being told nothing happened.
+    scenarios:
+      - id: golden
+        given: [An endpoint dispatch has been admitted and its request has been sent.]
+        when:
+          - The transfer does not settle.
+          - A loopback endpoint that answers a whole 200 completion still settles succeeded through the same real transport.
+        then:
+          - "\"No response\" is a claim of its own and is made only for the connection nobody answered; no status is reported for it."
+      - id: bad
+        given: [An endpoint dispatch has been admitted and its request has been sent.]
+        when:
+          - The transfer does not settle.
+          - A loopback endpoint that sends a 200 status line and part of a completion body, then drops the connection, fails with the transport fault named rather than summarised.
+          - A transport that reports nothing arrived fails claiming `no_response`, with no status reported for it.
+        then:
+          - The transport fault is named as itself — the numbered code the transport reported — beside the status, rather than being flattened into one word for every failure.
+          - "\"No response\" is a claim of its own and is made only for the connection nobody answered; no status is reported for it."
+      - id: edge
+        given: [An endpoint dispatch has been admitted and its request has been sent.]
+        when:
+          - The transfer does not settle.
+          - After a partial response the status line and the bytes that arrived are both retained, and the incomplete body is never decoded as a completion.
+        then:
+          - A fault does not establish that no response was observed. Cowork may hold a status line and part of a body, and collapsing the two would make the record say no response existed when it had read one.
+          - "What arrived is kept as the transcript and marked as cut short: cowork refused nothing here, it simply never saw the end."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-late-response-is-retained-beneath-its-cancellation
+    title: A cancellation claims only that cowork stopped waiting, and the response that lands afterwards is retained beneath the ending that already stood
+    description: "Actor: An orchestrating agent that changed its mind mid-generation."
+    value_tier: critical
+    intent: Stop waiting without being told something about the provider that nobody established.
+    scenarios:
+      - id: golden
+        given:
+          - An endpoint dispatch has been admitted and its request has been sent.
+          - The provider is still generating.
+        when:
+          - The caller cancels, and the provider's answer lands afterwards.
+          - An uncancelled dispatch against the same held-back endpoint still succeeds and carries no remote-outcome claim.
+        then:
+          - "The ending carries `endpoint.remote_outcome=unknown`, because that is the whole of what a local cancellation establishes: an HTTP request that may already have left the machine cannot be retracted by cancelling its client-side handle."
+      - id: bad
+        given:
+          - An endpoint dispatch has been admitted and its request has been sent.
+          - The provider is still generating.
+        when:
+          - The caller cancels, and the provider's answer lands afterwards.
+          - "A valid `finish_reason: stop` completion landing after the cancellation cannot promote itself over the ending already claimed."
+        then:
+          - Claiming the ending and closing the evidence path are TWO things. The ending is durable first; the receive is left to reach its own end, and what it produces is written beneath the ending rather than over it.
+          - The dispatch ends `cancelled` and stays cancelled. A completion arriving afterwards is evidence, never a verdict.
+      - id: edge
+        given:
+          - An endpoint dispatch has been admitted and its request has been sent.
+          - The provider is still generating.
+        when:
+          - The caller cancels, and the provider's answer lands afterwards.
+          - The late response's bytes are in the transcript, so the generation sealed only once the receive had settled.
+          - The record says cowork stopped waiting and that the provider's outcome is unknown; it never implies the generation was stopped, billed or logged differently.
+        then:
+          - Claiming the ending and closing the evidence path are TWO things. The ending is durable first; the receive is left to reach its own end, and what it produces is written beneath the ending rather than over it.
+          - "The ending carries `endpoint.remote_outcome=unknown`, because that is the whole of what a local cancellation establishes: an HTTP request that may already have left the machine cannot be retracted by cancelling its client-side handle."
+          - A late response that was retained says so in the record, so a reader can tell a transcript that arrived after the ending from one that arrived before it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: provider-dispatch
+    title: Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Configured chat_path receives POST model/task/standing; shared admission retains exact task and launch facts and exposes resolved attachment
+        then:
+          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - HTTP, malformed, oversized, credential and cancellation failures settle safely
+        then:
+          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Both dialects and redacted echoed credentials; no process launch; proof timeout cannot cancel task and HTTP task timeout has no practical execution ceiling
+        then:
+          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Concurrent requests keep bounded response bytes and independent records; explicit cancellation still ends work
+        then:
+          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: route-resolution
+    title: One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Whole CLI names win; same-name bare CLI and provider/model coexist; row/model and row/provider/model resolve
+        then:
+          - Reflection checks all stored launch and invocation fields through routing, session stamping, workspace placement, follow-up inheritance, launch/session preparation and per-turn replacement. Only named changes may differ.
+          - One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Model-aware CLI/provider name ambiguity refused at load; missing provider choice, malformed route, unknown or masked route refused
+        then:
+          - One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Model suffix retains slashes and Unicode; fronted model keeps provider prefix
+        then:
+          - Reflection checks all stored launch and invocation fields through routing, session stamping, workspace placement, follow-up inheritance, launch/session preparation and per-turn replacement. Only named changes may differ.
+          - One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when: ["The session loads, discovers or dispatches", Repeated resolution is pure]
+        then:
+          - Reflection checks all stored launch and invocation fields through routing, session stamping, workspace placement, follow-up inheritance, launch/session preparation and per-turn replacement. Only named changes may differ.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

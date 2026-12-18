@@ -1,0 +1,70 @@
+prefix: binary.daemon
+use_cases:
+  - id: foreground-composition
+    title: Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+    description: |-
+      foreground composition. Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Departure stopped and alreadyServed map to success; the real journey also runs foreground serve.
+        then:
+          - Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Storage refusal message and 74 survive translation; invalid real configuration exits 78.
+        then:
+          - Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Automatic startup detaches; explicit foreground serving retains its session.
+        then:
+          - Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: safe-status-and-stop
+    title: Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+    description: |-
+      safe status and stop. Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Status reports the configured peer; stop signals that same peer and joins exit.
+        then:
+          - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - No socket means not running and no signals; a PID note alone grants no authority.
+        then:
+          - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - A foreground zombie is treated as exited; process start time prevents signalling a reused pid.
+        then:
+          - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

@@ -1,0 +1,38 @@
+# Feature (old id tools.showed): showed
+# Showed acknowledges only a count explicitly observed by the renderer
+prefix: tools.showed
+use_cases:
+  - id: showed-acknowledges-observed-count
+    title: Showed acknowledges only a count explicitly observed by the renderer
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Showed acknowledges only a count explicitly observed by the renderer
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - A separate protocol sends the showed ask after rendering
+        then: [Showed acknowledges only a count explicitly observed by the renderer]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - No public seventeenth tool or automatic read acknowledgement
+        then: [Showed acknowledges only a count explicitly observed by the renderer]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Showed acknowledges only a count explicitly observed by the renderer]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Showed acknowledges only a count explicitly observed by the renderer]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

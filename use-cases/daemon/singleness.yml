@@ -1,276 +1,197 @@
-schema_version: 1
-feature:
-  id: daemon.singleness
-  name: "One cowork per configuration file"
-  summary: >-
-    A socket file is not a lock: an abandoned one from a daemon that crashed looks exactly like a live one, and two shims starting at the same moment both find nothing there. So a lock beside the configuration is taken first, before anything expensive and before the socket exists, and losing that race is success rather than failure. One lock per configuration file means a session pointing somewhere else gets a daemon of its own for free.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id daemon.singleness): One cowork per configuration file
+# A socket file is not a lock: an abandoned one from a daemon that crashed looks exactly
+# like a live one, and two shims starting at the same moment both find nothing there. So
+# a lock beside the configuration is taken first, before anything expensive and before
+# the socket exists, and losing that race is success rather than failure. One lock per
+# configuration file means a session pointing somewhere else gets a daemon of its own
+# for free.
+prefix: daemon.singleness
 use_cases:
-  - id: daemon.singleness.the_lock_is_taken_before_anything_else
-    title: "The lock is taken before the socket exists, before any worker is adopted and before the pid is written"
-    lifecycle: active
+  - id: the-lock-is-taken-before-anything-else
+    title: The lock is taken before the socket exists, before any worker is adopted and before the pid is written
+    description: "Actor: Cowork, starting as the daemon for one configuration file."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, daemon, singleness, order]
-    actor: "Cowork, starting as the daemon for one configuration file"
-    intent: "Be the only cowork serving this configuration, and find that out before doing anything a second one would undo."
-    preconditions:
-      - "A configuration path, a lock, a detacher, an acceptor and a record store."
-    trigger: "The daemon is started."
+    intent: Be the only cowork serving this configuration, and find that out before doing anything a second one would undo.
     scenarios:
-      - id: daemon.singleness.the_lock_is_taken_before_anything_else.golden
-        kind: steps
-        steps:
-          - "Start a daemon with every seam journalled and read the order it touched them in."
-      - id: daemon.singleness.the_lock_is_taken_before_anything_else.edge
-        kind: steps
-        steps:
-          - "The lock is refused: nothing else is ever touched."
-    observable_outcomes:
-      - "The lock is taken first: before the acceptor is asked for arrivals, before any inherited worker is adopted, before the serving pid is written and before the configuration is read."
-      - "The lock path is beside the configuration file it belongs to."
-      - "A refused lock leaves every other seam untouched."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.singleness.losing_the_race_is_success
+      - id: golden
+        given: ["A configuration path, a lock, a detacher, an acceptor and a record store."]
+        when:
+          - The daemon is started.
+          - Start a daemon with every seam journalled and read the order it touched them in.
+        then:
+          - "The lock is taken first: before the acceptor is asked for arrivals, before any inherited worker is adopted, before the serving pid is written and before the configuration is read."
+          - The lock path is beside the configuration file it belongs to.
+      - id: edge
+        given: ["A configuration path, a lock, a detacher, an acceptor and a record store."]
+        when: [The daemon is started., "The lock is refused: nothing else is ever touched."]
+        then: [A refused lock leaves every other seam untouched.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: losing-the-race-is-success
     title: "Losing the race for the lock is success, not failure: somebody else is already serving"
-    lifecycle: active
+    description: "Actor: Cowork, starting as the daemon for one configuration file."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, daemon, singleness]
-    actor: "Cowork, starting as the daemon for one configuration file"
-    intent: "Be the only cowork serving this configuration, and find that out before doing anything a second one would undo."
-    preconditions:
-      - "A lock another cowork already holds."
-    trigger: "Two coworks start against one configuration at the same moment."
+    intent: Be the only cowork serving this configuration, and find that out before doing anything a second one would undo.
     scenarios:
-      - id: daemon.singleness.losing_the_race_is_success.golden
-        kind: steps
-        steps:
-          - "Start a daemon whose lock is already held."
-      - id: daemon.singleness.losing_the_race_is_success.stress
-        kind: steps
-        steps:
-          - "Twenty daemons start against one real lock file at once."
-    observable_outcomes:
-      - "The daemon departs as already served, which is not a refusal and carries no message to print."
-      - "Nothing is detached, no pid is written and no session is ever accepted."
-      - "Of twenty racing starts against one real lock exactly one holds it."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.singleness.a_dead_daemons_lock_is_taken_over
-    title: "A lock left behind by a daemon that died is taken over, not respected"
-    lifecycle: active
+      - id: golden
+        given: [A lock another cowork already holds.]
+        when:
+          - Two coworks start against one configuration at the same moment.
+          - Start a daemon whose lock is already held.
+        then:
+          - The daemon departs as already served, which is not a refusal and carries no message to print.
+          - Nothing is detached, no pid is written and no session is ever accepted.
+      - id: stress
+        given: [A lock another cowork already holds.]
+        when:
+          - Two coworks start against one configuration at the same moment.
+          - Twenty daemons start against one real lock file at once.
+        then: [Of twenty racing starts against one real lock exactly one holds it.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+  - id: a-dead-daemons-lock-is-taken-over
+    title: A lock left behind by a daemon that died is taken over, not respected
+    description: "Actor: Cowork, starting as the daemon for one configuration file."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: rare
-    tags: [decided, daemon, singleness, contract]
-    actor: "Cowork, starting as the daemon for one configuration file"
-    intent: "Be the only cowork serving this configuration, and find that out before doing anything a second one would undo."
-    preconditions:
-      - "A lock file left on disk by a cowork that is no longer running."
-    trigger: "A daemon starts after one died without cleaning up."
+    intent: Be the only cowork serving this configuration, and find that out before doing anything a second one would undo.
     scenarios:
-      - id: daemon.singleness.a_dead_daemons_lock_is_taken_over.golden
-        kind: steps
-        steps:
-          - "Take the lock, let the holder die, take it again — on the real lock and on the fake alike."
-      - id: daemon.singleness.a_dead_daemons_lock_is_taken_over.bad
-        kind: steps
-        steps:
-          - "A lock a live holder still has is refused, on both adopters."
-    observable_outcomes:
-      - "A lock whose holder is gone is granted to the next daemon; the litter it left never locks a user out of their own machine."
-      - "A lock a live holder still has is refused as already served."
-      - "Releasing a lock hands it to the next taker."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.singleness.two_configurations_get_two_daemons
-    title: "Two different configuration files get two daemons, each with its own lock"
-    lifecycle: active
+      - id: golden
+        given: [A lock file left on disk by a cowork that is no longer running.]
+        when:
+          - A daemon starts after one died without cleaning up.
+          - Take the lock, let the holder die, take it again — on the real lock and on the fake alike.
+        then:
+          - A lock whose holder is gone is granted to the next daemon; the litter it left never locks a user out of their own machine.
+          - Releasing a lock hands it to the next taker.
+      - id: bad
+        given: [A lock file left on disk by a cowork that is no longer running.]
+        when:
+          - A daemon starts after one died without cleaning up.
+          - A lock a live holder still has is refused, on both adopters.
+        then: [A lock a live holder still has is refused as already served.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: two-configurations-get-two-daemons
+    title: Two different configuration files get two daemons, each with its own lock
+    description: "Actor: Cowork, starting as the daemon for one configuration file."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, daemon, singleness, contract]
-    actor: "Cowork, starting as the daemon for one configuration file"
-    intent: "Keep a test's daemon off the owner's socket without anybody remembering to arrange it."
-    preconditions:
-      - "Two configuration paths."
-    trigger: "A daemon starts against each."
+    intent: Keep a test's daemon off the owner's socket without anybody remembering to arrange it.
     scenarios:
-      - id: daemon.singleness.two_configurations_get_two_daemons.golden
-        kind: steps
-        steps:
-          - "Take the lock for two configuration paths at once, on the real lock and on the fake."
-      - id: daemon.singleness.two_configurations_get_two_daemons.edge
-        kind: steps
-        steps:
-          - "Two configuration files in one directory; a configuration path holding spaces and unicode."
-    observable_outcomes:
-      - "Both locks are granted: one configuration file is one daemon, and a second file is a second daemon."
-      - "The same configuration path always names the same lock, and two different paths never name the same one."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.singleness.a_records_root_has_one_serving_daemon
-    title: "Separate configurations cannot serve the same records root"
-    lifecycle: active
+      - id: golden
+        given: [Two configuration paths.]
+        when:
+          - A daemon starts against each.
+          - Take the lock for two configuration paths at once, on the real lock and on the fake.
+        then:
+          - "Both locks are granted: one configuration file is one daemon, and a second file is a second daemon."
+      - id: edge
+        given: [Two configuration paths.]
+        when:
+          - A daemon starts against each.
+          - Two configuration files in one directory; a configuration path holding spaces and unicode.
+        then:
+          - The same configuration path always names the same lock, and two different paths never name the same one.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-records-root-has-one-serving-daemon
+    title: Separate configurations cannot serve the same records root
+    description: "Actor: Cowork daemon and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork daemon and its successor"
-    intent: "Separate configurations cannot serve the same records root"
-    preconditions:
-      - "Isolated daemon seams and record store."
-    trigger: "Launch, depart, or take over the daemon."
+    intent: Separate configurations cannot serve the same records root
     scenarios:
-      - id: daemon.singleness.a_records_root_has_one_serving_daemon.golden
-        kind: steps
-        steps:
-          - "Start two Daemon instances with different configurations and one real records root."
-      - id: daemon.singleness.a_records_root_has_one_serving_daemon.bad
-        kind: steps
-        steps:
-          - "The second returns alreadyServed before detach, adoption or admission."
-      - id: daemon.singleness.a_records_root_has_one_serving_daemon.edge
-        kind: steps
-        steps:
-          - "After the first releases, retry succeeds; independent records roots may serve independently."
-    observable_outcomes:
-      - "The records root is locked as well as the configuration before any adoption."
-      - "Losing either lock releases the other and returns alreadyServed by name."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.singleness.a_listener_failure_releases_the_daemon
-    title: "An unusable socket address is a reported startup failure"
-    lifecycle: active
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Start two Daemon instances with different configurations and one real records root.
+        then: [The records root is locked as well as the configuration before any adoption.]
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - The second returns alreadyServed before detach, adoption or admission.
+        then: [Losing either lock releases the other and returns alreadyServed by name.]
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - After the first releases, retry succeeds; independent records roots may serve independently.
+        then: [Losing either lock releases the other and returns alreadyServed by name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-listener-failure-releases-the-daemon
+    title: An unusable socket address is a reported startup failure
+    description: "Actor: Cowork daemon and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork daemon and its successor"
-    intent: "An unusable socket address is a reported startup failure"
-    preconditions:
-      - "Isolated daemon seams and record store."
-    trigger: "Launch, depart, or take over the daemon."
+    intent: An unusable socket address is a reported startup failure
     scenarios:
-      - id: daemon.singleness.a_listener_failure_releases_the_daemon.golden
-        kind: steps
-        steps:
-          - "Occupy the socket pathname with a directory and start a Daemon using UnixListener."
-      - id: daemon.singleness.a_listener_failure_releases_the_daemon.bad
-        kind: steps
-        steps:
-          - "Read a refused departure naming the address, with failure status, within seconds."
-      - id: daemon.singleness.a_listener_failure_releases_the_daemon.edge
-        kind: steps
-        steps:
-          - "Remove the obstruction and start a second Daemon at the same configuration; both locks must be available."
-    observable_outcomes:
-      - "A fatal accept error after startup publishes a refusal and releases both serving locks."
-      - "An acceptor exposes its startup refusal through its protocol."
-      - "Listener startup failure departs and releases every lock without a stop signal."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: daemon.singleness.unsafe_locks_are_refused_by_name
-    title: "Unsafe locks are refused by name"
-    lifecycle: active
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Occupy the socket pathname with a directory and start a Daemon using UnixListener.
+        then:
+          - A fatal accept error after startup publishes a refusal and releases both serving locks.
+          - Listener startup failure departs and releases every lock without a stop signal.
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Read a refused departure naming the address, with failure status, within seconds.
+        then:
+          - A fatal accept error after startup publishes a refusal and releases both serving locks.
+          - An acceptor exposes its startup refusal through its protocol.
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Remove the obstruction and start a second Daemon at the same configuration; both locks must be available.
+        then: [Listener startup failure departs and releases every lock without a stop signal.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: unsafe-locks-are-refused-by-name
+    title: Unsafe locks are refused by name
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "Unsafe locks are refused by name"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: Unsafe locks are refused by name
     scenarios:
-      - id: daemon.singleness.unsafe_locks_are_refused_by_name.golden
-        kind: steps
-        steps:
-          - "A regular lock in an owned 0700 parent is held exclusively; EWOULDBLOCK alone means another server won."
-      - id: daemon.singleness.unsafe_locks_are_refused_by_name.bad
-        kind: steps
-        steps:
-          - "FIFO, symlink, foreign or non-private parents refuse by path and rule. Every other flock errno refuses by errno and path."
-      - id: daemon.singleness.unsafe_locks_are_refused_by_name.edge
-        kind: steps
-        steps:
-          - "Both serving and per-dispatch locks obey the same file checks; new parent directories are private."
-      - id: daemon.singleness.unsafe_locks_are_refused_by_name.stress
-        kind: steps
-        steps:
-          - "Racing legitimate holders preserve exactly one owner."
-    observable_outcomes:
-      - "Unsafe locks never masquerade as already served and cannot block an open."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A regular lock in an owned 0700 parent is held exclusively; EWOULDBLOCK alone means another server won.
+        then: [Unsafe locks never masquerade as already served and cannot block an open.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - FIFO, symlink, foreign or non-private parents refuse by path and rule. Every other flock errno refuses by errno and path.
+        then: [Unsafe locks never masquerade as already served and cannot block an open.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Both serving and per-dispatch locks obey the same file checks; new parent directories are private.
+        then: [Unsafe locks never masquerade as already served and cannot block an open.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Racing legitimate holders preserve exactly one owner.
+        then: [Unsafe locks never masquerade as already served and cannot block an open.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

@@ -1,100 +1,84 @@
-schema_version: 1
-feature:
-  id: workers.containment
-  name: "Nothing of it is still running"
-  summary: >-
-    After a CLI worker ends, cowork looks for processes it started that outlived it. The answer is a settlement fact of its own: earned from a search that actually ran, or admitted as unchecked.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id workers.containment): Nothing of it is still running
+# After a CLI worker ends, cowork looks for processes it started that outlived it. The
+# answer is a settlement fact of its own: earned from a search that actually ran, or
+# admitted as unchecked.
+prefix: workers.containment
 use_cases:
-  - id: workers.containment.every_cli_ending_is_surveyed_and_clean_is_earned
-    title: "Every CLI ending — exit, cancel, timeout or stop — is followed by a survivor survey, and clean is earned from it rather than assumed"
-    lifecycle: active
+  - id: every-cli-ending-is-surveyed-and-clean-is-earned
+    title: Every CLI ending — exit, cancel, timeout or stop — is followed by a survivor survey, and clean is earned from it rather than assumed
+    description: "Actor: A caller who wants \"it finished\" to also mean \"nothing of it is still running\"."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, containment, truthfulness, parity]
-    actor: "A caller who wants \"it finished\" to also mean \"nothing of it is still running\""
-    intent: "Read a settled dispatch and know whether anything it started is still alive, on the strength of a search that actually ran."
-    preconditions:
-      - "A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by a stop."
-    trigger: "The run concludes, after the process group has been signalled and before settlement is written."
+    intent: Read a settled dispatch and know whether anything it started is still alive, on the strength of a search that actually ran.
     scenarios:
-      - id: workers.containment.every_cli_ending_is_surveyed_and_clean_is_earned.golden
-        kind: steps
-        steps:
-          - "A survey over a world holding no process of this dispatch's returns clean."
-          - "A helper that left the group but still carries the dispatch mark is found, identity-checked, killed, and the rescan earns clean."
-      - id: workers.containment.every_cli_ending_is_surveyed_and_clean_is_earned.bad
-        kind: steps
-        steps:
-          - "A survivor the kill cannot remove outlives the bounded rescans and settles survivors(1), never clean."
-          - "A scan the kernel refuses settles fault — a search that could not look must not report that looking found nothing."
-      - id: workers.containment.every_cli_ending_is_surveyed_and_clean_is_earned.edge
-        kind: steps
-        steps:
-          - "A process carrying a DIFFERENT dispatch's mark, outside this group, is neither counted nor signalled."
-          - "A recorded pid whose start time no longer matches is never signalled on the strength of the number."
-          - "An un-reaped leader — no identity — is read as gone rather than false-faulting every dispatch."
+      - id: golden
+        given:
+          - A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by a stop.
+        when:
+          - The run concludes, after the process group has been signalled and before settlement is written.
+          - A survey over a world holding no process of this dispatch's returns clean.
+          - A helper that left the group but still carries the dispatch mark is found, identity-checked, killed, and the rescan earns clean.
+        then:
+          - Discovery is the union of the exec-time COWORK_DISPATCH_ID mark, matched on this dispatch's EXACT id, and membership of the worker's process group. Each finds processes the other misses.
+          - A pid is signalled only after its kernel identity has been read, so a recycled number is never killed on the strength of the number alone.
+          - Every rescan is a fresh full scan, never a re-read of the first list; the retry is bounded by a count of scans rather than a clock, so a loaded machine cannot turn a kill that worked into a fault.
+          - clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it.
+      - id: bad
+        given:
+          - A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by a stop.
+        when:
+          - The run concludes, after the process group has been signalled and before settlement is written.
+          - A survivor the kill cannot remove outlives the bounded rescans and settles survivors(1), never clean.
+          - A scan the kernel refuses settles fault — a search that could not look must not report that looking found nothing.
+        then:
+          - Every rescan is a fresh full scan, never a re-read of the first list; the retry is bounded by a count of scans rather than a clock, so a loaded machine cannot turn a kill that worked into a fault.
+          - clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it.
+      - id: edge
+        given:
+          - A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by a stop.
+        when:
+          - The run concludes, after the process group has been signalled and before settlement is written.
+          - A process carrying a DIFFERENT dispatch's mark, outside this group, is neither counted nor signalled.
+          - A recorded pid whose start time no longer matches is never signalled on the strength of the number.
+          - An un-reaped leader — no identity — is read as gone rather than false-faulting every dispatch.
           - "A stranger whose arguments cannot be read is outside all mechanisms: never cleared, never signalled, and the record claims nothing about it."
-          - "Every ending path — exit 0, exit non-zero, cancel, timeout and stop — reaches the survey; a handle that never started a real process group says unchecked instead of borrowing clean."
-    observable_outcomes:
-      - "Discovery is the union of the exec-time COWORK_DISPATCH_ID mark, matched on this dispatch's EXACT id, and membership of the worker's process group. Each finds processes the other misses."
-      - "A pid is signalled only after its kernel identity has been read, so a recycled number is never killed on the strength of the number alone."
-      - "Every rescan is a fresh full scan, never a re-read of the first list; the retry is bounded by a count of scans rather than a clock, so a loaded machine cannot turn a kill that worked into a fault."
-      - "clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it."
-      - "Not covered, and stated rather than implied: a cowork killed with SIGKILL runs no survey at all, and an inherited worker adopted across a daemon restart is not surveyed. Both say unchecked."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.containment.a_containment_verdict_never_rewrites_the_workers_outcome
-    title: "Containment is a settlement fact of its own — survivors hide nothing about the worker, and a path that ran no survey says unchecked"
-    lifecycle: active
+          - Every ending path — exit 0, exit non-zero, cancel, timeout and stop — reaches the survey; a handle that never started a real process group says unchecked instead of borrowing clean.
+        then:
+          - Discovery is the union of the exec-time COWORK_DISPATCH_ID mark, matched on this dispatch's EXACT id, and membership of the worker's process group. Each finds processes the other misses.
+          - A pid is signalled only after its kernel identity has been read, so a recycled number is never killed on the strength of the number alone.
+          - clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it.
+          - "Not covered, and stated rather than implied: a cowork killed with SIGKILL runs no survey at all, and an inherited worker adopted across a daemon restart is not surveyed. Both say unchecked."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-containment-verdict-never-rewrites-the-workers-outcome
+    title: Containment is a settlement fact of its own — survivors hide nothing about the worker, and a path that ran no survey says unchecked
+    description: "Actor: A caller deciding whether to trust a result, and separately whether to go hunting for a leak."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: occasional
-    tags: [decided, workers, containment, truthfulness, parity]
-    actor: "A caller deciding whether to trust a result, and separately whether to go hunting for a leak"
-    intent: "Read the worker's outcome and the containment answer as two facts, neither colouring the other."
-    preconditions:
-      - "Dispatches end along every path cowork has — surveyed CLI endings, and the paths that never run a survey."
-    trigger: "The record settles, and a caller reads it."
+    intent: Read the worker's outcome and the containment answer as two facts, neither colouring the other.
     scenarios:
-      - id: workers.containment.a_containment_verdict_never_rewrites_the_workers_outcome.golden
-        kind: steps
-        steps:
-          - "Settle a worker that exited zero beside a survivor the survey could not remove, and read both facts off one record."
-      - id: workers.containment.a_containment_verdict_never_rewrites_the_workers_outcome.edge
-        kind: steps
-        steps:
-          - "Settle along the paths that run no survey — a provider dispatch, a prevented launch, an owner lost — and read each containment."
-          - "Read a live dispatch's containment while it is still running."
-          - "Read the same fact through dispatch_status, dispatch_wait and a dispatch_list row."
-    observable_outcomes:
-      - "A worker that exited zero beside a surviving process reads succeeded with containment survivors(1) — the success is not softened, and the survivors are not hidden behind it."
-      - "The vocabulary is closed: pending, clean, survivors(n), unchecked, fault. It is persisted with the completion and it is never derived from the ending state."
-      - "The paths that run no survey keep unchecked and never borrow clean: a provider dispatch, a prevented launch that started nothing, and an owner lost."
-      - "pending remains the open question on a live dispatch and is never conflated with unchecked — one is waited on and the other is not."
-      - "dispatch_status, dispatch_wait and every dispatch_list row carry containment as a key of its own, beside state rather than inside it."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given:
+          - Dispatches end along every path cowork has — surveyed CLI endings, and the paths that never run a survey.
+        when:
+          - The record settles, and a caller reads it.
+          - Settle a worker that exited zero beside a survivor the survey could not remove, and read both facts off one record.
+        then:
+          - A worker that exited zero beside a surviving process reads succeeded with containment survivors(1) — the success is not softened, and the survivors are not hidden behind it.
+          - "The vocabulary is closed: pending, clean, survivors(n), unchecked, fault. It is persisted with the completion and it is never derived from the ending state."
+      - id: edge
+        given:
+          - Dispatches end along every path cowork has — surveyed CLI endings, and the paths that never run a survey.
+        when:
+          - The record settles, and a caller reads it.
+          - Settle along the paths that run no survey — a provider dispatch, a prevented launch, an owner lost — and read each containment.
+          - Read a live dispatch's containment while it is still running.
+          - Read the same fact through dispatch_status, dispatch_wait and a dispatch_list row.
+        then:
+          - "The paths that run no survey keep unchecked and never borrow clean: a provider dispatch, a prevented launch that started nothing, and an owner lost."
+          - pending remains the open question on a live dispatch and is never conflated with unchecked — one is waited on and the other is not.
+          - dispatch_status, dispatch_wait and every dispatch_list row carry containment as a key of its own, beside state rather than inside it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]

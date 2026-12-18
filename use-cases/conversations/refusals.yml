@@ -1,52 +1,36 @@
-schema_version: 1
-feature:
-  id: conversations.refusals
-  name: "refusals"
-  summary: "Ended unknown and storage faults are named"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id conversations.refusals): refusals
+# Ended unknown and storage faults are named
+prefix: conversations.refusals
 use_cases:
-  - id: conversations.refusals.ended_unknown_and_storage_faults_are_named
-    title: "Ended unknown and storage faults are named"
-    lifecycle: active
+  - id: ended-unknown-and-storage-faults-are-named
+    title: Ended unknown and storage faults are named
+    description: "Actor: A worker or its caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, conversations]
-    actor: "A worker or its caller"
-    intent: "Ended unknown and storage faults are named"
-    preconditions:
-      - "A record store and conversation service."
-    trigger: "A conversation operation is requested."
+    intent: Ended unknown and storage faults are named
     scenarios:
-      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.golden
-        kind: steps
-        steps:
-          - "Live question commands succeed."
-      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.bad
-        kind: steps
-        steps:
-          - "Unknown, ended, lost and unreadable records have distinct named refusals."
-      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.edge
-        kind: steps
-        steps:
-          - "Ending wins over residual pending journal data."
-      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.stress
-        kind: steps
-        steps:
-          - "Many refused calls perform no input transfer."
-    observable_outcomes:
-      - "Live question commands succeed."
-      - "Unknown, ended, lost and unreadable records have distinct named refusals."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Live question commands succeed.]
+        then: [Live question commands succeed.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Unknown, ended, lost and unreadable records have distinct named refusals.
+        then: ["Unknown, ended, lost and unreadable records have distinct named refusals."]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Ending wins over residual pending journal data.
+        then: ["Unknown, ended, lost and unreadable records have distinct named refusals."]
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Many refused calls perform no input transfer.
+        then: ["Unknown, ended, lost and unreadable records have distinct named refusals."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

@@ -1,52 +1,36 @@
-schema_version: 1
-feature:
-  id: conversations.load
-  name: "load"
-  summary: "Concurrent journal claims have one winner"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id conversations.load): load
+# Concurrent journal claims have one winner
+prefix: conversations.load
 use_cases:
-  - id: conversations.load.concurrent_journal_claims_have_one_winner
-    title: "Concurrent journal claims have one winner"
-    lifecycle: active
+  - id: concurrent-journal-claims-have-one-winner
+    title: Concurrent journal claims have one winner
+    description: "Actor: A worker or its caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, conversations]
-    actor: "A worker or its caller"
-    intent: "Concurrent journal claims have one winner"
-    preconditions:
-      - "A record store and conversation service."
-    trigger: "A conversation operation is requested."
+    intent: Concurrent journal claims have one winner
     scenarios:
-      - id: conversations.load.concurrent_journal_claims_have_one_winner.golden
-        kind: steps
-        steps:
-          - "Concurrent callers answering one question produce one answer."
-      - id: conversations.load.concurrent_journal_claims_have_one_winner.bad
-        kind: steps
-        steps:
-          - "Every losing claimant is refused rather than queued."
-      - id: conversations.load.concurrent_journal_claims_have_one_winner.edge
-        kind: steps
-        steps:
-          - "Independent dispatches never share counters."
-      - id: conversations.load.concurrent_journal_claims_have_one_winner.stress
-        kind: steps
-        steps:
-          - "One thousand questions and replies across independent dispatches settle exactly once."
-    observable_outcomes:
-      - "Concurrent callers answering one question produce one answer."
-      - "Every losing claimant is refused rather than queued."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Concurrent callers answering one question produce one answer.
+        then: [Concurrent callers answering one question produce one answer.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Every losing claimant is refused rather than queued.
+        then: [Every losing claimant is refused rather than queued.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Independent dispatches never share counters.]
+        then: [Concurrent callers answering one question produce one answer.]
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - One thousand questions and replies across independent dispatches settle exactly once.
+        then: [Concurrent callers answering one question produce one answer.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

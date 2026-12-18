@@ -1,0 +1,39 @@
+prefix: binary.surface2
+use_cases:
+  - id: legacy-history
+    title: Legacy terminal history is readable without supervision
+    description: |-
+      Legacy terminal history is readable without supervision. Legacy terminal history is readable without supervision
+
+      Actor: A cowork caller.
+    value_tier: critical
+    intent: Legacy terminal history is readable without supervision
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - History lists old records; monitor ends on a legacy terminal state without Completion
+        then: [Legacy terminal history is readable without supervision]
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Live legacy monitor expires; malformed generation refuses without writes
+        then: [Legacy terminal history is readable without supervision]
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Sealed legacy stdout and stderr are read from their actual generation layout
+        then: [Legacy terminal history is readable without supervision]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Repeated listing and monitoring leave every legacy byte unchanged
+        then: [Legacy terminal history is readable without supervision]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

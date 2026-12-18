@@ -1,0 +1,70 @@
+prefix: binary.session
+use_cases:
+  - id: acknowledges-after-rendering
+    title: A successfully written status response acknowledges its observed messages; failed writes never acknowledge.
+    description: |-
+      acknowledges after rendering. A successfully written status response acknowledges its observed messages; failed writes never acknowledge.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: A successfully written status response acknowledges its observed messages; failed writes never acknowledge.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - A rendered response acknowledges the exact observed-message count.
+        then:
+          - A successfully written status response acknowledges its observed messages; failed writes never acknowledge.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - A failed stdout write never acknowledges.
+        then:
+          - A successfully written status response acknowledges its observed messages; failed writes never acknowledge.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - While stdout has no room, the acknowledgement count stays zero.
+        then:
+          - A successfully written status response acknowledges its observed messages; failed writes never acknowledge.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: full-parent-registry
+    title: Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish.
+    description: |-
+      full parent registry. Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - The parent registry has all thirteen distinct read/write names.
+        then:
+          - Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - No parent tools appear in the child registry.
+        then:
+          - Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Child registry contains exactly tell_parent, ask_parent and finish.
+        then:
+          - Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

@@ -1,0 +1,38 @@
+# Feature (old id backends.wire): wire
+# Daemon and MCP render actual backend results
+prefix: backends.wire
+use_cases:
+  - id: daemon-returns-backend-evidence
+    title: Daemon and MCP render actual backend results
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: Daemon and MCP render actual backend results
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Real socket routes catalogue and proof; typed payload round trips
+        then: [Daemon and MCP render actual backend results]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Unknown backend and missing recipes keep correlated refusals
+        then: [Daemon and MCP render actual backend results]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Exact long identifiers survive tool rendering
+        then: [Daemon and MCP render actual backend results]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Concurrent requests keep request identity
+        then: [Daemon and MCP render actual backend results]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

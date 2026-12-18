@@ -1,50 +1,42 @@
-schema_version: 1
-feature:
-  id: daemon.retention
-  name: "Ageing sealed transcripts when work happens"
-  summary: >-
-    The age a person configures has to take effect without cowork running a timer: a timer would be a sweep firing beside somebody's live launches, and a records root nobody touches should never expire. So the age rule runs at the two moments work actually happens — when a dispatch seals its output, and once when a daemon starts — and the byte ceiling is enforced in the same pass. Uncompleted, unobserved, noted, faulted, claimed and legacy dispatches are preserved every time, so a sweep never removes evidence somebody is still owed.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id daemon.retention): Ageing sealed transcripts when work happens
+# The age a person configures has to take effect without cowork running a timer: a timer
+# would be a sweep firing beside somebody's live launches, and a records root nobody
+# touches should never expire. So the age rule runs at the two moments work actually
+# happens — when a dispatch seals its output, and once when a daemon starts — and the
+# byte ceiling is enforced in the same pass. Uncompleted, unobserved, noted, faulted,
+# claimed and legacy dispatches are preserved every time, so a sweep never removes
+# evidence somebody is still owed.
+prefix: daemon.retention
 use_cases:
-  - id: daemon.retention.the_age_sweep_runs_at_every_seal
-    title: "Sealing a dispatch's output ages the transcripts already past the configured age, and never on a timer"
-    lifecycle: active
+  - id: the-age-sweep-runs-at-every-seal
+    title: Sealing a dispatch's output ages the transcripts already past the configured age, and never on a timer
+    description: "Actor: A user coming back to a machine after a fortnight away."
     value_tier: core
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, daemon, retention, output, ttl]
-    actor: "A user coming back to a machine after a fortnight away"
-    intent: "Have the age they configured take effect without cowork running a timer."
-    preconditions:
-      - "A records root holding a sealed transcript already older than the configured age, and a daemon serving it."
-    trigger: "A dispatch seals its output."
+    intent: Have the age they configured take effect without cowork running a timer.
     scenarios:
-      - id: daemon.retention.the_age_sweep_runs_at_every_seal.golden
-        kind: steps
-        steps:
-          - "Seal a dispatch through the daemon's own launcher against a root holding one expired transcript and one fresh one."
-      - id: daemon.retention.the_age_sweep_runs_at_every_seal.edge
-        kind: steps
-        steps:
-          - "Uncompleted, unobserved, noted and claimed neighbours sit beside the expired one when the seal sweep runs."
-          - "The dispatch whose own seal ran the sweep is read back afterwards."
-    observable_outcomes:
-      - "The transcript past its age is gone once a later dispatch seals, in a process where nothing else could have removed it."
-      - "The transcript whose seal ran the sweep survives it, and so does every fresh one."
-      - "The same eligibility rules the startup pass keeps apply here: uncompleted, unobserved, noted, faulted and claimed dispatches keep their output, and every record stays."
-      - "The sealed-byte ceiling is enforced in the same pass, so age and quota are one sweep rather than two occasions."
-      - "Nothing is swept on a schedule: a root that nobody seals against and no daemon starts over never expires."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given:
+          - A records root holding a sealed transcript already older than the configured age, and a daemon serving it.
+        when:
+          - A dispatch seals its output.
+          - Seal a dispatch through the daemon's own launcher against a root holding one expired transcript and one fresh one.
+        then:
+          - The transcript past its age is gone once a later dispatch seals, in a process where nothing else could have removed it.
+          - The transcript whose seal ran the sweep survives it, and so does every fresh one.
+          - The sealed-byte ceiling is enforced in the same pass, so age and quota are one sweep rather than two occasions.
+          - "Nothing is swept on a schedule: a root that nobody seals against and no daemon starts over never expires."
+      - id: edge
+        given:
+          - A records root holding a sealed transcript already older than the configured age, and a daemon serving it.
+        when:
+          - A dispatch seals its output.
+          - Uncompleted, unobserved, noted and claimed neighbours sit beside the expired one when the seal sweep runs.
+          - The dispatch whose own seal ran the sweep is read back afterwards.
+        then:
+          - The transcript whose seal ran the sweep survives it, and so does every fresh one.
+          - "The same eligibility rules the startup pass keeps apply here: uncompleted, unobserved, noted, faulted and claimed dispatches keep their output, and every record stays."
+          - "Nothing is swept on a schedule: a root that nobody seals against and no daemon starts over never expires."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]

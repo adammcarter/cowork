@@ -1,587 +1,407 @@
-schema_version: 1
-feature:
-  id: config.loading
-  name: "A checked file becomes values"
-  summary: >-
-    A validated document becomes typed values the rest of cowork uses, and the rules the shape cannot see are refused into the same list.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id config.loading): A checked file becomes values
+# A validated document becomes typed values the rest of cowork uses, and the rules the
+# shape cannot see are refused into the same list.
+prefix: config.loading
 use_cases:
-  - id: config.loading.every_key_lands_in_its_value
-    title: "A minimal row loads with its five values and nothing invented; every key lands in its value"
-    lifecycle: active
+  - id: every-key-lands-in-its-value
+    title: A minimal row loads with its five values and nothing invented; every key lands in its value
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Hold every row as values, exactly as written."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Hold every row as values, exactly as written.
     scenarios:
-      - id: config.loading.every_key_lands_in_its_value.golden
-        kind: steps
-        steps:
-          - "Load the minimal row; load a row using every key and subtable; load general, servers, profiles, retention and roles."
-      - id: config.loading.every_key_lands_in_its_value.edge
-        kind: steps
-        steps:
+      - id: golden
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - Load the minimal row; load a row using every key and subtable; load general, servers, profiles, retention and roles.
+        then:
+          - "Every key lands in its value: args, model_args, credential as a reference, providers, timeout, workers, standing file, mcp keys, env, models, isolate, session."
+          - Every valid fixture loads, the complete real-world configuration included.
+      - id: edge
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
           - "An absent optional key is nil, not a default, except workers.attachment which defaults to detached: work outlives the session that started it unless a row or request says attached."
-    observable_outcomes:
-      - "Every key lands in its value: args, model_args, credential as a reference, providers, timeout, workers, standing file, mcp keys, env, models, isolate, session."
-      - "Nothing is invented for an absent optional key."
-      - "Every valid fixture loads, the complete real-world configuration included."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.a_shape_fault_is_refused_before_any_loader_rule
-    title: "A shape fault is refused first; loader rules are judged only on a document that passed the shape"
-    lifecycle: active
+        then: [Nothing is invented for an absent optional key.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-shape-fault-is-refused-before-any-loader-rule
+    title: A shape fault is refused first; loader rules are judged only on a document that passed the shape
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.a_shape_fault_is_refused_before_any_loader_rule.bad
-        kind: steps
-        steps:
-          - "An unknown table together with a loader-rule fault."
-    observable_outcomes:
-      - "Only the shape refusal is reported."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.task_is_one_whole_argument_under_argv
-    title: "Under argv delivery, {task} must be one whole element of args; stdin delivery needs no {task}"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - An unknown table together with a loader-rule fault.
+        then: [Only the shape refusal is reported.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: task-is-one-whole-argument-under-argv
+    title: Under argv delivery, {task} must be one whole element of args; stdin delivery needs no {task}
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.task_is_one_whole_argument_under_argv.bad
-        kind: steps
-        steps:
-          - "args = []; args = [\"-p\"]; --task={task}; \"{ task }\"; \"{TASK}\"."
-    observable_outcomes:
-      - "Each is refused at cli.<id>.args as the task not being a whole argument."
-      - "[\"-p\", \"{task}\"], [\"{task}\"] and [\"--prefix={task}\", \"{task}\"] are accepted; a stdin row with no {task} is accepted."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.a_list_that_carries_a_token_must_carry_it
-    title: "model_args, effort_args, workspace_args, resume_args, standing_args and mcp_args must carry their token, anywhere inside an element"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - args = []; args = ["-p"]; --task={task}; "{ task }"; "{TASK}".
+        then:
+          - Each is refused at cli.<id>.args as the task not being a whole argument.
+          - "[\"-p\", \"{task}\"], [\"{task}\"] and [\"--prefix={task}\", \"{task}\"] are accepted; a stdin row with no {task} is accepted."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: a-list-that-carries-a-token-must-carry-it
+    title: model_args, effort_args, workspace_args, resume_args, standing_args and mcp_args must carry their token, anywhere inside an element
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.a_list_that_carries_a_token_must_carry_it.bad
-        kind: steps
-        steps:
-          - "Each list without its token."
-    observable_outcomes:
-      - "Each is refused at its path naming the missing token."
-      - "The token inside a word, like --flag={model}, is accepted."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.a_key_that_needs_a_companion_says_so
-    title: "resume_args needs continuation_field; standing_args needs standing_file; mcp_file needs mcp_file_format"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when: [The loader is asked for a configuration., Each list without its token.]
+        then:
+          - Each is refused at its path naming the missing token.
+          - The token inside a word, like --flag={model}, is accepted.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: a-key-that-needs-a-companion-says-so
+    title: resume_args needs continuation_field; standing_args needs standing_file; mcp_file needs mcp_file_format
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.a_key_that_needs_a_companion_says_so.bad
-        kind: steps
-        steps:
-          - "Each alone."
-    observable_outcomes:
-      - "Each is refused at its path naming the key it needs beside it, once."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.servers_by_file_and_by_flag_cannot_both_be_set
-    title: "mcp_file and mcp_args cannot both be set on one row"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when: [The loader is asked for a configuration., Each alone.]
+        then: ["Each is refused at its path naming the key it needs beside it, once."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: servers-by-file-and-by-flag-cannot-both-be-set
+    title: mcp_file and mcp_args cannot both be set on one row
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.servers_by_file_and_by_flag_cannot_both_be_set.bad
-        kind: steps
-        steps:
-          - "A row with mcp_file, mcp_file_format and mcp_args."
-    observable_outcomes:
-      - "Refused at cli.<id>.mcp_file as conflicting with mcp_args."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.a_duration_must_be_positive
-    title: "timeout_seconds and every session bound must be greater than zero"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - A row with mcp_file, mcp_file_format and mcp_args.
+        then: [Refused at cli.<id>.mcp_file as conflicting with mcp_args.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: a-duration-must-be-positive
+    title: timeout_seconds and every session bound must be greater than zero
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.a_duration_must_be_positive.bad
-        kind: steps
-        steps:
-          - "timeout_seconds of 0 and of -600; turn_seconds, input_wait_seconds, total_seconds of 0."
-    observable_outcomes:
-      - "Each is refused at its path with the number found."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table
-    title: "PATH, HOME, SHELL, TMPDIR, DYLD_* and LD_* may not be set in a row's or a server's env"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - timeout_seconds of 0 and of -600; turn_seconds, input_wait_seconds, total_seconds of 0.
+        then: [Each is refused at its path with the number found.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: a-protected-variable-cannot-be-set-in-an-env-table
+    title: PATH, HOME, SHELL, TMPDIR, DYLD_* and LD_* may not be set in a row's or a server's env
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading, security]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table.bad
-        kind: steps
-        steps:
-          - "Each protected name, including NAME=value spellings such as PATH=/tmp/evil, in cli.<id>.env and mcp.<name>.env."
-          - "Reject lowercase, leading digit, equals sign, space, empty and non-ASCII keys at their full paths; builders and server resolution re-check callers that bypass loading."
-      - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table.credentials
-        kind: steps
-        steps:
-          - "Load CLI credentials and provider credentials (including a provider fronted by a CLI) naming every ProtectedVariables exact name and prefix."
-    observable_outcomes:
-      - "Each is refused at its full path."
-      - "ORACLE_AGENT, PATHS, HOMEBREW_PREFIX and MY_LD are not protected."
-      - "Credential references to protected variables refuse the load naming the credential path and destination variable; ordinary references still load."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.every_loader_fault_is_reported_together
-    title: "A row with several loader faults reports them all in one list"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - Each protected name, including NAME=value spellings such as PATH=/tmp/evil, in cli.<id>.env and mcp.<name>.env.
+          - Reject lowercase, leading digit, equals sign, space, empty and non-ASCII keys at their full paths; builders and server resolution re-check callers that bypass loading.
+        then:
+          - Each is refused at its full path.
+          - ORACLE_AGENT, PATHS, HOMEBREW_PREFIX and MY_LD are not protected.
+      - id: credentials
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - Load CLI credentials and provider credentials (including a provider fronted by a CLI) naming every ProtectedVariables exact name and prefix.
+        then:
+          - ORACLE_AGENT, PATHS, HOMEBREW_PREFIX and MY_LD are not protected.
+          - Credential references to protected variables refuse the load naming the credential path and destination variable; ordinary references still load.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, credentials]
+  - id: every-loader-fault-is-reported-together
+    title: A row with several loader faults reports them all in one list
+    description: "Actor: Cowork, at start-up."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, config, loading]
-    actor: "Cowork, at start-up"
-    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
-    preconditions:
-      - "A document has passed the shape check."
-    trigger: "The loader is asked for a configuration."
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
     scenarios:
-      - id: config.loading.every_loader_fault_is_reported_together.bad
-        kind: steps
-        steps:
-          - "A row breaking five rules at once."
-    observable_outcomes:
-      - "Five refusals, in one list."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.literal_secrets_in_environment_tables_are_refused
-    title: "Literal secrets in any CLI or MCP env table are refused by name"
-    lifecycle: active
+      - id: bad
+        given: [A document has passed the shape check.]
+        when: [The loader is asked for a configuration., A row breaking five rules at once.]
+        then: ["Five refusals, in one list."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: literal-secrets-in-environment-tables-are-refused
+    title: Literal secrets in any CLI or MCP env table are refused by name
+    description: "Actor: Cowork."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, security]
-    actor: "Cowork"
-    intent: "Literal secrets in any CLI or MCP env table are refused by name"
-    preconditions:
-      - "A declared CLI row and its dispatch."
-    trigger: "The configuration is loaded or a worker launch is prepared."
+    intent: Literal secrets in any CLI or MCP env table are refused by name
     scenarios:
-      - id: config.loading.literal_secrets_in_environment_tables_are_refused.golden
-        kind: steps
-        steps:
-          - "C_QUIET=1, ordinary words, paths and token placeholders in ordinary variables remain valid."
-      - id: config.loading.literal_secrets_in_environment_tables_are_refused.bad
-        kind: steps
-        steps:
-          - "A nonempty literal under keys ending _KEY, _TOKEN, _SECRET or PASSWORD (ASCII case-insensitive), or a value starting sk-, ghp_, github_pat_, xoxb- or xoxp-, is refused."
-      - id: config.loading.literal_secrets_in_environment_tables_are_refused.edge
-        kind: steps
-        steps:
-          - "Empty values are harmless; a value consisting entirely of syntactic {lower_snake} token placeholders is not a literal secret, even under a secret-shaped key. Ordinary value 1 remains valid under ordinary keys."
-    observable_outcomes:
-      - "Refusals name each env path, never its literal value. The same rule applies to row and MCP tables."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.a_standing_file_stays_beneath_the_workspace
-    title: "A standing_file template is a confined name, and the {workspace} anchor is not a location"
-    lifecycle: active
+      - id: golden
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - C_QUIET=1, ordinary words, paths and token placeholders in ordinary variables remain valid.
+        then:
+          - Refusals name each env path, never its literal value. The same rule applies to row and MCP tables.
+      - id: bad
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - A nonempty literal under keys ending _KEY, _TOKEN, _SECRET or PASSWORD (ASCII case-insensitive), or a value starting sk-, ghp_, github_pat_, xoxb- or xoxp-, is refused.
+        then:
+          - Refusals name each env path, never its literal value. The same rule applies to row and MCP tables.
+      - id: edge
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - Empty values are harmless; a value consisting entirely of syntactic {lower_snake} token placeholders is not a literal secret, even under a secret-shaped key. Ordinary value 1 remains valid under ordinary keys.
+        then:
+          - Refusals name each env path, never its literal value. The same rule applies to row and MCP tables.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-standing-file-stays-beneath-the-workspace
+    title: A standing_file template is a confined name, and the {workspace} anchor is not a location
+    description: "Actor: Cowork."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, security, standing, parity]
-    actor: "Cowork"
-    intent: "Read a standing_file template as the carrier's NAME, and refuse every name that could escape its directory."
-    preconditions:
-      - "A configuration and a dispatch."
-    trigger: "Load the configuration or launch the dispatch."
+    intent: Read a standing_file template as the carrier's NAME, and refuse every name that could escape its directory.
     scenarios:
-      - id: config.loading.a_standing_file_stays_beneath_the_workspace.golden
-        kind: steps
-        steps:
-          - "Load {workspace}/.cowork-standing.md and nested paths with spaces and Unicode."
-      - id: config.loading.a_standing_file_stays_beneath_the_workspace.bad
-        kind: steps
-        steps:
-          - "Refuse absolute paths, missing workspace token, dot and parent segments, extra template tokens and NUL by cli.<id>.standing_file."
-      - id: config.loading.a_standing_file_stays_beneath_the_workspace.edge
-        kind: steps
-        steps:
-          - "Refuse empty paths, empty segments, repeated and trailing slashes."
-    observable_outcomes:
-      - "Every unsafe template is refused at cli.c.standing_file; the shipped {workspace}-anchored names load and keep their exact spelling."
-      - "The template yields a relative name with no leading, trailing or interior escape, which is what the carrier is called under cowork's own standing directory."
-      - "The {workspace} anchor is required syntax and decides nothing about where the carrier goes: workers.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree owns the location."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.retention_ceilings_cannot_be_negative
-    title: "Retention ceilings refuse negative integers by path"
-    lifecycle: active
+      - id: golden
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - Load {workspace}/.cowork-standing.md and nested paths with spaces and Unicode.
+        then:
+          - Every unsafe template is refused at cli.c.standing_file; the shipped {workspace}-anchored names load and keep their exact spelling.
+          - The template yields a relative name with no leading, trailing or interior escape, which is what the carrier is called under cowork's own standing directory.
+      - id: bad
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - Refuse absolute paths, missing workspace token, dot and parent segments, extra template tokens and NUL by cli.<id>.standing_file.
+        then:
+          - Every unsafe template is refused at cli.c.standing_file; the shipped {workspace}-anchored names load and keep their exact spelling.
+          - "The {workspace} anchor is required syntax and decides nothing about where the carrier goes: workers.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree owns the location."
+      - id: edge
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - Refuse empty paths, empty segments, repeated and trailing slashes.
+        then:
+          - Every unsafe template is refused at cli.c.standing_file; the shipped {workspace}-anchored names load and keep their exact spelling.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: retention-ceilings-cannot-be-negative
+    title: Retention ceilings refuse negative integers by path
+    description: "Actor: Cowork."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, retention]
-    actor: "Cowork"
-    intent: "Retention ceilings refuse negative integers by path"
-    preconditions:
-      - "A version-one configuration."
-    trigger: "Load the configuration and start a worker."
+    intent: Retention ceilings refuse negative integers by path
     scenarios:
-      - id: config.loading.retention_ceilings_cannot_be_negative.golden
-        kind: steps
-        steps:
-          - "Load zero, positive and absent ceilings."
-      - id: config.loading.retention_ceilings_cannot_be_negative.bad
-        kind: steps
-        steps:
-          - "Set each of the five retention keys to -1 or Int.min."
-      - id: config.loading.retention_ceilings_cannot_be_negative.edge
-        kind: steps
-        steps:
-          - "Int.max loads without conversion overflow; all negative keys are reported together."
-    observable_outcomes:
-      - "Nonnegative live_mirror_bytes_per_source and live_mirror_bytes_total refuse by name: native monitor follows transcripts without a mirror store (decision 11)."
-      - "Each negative value is refused at retention.<key>; zero remains a valid zero-byte ceiling."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: config.loading.retention_ttl_is_nonnegative
-    title: "Retention TTL loads and refuses negative values"
-    lifecycle: active
+      - id: golden
+        given: [A version-one configuration.]
+        when:
+          - Load the configuration and start a worker.
+          - Load zero, positive and absent ceilings.
+        then:
+          - Each negative value is refused at retention.<key>; zero remains a valid zero-byte ceiling.
+      - id: bad
+        given: [A version-one configuration.]
+        when:
+          - Load the configuration and start a worker.
+          - Set each of the five retention keys to -1 or Int.min.
+        then:
+          - "Nonnegative live_mirror_bytes_per_source and live_mirror_bytes_total refuse by name: native monitor follows transcripts without a mirror store (decision 11)."
+          - Each negative value is refused at retention.<key>; zero remains a valid zero-byte ceiling.
+      - id: edge
+        given: [A version-one configuration.]
+        when:
+          - Load the configuration and start a worker.
+          - Int.max loads without conversion overflow; all negative keys are reported together.
+        then:
+          - Each negative value is refused at retention.<key>; zero remains a valid zero-byte ceiling.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: retention-ttl-is-nonnegative
+    title: Retention TTL loads and refuses negative values
+    description: "Actor: Cowork and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity, records]
-    actor: "Cowork and its successor"
-    intent: "Expose retention.ttl_seconds as an optional nonnegative integer."
-    preconditions:
-      - "An isolated records root and explicit configuration."
-    trigger: "Read history, launch, or start a successor daemon."
+    intent: Expose retention.ttl_seconds as an optional nonnegative integer.
     scenarios:
-      - id: config.loading.retention_ttl_is_nonnegative.golden
-        kind: steps
-        steps:
-          - "Load an explicit TTL through schema and loader."
-      - id: config.loading.retention_ttl_is_nonnegative.bad
-        kind: steps
-        steps:
-          - "Refuse negative TTL by its full path."
-      - id: config.loading.retention_ttl_is_nonnegative.edge
-        kind: steps
-        steps:
-          - "Accept zero and Int.max; omission preserves the default."
-      - id: config.loading.retention_ttl_is_nonnegative.stress
-        kind: steps
-        steps:
-          - "Load repeated independent configurations."
-    observable_outcomes:
-      - "Expose retention.ttl_seconds as an optional nonnegative integer."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused
-    title: "The reader freezes an absolute launch pathname into the snapshot, or refuses the row by name"
-    lifecycle: active
+      - id: golden
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Load an explicit TTL through schema and loader.
+        then: [Expose retention.ttl_seconds as an optional nonnegative integer.]
+      - id: bad
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Refuse negative TTL by its full path.
+        then: [Expose retention.ttl_seconds as an optional nonnegative integer.]
+      - id: edge
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Accept zero and Int.max; omission preserves the default.
+        then: [Expose retention.ttl_seconds as an optional nonnegative integer.]
+      - id: stress
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Load repeated independent configurations.
+        then: [Expose retention.ttl_seconds as an optional nonnegative integer.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: a-configured-executable-is-frozen-absolute-or-refused
+    title: The reader freezes an absolute launch pathname into the snapshot, or refuses the row by name
+    description: "Actor: A user writing a backend row, and reading it back later."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, parity, security]
-    actor: "A user writing a backend row, and reading it back later"
-    intent: "Have the row they wrote mean one file, decided once, and be told plainly when it cannot."
-    preconditions:
-      - "A configuration names executables as absolute paths, tilde paths, bare names and relative paths."
-    trigger: "The configuration is loaded."
+    intent: Have the row they wrote mean one file, decided once, and be told plainly when it cannot.
     scenarios:
-      - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused.golden
-        kind: steps
-        steps:
-          - "Load rows naming an absolute path and a tilde path, and read back each accepted backend's launch pathname."
-      - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused.bad
-        kind: steps
-        steps:
-          - "Load rows naming a bare name, a relative path with a slash, a dot-relative path, and an empty or blank value."
-      - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused.edge
-        kind: steps
-        steps:
-          - "Load a row whose executable is exactly `~`, and one whose path merely contains a tilde inside it."
-    observable_outcomes:
-      - "An absolute pathname is frozen into the snapshot unchanged."
-      - "A tilde form is expanded against the current account's home BEFORE it is admitted, so the snapshot holds an absolute pathname and nothing downstream expands it a second time."
-      - "A bare name is refused, because no reviewed child search path exists for one; a relative path containing a slash is refused, because no stable base exists for it."
-      - "An empty or blank executable is refused and never reaches resolution or spawn."
-      - "The refusal names the row it is about, by its dotted path, so a user with several backends knows which one to fix."
-      - "No accepted backend holds a non-absolute executable afterwards."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.retention_is_admitted_before_a_worker_starts
-    title: "Live capture is committed root-wide before a worker exists, or the dispatch is refused"
-    lifecycle: active
+      - id: golden
+        given:
+          - A configuration names executables as absolute paths, tilde paths, bare names and relative paths.
+        when:
+          - The configuration is loaded.
+          - Load rows naming an absolute path and a tilde path, and read back each accepted backend's launch pathname.
+        then:
+          - An absolute pathname is frozen into the snapshot unchanged.
+          - A tilde form is expanded against the current account's home BEFORE it is admitted, so the snapshot holds an absolute pathname and nothing downstream expands it a second time.
+          - No accepted backend holds a non-absolute executable afterwards.
+      - id: bad
+        given:
+          - A configuration names executables as absolute paths, tilde paths, bare names and relative paths.
+        when:
+          - The configuration is loaded.
+          - Load rows naming a bare name, a relative path with a slash, a dot-relative path, and an empty or blank value.
+        then:
+          - A bare name is refused, because no reviewed child search path exists for one; a relative path containing a slash is refused, because no stable base exists for it.
+          - An empty or blank executable is refused and never reaches resolution or spawn.
+          - The refusal names the row it is about, by its dotted path, so a user with several backends knows which one to fix.
+          - No accepted backend holds a non-absolute executable afterwards.
+      - id: edge
+        given:
+          - A configuration names executables as absolute paths, tilde paths, bare names and relative paths.
+        when:
+          - The configuration is loaded.
+          - Load a row whose executable is exactly `~`, and one whose path merely contains a tilde inside it.
+        then:
+          - A tilde form is expanded against the current account's home BEFORE it is admitted, so the snapshot holds an absolute pathname and nothing downstream expands it a second time.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: retention-is-admitted-before-a-worker-starts
+    title: Live capture is committed root-wide before a worker exists, or the dispatch is refused
+    description: "Actor: An operator running many dispatches on one machine."
     value_tier: core
-    journey_role: failure
-    usage_frequency: occasional
-    tags: [decided, config, retention, resources]
-    actor: "An operator running many dispatches on one machine"
-    intent: "Never have cowork killed for memory it committed to output it was only keeping in case."
-    preconditions:
-      - "A retention configuration states a per-source ring and a root-wide live commitment."
-    trigger: "A configuration is loaded, and a dispatch is started when the commitment is already spent."
+    intent: Never have cowork killed for memory it committed to output it was only keeping in case.
     scenarios:
-      - id: config.loading.retention_is_admitted_before_a_worker_starts.golden
-        kind: steps
-        steps:
-          - "Load coherent retention budgets and start a dispatch the commitment can hold."
-      - id: config.loading.retention_is_admitted_before_a_worker_starts.bad
-        kind: steps
-        steps:
-          - "Load a per-source ring larger than the root-wide live commitment."
-          - "Start more concurrent dispatches than the commitment can hold."
-      - id: config.loading.retention_is_admitted_before_a_worker_starts.edge
-        kind: steps
-        steps:
-          - "A configuration with no commitment admits every dispatch, and a sealed dispatch releases its share."
-    observable_outcomes:
-      - "A per-source ring larger than the root-wide live commitment is refused at load, by both key names, rather than clamped to something nobody chose."
-      - "A dispatch that cannot be given its rings under the commitment is refused before anything is spawned, naming retention."
-      - "Capture is never silently reduced after launch: an admitted dispatch keeps the ring it was admitted for."
-      - "A sealed dispatch stops spending the live commitment, so the next dispatch is admitted."
-
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: config.loading.every_cli_row_declares_its_approval_posture
-    title: "Every CLI row declares the approval posture its args implement"
-    lifecycle: active
+      - id: golden
+        given: [A retention configuration states a per-source ring and a root-wide live commitment.]
+        when:
+          - A configuration is loaded, and a dispatch is started when the commitment is already spent.
+          - Load coherent retention budgets and start a dispatch the commitment can hold.
+        then:
+          - "Capture is never silently reduced after launch: an admitted dispatch keeps the ring it was admitted for."
+      - id: bad
+        given: [A retention configuration states a per-source ring and a root-wide live commitment.]
+        when:
+          - A configuration is loaded, and a dispatch is started when the commitment is already spent.
+          - Load a per-source ring larger than the root-wide live commitment.
+          - Start more concurrent dispatches than the commitment can hold.
+        then:
+          - A per-source ring larger than the root-wide live commitment is refused at load, by both key names, rather than clamped to something nobody chose.
+          - A dispatch that cannot be given its rings under the commitment is refused before anything is spawned, naming retention.
+      - id: edge
+        given: [A retention configuration states a per-source ring and a root-wide live commitment.]
+        when:
+          - A configuration is loaded, and a dispatch is started when the commitment is already spent.
+          - A configuration with no commitment admits every dispatch, and a sealed dispatch releases its share.
+        then:
+          - A sealed dispatch stops spending the live commitment, so the next dispatch is admitted.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: every-cli-row-declares-its-approval-posture
+    title: Every CLI row declares the approval posture its args implement
+    description: "Actor: Whoever writes the configuration."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity, security, approval]
-    actor: "Whoever writes the configuration"
-    intent: "Make the posture a row's flags actually implement a declared fact, so nothing bypasses approval by accident."
-    preconditions:
-      - "A configuration document with one or more [cli.<row>] tables."
-    trigger: "The configuration loads."
+    intent: Make the posture a row's flags actually implement a declared fact, so nothing bypasses approval by accident.
     scenarios:
-      - id: config.loading.every_cli_row_declares_its_approval_posture.golden
-        kind: steps
-        steps:
-          - "Load rows declaring approval = auto, allow_list and bypass."
-      - id: config.loading.every_cli_row_declares_its_approval_posture.bad
-        kind: steps
-        steps:
-          - "A row with no approval key, and a row whose approval is outside the closed set, are each refused by their own full path."
-          - "A legacy document with no schema line and no approval key is refused by name and told what to add, never given a value."
-      - id: config.loading.every_cli_row_declares_its_approval_posture.edge
-        kind: steps
-        steps:
+      - id: golden
+        given: ["A configuration document with one or more [cli.<row>] tables."]
+        when:
+          - The configuration loads.
+          - Load rows declaring approval = auto, allow_list and bypass.
+        then:
+          - approval is a required key of every [cli.<row>], over the closed set auto, allow_list, bypass.
+      - id: bad
+        given: ["A configuration document with one or more [cli.<row>] tables."]
+        when:
+          - The configuration loads.
+          - A row with no approval key, and a row whose approval is outside the closed set, are each refused by their own full path.
+          - A legacy document with no schema line and no approval key is refused by name and told what to add, never given a value.
+        then:
+          - approval is a required key of every [cli.<row>], over the closed set auto, allow_list, bypass.
+          - A row without it refuses to load, named by its full path, and no posture is invented for it.
+          - Legacy translation refuses the missing key by name and says what to add.
+      - id: edge
+        given: ["A configuration document with one or more [cli.<row>] tables."]
+        when:
+          - The configuration loads.
           - "Several rows each miss the key: every one earns its own refusal."
-      - id: config.loading.every_cli_row_declares_its_approval_posture.stress
-        kind: steps
-        steps:
-          - "Repeated loads of the same document are deterministic."
-    observable_outcomes:
-      - "approval is a required key of every [cli.<row>], over the closed set auto, allow_list, bypass."
-      - "A row without it refuses to load, named by its full path, and no posture is invented for it."
-      - "Legacy translation refuses the missing key by name and says what to add."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+        then:
+          - A row without it refuses to load, named by its full path, and no posture is invented for it.
+      - id: stress
+        given: ["A configuration document with one or more [cli.<row>] tables."]
+        when: [The configuration loads., Repeated loads of the same document are deterministic.]
+        then:
+          - approval is a required key of every [cli.<row>], over the closed set auto, allow_list, bypass.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

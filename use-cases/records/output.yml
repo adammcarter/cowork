@@ -1,706 +1,503 @@
-schema_version: 1
-feature:
-  id: records.output
-  name: "What a worker writes"
-  summary: >-
-    Output is kept beside its record, within the ceilings from [retention], sealed for good at the ending, and swept oldest-first when the sealed total passes its ceiling.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id records.output): What a worker writes
+# Output is kept beside its record, within the ceilings from [retention], sealed for
+# good at the ending, and swept oldest-first when the sealed total passes its ceiling.
+prefix: records.output
 use_cases:
-  - id: records.output.bytes_append_in_order_per_stream
-    title: "Appended bytes read back in order, per stream, byte for byte, binary and hostile text included"
-    lifecycle: active
+  - id: bytes-append-in-order-per-stream
+    title: Appended bytes read back in order, per stream, byte for byte, binary and hostile text included
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, output, contract]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.bytes_append_in_order_per_stream.golden
-        kind: steps
-        steps:
-          - "Append to stdout and stderr."
-      - id: records.output.bytes_append_in_order_per_stream.edge
-        kind: steps
-        steps:
-          - "A stream never written reads as empty, not an error."
-    observable_outcomes:
-      - "Each stream reads back its own bytes in order with nothing dropped."
-      - "Every hostile string and all 256 byte values survive."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.output_goes_beside_a_record_and_nowhere_else
-    title: "Appending to a dispatch with no record is refused"
-    lifecycle: active
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Append to stdout and stderr.]
+        then:
+          - Each stream reads back its own bytes in order with nothing dropped.
+          - Every hostile string and all 256 byte values survive.
+      - id: edge
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - A stream never written reads as empty, not an error.
+        then: [Every hostile string and all 256 byte values survive.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: output-goes-beside-a-record-and-nowhere-else
+    title: Appending to a dispatch with no record is refused
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, records, output, contract]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.output_goes_beside_a_record_and_nowhere_else.bad
-        kind: steps
-        steps:
-          - "Append to an id that was never created."
-    observable_outcomes:
-      - "Stream writes never follow a symlink and refuse nonregular or foreign-owned stream files."
-      - "Foreign ownership is refused on reads too; a writer cannot append to an inode replaced between open and inspection."
-      - "Refused as no such dispatch."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.a_per_source_ceiling_keeps_the_newest_bytes
-    title: "A per-source ceiling keeps the newest bytes and counts the dropped, per stream"
-    lifecycle: active
+      - id: bad
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Append to an id that was never created.
+        then:
+          - Stream writes never follow a symlink and refuse nonregular or foreign-owned stream files.
+          - Foreign ownership is refused on reads too; a writer cannot append to an inode replaced between open and inspection.
+          - Refused as no such dispatch.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: a-per-source-ceiling-keeps-the-newest-bytes
+    title: A per-source ceiling keeps the newest bytes and counts the dropped, per stream
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, output, contract]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.a_per_source_ceiling_keeps_the_newest_bytes.golden
-        kind: steps
-        steps:
-          - "Exceed the ceiling across two appends and within one."
-      - id: records.output.a_per_source_ceiling_keeps_the_newest_bytes.stress
-        kind: steps
-        steps:
-          - "Ten megabytes through a one-megabyte ceiling in bounded time."
-    observable_outcomes:
-      - "The tail within the ceiling is kept; the dropped count is exact; the other stream is untouched."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.a_live_total_ceiling_trims_the_largest_live_stream_first
-    title: "A live total ceiling trims the largest live stream first and never a sealed one"
-    lifecycle: active
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Exceed the ceiling across two appends and within one.
+        then:
+          - The tail within the ceiling is kept; the dropped count is exact; the other stream is untouched.
+      - id: stress
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Ten megabytes through a one-megabyte ceiling in bounded time.
+        then:
+          - The tail within the ceiling is kept; the dropped count is exact; the other stream is untouched.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+  - id: a-live-total-ceiling-trims-the-largest-live-stream-first
+    title: A live total ceiling trims the largest live stream first and never a sealed one
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, output, contract]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.a_live_total_ceiling_trims_the_largest_live_stream_first.golden
-        kind: steps
-        steps:
-          - "Two live dispatches past the total."
-    observable_outcomes:
-      - "The small one is untouched; the large one is trimmed to fit; a sealed dispatch beside them is never touched."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.sealing_is_once_and_closes_both_streams
-    title: "Sealing closes both streams; a second seal or any further write is refused; sealed files are read-only"
-    lifecycle: active
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Two live dispatches past the total.]
+        then:
+          - The small one is untouched; the large one is trimmed to fit; a sealed dispatch beside them is never touched.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+  - id: sealing-is-once-and-closes-both-streams
+    title: Sealing closes both streams; a second seal or any further write is refused; sealed files are read-only
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, records, output, contract]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.sealing_is_once_and_closes_both_streams.golden
-        kind: steps
-        steps:
-          - "Seal after writing."
-      - id: records.output.sealing_is_once_and_closes_both_streams.bad
-        kind: steps
-        steps:
-          - "Seal again; append after sealing."
-    observable_outcomes:
-      - "Both streams read as sealed; the second seal and the append are refused as already sealed; bytes are unchanged."
-      - "On disk the files become 0400."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.the_sweep_removes_the_oldest_sealed_output_to_the_ceiling
-    title: "Sealed bytes count only sealed output; the sweep removes the oldest sealed output until under the ceiling and says which"
-    lifecycle: active
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Seal after writing.]
+        then:
+          - Both streams read as sealed; the second seal and the append are refused as already sealed; bytes are unchanged.
+          - On disk the files become 0400.
+      - id: bad
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Seal again; append after sealing.]
+        then:
+          - Both streams read as sealed; the second seal and the append are refused as already sealed; bytes are unchanged.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: the-sweep-removes-the-oldest-sealed-output-to-the-ceiling
+    title: Sealed bytes count only sealed output; the sweep removes the oldest sealed output until under the ceiling and says which
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, output, contract]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.the_sweep_removes_the_oldest_sealed_output_to_the_ceiling.golden
-        kind: steps
-        steps:
-          - "Seal four, sweep with a ceiling that fits two."
-      - id: records.output.the_sweep_removes_the_oldest_sealed_output_to_the_ceiling.stress
-        kind: steps
-        steps:
-          - "A thousand sealed dispatches swept to the ceiling in bounded time."
-    observable_outcomes:
-      - "Live output is never counted or swept."
-      - "The two oldest go, in order, and are named; a swept dispatch still reads as sealed and empty."
-      - "A second sweep does nothing; without a ceiling the sweep does nothing."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.concurrent_appends_all_arrive
-    title: "Two hundred concurrent appends all arrive"
-    lifecycle: active
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Seal four, sweep with a ceiling that fits two.
+        then:
+          - Live output is never counted or swept.
+          - The two oldest go, in order, and are named; a swept dispatch still reads as sealed and empty.
+          - A second sweep does nothing; without a ceiling the sweep does nothing.
+      - id: stress
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - A thousand sealed dispatches swept to the ceiling in bounded time.
+        then:
+          - Live output is never counted or swept.
+          - The two oldest go, in order, and are named; a swept dispatch still reads as sealed and empty.
+          - A second sweep does nothing; without a ceiling the sweep does nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+  - id: concurrent-appends-all-arrive
+    title: Two hundred concurrent appends all arrive
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, output, contract, concurrency]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.concurrent_appends_all_arrive.stress
-        kind: steps
-        steps:
-          - "Two hundred tasks appending at once."
-    observable_outcomes:
-      - "Every appended number is present."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.a_corrupt_ledger_is_refused
-    title: "A corrupt output ledger is refused by name, not read as a fresh one"
-    lifecycle: active
+      - id: stress
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Two hundred tasks appending at once.]
+        then: [Every appended number is present.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress]
+  - id: a-corrupt-ledger-is-refused
+    title: A corrupt output ledger is refused by name, not read as a fresh one
+    description: "Actor: Cowork, capturing a worker."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, records, output, contract, disk]
-    actor: "Cowork, capturing a worker"
-    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
-    preconditions:
-      - "A record exists for the dispatch."
-    trigger: "The worker writes, ends, or the sweep runs."
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
     scenarios:
-      - id: records.output.a_corrupt_ledger_is_refused.bad
-        kind: steps
-        steps:
-          - "Overwrite output.json with bytes that are not JSON."
-    observable_outcomes:
-      - "Negative counters and counters beyond the exact JSON integer range (2^53 - 1) are corrupt; arithmetic crossing that bound refuses without trapping."
-      - "read is refused by name."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.output.live_trimming_respects_store_ownership
-    title: "Live trimming respects store ownership"
-    lifecycle: active
+      - id: bad
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Overwrite output.json with bytes that are not JSON.
+        then:
+          - Negative counters and counters beyond the exact JSON integer range (2^53 - 1) are corrupt; arithmetic crossing that bound refuses without trapping.
+          - read is refused by name.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: live-trimming-respects-store-ownership
+    title: Live trimming respects store ownership
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Live trimming respects store ownership."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Live trimming respects store ownership.
     scenarios:
-      - id: records.output.live_trimming_respects_store_ownership.golden
-        kind: steps
-        steps:
-          - "One store trims its own dispatches to its live-total ceiling."
-      - id: records.output.live_trimming_respects_store_ownership.bad
-        kind: steps
-        steps:
-          - "A second store appends to a different dispatch sharing the root; its global trim must not rewrite the first store output or ledger."
-      - id: records.output.live_trimming_respects_store_ownership.edge
-        kind: steps
-        steps:
-          - "The other dispatch is sealed or gains newest bytes during independent writes."
-    observable_outcomes:
-      - "First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream."
-      - "The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.output.failed_sweeps_keep_their_accounting
-    title: "Failed sweeps keep their accounting"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - One store trims its own dispatches to its live-total ceiling.
+        then:
+          - First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream.
+          - The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - A second store appends to a different dispatch sharing the root; its global trim must not rewrite the first store output or ledger.
+        then:
+          - First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream.
+          - The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - The other dispatch is sealed or gains newest bytes during independent writes.
+        then:
+          - First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream.
+          - The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: failed-sweeps-keep-their-accounting
+    title: Failed sweeps keep their accounting
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Failed sweeps keep their accounting."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Failed sweeps keep their accounting.
     scenarios:
-      - id: records.output.failed_sweeps_keep_their_accounting.golden
-        kind: steps
-        steps:
-          - "A successful sweep deletes both streams and books zero."
-      - id: records.output.failed_sweeps_keep_their_accounting.bad
-        kind: steps
-        steps:
-          - "Make one sealed stream immutable so unlink fails; sweep throws and retains the ledger byte count."
-      - id: records.output.failed_sweeps_keep_their_accounting.edge
-        kind: steps
-        steps:
-          - "One stream deletes before the other fails; clearing the fault allows a later sweep to retry, treating already absent streams as absent."
-    observable_outcomes:
-      - "A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.output.fractional_seals_preserve_sweep_order
-    title: "Fractional seals preserve sweep order"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - A successful sweep deletes both streams and books zero.
+        then:
+          - A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Make one sealed stream immutable so unlink fails; sweep throws and retains the ledger byte count.
+        then:
+          - A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - One stream deletes before the other fails; clearing the fault allows a later sweep to retry, treating already absent streams as absent.
+        then:
+          - A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: fractional-seals-preserve-sweep-order
+    title: Fractional seals preserve sweep order
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Fractional seals preserve sweep order."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Fractional seals preserve sweep order.
     scenarios:
-      - id: records.output.fractional_seals_preserve_sweep_order.golden
-        kind: steps
-        steps:
-          - "Seal the larger id first and the smaller id later within the same second; sweep removes the older seal."
-      - id: records.output.fractional_seals_preserve_sweep_order.edge
-        kind: steps
-        steps:
-          - "Inspect a fractional ledger fixture and verify the exact seal time survives decoding."
-    observable_outcomes:
-      - "Fractional seal timestamps are preserved and take precedence over the id tie-break."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.output.negative_ceilings_are_refused_by_name
-    title: "Negative ceilings are refused by name"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Seal the larger id first and the smaller id later within the same second; sweep removes the older seal.
+        then: [Fractional seal timestamps are preserved and take precedence over the id tie-break.]
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Inspect a fractional ledger fixture and verify the exact seal time survives decoding.
+        then: [Fractional seal timestamps are preserved and take precedence over the id tie-break.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: negative-ceilings-are-refused-by-name
+    title: Negative ceilings are refused by name
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Negative ceilings are refused by name."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Negative ceilings are refused by name.
     scenarios:
-      - id: records.output.negative_ceilings_are_refused_by_name.golden
-        kind: steps
-        steps:
-          - "Construct nil, zero and positive ceilings."
-      - id: records.output.negative_ceilings_are_refused_by_name.bad
-        kind: steps
-        steps:
-          - "Construct each of liveBytesPerSource, liveBytesTotal and sealedBytesTotal with a negative value."
-      - id: records.output.negative_ceilings_are_refused_by_name.edge
-        kind: steps
-        steps:
-          - "Int.min is refused at construction; no negative value reaches a suffix operation."
-    observable_outcomes:
-      - "OutputCeilings construction throws a named negative-ceiling error before any store can use the value."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.output.transcript_age_preserves_history_and_evidence
-    title: "Transcript aging retains history and unresolved evidence"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Construct nil, zero and positive ceilings.
+        then:
+          - OutputCeilings construction throws a named negative-ceiling error before any store can use the value.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Construct each of liveBytesPerSource, liveBytesTotal and sealedBytesTotal with a negative value.
+        then:
+          - OutputCeilings construction throws a named negative-ceiling error before any store can use the value.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Int.min is refused at construction; no negative value reaches a suffix operation.
+        then:
+          - OutputCeilings construction throws a named negative-ceiling error before any store can use the value.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: transcript-age-preserves-history-and-evidence
+    title: Transcript aging retains history and unresolved evidence
+    description: "Actor: Cowork and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity, records]
-    actor: "Cowork and its successor"
-    intent: "Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps."
-    preconditions:
-      - "An isolated records root and explicit configuration."
-    trigger: "Read history, launch, or start a successor daemon."
+    intent: Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
     scenarios:
-      - id: records.output.transcript_age_preserves_history_and_evidence.golden
-        kind: steps
-        steps:
-          - "Expire old sealed output and retain record, continuation and journal."
-      - id: records.output.transcript_age_preserves_history_and_evidence.bad
-        kind: steps
-        steps:
-          - "Keep uncompleted, faulted, unobserved and still-owned evidence."
-      - id: records.output.transcript_age_preserves_history_and_evidence.edge
-        kind: steps
-        steps:
-          - "Keep exact-TTL and future seals; zero expires only older output; absent timestamps never expire."
-      - id: records.output.transcript_age_preserves_history_and_evidence.stress
-        kind: steps
-        steps:
-          - "Sweep many completed outputs twice without removing history."
-    observable_outcomes:
-      - "Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.output.seals_attest_durable_streams
-    title: "Persist stream redaction counts and certify fsync before publishing a unique seal generation."
-    lifecycle: active
+      - id: golden
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Expire old sealed output and retain record, continuation and journal.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+      - id: bad
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Keep uncompleted, faulted, unobserved and still-owned evidence.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+      - id: edge
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Keep exact-TTL and future seals; zero expires only older output; absent timestamps never expire.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+      - id: stress
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Sweep many completed outputs twice without removing history.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: seals-attest-durable-streams
+    title: Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+    description: "Actor: A caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "A caller"
-    intent: "Persist stream redaction counts and certify fsync before publishing a unique seal generation."
-    preconditions:
-      - "An isolated native records root."
-    trigger: "Read the public capability."
+    intent: Persist stream redaction counts and certify fsync before publishing a unique seal generation.
     scenarios:
-      - id: records.output.seals_attest_durable_streams.golden
-        kind: steps
-        steps:
-          - "Seal both streams after flushing; a fresh store returns generation, flushed and per-stream redaction counts."
-      - id: records.output.seals_attest_durable_streams.bad
-        kind: steps
-        steps:
-          - "A failed stream flush publishes no successful seal; invalid counters refuse."
-      - id: records.output.seals_attest_durable_streams.edge
-        kind: steps
-        steps:
-          - "Old ledgers report unknown generation and unflushed; empty sealed streams retain attestation."
-      - id: records.output.seals_attest_durable_streams.stress
-        kind: steps
-        steps:
-          - "Concurrent stream redaction accounting remains exact."
-    observable_outcomes:
-      - "Persist stream redaction counts and certify fsync before publishing a unique seal generation."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.each_channel_states_how_it_ended
-    title: "A stream states end-of-file, a read fault, a forced cutoff or a lost owner in its own words"
-    lifecycle: active
+      - id: golden
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Seal both streams after flushing; a fresh store returns generation, flushed and per-stream redaction counts.
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+      - id: bad
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - A failed stream flush publishes no successful seal; invalid counters refuse.
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+      - id: edge
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Old ledgers report unknown generation and unflushed; empty sealed streams retain attestation.
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+      - id: stress
+        given: [An isolated native records root.]
+        when: [Read the public capability., Concurrent stream redaction accounting remains exact.]
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: each-channel-states-how-it-ended
+    title: A stream states end-of-file, a read fault, a forced cutoff or a lost owner in its own words
+    description: "Actor: An agent deciding whether it has the whole answer."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, records, output, truthfulness]
-    actor: "An agent deciding whether it has the whole answer"
-    intent: "Know whether the bytes in hand are the end of what the worker said."
-    preconditions:
-      - "A record exists and its streams are captured."
-    trigger: "The channel closes, faults, is cut off, or its owner is lost."
+    intent: Know whether the bytes in hand are the end of what the worker said.
     scenarios:
-      - id: records.output.each_channel_states_how_it_ended.golden
-        kind: steps
-        steps:
-          - "Record a clean end-of-file on stdout and read the accounting back."
-      - id: records.output.each_channel_states_how_it_ended.bad
-        kind: steps
-        steps:
-          - "Record an ending twice, and record one after the seal."
-      - id: records.output.each_channel_states_how_it_ended.edge
-        kind: steps
-        steps:
-          - "One channel ends cleanly while the other is cut off; a historical ledger states no ending at all."
-    observable_outcomes:
-      - "A channel ending is one of eof, read_fault, forced_cutoff or lost_owner, per stream, in those words."
-      - "Only a clean eof makes the retained bytes a complete suffix; every other ending says the suffix is unknown."
-      - "The two channels carry their own endings, so one cutoff never speaks for the whole run."
-      - "A ledger written before endings were recorded states no ending rather than inventing eof."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.a_swept_generation_answers_purged
-    title: "A quota- or age-removed transcript answers purged with generation_deleted, never an empty page"
-    lifecycle: active
+      - id: golden
+        given: [A record exists and its streams are captured.]
+        when:
+          - The channel closes, faults, is cut off, or its owner is lost.
+          - Record a clean end-of-file on stdout and read the accounting back.
+        then:
+          - A channel ending is one of eof, read_fault, forced_cutoff or lost_owner, per stream, in those words.
+          - Only a clean eof makes the retained bytes a complete suffix; every other ending says the suffix is unknown.
+      - id: bad
+        given: [A record exists and its streams are captured.]
+        when:
+          - The channel closes, faults, is cut off, or its owner is lost.
+          - Record an ending twice, and record one after the seal.
+        then:
+          - A channel ending is one of eof, read_fault, forced_cutoff or lost_owner, per stream, in those words.
+      - id: edge
+        given: [A record exists and its streams are captured.]
+        when:
+          - The channel closes, faults, is cut off, or its owner is lost.
+          - One channel ends cleanly while the other is cut off; a historical ledger states no ending at all.
+        then:
+          - The two channels carry their own endings, so one cutoff never speaks for the whole run.
+          - A ledger written before endings were recorded states no ending rather than inventing eof.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-swept-generation-answers-purged
+    title: A quota- or age-removed transcript answers purged with generation_deleted, never an empty page
+    description: "Actor: A caller who asked for output and got none."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: occasional
-    tags: [decided, records, output, purge, truthfulness]
-    actor: "A caller who asked for output and got none"
-    intent: "Know whether to retry, to look for a bug in the worker, or to accept the bytes are gone for good."
-    preconditions:
-      - "One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing."
-    trigger: "The caller reads output for each of them."
+    intent: Know whether to retry, to look for a bug in the worker, or to accept the bytes are gone for good.
     scenarios:
-      - id: records.output.a_swept_generation_answers_purged.golden
-        kind: steps
-        steps:
-          - "Sweep a sealed generation and read its accounting back."
-      - id: records.output.a_swept_generation_answers_purged.bad
-        kind: steps
-        steps:
-          - "A purged generation is never reported as an empty transcript."
-      - id: records.output.a_swept_generation_answers_purged.edge
-        kind: steps
-        steps:
-          - "A record with no capture evidence, and an ended record nobody sealed, each answer in their own word."
-    observable_outcomes:
-      - "A swept generation answers purged, with generation_deleted as the reason."
-      - "purged, never_captured, lost_to_crash, truncated and empty are five different answers and none of them is available."
-      - "A purged answer carries no bytes and no continuation, because an empty page would say the worker was silent."
-      - "The record outlives its bytes: the dispatch is still readable after its transcript is gone."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.an_untrusted_seal_time_changes_no_victim_order
-    title: "A planted far-future or epoch seal time makes nothing immortal and nothing the first victim"
-    lifecycle: active
+      - id: golden
+        given:
+          - One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing.
+        when:
+          - The caller reads output for each of them.
+          - Sweep a sealed generation and read its accounting back.
+        then:
+          - A swept generation answers purged, with generation_deleted as the reason.
+          - "The record outlives its bytes: the dispatch is still readable after its transcript is gone."
+      - id: bad
+        given:
+          - One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing.
+        when:
+          - The caller reads output for each of them.
+          - A purged generation is never reported as an empty transcript.
+        then:
+          - purged, never_captured, lost_to_crash, truncated and empty are five different answers and none of them is available.
+          - A purged answer carries no bytes and no continuation, because an empty page would say the worker was silent.
+      - id: edge
+        given:
+          - One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing.
+        when:
+          - The caller reads output for each of them.
+          - A record with no capture evidence, and an ended record nobody sealed, each answer in their own word.
+        then:
+          - purged, never_captured, lost_to_crash, truncated and empty are five different answers and none of them is available.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: an-untrusted-seal-time-changes-no-victim-order
+    title: A planted far-future or epoch seal time makes nothing immortal and nothing the first victim
+    description: "Actor: Cowork, choosing which generation goes."
     value_tier: core
-    journey_role: edge
-    usage_frequency: rare
-    tags: [decided, records, output, purge, truthfulness]
-    actor: "Cowork, choosing which generation goes"
-    intent: "Choose a victim on evidence rather than on a number anybody could have written."
-    preconditions:
-      - "Several sealed generations exist and one carries a seal time that is nonsense."
-    trigger: "The sealed ceiling is exceeded."
+    intent: Choose a victim on evidence rather than on a number anybody could have written.
     scenarios:
-      - id: records.output.an_untrusted_seal_time_changes_no_victim_order.golden
-        kind: steps
-        steps:
-          - "Sweep under a ceiling with honest seal times."
-      - id: records.output.an_untrusted_seal_time_changes_no_victim_order.edge
-        kind: steps
-        steps:
-          - "Stamp the genuinely oldest generation with a far-future time and push far past the ceiling."
-          - "Stamp the newest generation with the epoch and push just past the ceiling."
-    observable_outcomes:
-      - "A far-future seal time does not make a generation immortal: the ceiling is still honoured."
-      - "An epoch seal time does not make a generation the first victim while genuinely older ones remain."
-      - "A seal time is trusted only between the id's own minting and now, and is read at the nearest trusted bound otherwise."
-      - "The sealed bytes end within the ceiling in both cases."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.a_held_pipe_is_a_cutoff_not_an_ending
-    title: "A channel cowork stopped listening to is a forced cutoff with an unknown suffix, per channel"
-    lifecycle: active
+      - id: golden
+        given: [Several sealed generations exist and one carries a seal time that is nonsense.]
+        when: [The sealed ceiling is exceeded., Sweep under a ceiling with honest seal times.]
+        then: [The sealed bytes end within the ceiling in both cases.]
+      - id: edge
+        given: [Several sealed generations exist and one carries a seal time that is nonsense.]
+        when:
+          - The sealed ceiling is exceeded.
+          - Stamp the genuinely oldest generation with a far-future time and push far past the ceiling.
+          - Stamp the newest generation with the epoch and push just past the ceiling.
+        then:
+          - "A far-future seal time does not make a generation immortal: the ceiling is still honoured."
+          - An epoch seal time does not make a generation the first victim while genuinely older ones remain.
+          - A seal time is trusted only between the id's own minting and now, and is read at the nearest trusted bound otherwise.
+          - The sealed bytes end within the ceiling in both cases.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-held-pipe-is-a-cutoff-not-an-ending
+    title: A channel cowork stopped listening to is a forced cutoff with an unknown suffix, per channel
+    description: "Actor: A user whose agent leaves helpers running."
     value_tier: core
-    journey_role: edge
-    usage_frequency: occasional
-    tags: [decided, records, output, truthfulness]
-    actor: "A user whose agent leaves helpers running"
-    intent: "Get the answer promptly, and be told plainly that the end of it is unproven."
-    preconditions:
-      - "A worker backgrounds a helper that inherits its output channel."
-    trigger: "The worker exits while its helper keeps the pipe open."
+    intent: Get the answer promptly, and be told plainly that the end of it is unproven.
     scenarios:
-      - id: records.output.a_held_pipe_is_a_cutoff_not_an_ending.golden
-        kind: steps
-        steps:
-          - "Run a worker whose helper holds stdout open, and read the run's ending and its output accounting."
-      - id: records.output.a_held_pipe_is_a_cutoff_not_an_ending.edge
-        kind: steps
-        steps:
-          - "The channel that genuinely reached end-of-file in the same run is still accounted complete."
-    observable_outcomes:
-      - "The run ends when the worker ends, rather than waiting for an end-of-file the helper will never allow."
-      - "The held channel is accounted forced_cutoff with an unknown suffix, never a clean end-of-file."
-      - "What the worker said before exiting is still retained and readable."
-      - "The cutoff is a per-channel fact: a channel that reached end-of-file in the same run still reads eof."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.output.a_continuation_into_purged_bytes_ends_honestly
-    title: "A cursor resumed into a removed generation reports purged, carries no bytes and is not an ordinary end of traversal"
-    lifecycle: active
+      - id: golden
+        given: [A worker backgrounds a helper that inherits its output channel.]
+        when:
+          - The worker exits while its helper keeps the pipe open.
+          - Run a worker whose helper holds stdout open, and read the run's ending and its output accounting.
+        then:
+          - The run ends when the worker ends, rather than waiting for an end-of-file the helper will never allow.
+          - The held channel is accounted forced_cutoff with an unknown suffix, never a clean end-of-file.
+          - What the worker said before exiting is still retained and readable.
+      - id: edge
+        given: [A worker backgrounds a helper that inherits its output channel.]
+        when:
+          - The worker exits while its helper keeps the pipe open.
+          - The channel that genuinely reached end-of-file in the same run is still accounted complete.
+        then:
+          - "The cutoff is a per-channel fact: a channel that reached end-of-file in the same run still reads eof."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-continuation-into-purged-bytes-ends-honestly
+    title: A cursor resumed into a removed generation reports purged, carries no bytes and is not an ordinary end of traversal
+    description: "Actor: An agent paging back through a long transcript."
     value_tier: core
-    journey_role: edge
-    usage_frequency: occasional
-    tags: [decided, records, output, purge, paging]
-    actor: "An agent paging back through a long transcript"
-    intent: "Never be told it has read everything when the rest was taken away."
-    preconditions:
-      - "A transcript longer than one page, and a continuation into it."
-    trigger: "The sweep removes that generation before the caller resumes."
+    intent: Never be told it has read everything when the rest was taken away.
     scenarios:
-      - id: records.output.a_continuation_into_purged_bytes_ends_honestly.golden
-        kind: steps
-        steps:
-          - "Read one page of a long transcript and keep the continuation."
-      - id: records.output.a_continuation_into_purged_bytes_ends_honestly.edge
-        kind: steps
-        steps:
-          - "Sweep the generation, then resume with the continuation."
-    observable_outcomes:
-      - "The resumed page reports purged with generation_deleted, in those words."
-      - "It carries no bytes and no further continuation, and it is not an ordinary end of traversal."
-      - "A continuation is never followed into whatever now sits at that offset."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: ["A transcript longer than one page, and a continuation into it."]
+        when:
+          - The sweep removes that generation before the caller resumes.
+          - Read one page of a long transcript and keep the continuation.
+        then: [A continuation is never followed into whatever now sits at that offset.]
+      - id: edge
+        given: ["A transcript longer than one page, and a continuation into it."]
+        when:
+          - The sweep removes that generation before the caller resumes.
+          - Sweep the generation, then resume with the continuation.
+        then:
+          - The resumed page reports purged with generation_deleted, in those words.
+          - It carries no bytes and no further continuation, and it is not an ordinary end of traversal.
+          - A continuation is never followed into whatever now sits at that offset.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]

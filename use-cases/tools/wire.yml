@@ -1,0 +1,75 @@
+# Feature (old id tools.wire): wire
+# Tool server client sends hello then reads correlated daemon answers
+#
+# Feature (old id tools.wire): wire
+# Correlated mutations coexist with legacy start and cancel shapes
+prefix: tools.wire
+use_cases:
+  - id: daemon-client-correlates-answers
+    title: Tool server client sends hello then reads correlated daemon answers
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Tool server client sends hello then reads correlated daemon answers
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - MemoryChannel carries SessionHello and SessionAsk and decodes SessionAnswer
+        then: [Tool server client sends hello then reads correlated daemon answers]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Refused greeting and malformed daemon frame fail pending calls
+        then: [Tool server client sends hello then reads correlated daemon answers]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Out-of-order replies and late cancelled replies do not cross calls
+        then: [Tool server client sends hello then reads correlated daemon answers]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Many asks complete and disconnect releases pending continuations
+        then: [Tool server client sends hello then reads correlated daemon answers]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: write-asks-preserve-legacy-decoding
+    title: Correlated mutations coexist with legacy start and cancel shapes
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Correlated mutations coexist with legacy start and cancel shapes
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - New correlated start/cancel variants retain old decoding and request identity
+        then: [Correlated mutations coexist with legacy start and cancel shapes]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Launch refusal is a correlated result and does not corrupt client framing
+        then: [Correlated mutations coexist with legacy start and cancel shapes]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Correlated mutations coexist with legacy start and cancel shapes]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Correlated mutations coexist with legacy start and cancel shapes]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

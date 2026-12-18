@@ -1,0 +1,43 @@
+# Feature (old id workers.outcomes): Outcomes parity
+# Declared result rows weigh the durable declaration against exit evidence and select
+# terminal teardown states
+prefix: workers.outcomes
+use_cases:
+  - id: declaration-controls-settlement
+    title: Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+    description: "Actor: A dispatch participant."
+    value_tier: critical
+    intent: Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+    scenarios:
+      - id: golden
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+      - id: bad
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Unknown or ended dispatches, conflicting declarations, invalid reports and unrelated pending question text refuse by name.
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+      - id: edge
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Preserve Unicode and empty content; enforce 64 KiB stream/report bounds; retain contradictory exit evidence.
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+      - id: stress
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Concurrent retries and recreated stores preserve a single durable identity without cross-dispatch answers.
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

@@ -1,231 +1,155 @@
-schema_version: 1
-feature:
-  id: daemon.sessions
-  name: "Many sessions, and the work outlives their connections"
-  summary: >-
-    The live work belongs to the SESSION and is held by the daemon, not by whichever connection happened to start it. A reconnect is a hang-up followed by a new connection from the same place, and ending the workers on hang-up is the one thing the daemon was built to make unnecessary. Three lanes lost forty-five minutes of work on 2026-09-03 to a hang-up that shut a registry down; that is the defect this group pins.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id daemon.sessions): Many sessions, and the work outlives their connections
+# The live work belongs to the SESSION and is held by the daemon, not by whichever
+# connection happened to start it. A reconnect is a hang-up followed by a new connection
+# from the same place, and ending the workers on hang-up is the one thing the daemon was
+# built to make unnecessary. Three lanes lost forty-five minutes of work on 2026-09-03
+# to a hang-up that shut a registry down; that is the defect this group pins.
+prefix: daemon.sessions
 use_cases:
-  - id: daemon.sessions.the_daemon_holds_the_live_work_not_the_connection
-    title: "A session's live work is held by the daemon, not by the connection that started it"
-    lifecycle: active
+  - id: the-daemon-holds-the-live-work-not-the-connection
+    title: A session's live work is held by the daemon, not by the connection that started it
+    description: "Actor: A Claude session with workers running."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, daemon, sessions]
-    actor: "A Claude session with workers running"
-    intent: "Have my work belong to me rather than to a pipe."
-    preconditions:
-      - "A daemon serving a session that has started workers."
-    trigger: "The session asks for a worker."
+    intent: Have my work belong to me rather than to a pipe.
     scenarios:
-      - id: daemon.sessions.the_daemon_holds_the_live_work_not_the_connection.golden
-        kind: steps
-        steps:
-          - "One session starts three workers; observe their reservations and join launchComplete for each before reading running records."
-      - id: daemon.sessions.the_daemon_holds_the_live_work_not_the_connection.edge
-        kind: steps
-        steps:
-          - "A worker that ends by itself after its reservation and launchComplete join; a worker the session cancels; a launch that is refused."
-    observable_outcomes:
-      - "Every worker the session started is live work of the daemon, filed under that session."
-      - "A worker that ends stops being live work, and one the session cancels ends as cancelled."
-      - "A launch the row refuses is never live work and is not held."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.sessions.a_hangup_leaves_the_workers_running
-    title: "A session that hangs up keeps its workers running"
-    lifecycle: active
+      - id: golden
+        given: [A daemon serving a session that has started workers.]
+        when:
+          - The session asks for a worker.
+          - One session starts three workers; observe their reservations and join launchComplete for each before reading running records.
+        then:
+          - Every worker the session started is live work of the daemon, filed under that session.
+      - id: edge
+        given: [A daemon serving a session that has started workers.]
+        when:
+          - The session asks for a worker.
+          - A worker that ends by itself after its reservation and launchComplete join; a worker the session cancels; a launch that is refused.
+        then:
+          - A worker that ends stops being live work, and one the session cancels ends as cancelled.
+          - A launch the row refuses is never live work and is not held.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: a-hangup-leaves-the-workers-running
+    title: A session that hangs up keeps its workers running
+    description: "Actor: A Claude session reconnecting its MCP servers mid-flight."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, daemon, sessions, regression]
-    actor: "A Claude session reconnecting its MCP servers mid-flight"
-    intent: "Not lose an hour of a worker's work because a pipe was replaced."
-    preconditions:
-      - "A daemon serving a session with a worker running."
-    trigger: "The session hangs up."
+    intent: Not lose an hour of a worker's work because a pipe was replaced.
     scenarios:
-      - id: daemon.sessions.a_hangup_leaves_the_workers_running.bad
-        kind: steps
-        steps:
-          - "Start a worker; observe its reservation and join launchComplete before hanging up and inspecting the process handle and record."
-      - id: daemon.sessions.a_hangup_leaves_the_workers_running.edge
-        kind: steps
-        steps:
-          - "Hang up with nothing running; hang up twice."
-    observable_outcomes:
-      - "The worker is not stopped and its record still reads running."
-      - "The work stays live work of the daemon and still holds a retiring daemon."
-      - "Hanging up with nothing running, or twice, changes nothing."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.sessions.a_reconnecting_session_finds_its_own_work
-    title: "A session that reconnects is told the work of its own that is still running"
-    lifecycle: active
+      - id: bad
+        given: [A daemon serving a session with a worker running.]
+        when:
+          - The session hangs up.
+          - Start a worker; observe its reservation and join launchComplete before hanging up and inspecting the process handle and record.
+        then:
+          - The worker is not stopped and its record still reads running.
+          - The work stays live work of the daemon and still holds a retiring daemon.
+      - id: edge
+        given: [A daemon serving a session with a worker running.]
+        when: [The session hangs up., Hang up with nothing running; hang up twice.]
+        then: ["Hanging up with nothing running, or twice, changes nothing."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: a-reconnecting-session-finds-its-own-work
+    title: A session that reconnects is told the work of its own that is still running
+    description: "Actor: A Claude session reconnecting after a hang-up."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, daemon, sessions]
-    actor: "A Claude session reconnecting after a hang-up"
-    intent: "Pick up the workers I already had, rather than starting again."
-    preconditions:
-      - "A daemon holding live work for a session that has hung up."
-    trigger: "The same session connects again."
+    intent: Pick up the workers I already had, rather than starting again.
     scenarios:
-      - id: daemon.sessions.a_reconnecting_session_finds_its_own_work.golden
-        kind: steps
-        steps:
-          - "Start two workers, hang up, connect again from the same session."
-      - id: daemon.sessions.a_reconnecting_session_finds_its_own_work.edge
-        kind: steps
-        steps:
-          - "Another session connects; a session with nothing running connects; a session finds work it inherited rather than started."
-    observable_outcomes:
-      - "The serving greeting names the reconnecting session's own live work, and only its own."
-      - "Another session is told nothing of it."
-      - "A session with nothing live is told of nothing, not of an empty failure."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.sessions.many_sessions_are_served_at_once
-    title: "Many sessions are served at once, each keeping its own work"
-    lifecycle: active
+      - id: golden
+        given: [A daemon holding live work for a session that has hung up.]
+        when:
+          - The same session connects again.
+          - Start two workers, hang up, connect again from the same session.
+        then:
+          - The serving greeting names the reconnecting session's own live work, and only its own.
+      - id: edge
+        given: [A daemon holding live work for a session that has hung up.]
+        when:
+          - The same session connects again.
+          - Another session connects; a session with nothing running connects; a session finds work it inherited rather than started.
+        then:
+          - Another session is told nothing of it.
+          - A session with nothing live is told of nothing, not of an empty failure.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: many-sessions-are-served-at-once
+    title: Many sessions are served at once, each keeping its own work
+    description: "Actor: Every Claude session on the machine."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, daemon, sessions, concurrency]
-    actor: "Every Claude session on the machine"
-    intent: "Share one cowork without sharing each other's work."
-    preconditions:
-      - "A daemon serving."
-    trigger: "Many sessions connect at once."
+    intent: Share one cowork without sharing each other's work.
     scenarios:
-      - id: daemon.sessions.many_sessions_are_served_at_once.stress
-        kind: steps
-        steps:
-          - "Twenty sessions connect at once, each starting its own worker."
-      - id: daemon.sessions.many_sessions_are_served_at_once.edge
-        kind: steps
-        steps:
-          - "Two connections from one session at once."
-    observable_outcomes:
-      - "All twenty are served, and each holds exactly its own worker and nobody else's."
-      - "Two connections from one session share that session's work rather than splitting it."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.sessions.accepting_never_blocks_a_running_session
-    title: "Accepting a new connection never blocks a running session's work"
-    lifecycle: active
+      - id: stress
+        given: [A daemon serving.]
+        when:
+          - Many sessions connect at once.
+          - Twenty sessions connect at once, each starting its own worker.
+        then: ["All twenty are served, and each holds exactly its own worker and nobody else's."]
+      - id: edge
+        given: [A daemon serving.]
+        when: [Many sessions connect at once., Two connections from one session at once.]
+        then: [Two connections from one session share that session's work rather than splitting it.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+  - id: accepting-never-blocks-a-running-session
+    title: Accepting a new connection never blocks a running session's work
+    description: "Actor: Every Claude session on the machine."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, daemon, sessions, concurrency]
-    actor: "Every Claude session on the machine"
-    intent: "Not have one session's slow connection stop everybody else's workers."
-    preconditions:
-      - "A daemon serving."
-    trigger: "A connection stalls part-way through attaching."
+    intent: Not have one session's slow connection stop everybody else's workers.
     scenarios:
-      - id: daemon.sessions.accepting_never_blocks_a_running_session.bad
-        kind: steps
-        steps:
-          - "A connection whose opening line never arrives, then another that attaches normally."
-      - id: daemon.sessions.accepting_never_blocks_a_running_session.edge
-        kind: steps
-        steps:
-          - "Two connections racing to attach; a session whose work runs while another attaches."
-          - "Join the reserved worker's launch completion before introducing stalls and checking its running record."
-    observable_outcomes:
-      - "A connection that never says who it is holds up nothing: the next one is served and its worker runs."
-      - "A session's worker started before the stall goes on running and settles."
-      - "Two connections racing to attach are both served."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch
-    title: "Disconnected session environments are forgotten after their last dispatch"
-    lifecycle: active
+      - id: bad
+        given: [A daemon serving.]
+        when:
+          - A connection stalls part-way through attaching.
+          - A connection whose opening line never arrives, then another that attaches normally.
+        then:
+          - "A connection that never says who it is holds up nothing: the next one is served and its worker runs."
+      - id: edge
+        given: [A daemon serving.]
+        when:
+          - A connection stalls part-way through attaching.
+          - Two connections racing to attach; a session whose work runs while another attaches.
+          - Join the reserved worker's launch completion before introducing stalls and checking its running record.
+        then:
+          - A session's worker started before the stall goes on running and settles.
+          - Two connections racing to attach are both served.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+  - id: disconnected-sessions-are-forgotten-after-the-last-dispatch
+    title: Disconnected session environments are forgotten after their last dispatch
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, lifecycle, regression]
-    actor: "The cowork daemon"
-    intent: "Disconnected session environments are forgotten after their last dispatch"
-    preconditions:
-      - "The daemon or its lifecycle dependency is running."
-    trigger: "Hang up sessions with zero, one and several workers"
+    intent: Disconnected session environments are forgotten after their last dispatch
     scenarios:
-      - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch.golden
-        kind: steps
-        steps:
-          - "Hang up sessions with zero, one and several workers"
-      - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch.bad
-        kind: steps
-        steps:
-          - "A second connection with the same session keeps its hello alive"
-      - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch.edge
-        kind: steps
-        steps:
-          - "Reconnect with live workers, then hang up and finish them one at a time"
-    observable_outcomes:
-      - "A session hello is retained only while a connection or dispatch needs it."
-      - "The last finish releases a disconnected session environment; resuming still lists live dispatches."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Hang up sessions with zero, one and several workers
+          - Hang up sessions with zero, one and several workers
+        then: [A session hello is retained only while a connection or dispatch needs it.]
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Hang up sessions with zero, one and several workers
+          - A second connection with the same session keeps its hello alive
+        then: [A session hello is retained only while a connection or dispatch needs it.]
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Hang up sessions with zero, one and several workers
+          - Reconnect with live workers, then hang up and finish them one at a time
+        then:
+          - The last finish releases a disconnected session environment; resuming still lists live dispatches.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

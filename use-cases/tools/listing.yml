@@ -1,0 +1,126 @@
+# Feature (old id tools.listing): listing
+# Authenticated public continuations transfer across connections for the same root and
+# query
+#
+# Feature (old id tools.listing): listing
+# List translates explicit scope and all supported exact filters
+#
+# Feature (old id tools.listing): listing
+# No dispatch can be hidden by its own size — an enormous task, a long backend, a
+# platform-limit path or a damaged record still yields a bounded row
+prefix: tools.listing
+use_cases:
+  - id: cursors-transfer-with-exact-query
+    title: Authenticated public continuations transfer across connections for the same root and query
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Authenticated public continuations transfer across connections for the same root and query
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Continue a bounded keyset page from a fresh connection with the original filter
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Malformed, forged, cross-tool, foreign-root and changed-filter cursors refuse; a global cursor may transfer between sessions
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Replay uses the same key boundary; the list is live, and later keys may appear
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Many concurrent independent pages require no per-connection cursor retention
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: filters-keep-exact-scope-and-spelling
+    title: List translates explicit scope and all supported exact filters
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: List translates explicit scope and all supported exact filters
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Global omits session; session derives hello origin; id/state/backend/tag preserved
+        then: [List translates explicit scope and all supported exact filters]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Missing or unknown scope and unknown state refused
+        then: [List translates explicit scope and all supported exact filters]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Empty exact filters and Unicode are not normalized; task/workspace unsupported
+        then: [List translates explicit scope and all supported exact filters]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated filters have identical wire representations
+        then: [List translates explicit scope and all supported exact filters]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: no-row-can-be-hidden-by-its-own-size
+    title: No dispatch can be hidden by its own size — an enormous task, a long backend, a platform-limit path or a damaged record still yields a bounded row
+    description: "Actor: A caller paging a records root somebody else has written to."
+    value_tier: critical
+    intent: Read every dispatch that is there, whatever any one of them contains.
+    scenarios:
+      - id: golden
+        given:
+          - The records root holds dispatches whose task, backend name or workspace path is far larger than any page, and records that cannot be decoded at all.
+        when:
+          - The caller calls dispatch_list and walks the traversal.
+          - A record whose task is larger than a whole page is still returned, as a bounded row with its raw byte length stated beside it and truncation marked
+        then:
+          - Every dispatch appears as a bounded row whatever its size or damage, and no oversized record turns its page into an error that hides it
+      - id: bad
+        given:
+          - The records root holds dispatches whose task, backend name or workspace path is far larger than any page, and records that cannot be decoded at all.
+        when:
+          - The caller calls dispatch_list and walks the traversal.
+          - A record that cannot be read or decoded is a bounded refusal entry, never a raw underlying error and never a fragment of the offending bytes
+        then:
+          - Every dispatch appears as a bounded row whatever its size or damage, and no oversized record turns its page into an error that hides it
+      - id: edge
+        given:
+          - The records root holds dispatches whose task, backend name or workspace path is far larger than any page, and records that cannot be decoded at all.
+        when:
+          - The caller calls dispatch_list and walks the traversal.
+          - A backend name and a workspace path at their platform limits still render inside the field budget, and no row is dropped for its size
+        then:
+          - Every dispatch appears as a bounded row whatever its size or damage, and no oversized record turns its page into an error that hides it
+      - id: stress
+        given:
+          - The records root holds dispatches whose task, backend name or workspace path is far larger than any page, and records that cannot be decoded at all.
+        when:
+          - The caller calls dispatch_list and walks the traversal.
+          - A page of oversized and damaged records together stays inside the answer byte ceiling instead of collapsing into answerTooLarge
+        then:
+          - Every dispatch appears as a bounded row whatever its size or damage, and no oversized record turns its page into an error that hides it
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

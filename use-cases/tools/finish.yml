@@ -1,0 +1,36 @@
+# Feature (old id tools.finish): finish
+# Parent finish names the expected conversation turn
+prefix: tools.finish
+use_cases:
+  - id: parent-finish-claims-expected-turn
+    title: Parent finish names the expected conversation turn
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Parent finish names the expected conversation turn
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when: [The client invokes the tool., Route dispatch_finish through conversation finish]
+        then: [Parent finish names the expected conversation turn]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Missing, stale and malformed turns remain named refusals
+        then: [Parent finish names the expected conversation turn]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Parent finish names the expected conversation turn]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Parent finish names the expected conversation turn]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

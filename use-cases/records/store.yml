@@ -1,571 +1,416 @@
-schema_version: 1
-feature:
-  id: records.store
-  name: "Where records live"
-  summary: >-
-    RecordStoring is the protocol; the file store and the memory store pass the same contract, so the memory one is a true stand-in above Records.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id records.store): Where records live
+# RecordStoring is the protocol; the file store and the memory store pass the same
+# contract, so the memory one is a true stand-in above Records.
+prefix: records.store
 use_cases:
-  - id: records.store.a_created_record_reads_back_equal
-    title: "A created record reads back equal, on disk and in memory"
-    lifecycle: active
+  - id: a-created-record-reads-back-equal
+    title: A created record reads back equal, on disk and in memory
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, store, contract]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
     scenarios:
-      - id: records.store.a_created_record_reads_back_equal.golden
-        kind: steps
-        steps:
-          - "Create and read."
-    observable_outcomes:
-      - "The record read equals the record written."
-      - "On disk the directory is 0700 and the file 0600."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.store.an_unknown_id_reads_nil_and_every_change_to_it_is_refused
-    title: "An unknown id reads nil; ending, continuing or removing it is refused as not found"
-    lifecycle: active
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", Create and read.]
+        then:
+          - The record read equals the record written.
+          - On disk the directory is 0700 and the file 0600.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+  - id: an-unknown-id-reads-nil-and-every-change-to-it-is-refused
+    title: An unknown id reads nil; ending, continuing or removing it is refused as not found
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, records, store, contract]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
     scenarios:
-      - id: records.store.an_unknown_id_reads_nil_and_every_change_to_it_is_refused.bad
-        kind: steps
-        steps:
-          - "End, continue and remove an id that was never created."
-    observable_outcomes:
-      - "read is nil; each change is refused by name."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.store.creating_twice_is_refused_and_the_first_stands
-    title: "Creating the same id twice is refused and the first record stands untouched"
-    lifecycle: active
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - End, continue and remove an id that was never created.
+        then: [read is nil; each change is refused by name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: creating-twice-is-refused-and-the-first-stands
+    title: Creating the same id twice is refused and the first record stands untouched
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, records, store, contract]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
     scenarios:
-      - id: records.store.creating_twice_is_refused_and_the_first_stands.bad
-        kind: steps
-        steps:
-          - "Create, then create again with a different continuation."
-    observable_outcomes:
-      - "The second is refused as already existing; the first reads back unchanged."
-      - "On disk mkdir is the lock, so two creators cannot both succeed."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.store.an_ending_is_written_once
-    title: "An ending is written once; a second is refused and the first stands"
-    lifecycle: active
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Create, then create again with a different continuation.
+        then:
+          - The second is refused as already existing; the first reads back unchanged.
+          - On disk mkdir is the lock, so two creators cannot both succeed.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+  - id: an-ending-is-written-once
+    title: An ending is written once; a second is refused and the first stands
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, store, contract]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
     scenarios:
-      - id: records.store.an_ending_is_written_once.golden
-        kind: steps
-        steps:
-          - "End a running record."
-      - id: records.store.an_ending_is_written_once.bad
-        kind: steps
-        steps:
-          - "End it again."
-    observable_outcomes:
-      - "The state is the ending's; the second is refused as already ended; the first ending stands."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.store.a_continuation_lands_and_removal_needs_an_ending
-    title: "A continuation lands; removal requires completion and released custody"
-    lifecycle: active
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", End a running record.]
+        then:
+          - The state is the ending's; the second is refused as already ended; the first ending stands.
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", End it again.]
+        then:
+          - The state is the ending's; the second is refused as already ended; the first ending stands.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: a-continuation-lands-and-removal-needs-an-ending
+    title: A continuation lands; removal requires completion and released custody
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, store, contract]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Preserve records while any owner or uncompleted settlement still needs their files."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Preserve records while any owner or uncompleted settlement still needs their files.
     scenarios:
-      - id: records.store.a_continuation_lands_and_removal_needs_an_ending.golden
-        kind: steps
-        steps:
-          - "Continue, end, complete, release custody, then remove."
-      - id: records.store.a_continuation_lands_and_removal_needs_an_ending.bad
-        kind: steps
-        steps:
-          - "Remove while running."
-      - id: records.store.a_continuation_lands_and_removal_needs_an_ending.edge
-        kind: steps
-        steps:
-          - "An ending without completion is retained; even a completed record cannot be removed while its ownership claim is held."
-    observable_outcomes:
-      - "The continuation reads back without changing ending or completion."
-      - "Running and ended-but-uncompleted records refuse removal."
-      - "A completed dispatch is removed with its directory only while holding the previously released custody claim."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.store.listing_is_oldest_first_with_session_and_running_filters
-    title: "Listing is oldest first; running and uncompleted are separate filters"
-    lifecycle: active
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Continue, end, complete, release custody, then remove.
+        then:
+          - The continuation reads back without changing ending or completion.
+          - A completed dispatch is removed with its directory only while holding the previously released custody claim.
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", Remove while running.]
+        then: [Running and ended-but-uncompleted records refuse removal.]
+      - id: edge
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - An ending without completion is retained; even a completed record cannot be removed while its ownership claim is held.
+        then:
+          - Running and ended-but-uncompleted records refuse removal.
+          - A completed dispatch is removed with its directory only while holding the previously released custody claim.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: listing-is-oldest-first-with-session-and-running-filters
+    title: Listing is oldest first; running and uncompleted are separate filters
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, store, contract]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Distinguish outcome selection from recovery obligations while retaining stable order and session filters."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Distinguish outcome selection from recovery obligations while retaining stable order and session filters.
     scenarios:
-      - id: records.store.listing_is_oldest_first_with_session_and_running_filters.golden
-        kind: steps
-        steps:
-          - "Create four out of order, end one, list, filter."
-      - id: records.store.listing_is_oldest_first_with_session_and_running_filters.edge
-        kind: steps
-        steps:
-          - "An ended record stays in uncompleted() until complete() lands; a legacy ending never implies completion."
-    observable_outcomes:
-      - "All listings are oldest start first, with id as tie-breaker."
-      - "list(session:) filters by origin; running() means ending == nil."
-      - "uncompleted() means completion == nil and includes chosen endings awaiting reconciliation."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.store.the_disk_is_never_half_written_and_never_over_read
-    title: "Writes are temp-then-rename with no temp file left; a stray directory is not a record; corrupt bytes are refused, not read as empty"
-    lifecycle: active
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Create four out of order, end one, list, filter.
+        then:
+          - All listings are oldest start first, with id as tie-breaker.
+          - list(session:) filters by origin; running() means ending == nil.
+          - uncompleted() means completion == nil and includes chosen endings awaiting reconciliation.
+      - id: edge
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - An ended record stays in uncompleted() until complete() lands; a legacy ending never implies completion.
+        then:
+          - uncompleted() means completion == nil and includes chosen endings awaiting reconciliation.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: the-disk-is-never-half-written-and-never-over-read
+    title: Writes are temp-then-rename with no temp file left; a stray directory is not a record; corrupt bytes are refused, not read as empty
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, records, store, contract, disk]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
     scenarios:
-      - id: records.store.the_disk_is_never_half_written_and_never_over_read.golden
-        kind: steps
-        steps:
-          - "Write and check the directory."
-      - id: records.store.the_disk_is_never_half_written_and_never_over_read.bad
-        kind: steps
-        steps:
-          - "Corrupt a record's bytes; leave a directory whose name is not an id."
-    observable_outcomes:
-      - "A native record directory contains record.json and its immutable order.json traversal key; publication leaves no temporary file."
-      - "Only record.json remains after a write."
-      - "A directory that is not an id is skipped; corrupt bytes throw unreadable with the dispatch id and reason. Only an absent record reads nil, so Registry reports recordUnreadable distinctly from noSuchDispatch."
-      - "The file is readable JSON with sorted keys and whole-second ISO dates; fractional dates use exact reference-epoch numbers. An unwritten ending is absent, not null."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.store.many_writers_take_turns
-    title: "Fifty concurrent create, continue, end sequences all survive"
-    lifecycle: active
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", Write and check the directory.]
+        then:
+          - A native record directory contains record.json and its immutable order.json traversal key; publication leaves no temporary file.
+          - Only record.json remains after a write.
+          - The file is readable JSON with sorted keys and whole-second ISO dates; fractional dates use exact reference-epoch numbers. An unwritten ending is absent, not null.
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Corrupt a record's bytes; leave a directory whose name is not an id.
+        then:
+          - A directory that is not an id is skipped; corrupt bytes throw unreadable with the dispatch id and reason. Only an absent record reads nil, so Registry reports recordUnreadable distinctly from noSuchDispatch.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+  - id: many-writers-take-turns
+    title: Fifty concurrent create, continue, end sequences all survive
+    description: "Actor: Cowork, keeping the truth about every dispatch."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, records, store, contract, concurrency]
-    actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
-    preconditions:
-      - "A store exists on disk or in memory."
-    trigger: "A dispatch is created, changed, listed or removed."
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
     scenarios:
-      - id: records.store.many_writers_take_turns.stress
-        kind: steps
-        steps:
-          - "Fifty writers at once, on disk and in memory."
-    observable_outcomes:
-      - "Fifty records, each continued and ended."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.store.record_updates_exclude_other_processes
-    title: "Record updates exclude other processes"
-    lifecycle: active
+      - id: stress
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Fifty writers at once, on disk and in memory.
+        then: ["Fifty records, each continued and ended."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress]
+  - id: record-updates-exclude-other-processes
+    title: Record updates exclude other processes
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Record updates exclude other processes."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Record updates exclude other processes.
     scenarios:
-      - id: records.store.record_updates_exclude_other_processes.golden
-        kind: steps
-        steps:
-          - "Hold the dispatch lock from a real second process while two independent FileRecordStore instances attempt end and continueWith."
-      - id: records.store.record_updates_exclude_other_processes.bad
-        kind: steps
-        steps:
-          - "Competing endings cannot both succeed."
-      - id: records.store.record_updates_exclude_other_processes.edge
-        kind: steps
-        steps:
-          - "The lock holder installs an ending before release; the contender cannot overwrite it or resurrect the record."
-      - id: records.store.record_updates_exclude_other_processes.stress
-        kind: steps
-        steps:
-          - "Race many independent stores on the same id; exactly one ending is accepted."
-    observable_outcomes:
-      - "PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending."
-      - "A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency."
-      - "Locks persist outside the removable record directory to avoid split lock identities. Continuation updates preserve a recorded ending."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.store.fractional_record_dates_round_trip
-    title: "Fractional record dates round trip"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Hold the dispatch lock from a real second process while two independent FileRecordStore instances attempt end and continueWith.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Competing endings cannot both succeed.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - The lock holder installs an ending before release; the contender cannot overwrite it or resurrect the record.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - Locks persist outside the removable record directory to avoid split lock identities. Continuation updates preserve a recorded ending.
+      - id: stress
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Race many independent stores on the same id; exactly one ending is accepted.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: fractional-record-dates-round-trip
+    title: Fractional record dates round trip
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Fractional record dates round trip."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Fractional record dates round trip.
     scenarios:
-      - id: records.store.fractional_record_dates_round_trip.golden
-        kind: steps
-        steps:
-          - "Write and read a fractional fixture and real Date() for start and ending."
-      - id: records.store.fractional_record_dates_round_trip.edge
-        kind: steps
-        steps:
-          - "Read existing whole-second ISO records."
-    observable_outcomes:
-      - "Dates round-trip exactly. Existing whole-second ISO strings remain supported; fractional dates encode numeric seconds since the Foundation reference epoch without precision loss."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.store.completion_requires_an_ending_and_is_written_once
-    title: "Completion requires an ending and is written exactly once"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Write and read a fractional fixture and real Date() for start and ending.
+        then:
+          - Dates round-trip exactly. Existing whole-second ISO strings remain supported; fractional dates encode numeric seconds since the Foundation reference epoch without precision loss.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Read existing whole-second ISO records.
+        then:
+          - Dates round-trip exactly. Existing whole-second ISO strings remain supported; fractional dates encode numeric seconds since the Foundation reference epoch without precision loss.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+  - id: completion-requires-an-ending-and-is-written-once
+    title: Completion requires an ending and is written exactly once
+    description: "Actor: Cowork and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork and its successor"
-    intent: "Completion requires an ending and is written exactly once"
-    preconditions:
-      - "The dispatch stores and lifecycle seams are available."
-    trigger: "Settlement or recovery crosses the named boundary."
+    intent: Completion requires an ending and is written exactly once
     scenarios:
-      - id: records.store.completion_requires_an_ending_and_is_written_once.golden
-        kind: steps
-        steps:
-          - "End then complete a record through memory and file stores."
-      - id: records.store.completion_requires_an_ending_and_is_written_once.bad
-        kind: steps
-        steps:
-          - "Refuse missing records, running records, and a second completion."
-      - id: records.store.completion_requires_an_ending_and_is_written_once.edge
-        kind: steps
-        steps:
-          - "An ended record stays in uncompleted() while running() excludes it."
-      - id: records.store.completion_requires_an_ending_and_is_written_once.stress
-        kind: steps
-        steps:
-          - "Concurrent stores race completion and continuation without losing either fact."
-    observable_outcomes:
-      - "Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.store.removal_requires_released_custody
-    title: "Removal requires durable completion and a released ownership claim"
-    lifecycle: active
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - End then complete a record through memory and file stores.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Refuse missing records, running records, and a second completion.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - An ended record stays in uncompleted() while running() excludes it.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+      - id: stress
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Concurrent stores race completion and continuation without losing either fact.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: removal-requires-released-custody
+    title: Removal requires durable completion and a released ownership claim
+    description: "Actor: Cowork and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork and its successor"
-    intent: "Removal requires durable completion and a released ownership claim"
-    preconditions:
-      - "The dispatch stores and lifecycle seams are available."
-    trigger: "Settlement or recovery crosses the named boundary."
+    intent: Removal requires durable completion and a released ownership claim
     scenarios:
-      - id: records.store.removal_requires_released_custody.golden
-        kind: steps
-        steps:
-          - "Complete a dispatch, release custody, and remove its directory."
-      - id: records.store.removal_requires_released_custody.bad
-        kind: steps
-        steps:
-          - "Refuse removal while another owner holds the dispatch claim."
-      - id: records.store.removal_requires_released_custody.edge
-        kind: steps
-        steps:
-          - "Daemon custody and deletion share a lock path; a completed record may still have an owner. Releasing custody unlocks even while a fork-inherited descriptor alias remains open."
-    observable_outcomes:
-      - "Deletion acquires custody before taking the record mutation lock and checking completion."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.store.atomic_writes_reject_redirected_parents
-    title: "Atomic writes reject redirected parents"
-    lifecycle: active
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Complete a dispatch, release custody, and remove its directory.
+        then:
+          - Deletion acquires custody before taking the record mutation lock and checking completion.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Refuse removal while another owner holds the dispatch claim.
+        then:
+          - Deletion acquires custody before taking the record mutation lock and checking completion.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Daemon custody and deletion share a lock path; a completed record may still have an owner. Releasing custody unlocks even while a fork-inherited descriptor alias remains open.
+        then:
+          - Deletion acquires custody before taking the record mutation lock and checking completion.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: atomic-writes-reject-redirected-parents
+    title: Atomic writes reject redirected parents
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "Atomic writes reject redirected parents"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: Atomic writes reject redirected parents
     scenarios:
-      - id: records.store.atomic_writes_reject_redirected_parents.golden
-        kind: steps
-        steps:
-          - "Record and ledger writes publish complete owner-only files."
-      - id: records.store.atomic_writes_reject_redirected_parents.bad
-        kind: steps
-        steps:
-          - "A symlink substituted for the dispatch directory refuses both record and ledger writes by name."
-      - id: records.store.atomic_writes_reject_redirected_parents.edge
-        kind: steps
-        steps:
-          - "Exclusive ledger creation never overwrites an existing ledger; failed writes leave no temporary files."
-      - id: records.store.atomic_writes_reject_redirected_parents.stress
-        kind: steps
-        steps:
-          - "Concurrent readers see whole old or new JSON documents."
-    observable_outcomes:
-      - "Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.store.untrusted_inventory_entries_are_refused
-    title: "Untrusted inventory entries are refused"
-    lifecycle: active
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Record and ledger writes publish complete owner-only files.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A symlink substituted for the dispatch directory refuses both record and ledger writes by name.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Exclusive ledger creation never overwrites an existing ledger; failed writes leave no temporary files.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Concurrent readers see whole old or new JSON documents.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: untrusted-inventory-entries-are-refused
+    title: Untrusted inventory entries are refused
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "Untrusted inventory entries are refused"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: Untrusted inventory entries are refused
     scenarios:
-      - id: records.store.untrusted_inventory_entries_are_refused.golden
-        kind: steps
-        steps:
-          - "Owned regular records in an owned 0700 dispatches namespace list normally."
-      - id: records.store.untrusted_inventory_entries_are_refused.bad
-        kind: steps
-        steps:
-          - "Foreign dispatch directories or record owners and symlinked paths become named per-record refusals; no record is adopted."
-      - id: records.store.untrusted_inventory_entries_are_refused.edge
-        kind: steps
-        steps:
-          - "An unsafe dispatches parent refuses every matching record by id; unrelated valid records still list."
-      - id: records.store.untrusted_inventory_entries_are_refused.stress
-        kind: steps
-        steps:
-          - "Many mixed valid and refused entries keep independent outcomes."
-    observable_outcomes:
-      - "Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.store.a_held_record_lock_has_a_deadline
-    title: "A held record lock has a deadline"
-    lifecycle: active
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Owned regular records in an owned 0700 dispatches namespace list normally.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Foreign dispatch directories or record owners and symlinked paths become named per-record refusals; no record is adopted.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - An unsafe dispatches parent refuses every matching record by id; unrelated valid records still list.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Many mixed valid and refused entries keep independent outcomes.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: a-held-record-lock-has-a-deadline
+    title: A held record lock has a deadline
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "A held record lock has a deadline"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: A held record lock has a deadline
     scenarios:
-      - id: records.store.a_held_record_lock_has_a_deadline.golden
-        kind: steps
-        steps:
-          - "A record lock released before its bound is acquired and the transaction completes."
-      - id: records.store.a_held_record_lock_has_a_deadline.bad
-        kind: steps
-        steps:
-          - "A lock still held at the default five-second deadline refuses by dispatch, path and wait duration."
-      - id: records.store.a_held_record_lock_has_a_deadline.edge
-        kind: steps
-        steps:
-          - "Cancellation closes the waiting descriptor immediately; an injected clock controls the deadline."
-      - id: records.store.a_held_record_lock_has_a_deadline.stress
-        kind: steps
-        steps:
-          - "Repeated timed out attempts do not leak descriptors or retain exclusion."
-    observable_outcomes:
-      - "The store returns a named refusal instead of suspending startup or stop forever."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A record lock released before its bound is acquired and the transaction completes.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A lock still held at the default five-second deadline refuses by dispatch, path and wait duration.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Cancellation closes the waiting descriptor immediately; an injected clock controls the deadline.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Repeated timed out attempts do not leak descriptors or retain exclusion.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

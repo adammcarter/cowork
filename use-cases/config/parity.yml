@@ -1,0 +1,106 @@
+# Feature (old id config.parity): parity
+# Legacy configuration and route parity
+prefix: config.parity
+use_cases:
+  - id: credential-destination
+    title: Credential source and destination remain distinct
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Credential source and destination remain distinct
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Environment reads SOURCE and writes DESTINATION
+        then: [Credential source and destination remain distinct]
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Protected and malformed destinations refused before resolution
+        then: [Credential source and destination remain distinct]
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Fronting uses selected provider credential only
+        then: [Credential source and destination remain distinct]
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Concurrent independent environments never share values
+        then: [Credential source and destination remain distinct]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: legacy-translation
+    title: Legacy input translates before strict v1 validation
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Legacy input translates before strict v1 validation
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - No schema and omitted output/verdict load; cowork-session-v1 loads with preserved row args in strict and translated input; explicit session args win
+        then: [Legacy input translates before strict v1 validation]
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Unsupported legacy keys and MCP worker sessions are refused by name; invalid explicit schema remains refused
+        then: [Legacy input translates before strict v1 validation]
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - A complete sanitized configuration loads without credentials
+        then: [Legacy input translates before strict v1 validation]
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Repeated translations are deterministic
+        then: [Legacy input translates before strict v1 validation]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: project-selection
+    title: Project selections narrow discovery and admission
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Project selections narrow discovery and admission
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Selected profile unions its granted rows and models
+        then: [Project selections narrow discovery and admission]
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Malformed, duplicate, unknown selections fail closed
+        then: [Project selections narrow discovery and admission]
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Absent file grants all; empty selection grants none; masked names never escape
+        then: [Project selections narrow discovery and admission]
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Independent project snapshots do not cross
+        then: [Project selections narrow discovery and admission]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

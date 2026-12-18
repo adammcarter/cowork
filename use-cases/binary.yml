@@ -1,0 +1,41 @@
+prefix: binary
+use_cases:
+  - id: live-mirror
+    title: Monitor follows bounded redacted stream bytes on each injected clock tick.
+    description: |-
+      LiveMirrorTests. Monitor follows bounded redacted stream bytes on each injected clock tick.
+
+      Actor: A caller.
+    value_tier: critical
+    intent: Monitor follows bounded redacted stream bytes on each injected clock tick.
+    scenarios:
+      - id: golden
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Emit output events with newly appended stdout and stderr bytes before completion.
+        then: [Monitor follows bounded redacted stream bytes on each injected clock tick.]
+      - id: bad
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Stream errors are reported; never replace a failed read with fabricated bytes.
+          - A multiply linked output ledger fails with its path and failed rule; it is never retried indefinitely.
+        then: [Monitor follows bounded redacted stream bytes on each injected clock tick.]
+      - id: edge
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Do not repeat bytes; account for trimmed offsets and drain final bytes before ending.
+          - "Replace output.json, stdout.log or stderr.log after the reader opens it but before descriptor inspection: read the pinned snapshot and pick up the replacement on the next poll."
+        then: [Monitor follows bounded redacted stream bytes on each injected clock tick.]
+      - id: stress
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Bound each polling read and per-stream echo; cancellation terminates polling.
+        then: [Monitor follows bounded redacted stream bytes on each injected clock tick.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

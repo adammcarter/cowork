@@ -1,0 +1,36 @@
+# Feature (old id tools.arguments): arguments
+# Every advertised argument is validated before asks
+prefix: tools.arguments
+use_cases:
+  - id: closed-vocabularies-refuse-invalid-values
+    title: Every advertised argument is validated before asks
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Every advertised argument is validated before asks
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Valid defaults and exact declared vocabularies
+        then: [Every advertised argument is validated before asks]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Unknown keys sorted; missing required keys, nulls and wrong types refused
+        then: [Every advertised argument is validated before asks]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Task strings and nullable workspace are supported; wrong types refuse; with_full_task is a valid status detail
+        then: [Every advertised argument is validated before asks]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when: [The client sends a framed JSON-RPC message., Hostile wrong values never reach daemon]
+        then: [Every advertised argument is validated before asks]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

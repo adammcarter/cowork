@@ -1,95 +1,72 @@
-schema_version: 1
-feature:
-  id: conversations.stdin
-  name: "stdin"
-  summary: "Live input transfers frames and finish sends EOF"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id conversations.stdin): stdin
+# Live input transfers frames and finish sends EOF
+prefix: conversations.stdin
 use_cases:
-  - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof
-    title: "Live input transfers frames and finish sends EOF"
-    lifecycle: active
+  - id: live-input-transfers-frames-and-finish-sends-eof
+    title: Live input transfers frames and finish sends EOF
+    description: "Actor: A worker or its caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, conversations]
-    actor: "A worker or its caller"
-    intent: "Live input transfers frames and finish sends EOF"
-    preconditions:
-      - "A record store and conversation service."
-    trigger: "A conversation operation is requested."
+    intent: Live input transfers frames and finish sends EOF
     scenarios:
-      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.golden
-        kind: steps
-        steps:
-          - "A real child reads framed input and exits on finish EOF."
-      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.bad
-        kind: steps
-        steps:
-          - "Closed input refuses further writes."
-      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.edge
-        kind: steps
-        steps:
-          - "Initial stdin remains compatible with one-shot launches."
-      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.stress
-        kind: steps
-        steps:
-          - "Large input uses suspending pipe readiness."
-    observable_outcomes:
-      - "A real child reads framed input and exits on finish EOF."
-      - "Closed input refuses further writes."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.stdin.a_report_survives_the_harness_hanging_up
-    title: "A report survives the harness hanging up"
-    lifecycle: active
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - A real child reads framed input and exits on finish EOF.
+        then: [A real child reads framed input and exits on finish EOF.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Closed input refuses further writes.]
+        then: [Closed input refuses further writes.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Initial stdin remains compatible with one-shot launches.
+        then: [A real child reads framed input and exits on finish EOF.]
+      - id: stress
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Large input uses suspending pipe readiness.]
+        then: [A real child reads framed input and exits on finish EOF.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: a-report-survives-the-harness-hanging-up
+    title: A report survives the harness hanging up
+    description: "Actor: A worker finishing its work while the harness around it shuts down."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, child, conversations]
-    actor: "A worker finishing its work while the harness around it shuts down"
-    intent: "A report survives the harness hanging up"
-    preconditions:
-      - "A worker holding the child MCP surface on real stdio."
-    trigger: "The worker posts a child call and its harness closes the server's stdin at once."
+    intent: A report survives the harness hanging up
     scenarios:
-      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.golden
-        kind: steps
-        steps:
-          - "A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0."
-      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.bad
-        kind: steps
-        steps:
-          - "A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone."
-      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.edge
-        kind: steps
-        steps:
-          - "The drain covers every admitted call, not only the last, and a session that answers after hanging up is the worker surface alone."
-      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.stress
-        kind: steps
-        steps:
-          - "A parent session still cancels its in-flight calls on end of input, so no ordinary session is held open by this."
-    observable_outcomes:
-      - "A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0."
-      - "A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0.
+        then:
+          - A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0.
+      - id: bad
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone.
+        then:
+          - A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone.
+      - id: edge
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - The drain covers every admitted call, not only the last, and a session that answers after hanging up is the worker surface alone.
+        then:
+          - A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0.
+      - id: stress
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - A parent session still cancels its in-flight calls on end of input, so no ordinary session is held open by this.
+        then:
+          - A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

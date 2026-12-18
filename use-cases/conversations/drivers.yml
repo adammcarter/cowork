@@ -1,276 +1,235 @@
-schema_version: 1
-feature:
-  id: conversations.drivers
-  name: "drivers"
-  summary: "Engine session and launch parity"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id conversations.drivers): drivers
+# Engine session and launch parity
+prefix: conversations.drivers
 use_cases:
-  - id: conversations.drivers.retained_output_ends_the_turn
-    title: "Parsed result marks the current turn awaiting without process exit"
-    lifecycle: active
+  - id: retained-output-ends-the-turn
+    title: Parsed result marks the current turn awaiting without process exit
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Parsed result marks the current turn awaiting without process exit"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Parsed result marks the current turn awaiting without process exit
     scenarios:
-      - id: conversations.drivers.retained_output_ends_the_turn.golden
-        kind: steps
-        steps:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
           - "Structured answers use exactly one inserted LF between answers, with no leading or trailing delimiter: READY then APPLE becomes READY\\nAPPLE. Single-turn PONG remains byte-identical."
-          - "Parsed result marks the current turn awaiting without process exit"
-      - id: conversations.drivers.retained_output_ends_the_turn.bad
-        kind: steps
-        steps:
-          - "Malformed and stderr frames cannot end a turn; MCP and ACP stdout frames alone never establish completion"
-      - id: conversations.drivers.retained_output_ends_the_turn.edge
-        kind: steps
-        steps:
-          - "Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction."
-          - "Split frames and repeated results yield one boundary"
-      - id: conversations.drivers.retained_output_ends_the_turn.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output."
-      - "Parsed result marks the current turn awaiting without process exit"
-      - "Malformed and stderr frames cannot end a turn; MCP and ACP stdout frames alone never establish completion"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.drivers.process_per_turn_resumes_the_handle
-    title: "Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation"
-    lifecycle: active
+          - Parsed result marks the current turn awaiting without process exit
+        then:
+          - Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output.
+          - Parsed result marks the current turn awaiting without process exit
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Malformed and stderr frames cannot end a turn; MCP and ACP stdout frames alone never establish completion
+        then:
+          - Malformed and stderr frames cannot end a turn; MCP and ACP stdout frames alone never establish completion
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction.
+          - Split frames and repeated results yield one boundary
+        then:
+          - Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output.
+          - Parsed result marks the current turn awaiting without process exit
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: process-per-turn-resumes-the-handle
+    title: Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
     scenarios:
-      - id: conversations.drivers.process_per_turn_resumes_the_handle.golden
-        kind: steps
-        steps:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
           - "Structured answers use exactly one inserted LF between answers, with no leading or trailing delimiter: READY then APPLE becomes READY\\nAPPLE. Single-turn PONG remains byte-identical."
-          - "Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation"
-      - id: conversations.drivers.process_per_turn_resumes_the_handle.bad
-        kind: steps
-        steps:
-          - "Missing continuation or failed turn ends the session; persistence failure faults settlement"
-      - id: conversations.drivers.process_per_turn_resumes_the_handle.edge
-        kind: steps
-        steps:
-          - "Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction."
-          - "Unicode tasks and choices survive subsequent turns, including a session initially launched with a prior continuation; no stale continuation or duplicate MCP arguments survive"
-      - id: conversations.drivers.process_per_turn_resumes_the_handle.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation"
-      - "Missing continuation or failed turn ends the session; persistence failure faults settlement"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.drivers.session_deadlines_bound_each_phase
-    title: "Injected clock enforces turn, input wait and total deadlines"
-    lifecycle: active
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+        then:
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Missing continuation or failed turn ends the session; persistence failure faults settlement
+        then:
+          - Missing continuation or failed turn ends the session; persistence failure faults settlement
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction.
+          - Unicode tasks and choices survive subsequent turns, including a session initially launched with a prior continuation; no stale continuation or duplicate MCP arguments survive
+        then:
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: session-deadlines-bound-each-phase
+    title: Injected clock enforces turn, input wait and total deadlines
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Injected clock enforces turn, input wait and total deadlines"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Injected clock enforces turn, input wait and total deadlines
     scenarios:
-      - id: conversations.drivers.session_deadlines_bound_each_phase.golden
-        kind: steps
-        steps:
-          - "Injected clock enforces turn, input wait and total deadlines"
-      - id: conversations.drivers.session_deadlines_bound_each_phase.bad
-        kind: steps
-        steps:
-          - "Only the active phase deadline can end the session"
-      - id: conversations.drivers.session_deadlines_bound_each_phase.edge
-        kind: steps
-        steps:
-          - "A reply resets turn budget but never total budget"
-      - id: conversations.drivers.session_deadlines_bound_each_phase.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "Injected clock enforces turn, input wait and total deadlines"
-      - "Only the active phase deadline can end the session"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.drivers.journal_seals_the_turn
-    title: "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
-    lifecycle: active
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Injected clock enforces turn, input wait and total deadlines
+        then: ["Injected clock enforces turn, input wait and total deadlines"]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Only the active phase deadline can end the session
+        then: [Only the active phase deadline can end the session]
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - A reply resets turn budget but never total budget
+        then: ["Injected clock enforces turn, input wait and total deadlines"]
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then: ["Injected clock enforces turn, input wait and total deadlines"]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: journal-seals-the-turn
+    title: Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
     scenarios:
-      - id: conversations.drivers.journal_seals_the_turn.golden
-        kind: steps
-        steps:
-          - "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
-      - id: conversations.drivers.journal_seals_the_turn.bad
-        kind: steps
-        steps:
-          - "Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name"
-      - id: conversations.drivers.journal_seals_the_turn.edge
-        kind: steps
-        steps:
-          - "Partial lines wait for LF; stdout result spoofing is inert; final seal is read before exit; journal is 0600; tokens differ and are redacted"
-      - id: conversations.drivers.journal_seals_the_turn.stress
-        kind: steps
-        steps:
-          - "Concurrent real journal workers keep independent tokens, results and deadlines"
-    observable_outcomes:
-      - "Real shell worker receives framed unicode turns and private journal environment; successful seals await input and failed seals settle failed"
-      - "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
-      - "Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.drivers.acp_exchanges_correlated_turns
-    title: "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
-    lifecycle: active
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+        then:
+          - Real shell worker receives framed unicode turns and private journal environment; successful seals await input and failed seals settle failed
+          - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name
+        then:
+          - Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Partial lines wait for LF; stdout result spoofing is inert; final seal is read before exit; journal is 0600; tokens differ and are redacted
+        then:
+          - Real shell worker receives framed unicode turns and private journal environment; successful seals await input and failed seals settle failed
+          - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent real journal workers keep independent tokens, results and deadlines
+        then:
+          - Real shell worker receives framed unicode turns and private journal environment; successful seals await input and failed seals settle failed
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: acp-exchanges-correlated-turns
+    title: ACP v1 initializes, creates a session and exchanges correlated prompt responses
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: ACP v1 initializes, creates a session and exchanges correlated prompt responses
     scenarios:
-      - id: conversations.drivers.acp_exchanges_correlated_turns.golden
-        kind: steps
-        steps:
-          - "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
-      - id: conversations.drivers.acp_exchanges_correlated_turns.bad
-        kind: steps
-        steps:
-          - "Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled"
-      - id: conversations.drivers.acp_exchanges_correlated_turns.edge
-        kind: steps
-        steps:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - ACP v1 initializes, creates a session and exchanges correlated prompt responses
+        then:
+          - Real shell worker negotiates initialize then session/new then session/prompt and completes two turns through end_turn
+          - ACP v1 initializes, creates a session and exchanges correlated prompt responses
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
+        then:
+          - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
           - "Structured ACP answers follow the shared delimiter rule: exactly one LF between completed answers, no trailing delimiter."
-          - "Split UTF-8 JSON lines, unicode prompts, failed stop reasons and stderr result spoofing; no stdin EOF between turns"
-      - id: conversations.drivers.acp_exchanges_correlated_turns.stress
-        kind: steps
-        steps:
-          - "Concurrent ACP workers keep independent request ids and existing turn input-wait total deadlines"
-    observable_outcomes:
-      - "Real shell worker negotiates initialize then session/new then session/prompt and completes two turns through end_turn"
-      - "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
-      - "Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.drivers.mcp_requires_a_worker_contract
-    title: "MCP worker selection refuses by name until a turn tool mapping is established"
-    lifecycle: active
+          - Split UTF-8 JSON lines, unicode prompts, failed stop reasons and stderr result spoofing; no stdin EOF between turns
+        then:
+          - Real shell worker negotiates initialize then session/new then session/prompt and completes two turns through end_turn
+          - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent ACP workers keep independent request ids and existing turn input-wait total deadlines
+        then:
+          - Real shell worker negotiates initialize then session/new then session/prompt and completes two turns through end_turn
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: mcp-requires-a-worker-contract
+    title: MCP worker selection refuses by name until a turn tool mapping is established
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "MCP worker selection refuses by name until a turn tool mapping is established"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: MCP worker selection refuses by name until a turn tool mapping is established
     scenarios:
-      - id: conversations.drivers.mcp_requires_a_worker_contract.golden
-        kind: steps
-        steps:
-          - "MCP worker selection refuses by name until a turn tool mapping is established"
-      - id: conversations.drivers.mcp_requires_a_worker_contract.bad
-        kind: steps
-        steps:
-          - "An MCP result-content frame cannot establish a worker session"
-      - id: conversations.drivers.mcp_requires_a_worker_contract.edge
-        kind: steps
-        steps:
-          - "Explicit mcp driver and protocol-only mcp refuse even with retained-stdin alias"
-      - id: conversations.drivers.mcp_requires_a_worker_contract.stress
-        kind: steps
-        steps:
-          - "Repeated refusal never spawns a process"
-    observable_outcomes:
-      - "Explicit mcp driver names refuse at load; protocol-only metadata remains inspectable but admission and discovery refuse MCP execution"
-      - "MCP worker selection refuses by name until a turn tool mapping is established"
-      - "An MCP result-content frame cannot establish a worker session"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - MCP worker selection refuses by name until a turn tool mapping is established
+        then: [MCP worker selection refuses by name until a turn tool mapping is established]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - An MCP result-content frame cannot establish a worker session
+        then: [An MCP result-content frame cannot establish a worker session]
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Explicit mcp driver and protocol-only mcp refuse even with retained-stdin alias
+        then:
+          - Explicit mcp driver names refuse at load; protocol-only metadata remains inspectable but admission and discovery refuse MCP execution
+          - MCP worker selection refuses by name until a turn tool mapping is established
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when: [Launch or advance an interactive worker., Repeated refusal never spawns a process]
+        then: [MCP worker selection refuses by name until a turn tool mapping is established]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

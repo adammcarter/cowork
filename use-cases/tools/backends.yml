@@ -1,0 +1,60 @@
+# Feature (old id tools.backends): backends
+# Backend list describes the daemon configuration snapshot
+prefix: tools.backends
+use_cases:
+  - id: backends-describe-loaded-configuration
+    title: Backend list describes the daemon configuration snapshot
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Backend list describes the daemon configuration snapshot
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - List CLI and provider capabilities without exposing credentials or commands
+        then: [Backend list describes the daemon configuration snapshot]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when: [The client invokes the tool., Unknown backend and undeclared arguments are refused]
+        then: [Backend list describes the daemon configuration snapshot]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Backend list describes the daemon configuration snapshot]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Backend list describes the daemon configuration snapshot]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: backends-report-the-declared-approval-posture
+    title: backend_list says which approval posture each CLI row declared
+    description: "Actor: An orchestrator choosing a backend."
+    value_tier: critical
+    intent: See, before dispatching, which rows run under approval and which bypass it.
+    scenarios:
+      - id: golden
+        given:
+          - A loaded configuration with CLI rows of differing approval postures, and a provider row.
+        when:
+          - backend_list is called, with and without a backend filter.
+          - List every backend and read the approval field of each CLI row.
+        then: [Each CLI entry carries approval with the exact word the row declared.]
+      - id: edge
+        given:
+          - A loaded configuration with CLI rows of differing approval postures, and a provider row.
+        when:
+          - backend_list is called, with and without a backend filter.
+          - A provider row has no CLI approval declaration and reports null rather than a guess.
+        then: [A provider entry's approval is null; no posture is invented for an endpoint.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]

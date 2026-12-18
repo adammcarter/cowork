@@ -1,0 +1,63 @@
+# Feature (old id backends.allowed_models): CLI model limits
+# Admission and catalogues honor the same global model limit.
+prefix: backends.allowed-models
+use_cases:
+  - id: only-allowed-cli-models-are-admitted
+    title: Only allowed CLI models are admitted
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Keep new dispatches and resumes within the configured model limit.
+    scenarios:
+      - id: golden
+        given: [A CLI row declares allowed_models.]
+        when:
+          - Resolve or launch a new dispatch or a follow-up.
+          - Admit each listed model and pass the exact model to the worker.
+        then: [Only globally allowed and profile-granted routes reach a launcher.]
+      - id: bad
+        given: [A CLI row declares allowed_models.]
+        when:
+          - Resolve or launch a new dispatch or a follow-up.
+          - Refuse unlisted and missing models before spawning; name the row, requested model or missing choice, and allowed list.
+          - An existing dispatch resuming with a now-disallowed model is refused by the ordinary launch path.
+        then: [Only globally allowed and profile-granted routes reach a launcher.]
+      - id: edge
+        given: [A CLI row declares allowed_models.]
+        when:
+          - Resolve or launch a new dispatch or a follow-up.
+          - Profiles narrow the row list and cannot widen it, including the union of several profiles.
+          - Unrestricted rows and provider endpoints keep their existing behavior; fronted model IDs retain their provider prefix.
+        then: [Only globally allowed and profile-granted routes reach a launcher.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: catalogues-offer-only-admitted-models
+    title: Catalogues offer only admitted models
+    description: "Actor: A caller discovering models."
+    value_tier: critical
+    intent: Choose from models the selected configuration admits.
+    scenarios:
+      - id: golden
+        given: [A CLI row declares allowed_models with or without a discovery recipe.]
+        when:
+          - Request backend descriptions or model catalogues.
+          - Filter structured models and printed lines by the same admission rule; preserve allowed model metadata and clear a disallowed default.
+        then: ["Discovery offers only admitted models, through both named and all-backend queries."]
+      - id: bad
+        given: [A CLI row declares allowed_models with or without a discovery recipe.]
+        when:
+          - Request backend descriptions or model catalogues.
+          - A profile cannot expose models outside the row list; an empty intersection lists no models.
+        then: ["Discovery offers only admitted models, through both named and all-backend queries."]
+      - id: edge
+        given: [A CLI row declares allowed_models with or without a discovery recipe.]
+        when:
+          - Request backend descriptions or model catalogues.
+          - With no discovery recipe, expose the declared list without starting a process; describe the model as required and the catalogue as available.
+          - A row without a limit retains its catalogue unchanged.
+        then: ["Discovery offers only admitted models, through both named and all-backend queries."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

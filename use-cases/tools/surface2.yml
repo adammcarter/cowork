@@ -1,0 +1,68 @@
+prefix: tools.surface2
+use_cases:
+  - id: attachment-provenance
+    title: Default attachment remains default across credentialed follow-ups
+    description: |-
+      Default attachment remains default across credentialed follow-ups. Default attachment remains default across credentialed follow-ups
+
+      Actor: A cowork caller.
+    value_tier: critical
+    intent: Default attachment remains default across credentialed follow-ups
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - "Fresh, settled, resumed credentialed dispatches succeed through public tools; an explicit workers: detached start on the credentialed row launches and settles (decision 10, amended)"
+        then: [Default attachment remains default across credentialed follow-ups]
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - An explicit detached interactive conversation still refuses; a credentialed detached start does not
+        then: [Default attachment remains default across credentialed follow-ups]
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Repeated resumes preserve resolved default and attached override
+        then: [Default attachment remains default across credentialed follow-ups]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Repeated public lifecycle remains settled]
+        then: [Default attachment remains default across credentialed follow-ups]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: serving-directives
+    title: Directives invoke the serving executable
+    description: |-
+      Directives invoke the serving executable. Directives invoke the serving executable
+
+      Actor: A cowork caller.
+    value_tier: critical
+    intent: Directives invoke the serving executable
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Start, resume, status and role answers use the quoted actual executable
+        then: [Directives invoke the serving executable]
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, A legacy cowork first on PATH must never execute]
+        then: [Directives invoke the serving executable]
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Spaces and apostrophes survive shell execution]
+        then: [Directives invoke the serving executable]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Repeated monitor commands remain bound to next]
+        then: [Directives invoke the serving executable]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]

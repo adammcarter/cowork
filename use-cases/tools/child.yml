@@ -1,0 +1,199 @@
+# Feature (old id tools.child): child
+# Ask parent publishes once and waits for its exact answer
+#
+# Feature (old id tools.child): child
+# Child finish declares outcome and deliverables without inventing process completion
+#
+# Feature (old id tools.child): Outcomes parity
+# Declare one validated outcome durably; exact retries rejoin and conflicting or late
+# declarations refuse
+#
+# Feature (old id tools.child): child
+# Tell parent records a message for the environment dispatch
+#
+# Feature (old id tools.child): Outcomes parity
+# Waiting child questions publish a heartbeat every fifteen seconds on the injected
+# clock
+prefix: tools.child
+use_cases:
+  - id: ask-waits-for-parent-answer
+    title: Ask parent publishes once and waits for its exact answer
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Ask parent publishes once and waits for its exact answer
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Question is journalled and answer returned only after parent response
+        then: [Ask parent publishes once and waits for its exact answer]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Cancellation retains question and same-text retry rejoins it
+        then: [Ask parent publishes once and waits for its exact answer]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Deliver parent replies byte-for-byte through the daemon and MCP in both text and structured answers, including 255, 256, 257 and 65536 UTF-8 bytes, Unicode, newlines and literal escapes
+          - Reject replies above the 65536-byte input ceiling without recording or delivering a partial answer
+        then: [Ask parent publishes once and waits for its exact answer]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Ask parent publishes once and waits for its exact answer]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: child-finish-records-report
+    title: Child finish declares outcome and deliverables without inventing process completion
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Child finish declares outcome and deliverables without inventing process completion
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Persist the validated declaration and finish a running interactive turn through awaitTurn
+        then: [Child finish declares outcome and deliverables without inventing process completion]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Invalid outcomes, malformed deliverables and missing identity refuse; needs_input is accepted
+        then: [Child finish declares outcome and deliverables without inventing process completion]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Publish deliverables as at most 32 closed objects requiring name and detail strings; schema-conforming empty, Unicode and 32-entry reports are accepted
+          - Refuse the legacy string array with an error naming the expected object shape; malformed objects and 33 entries never mutate
+        then: [Child finish declares outcome and deliverables without inventing process completion]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Child finish declares outcome and deliverables without inventing process completion]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: declaration-is-durable
+    title: Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
+    description: "Actor: A dispatch participant."
+    value_tier: critical
+    intent: Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
+    scenarios:
+      - id: golden
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
+        then:
+          - Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
+      - id: bad
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Unknown or ended dispatches, conflicting declarations, invalid reports and unrelated pending question text refuse by name.
+        then:
+          - Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
+      - id: edge
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Preserve Unicode and empty content; enforce 64 KiB stream/report bounds; retain contradictory exit evidence.
+        then:
+          - Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
+      - id: stress
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Concurrent retries and recreated stores preserve a single durable identity without cross-dispatch answers.
+        then:
+          - Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: tell-records-worker-message
+    title: Tell parent records a message for the environment dispatch
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Tell parent records a message for the environment dispatch
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Validate level and preserve message in the conversation journal
+        then: [Tell parent records a message for the environment dispatch]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Missing identity, unknown level, empty or oversized message refuse
+        then: [Tell parent records a message for the environment dispatch]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Tell parent records a message for the environment dispatch]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Tell parent records a message for the environment dispatch]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+  - id: waiting-question-heartbeats
+    title: Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
+    description: "Actor: A dispatch participant."
+    value_tier: critical
+    intent: Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
+    scenarios:
+      - id: golden
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
+          - Each waiting heartbeat includes the question number and a bounded text excerpt, so a late reader knows what needs an answer; a maximum-size Unicode question still waits successfully.
+        then:
+          - Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
+      - id: bad
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Unknown or ended dispatches, conflicting declarations, invalid reports and unrelated pending question text refuse by name.
+        then:
+          - Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
+      - id: edge
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Preserve Unicode and empty content; enforce 64 KiB stream/report bounds; retain contradictory exit evidence.
+        then:
+          - Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
+      - id: stress
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Concurrent retries and recreated stores preserve a single durable identity without cross-dispatch answers.
+        then:
+          - Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
