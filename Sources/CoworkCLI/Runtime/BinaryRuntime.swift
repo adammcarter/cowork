@@ -16,7 +16,12 @@ public enum BinaryRuntime {
     let hello = try options.hello()
     try BinaryPaths.requireWritableRecords(hello.recordsPath)
     let identity = try workerIdentity(of: hello, worker: worker)
-    let client = try await SessionConnector(host: LocalConnection()).connect(hello)
+    let connector = SessionConnector(host: LocalConnection())
+    let client = try await ReconnectingDaemon.following(
+      connector.connect(hello),
+      hello: hello,
+      connector: connector,
+    )
     let greeting = try await client.attach(hello)
     // stderr is written all session long: a reader that went away must cost
     // a line, never the process.

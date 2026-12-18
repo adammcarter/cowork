@@ -62,6 +62,16 @@ struct OutputFile {
     return try handle.readToEnd() ?? Data()
   }
 
+  /// At most `maximumBytes` from `offset`; empty at or past the end.
+  func read(from offset: Int, maximumBytes: Int) throws -> Data {
+    let handle = try open()
+    defer { try? handle.close() }
+    let size = try handle.seekToEnd()
+    guard UInt64(offset) < size else { return Data() }
+    try handle.seek(toOffset: UInt64(offset))
+    return try handle.read(upToCount: maximumBytes) ?? Data()
+  }
+
   func trim(to ceiling: Int) throws -> Int {
     let handle = try open()
     defer { try? handle.close() }

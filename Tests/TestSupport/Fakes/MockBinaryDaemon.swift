@@ -3,7 +3,7 @@ import CoworkFailures
 import CoworkTools
 import CoworkTransport
 
-public actor MockBinaryDaemon: DaemonCalling, Changing {
+public actor MockBinaryDaemon: DaemonCalling, LinkEnding, Changing {
   public nonisolated let changes = Tally()
   public private(set) var hellos: [SessionHello] = [] {
     didSet { changes.add("changed") }
@@ -18,6 +18,13 @@ public actor MockBinaryDaemon: DaemonCalling, Changing {
     didSet { changes.add("changed") }
   }
 
+  /// Every ask this daemon answered, in order.
+  public private(set) var asks = 0
+  public private(set) var closes = 0
+  private var gone = false
+  private var breaksNextCall = false
+  private var endings: [CheckedContinuation<Void, Never>] = []
+
   let greeting: Greeting
   public init(greeting: Greeting = .serving(notes: [], resuming: [])) {
     self.greeting = greeting
@@ -28,7 +35,12 @@ public actor MockBinaryDaemon: DaemonCalling, Changing {
     return greeting
   }
 
-  public func call(_ ask: SessionAsk) -> RegistryResult {
+  public func call(_ ask: SessionAsk) throws -> RegistryResult {
+    guard !gone, !breaksNextCall else {
+      breaksNextCall = false
+      throw WireFault.theFarEndHasGone
+    }
+    asks += 1
     if case let .showed(_, id, count) = ask {
       acknowledgements += 1
       shown.append("\(id.value)#\(count)")
@@ -36,5 +48,29 @@ public actor MockBinaryDaemon: DaemonCalling, Changing {
     return .failed(DaemonRefusal.requestMalformed("fake").said)
   }
 
-  public func close() {}
+  public func ended() async {
+    guard !gone else { return }
+    await withCheckedContinuation { endings.append($0) }
+  }
+
+  /// The next call fails as a broken wire while the link itself stays up, as
+  /// a call does that was in flight when its daemon went.
+  public func breakNextCall() {
+    breaksNextCall = true
+  }
+
+  /// The far end goes: every later call fails as a broken wire.
+  public func hangUp() {
+    gone = true
+    let ending = endings
+    endings.removeAll()
+    for continuation in ending {
+      continuation.resume()
+    }
+  }
+
+  public func close() {
+    closes += 1
+    hangUp()
+  }
 }

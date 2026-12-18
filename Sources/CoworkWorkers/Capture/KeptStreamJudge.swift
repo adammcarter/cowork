@@ -2,32 +2,52 @@ import CoworkConfig
 import CoworkRecords
 import Foundation
 
-/// Replays the kept stdout through the same capture an attached worker's bytes
-/// pass through, so one parser and one verdict rule decide both.
+/// Feeds the kept stdout through the same capture an attached worker's pipe
+/// feeds, through the same entry point, so one parser, one redactor and one
+/// verdict rule decide both. The stream is walked in bounded chunks, so a
+/// transcript of any size is never held whole.
 package struct KeptStreamJudge: KeptStreamJudging {
+  /// The most of the kept stream held at once.
+  static let chunk = 65536
   private let capture: WorkerCapture
 
   init(capture: WorkerCapture) {
     self.capture = capture
   }
 
+  // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-fed-as-a-pipe
   package func judge(
     _ ending: Ending,
     of id: DispatchID,
     keptIn output: any OutputStoring,
   ) async -> KeptJudgement {
     var capture = capture
-    // An unreadable stream is judged as one that said nothing: the rule then
-    // reports the answer absent rather than inventing one.
-    if let kept = try? await output.read(.stdout, of: id) {
-      capture.replay(kept.bytes)
+    var denials: [StreamDenial] = []
+    var offset = 0
+    // An unreadable stream ends the walk: what was read is judged, and a rule
+    // that found nothing reports the answer absent rather than inventing one.
+    while let chunk = try? await output.read(
+      .stdout,
+      of: id,
+      from: offset,
+      maximumBytes: Self.chunk,
+    ), !chunk.isEmpty {
+      // The transcript already holds these bytes, and the seal redacts it with
+      // the same redactor, so what the pipe would have published is dropped.
+      _ = capture.consume(chunk, stream: .stdout)
+      denials += capture.takeDenials()
+      offset += chunk.count
     }
     _ = capture.finish()
+    denials += capture.takeDenials()
     return KeptJudgement(
       ending: capture.judge(ending),
       continuation: capture.continuation,
+      denials: denials,
     )
   }
+
+  // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-fed-as-a-pipe
 }
 
 package extension KeptStreamJudge {

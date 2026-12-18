@@ -90,6 +90,15 @@ public actor MockOrderedStorage: RecordStoring, OutputStoring {
     await output.read(stream, of: id)
   }
 
+  public func read(
+    _ stream: WorkerStream,
+    of id: DispatchID,
+    from offset: Int,
+    maximumBytes: Int,
+  ) async -> Data {
+    await output.read(stream, of: id, from: offset, maximumBytes: maximumBytes)
+  }
+
   public func seal(_ id: DispatchID) async throws(OutputStoreFailure) {
     order.append("seal")
     try await output.seal(id)

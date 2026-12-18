@@ -78,6 +78,12 @@ actor Settler: Settling {
 
   func decide(_ ending: Ending) async throws(SettlementFault) -> Bool {
     guard reserve(ending) else { return false }
+    // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-read-before-a-stop
+    // An attached pipe has been read up to the stop; a kept stream is read now,
+    // so its denials and continuation land before the ending closes the record.
+    // The stop's own ending stands whatever the stream would have judged.
+    _ = try await judgedFromKeptStream(ending)
+    // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-read-before-a-stop
     let chosen = try await record(ending)
     reserved = chosen
     return chosen.state == .cancelled || chosen.state == .timedOut || chosen.state == .failed
@@ -141,6 +147,7 @@ actor Settler: Settling {
   private func judgedFromKeptStream(_ ending: Ending) async throws(SettlementFault) -> Ending {
     guard let keptStream else { return ending }
     let judged = await keptStream.judge(ending, of: id, keptIn: output)
+    await records.publish(judged.denials, for: id)
     if let continuation = judged.continuation {
       do { try await records.continueWith(continuation, for: id) } catch {
         throw .completion(error)
