@@ -56,7 +56,8 @@ struct TheStartingTerminalTakesNothingWithItTests {
     await session.greeted()
     #expect(await stage.daemon.attachments.liveCount == 1)
     await session.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    try #require(await stage.spawned(1))
+    #expect(await stage.daemon.attachments.liveCount == 2)
 
     #expect(await stage.journal.before("detach", "list"), "the inherited one")
     #expect(await stage.journal.before("detach", "accept"), "and every session's")
@@ -72,11 +73,13 @@ struct TheStartingTerminalTakesNothingWithItTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawned(1))
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     await session.hangUp()
 
-    #expect(await eventually { await session.closes == 1 })
+    // The daemon lets the session go before it closes the connection.
+    try #require(await session.until { $0.closes == 1 })
     #expect(await stage.daemon.attachments.liveCount == 1, "the work is still the daemon's")
     #expect(running.isCancelled == false)
     #expect(await stage.stillRunning().count == 1)

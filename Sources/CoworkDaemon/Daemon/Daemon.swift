@@ -29,6 +29,9 @@ public struct Daemon: Sendable {
   public let attachments: Attachments
   let waits: Waits
   let backends: (any BackendServing)?
+  /// What runs a backend's own programs, for a listing or a proof, when no
+  /// whole service is given. Left alone, real processes.
+  let backendPrograms: (any BackendProgramRunning)?
   let conversationService: any ConversationServing
 
   let lease = ServingLease()
@@ -54,6 +57,9 @@ public struct Daemon: Sendable {
   var output: any OutputStoring
   private let suppliedOutput: Bool
   let launchers: (any LauncherMaking)?
+  /// What starts a worker's program when no launchers were handed in: the
+  /// kernel, unless a test hands in a spawner of its own.
+  let spawner: any ProcessSpawning
   let credentialFile: any CredentialSource
   /// Default sealed-transcript TTL when the configuration omits it.
   let keeping: Duration
@@ -79,6 +85,7 @@ public struct Daemon: Sendable {
     output: (any OutputStoring)? = nil,
     taskNotes: (any TaskNoteStoring)? = nil,
     backends: (any BackendServing)? = nil,
+    backendPrograms: (any BackendProgramRunning)? = nil,
     naming: any BuildNaming = ExecutableDigest(),
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     observing: any ProcessObserving = Readiness.shared,
@@ -88,8 +95,10 @@ public struct Daemon: Sendable {
     wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
+    observingHeld: any HeldObserving = UnobservedHolding(),
+    spawner: any ProcessSpawning = ProcessSpawner(),
   ) {
-    attachments = Attachments(clock: clock)
+    attachments = Attachments(clock: clock, observing: observingHeld)
     let conversationService = conversations(records: records)
     self.conversationService = conversationService
     waits = Waits(
@@ -119,8 +128,10 @@ public struct Daemon: Sendable {
     suppliedOutput = output != nil
     self.output = output ?? FileOutputStore(root: URL(filePath: recordsPath))
     self.launchers = launchers
+    self.spawner = spawner
     self.credentialFile = credentialFile
     self.backends = backends
+    self.backendPrograms = backendPrograms
     self.keeping = keeping
     self.watchingEvery = watchingEvery
   }

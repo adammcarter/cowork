@@ -21,15 +21,16 @@ struct DepartureRefusesNewStartsByNameTests {
     let session = await rig.attach()
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await launches.handles.count == 1 })
+    try #require(await launches.until { $0.handles.count == 1 })
     if retiring {
       await rig.daemon.attachments.retire(because: "test retirement")
     } else {
       await rig.signals.deliverStop()
-      #expect(await eventually { await cancel.entered })
+      // The drain writes every ending only once the stop has begun.
+      await stage.journal.reached("end \(DaemonStage.id(1).value)")
     }
     await session.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await session.greetings.count == 2 })
+    try #require(await session.until { $0.greetings.count == 2 })
     if case let .refused(message, status) = await session.greeting {
       #expect(message.contains(retiring ? "retiring" : "stopping"))
       #expect(status != 0)

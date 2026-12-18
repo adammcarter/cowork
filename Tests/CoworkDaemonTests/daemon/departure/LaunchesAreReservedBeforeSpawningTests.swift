@@ -22,15 +22,17 @@ struct LaunchesAreReservedBeforeSpawningTests {
     await first.greeted()
     await second.greeted()
     await first.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await gate.entered })
+    // The handle is made just before the launch waits to return it.
+    try #require(await launches.until { $0.handles.count == 1 })
     await second.ask(.cancel(DaemonStage.id(1)))
-    // Let the old implementation consume cancel while it still has no handle.
-    #expect(await eventually(within: .milliseconds(100)) {
+    // Give an implementation that consumed the cancel with no handle every
+    // chance to drop the reservation before the launch returns.
+    #expect(await turning(stage.clock, by: .seconds(1), ticks: 24, until: {
       await rig.daemon.attachments.liveCount == 0
-    } == false)
+    }) == false)
     await gate.release()
     let handle = try #require(await launches.handles.first)
-    #expect(await eventually { await handle.cancelled })
+    try #require(await handle.until { $0.cancelled })
     await rig.stop(task)
     await first.hangUp()
     await second.hangUp()
@@ -61,9 +63,9 @@ struct LaunchesAreReservedBeforeSpawningTests {
     await first.greeted()
     await second.greeted()
     await first.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await gate.entered })
+    try #require(await launches.until { $0.requests.count == 1 })
     await second.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await second.greetings.count == 2 })
+    try #require(await second.until { $0.greetings.count == 2 })
     #expect(await second.greeting?.plainWords.contains("already holds dispatch") == true)
     #expect(await rig.daemon.attachments.liveCount == 1)
     await gate.release()
@@ -87,31 +89,40 @@ struct LaunchesAreReservedBeforeSpawningTests {
       launchGate: launchGate,
       returnGate: returnGate,
     )
-    let rig = DaemonRig(stage: stage, launchers: launches)
+    // The stage's own acceptor, so letting go of the way in is journalled.
+    let rig = DaemonRig(stage: stage, accepting: stage.acceptor, launchers: launches)
     let (task, departed) = rig.start()
-    let session = await rig.attach()
+    let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await gate.entered })
+    // The request is noted before the launch gate; the handle before the return gate.
+    try #require(await launches.until {
+      afterSpawning ? $0.handles.count == 1 : $0.requests.count == 1
+    })
     #expect(await rig.daemon.attachments.liveCount == 1, "reservation precedes spawn")
     if retiring {
       await rig.daemon.attachments.retire(because: "test retirement")
     } else {
       await rig.signals.deliverStop()
-      #expect(await eventually { await rig.acceptor.releases > 0 })
+      await stage.journal.reached("release")
+      #expect(await stage.acceptor.releases > 0)
     }
-    stage.clock.advance(by: .seconds(2))
-    #expect(await eventually(within: .milliseconds(100)) { await departed.hasGone } == false)
+    #expect(
+      await turning(stage.clock, by: .seconds(1), ticks: 24, until: { await departed.hasGone })
+        == false,
+    )
     await gate.release()
-    #expect(await eventually { await launches.handles.count == 1 })
+    try #require(await launches.until { $0.handles.count == 1 })
     let handle = try #require(await launches.handles.first)
     if retiring {
       #expect(await handle.cancelled == false)
       await handle.finish()
-      #expect(await turning(stage.clock, until: { await departed.hasGone }))
+      #expect(await ticking(stage.clock, by: .seconds(60)) {
+        await departed.until { $0.hasGone }
+      })
       #expect(await task.value == .retired("test retirement"))
     } else {
-      #expect(await eventually { await handle.cancelled })
+      try #require(await handle.until { $0.cancelled })
     }
     await rig.stop(task)
     await session.hangUp()
@@ -129,10 +140,12 @@ struct LaunchesAreReservedBeforeSpawningTests {
     let session = await rig.attach()
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "missing"))
-    #expect(await eventually { await gate.entered })
+    try #require(await launches.until { $0.requests.count == 1 })
     #expect(await rig.daemon.attachments.liveCount == 1)
     await gate.release()
-    #expect(await eventually { await rig.daemon.attachments.liveCount == 0 })
+    // The refusal is said to the session after the reservation is let go.
+    try #require(await session.until { $0.greetings.count == 2 })
+    #expect(await rig.daemon.attachments.liveCount == 0)
     await rig.stop(task)
     await session.hangUp()
   }

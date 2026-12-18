@@ -5,7 +5,7 @@ import Synchronization
 
 /// `ProcessSpawning` with no process: every spawn is recorded and answers a
 /// scripted run. The launcher's tests use this and never start a program.
-public actor MockSpawner: ProcessSpawning {
+public actor MockSpawner: ProcessSpawning, Changing {
   /// What a scripted process does: says these things, then ends this way.
   public struct Script: Sendable {
     public var stdout: Data
@@ -37,8 +37,15 @@ public actor MockSpawner: ProcessSpawning {
     }
   }
 
-  public private(set) var specs: [ProcessSpec] = []
-  public private(set) var handles: [MockHandle] = []
+  public nonisolated let changes = Tally()
+  public private(set) var specs: [ProcessSpec] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var handles: [MockHandle] = [] {
+    didSet { changes.add("changed") }
+  }
+
   private var scripts: [Script]
   private let fallback: Script
   private let clock: any Clock<Duration>
@@ -47,12 +54,12 @@ public actor MockSpawner: ProcessSpawning {
   ///
   /// The clock is the one a script's `lingers` runs on, so a test holding a
   /// ManualClock decides when a scripted process ends rather than waiting for
-  /// it. It defaults to the wall clock, which is what a test that does not care
-  /// about timing already gets.
+  /// it. Left out, it is a dial nobody turns: a script that lingers lingers
+  /// until it is stopped, and one that does not ends at once.
   public init(
     scripts: [Script] = [],
     fallback: Script = Script(),
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration> = ManualClock(),
   ) {
     self.scripts = scripts
     self.fallback = fallback
@@ -68,5 +75,10 @@ public actor MockSpawner: ProcessSpawning {
     let handle = MockHandle(pid: Int32(1000 + handles.count), script: script, clock: clock)
     handles.append(handle)
     return handle
+  }
+
+  /// Returns once `count` processes have been spawned, or on cancellation.
+  public nonisolated func spawned(_ count: Int = 1) async {
+    await until { $0.handles.count >= count }
   }
 }

@@ -16,7 +16,8 @@ struct AReconnectingSessionFindsItsOwnWorkTests {
     await first.greeted()
     await first.ask(.start(stage.request(1), row: "c"))
     await first.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    try #require(await stage.spawner.until { $0.handles.count == 2 })
+    #expect(await stage.daemon.attachments.liveCount == 2)
     await first.hangUp()
 
     let again = await stage.attach(stage.hello(session: "s_one"))
@@ -37,7 +38,8 @@ struct AReconnectingSessionFindsItsOwnWorkTests {
     let one = await stage.attach(stage.hello(session: "s_one"))
     await one.greeted()
     await one.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     let other = await stage.attach(stage.hello(session: "s_other"))
     await other.greeted()

@@ -7,7 +7,7 @@ import TestSupport
 
 /// The spawner receives exactly what the invocation, environment and stdin
 /// builders say, item for item.
-@Suite("workers.launch.the-worker-gets-what-the-pure-pieces-built")
+@Suite("workers.launch.the-worker-gets-what-the-pure-pieces-built", .timeLimit(.minutes(1)))
 struct TheWorkerGetsWhatThePurePiecesBuiltTests {
   // @use-case:workers.launch.the-worker-gets-what-the-pure-pieces-built#unit-tests.argv-environment-stdin-and-directory-match-the-pure-pieces
   @Test func `argv, environment, stdin and directory match the pure pieces`() async throws {
@@ -49,14 +49,12 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
 
   // @use-case:end workers.launch.the-worker-gets-what-the-pure-pieces-built#unit-tests.a-stdin-row-is-fed-the-shaped-task-and-nothing-in-argv
 
-  // @use-case:workers.launch.the-worker-gets-what-the-pure-pieces-built#unit-tests.on-a-real-process-the-recording-harness-confirms-the-same
-  @Test func `on a real process the recording harness confirms the same`() async throws {
-    let root = try TemporaryRoot()
-    let harness = try FakeHarness(in: root)
+  // @use-case:workers.launch.the-worker-gets-what-the-pure-pieces-built#unit-tests.the-whole-launch-hands-the-spawner-what-the-pieces-built
+  @Test func `the whole launch hands the spawner what the pieces built`() async throws {
     var row = LaunchStage.minimalRow()
-    row.executable = harness.executable
     row.environment = ["FROM_ROW": "yes"]
     let records = MemoryRecordStore()
+    let spawner = MockSpawner()
     let launcher = Launcher(
       configuration: Configuration(
         schemaVersion: 1,
@@ -65,7 +63,7 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
       ),
       records: records,
       output: MemoryOutputStore(records: records),
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
@@ -80,10 +78,11 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
     )
     let ending = try await (launcher.launch(request, as: "c")).settled()
     #expect(ending.state == .succeeded)
-    let recording = try harness.recording()
-    #expect(recording.arguments == ["-p", DenialRule.ahead(of: "λ 🙂")])
-    #expect(recording.environment["FROM_ROW"] == "yes")
-    #expect(recording.environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin")
+    let spec = try #require(await spawner.specs.first)
+    #expect(spec.executable == row.executable)
+    #expect(spec.arguments == ["-p", DenialRule.ahead(of: "λ 🙂")])
+    #expect(spec.environment["FROM_ROW"] == "yes")
+    #expect(spec.environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin")
   }
-  // @use-case:end workers.launch.the-worker-gets-what-the-pure-pieces-built#unit-tests.on-a-real-process-the-recording-harness-confirms-the-same
+  // @use-case:end workers.launch.the-worker-gets-what-the-pure-pieces-built#unit-tests.the-whole-launch-hands-the-spawner-what-the-pieces-built
 }

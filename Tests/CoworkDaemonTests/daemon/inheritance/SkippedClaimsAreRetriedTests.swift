@@ -21,16 +21,14 @@ struct SkippedClaimsAreRetriedTests {
     let first = await rig.attach()
     await first.greeted()
     #expect(await rig.daemon.attachments.liveCount == 0)
-    #expect(await eventually { stage.clock.sleeping > 0 })
-    stage.clock.advance(by: .seconds(1))
-    #expect(await eventually { stage.clock.sleeping > 0 })
+    await stage.clock.advance(by: .seconds(1), onceParked: 1)
+    await stage.clock.parked(atLeast: 1)
     #expect(await rig.daemon.attachments.liveCount == 0)
     if ended {
       try await stage.records.end(id, with: Ending(state: .succeeded, at: Date()))
     }
     await predecessor.release()
-    stage.clock.advance(by: .seconds(1))
-    #expect(await eventually { stage.clock.sleeping > 0 })
+    await stage.clock.advance(by: .seconds(1), onceParked: 1)
     #expect(await turning(stage.clock, until: {
       await (try? stage.records.read(id))?.completion != nil
     }))

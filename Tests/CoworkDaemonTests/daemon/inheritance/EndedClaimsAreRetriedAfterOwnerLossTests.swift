@@ -11,37 +11,36 @@ struct EndedClaimsAreRetriedAfterOwnerLossTests {
   // @use-case:daemon.inheritance.ended-claims-are-retried-after-owner-loss#unit-tests.a-skipped-ending-is-still-recoverable
   @Test func `a skipped ending is still recoverable`() async throws {
     let stage = try DaemonStage()
-    let process = try await ProcessSpawner().spawn(ProcessSpec(
-      executable: "/bin/sleep", arguments: ["600"], environment: [:],
-    ))
-    let birth = try #require(SystemProcessIdentity().startTime(of: process.pid))
+    let processes = MockProcessTable()
+    let pid = processes.start()
+    let birth = try #require(processes.birth(of: pid))
     var record = stage.leftRunning(1)
-    record.pid = process.pid
+    record.pid = pid
     record.processStartTime = birth
     record.ending = Ending(state: .cancelled, at: Date())
     record.launchFiles = []
     let id = record.id
     try await stage.records.create(record)
     let claim = try await stage.lock.takeOwnership(at: "/records/.draining/\(record.id.value)")
-    let observer = RecordingObservation()
-    let rig = DaemonRig(stage: stage, observing: observer)
+    let rig = DaemonRig(stage: stage, processes: processes)
     let (running, _) = rig.start()
     let session = await rig.attach()
     await session.greeted()
-    #expect(SystemProcessIdentity().startTime(of: process.pid) == birth)
+    #expect(processes.startTime(of: pid) == birth)
     #expect(try await stage.records.read(record.id)?.completion == nil)
     #expect(await stage.output.read(.stdout, of: record.id).sealed == false)
+    #expect(processes.observations == 0, "nobody watches a worker whose claim is held")
+
     await claim.release()
-    // The manual clock drives retry admission, not the kernel exit or settlement.
-    #expect(await turning(stage.clock, until: { await observer.pids == [process.pid] }))
-    #expect(await eventually {
-      await (try? stage.records.read(id))?.completion != nil
-    })
-    #expect(SystemProcessIdentity().startTime(of: process.pid) == nil)
-    #expect(await stage.output.read(.stdout, of: record.id).sealed)
-    #expect(try await stage.records.read(record.id)?.ending == record.ending)
-    await process.stop(gracePeriod: .zero)
+
+    // The manual clock drives retry admission, not the exit or the settlement.
+    try #require(await turning(stage.clock, until: { processes.observations >= 1 }))
+    try #require(await stage.completed(1))
+    #expect(!processes.isAlive(pid))
+    #expect(await stage.output.read(.stdout, of: id).sealed)
+    #expect(try await stage.records.read(id)?.ending == record.ending)
     await rig.stop(running)
+    await session.hangUp()
   }
   // @use-case:end daemon.inheritance.ended-claims-are-retried-after-owner-loss#unit-tests.a-skipped-ending-is-still-recoverable
 }

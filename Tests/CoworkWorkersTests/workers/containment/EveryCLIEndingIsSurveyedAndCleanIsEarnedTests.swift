@@ -7,7 +7,10 @@ import TestSupport
 /// The survey behind every CLI ending: scan, identity-check, signal, rescan
 /// fresh, verdict — and `clean` only when that search actually ran and found
 /// nothing.
-@Suite("workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned")
+@Suite(
+  "workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned",
+  .timeLimit(.minutes(1)),
+)
 struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
   // @use-case:workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned#unit-tests.a-world-holding-nothing-of-this-dispatch-earns-clean-from-one-fresh-scan
   @Test func `a world holding nothing of this dispatch earns clean from one fresh scan`(
@@ -164,11 +167,15 @@ struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
   @Test func `a timeout reaches the survey`() async throws {
     var row = LaunchStage.minimalRow()
     row.timeoutSeconds = 1
+    let clock = ManualClock()
     let stage = LaunchStage(
       row: row,
       script: .init(lingers: .seconds(60), containment: .fault),
+      clock: clock,
     )
-    let ending = try await stage.launch().settled()
+    let handle = try await stage.launch()
+    await clock.advance(by: .seconds(1), onceParked: 2)
+    let ending = try await handle.settled()
     #expect(ending.state == .timedOut)
     #expect(await stage.records.read(stage.id)?.completion?.containment == .fault)
   }

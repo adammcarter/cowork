@@ -19,9 +19,10 @@ struct DisconnectedSessionsAreForgottenAfterTheLastDispatchTests {
     for number in 0 ..< count {
       await session.ask(.start(stage.request(number + 1), row: "c"))
     }
-    #expect(await eventually { await stage.spawner.handles.count == count })
+    try #require(await stage.spawner.until { $0.handles.count == count })
     await session.hangUp()
-    #expect(await eventually { await session.closes == 1 })
+    // The connection is closed only after the daemon has let the session go.
+    try #require(await session.until { $0.closes == 1 })
     if count > 0 {
       #expect(await stage.daemon.attachments.said(by: "s_one") == hello)
       let again = await stage.attach(hello)
@@ -30,11 +31,12 @@ struct DisconnectedSessionsAreForgottenAfterTheLastDispatchTests {
         notes: [], resuming: (1 ... count).map(DaemonStage.id).sorted { $0.value < $1.value },
       ))
       await again.hangUp()
-      #expect(await eventually { await again.closes == 1 })
+      try #require(await again.until { $0.closes == 1 })
       for index in 0 ..< count {
         await stage.finish(index)
       }
-      #expect(await eventually { await stage.daemon.attachments.liveCount == 0 })
+      // The hello is forgotten in the same turn the last dispatch is let go.
+      try #require(await stage.held.holds(exactly: 0))
     }
     #expect(await stage.daemon.attachments.said(by: "s_one") == nil)
     await stage.stop(task)
@@ -52,10 +54,10 @@ struct DisconnectedSessionsAreForgottenAfterTheLastDispatchTests {
     await first.greeted()
     await second.greeted()
     await first.hangUp()
-    #expect(await eventually { await first.closes == 1 })
+    try #require(await first.until { $0.closes == 1 })
     #expect(await stage.daemon.attachments.said(by: "s_one") == hello)
     await second.hangUp()
-    #expect(await eventually { await second.closes == 1 })
+    try #require(await second.until { $0.closes == 1 })
     #expect(await stage.daemon.attachments.said(by: "s_one") == nil)
     await stage.stop(task)
   }

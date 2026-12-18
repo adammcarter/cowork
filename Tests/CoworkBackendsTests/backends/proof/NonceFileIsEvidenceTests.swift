@@ -9,7 +9,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.proof.nonce-file-is-evidence")
+@Suite("backends.proof.nonce-file-is-evidence", .timeLimit(.minutes(1)))
 struct NonceFileIsEvidenceTests {
   // @use-case:backends.proof.nonce-file-is-evidence#unit-tests.file
   @Test(arguments: [
@@ -74,13 +74,23 @@ struct NonceFileIsEvidenceTests {
   // @use-case:backends.proof.nonce-file-is-evidence#unit-tests.real-writer
   @Test func `real writer`() async throws {
     var cli = BackendFixtures.cli()
-    cli.args = [
-      "-c",
-      #"IFS= read -r file; IFS= read -r nonce; printf '%s\n' "${nonce#hands-nonc"# +
-        #"e: }" > "${file#hands-file: }""#,
-    ]
+    cli.args = []
     cli.taskDelivery = .stdinRaw
-    let service = backendServices(credentials: EnvironmentCredentials([:]))
+    // The worker writes the nonce it was handed into the file it was handed,
+    // inside the real proof workspace; only the program itself is scripted.
+    let writer = MockBackendProgram { spec in
+      let lines = String(decoding: spec.stdin ?? Data(), as: UTF8.self)
+        .components(separatedBy: "\n")
+      let file = try #require(lines.first { $0.hasPrefix("hands-file: ") }).dropFirst(12)
+      let nonce = try #require(lines.first { $0.hasPrefix("hands-nonce: ") }).dropFirst(13)
+      try Data((nonce + "\n").utf8).write(to: URL(filePath: String(file)))
+      return BackendFixtures.reply("")
+    }
+    let service = backendServices(
+      programs: writer,
+      credentials: EnvironmentCredentials([:]),
+      clock: ManualClock(),
+    )
     let proof = try await service.prove(BackendFixtures.config(cli: cli), backend: "c")
     #expect(proof.proven)
     #expect(proof.attempts.count == 1)

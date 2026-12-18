@@ -9,18 +9,18 @@ import TestSupport
 /// builds run from worktrees against the machine's configuration retired the
 /// installed daemon under three hour-long workers, and every other session on
 /// the machine waited behind them.
-@Suite("wire.hello.a-stray-build-somewhere-else-does-not-retire-it")
+@Suite("wire.hello.a-stray-build-somewhere-else-does-not-retire-it", .timeLimit(.minutes(1)))
 struct AStrayBuildSomewhereElseDoesNotRetireItTests {
   // @use-case:wire.hello.a-stray-build-somewhere-else-does-not-retire-it#unit-tests.a-build-in-a-worktree-is-refused-by-name-and-retires-nothing
   @Test func `a build in a worktree is refused by name and retires nothing`() async throws {
     let serving = try Serving()
     let running = serving.stage.start()
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
     let stray = try serving.buildSomewhereElse(named: "worktree-cowork")
 
     try await caller.say(StatedHello.line(serving.stating(at: stray)))
 
-    let said = try #require(await caller.hearsGreeting()).plainWords
+    let said = try #require(await caller.nextGreeting()).plainWords
     #expect(said.contains(stray), "the refusal names the stray's path")
     #expect(!said.contains(serving.binary), "the serving pathname is not disclosed")
     #expect(await serving.stage.daemon.attachments.retiring == nil, "nothing is retired")
@@ -34,14 +34,14 @@ struct AStrayBuildSomewhereElseDoesNotRetireItTests {
     let serving = try Serving()
     let running = serving.stage.start()
     let stray = try serving.buildSomewhereElse(named: "worktree-cowork")
-    let first = try await Caller.waitingFor(serving.address)
+    let first = try await serving.caller()
     try await first.say(StatedHello.line(serving.stating(at: stray)))
-    _ = await first.hearsGreeting()
+    _ = await first.nextGreeting()
 
-    let ordinary = try await Caller.waitingFor(serving.address)
+    let ordinary = try await serving.caller()
     try await ordinary.say(StatedHello.line(serving.stating()))
 
-    #expect(try #require(await ordinary.hearsGreeting()).plainWords
+    #expect(try #require(await ordinary.nextGreeting()).plainWords
       .contains("serving this session"))
     await serving.stage.stop(running)
   }
@@ -52,13 +52,13 @@ struct AStrayBuildSomewhereElseDoesNotRetireItTests {
   @Test func `two strays in a row cost the daemon nothing`() async throws {
     let serving = try Serving()
     let running = serving.stage.start()
-    _ = try await Caller.waitingFor(serving.address)
+    _ = try await serving.caller()
 
     for name in ["one-worktree", "another-worktree"] {
       let stray = try serving.buildSomewhereElse(named: name)
       let caller = try Caller(connectingTo: serving.address)
       try await caller.say(StatedHello.line(serving.stating(at: stray)))
-      #expect(try #require(await caller.hearsGreeting()).plainWords.contains(stray))
+      #expect(try #require(await caller.nextGreeting()).plainWords.contains(stray))
     }
 
     #expect(await serving.stage.daemon.attachments.retiring == nil)
@@ -71,7 +71,7 @@ struct AStrayBuildSomewhereElseDoesNotRetireItTests {
   @Test func `a build that will not say where it lives is a stray too`() async throws {
     let serving = try Serving()
     let running = serving.stage.start()
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
     let unknown = serving.stating()
 
     try await caller.say(StatedHello.line(SessionHello(
@@ -84,7 +84,7 @@ struct AStrayBuildSomewhereElseDoesNotRetireItTests {
       executablePath: nil,
     )))
 
-    #expect(try #require(await caller.hearsGreeting()).plainWords.contains("an unknown path"))
+    #expect(try #require(await caller.nextGreeting()).plainWords.contains("an unknown path"))
     #expect(await serving.stage.daemon.attachments.retiring == nil)
     await serving.stage.stop(running)
   }
@@ -100,6 +100,7 @@ private extension AStrayBuildSomewhereElseDoesNotRetireItTests {
     let address: SocketAddress
     let stage: DaemonStage
     let binary: String
+    let journal = DaemonJournal()
 
     init() throws {
       root = try TemporaryRoot()
@@ -108,10 +109,20 @@ private extension AStrayBuildSomewhereElseDoesNotRetireItTests {
       try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
       stage = try DaemonStage(
         at: root.configuration,
-        accepting: SocketAcceptor(at: address, over: UnixListener()),
+        accepting: SocketAcceptor(
+          at: address,
+          over: MockJournalledListener(over: UnixListener(), journal: journal),
+        ),
         build: ExecutableDigest().build(of: binary),
         executablePath: binary,
       )
+    }
+
+    /// A session's end, connected once the daemon has bound its address: on
+    /// that event, not on a clock that guesses how long a bind takes.
+    func caller() async throws -> Caller {
+      await journal.reached(MockJournalledListener.took)
+      return try Caller(connectingTo: address)
     }
 
     /// A different cowork, built somewhere that is not the install.

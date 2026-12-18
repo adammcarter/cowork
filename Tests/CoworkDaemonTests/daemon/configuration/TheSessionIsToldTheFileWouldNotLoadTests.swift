@@ -45,7 +45,8 @@ struct TheSessionIsToldTheFileWouldNotLoadTests {
     await session.greeted()
 
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawned(1))
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     #expect(await session.greeting?.exitStatus == nil, "a note is not a refusal")
     await stage.stop(running)

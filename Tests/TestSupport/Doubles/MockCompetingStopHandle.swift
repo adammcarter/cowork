@@ -1,10 +1,14 @@
 import CoworkWorkers
 
 /// Stop publishes the induced exit, then stays suspended until the test releases it.
-public actor MockCompetingStopHandle: ProcessHandle {
+public actor MockCompetingStopHandle: ProcessHandle, Changing {
+  public nonisolated let changes = Tally()
   public nonisolated let pid: Int32 = 123
   public nonisolated let events: AsyncStream<ProcessEvent>
-  public private(set) var stopping = false
+  public private(set) var stopping = false {
+    didSet { changes.add("changed") }
+  }
+
   private let saying: AsyncStream<ProcessEvent>.Continuation
   private let ending: ProcessEvent
   private var held: CheckedContinuation<Void, Never>?

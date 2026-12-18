@@ -82,7 +82,11 @@ extension Daemon {
   /// the configuration first, then the shell that session came from. Which
   /// shell started the DAEMON never decides which key a session's worker gets.
   func backendService(for hello: SessionHello) -> any BackendServing {
-    backends ?? backendServices(credentials: credentials(for: hello), clock: clock)
+    backends ?? backendServices(
+      programs: backendPrograms,
+      credentials: credentials(for: hello),
+      clock: clock,
+    )
   }
 
   func credentials(for hello: SessionHello) -> any Credentials {

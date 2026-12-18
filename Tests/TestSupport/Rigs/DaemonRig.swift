@@ -11,6 +11,8 @@ public struct DaemonRig: Sendable {
   public let daemon: Daemon
   public let signals = MockHandSignals()
   public let acceptor = MemoryAcceptor()
+  /// Told each time what this rig's daemon holds changes.
+  public let held = MockHeldObserver()
   public let recordsPath: String
   private let build: String
 
@@ -25,6 +27,7 @@ public struct DaemonRig: Sendable {
     detaching: (any Detaching)? = nil,
     launchers: (any LauncherMaking)? = nil,
     backends: (any BackendServing)? = nil,
+    backendPrograms: (any BackendProgramRunning)? = nil,
     build: String = DaemonStage.build,
     naming: any BuildNaming = ExecutableDigest(),
     identifying: (any ProcessIdentifying)? = nil,
@@ -53,6 +56,7 @@ public struct DaemonRig: Sendable {
       credentialFile: CredentialFile(besides: path),
       output: output ?? stage.output,
       backends: backends,
+      backendPrograms: backendPrograms,
       naming: naming,
       identifying: identifying ?? processes ?? SystemProcessIdentity(),
       observing: observing ?? processes ?? Readiness.shared,
@@ -61,6 +65,7 @@ public struct DaemonRig: Sendable {
       rereading: stage.rereads,
       wall: stage.clock,
       watchingEvery: .seconds(1),
+      observingHeld: held,
     )
   }
 

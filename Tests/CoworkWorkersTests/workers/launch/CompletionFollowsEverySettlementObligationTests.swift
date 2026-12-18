@@ -4,7 +4,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.launch.completion-follows-every-settlement-obligation")
+@Suite("workers.launch.completion-follows-every-settlement-obligation", .timeLimit(.minutes(1)))
 struct CompletionFollowsEverySettlementObligationTests {
   // @use-case:workers.launch.completion-follows-every-settlement-obligation#unit-tests.completion-follows-seal-and-cleanup
   @Test func `completion follows seal and cleanup`() async throws {
@@ -15,7 +15,7 @@ struct CompletionFollowsEverySettlementObligationTests {
     let files = MemoryLaunchFiles()
     let settler = Settler(id: id, records: store, output: store, files: files)
     let task = Task { await settler.settle(Ending(state: .succeeded, at: Date())) }
-    #expect(await eventually { await store.isHolding })
+    try #require(await store.until { $0.isHolding })
     #expect(await store.records.read(id)?.ending != nil)
     #expect(await store.records.read(id)?.completion == nil)
     #expect(!files.wasRemoved(id))

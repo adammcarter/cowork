@@ -25,7 +25,8 @@ struct AStoppedDaemonLeavesNothingRunningTests {
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 5 })
+    try #require(await stage.spawned(3))
+    #expect(await stage.daemon.attachments.liveCount == 5)
 
     #expect(await stage.stop(running) == .stopped)
 
@@ -63,12 +64,15 @@ struct AStoppedDaemonLeavesNothingRunningTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawned(1))
+    #expect(await stage.daemon.attachments.liveCount == 1)
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
 
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
     await stage.finish(0)
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await running.value == .retired("a newer cowork is installed"))
     #expect(await stage.stillRunning().isEmpty)

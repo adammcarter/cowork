@@ -13,7 +13,7 @@ import TestSupport
 /// Every message here is under `LineFrames.ceiling`, which is what a message may
 /// be at all — three megabytes is hundreds of times any socket buffer and still
 /// a legal message.
-@Suite("wire.stress.a-reply-larger-than-any-buffer-arrives-byte-identical")
+@Suite("wire.stress.a-reply-larger-than-any-buffer-arrives-byte-identical", .timeLimit(.minutes(1)))
 struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
   // @use-case:wire.stress.a-reply-larger-than-any-buffer-arrives-byte-identical#unit-tests.three-megabytes-arrive-as-one-message-byte-identical
   @Test(.soak) func `three megabytes arrive as one message, byte-identical`() async throws {
@@ -21,7 +21,7 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
     let channel = DescriptorChannel(descriptor: pair.mine)
     let wire = ConnectionWire(over: channel)
     let sent = Self.reply(of: 3 * 1024 * 1024)
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     async let arrived = listening.lines(1)
     try await wire.send(Array(sent.utf8))
@@ -36,15 +36,16 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
   // @use-case:wire.stress.a-reply-larger-than-any-buffer-arrives-byte-identical#unit-tests.a-far-end-that-reads-slowly-costs-correctness-nothing
   @Test(.soak) func `a far end that reads slowly costs correctness nothing`() async throws {
     let pair = SocketPair()
-    let channel = DescriptorChannel(descriptor: pair.mine)
+    let channel = MockCountedChannel(over: DescriptorChannel(descriptor: pair.mine))
     let wire = ConnectionWire(over: channel)
     let sent = Self.reply(of: 1024 * 1024)
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
-    // The reader starts a moment late and dawdles, so the sender spends most of
-    // this test waiting for room — which is the state the rule is about.
+    // The reader starts only once the sender is waiting for room, so the
+    // sender spends this test stuck behind a full buffer — which is the state
+    // the rule is about.
     async let arrived: [String] = {
-      try? await Task.sleep(for: .milliseconds(200))
+      await channel.waited(1)
       return await listening.lines(1)
     }()
     try await wire.send(Array(sent.utf8))
@@ -64,7 +65,7 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
     // Every character is several bytes, so a message split on a byte boundary
     // mid-character comes back as a replacement character rather than as itself.
     let sent = String(repeating: "日本語🙂λ", count: 60000)
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     async let arrived = listening.lines(1)
     try await wire.send(Array(sent.utf8))
@@ -82,7 +83,7 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
     let channel = DescriptorChannel(descriptor: pair.mine)
     let wire = ConnectionWire(over: channel)
     let sent = (1 ... 12).map { String(repeating: "\($0 % 10)", count: $0 * 60000) }
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     async let arrived = listening.lines(sent.count)
     for message in sent {
