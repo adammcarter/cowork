@@ -19,6 +19,8 @@ public actor MockBinaryDaemon: DaemonCalling, LinkEnding, Changing {
 
   /// Every ask this daemon answered, in order.
   public private(set) var asks = 0
+  /// How many times it was asked to retire if alone. It always is.
+  public private(set) var retireAsks = 0
   public private(set) var closes = 0 {
     didSet { changes.add("changed") }
   }
@@ -44,6 +46,10 @@ public actor MockBinaryDaemon: DaemonCalling, LinkEnding, Changing {
       throw WireFault.theFarEndHasGone
     }
     asks += 1
+    if case .retireIfAlone = ask {
+      retireAsks += 1
+      return .retired
+    }
     if case let .showed(_, id, count) = ask {
       acknowledgements += 1
       shown.append("\(id.value)#\(count)")

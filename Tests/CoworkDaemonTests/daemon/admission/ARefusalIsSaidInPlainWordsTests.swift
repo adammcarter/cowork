@@ -18,6 +18,7 @@ struct ARefusalIsSaidInPlainWordsTests {
     .serving(notes: [], resuming: [DaemonStage.id(1)]),
     .serving(notes: [], resuming: [DaemonStage.id(1), DaemonStage.id(2)]),
     .retiring(reason: "a newer cowork is installed"),
+    .leaving(reason: "cowork was stopped"),
     .refused(
       message: "cowork is serving /a and this session expects /b — "
         + "one cowork is one records root.",
@@ -51,7 +52,7 @@ struct ARefusalIsSaidInPlainWordsTests {
     greeting: Greeting,
   ) {
     switch greeting {
-    case .serving, .retiring:
+    case .serving, .retiring, .leaving:
       #expect(greeting.exitStatus == nil)
     case .refused:
       #expect((greeting.exitStatus ?? 0) > 0)

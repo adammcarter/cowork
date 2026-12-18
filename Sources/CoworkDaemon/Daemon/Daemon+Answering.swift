@@ -34,6 +34,10 @@ extension Daemon {
         await answer(ask, from: hello, source: source, through: launcher, on: connection)
       case .noteTask, .readTask, .endTask:
         await answerTaskAsk(ask, from: hello, on: connection)
+      case let .retireIfAlone(request):
+        let result: RegistryResult = RegistryInput.valid(ask)
+          ? await retireIfAlone() : .malformed("invalid request")
+        try? await connection.reply(SessionAnswer(request: request, result: result))
       }
     }
     await pending.close()
@@ -50,7 +54,7 @@ extension Daemon {
     switch ask {
     case .sessionRoles, .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels,
          .backendProve,
-         .status, .list, .tags, .wait, .noteTask, .readTask, .endTask, .stopTask:
+         .status, .list, .tags, .wait, .noteTask, .readTask, .endTask, .stopTask, .retireIfAlone:
       break
     case .declare, .conversation, .conversationStatus, .showed, .followUp:
       await answerConversation(ask, from: hello, source: source, through: launcher, on: connection)

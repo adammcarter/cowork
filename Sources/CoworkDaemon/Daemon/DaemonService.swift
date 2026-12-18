@@ -73,7 +73,7 @@ struct DaemonService: Sendable {
         // @use-case:daemon.departure.a-stop-tells-its-sessions-it-is-leaving#told-first
         // Said while every connection is still open, so a session hears that
         // the end coming is a stop before it sees the end.
-        await connections.leaving(LeavingNotice(reason: "cowork was stopped"))
+        await connections.leaving(because: "cowork was stopped")
         // @use-case:end daemon.departure.a-stop-tells-its-sessions-it-is-leaving#told-first
         // Signal stops retain the early listener release contract. Task
         // cancellation keeps its serving lease until the drain and joins finish.

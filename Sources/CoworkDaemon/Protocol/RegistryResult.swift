@@ -25,4 +25,6 @@ public enum RegistryResult: Codable, Sendable {
   case malformed(String)
   case answerTooLarge
   case taskNote(TaskNote)
+  /// The daemon asked to retire if alone has begun retiring.
+  case retired
 }
