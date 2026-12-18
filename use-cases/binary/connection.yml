@@ -95,8 +95,8 @@ use_cases:
         given: ["A session connecting again, which has started a daemon for that connect."]
         when: [The session closes before the connect finishes.]
         then:
-          - The connect gives up and stops the daemon it started, so a closing session leaves no daemon running.
-          - A connect cancelled before it started anything starts nothing.
+          - The connect gives up and asks the daemon it started, over its socket, to retire if alone; the daemon retires only when no other session is attached, so a closing session leaves no daemon nobody needs and never takes one somebody does.
+          - A connect cancelled before it started anything starts nothing and asks nothing, and a daemon that has already ended is not asked.
     validation:
       - id: unit-tests
         type: { kind: unit }

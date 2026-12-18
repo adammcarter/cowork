@@ -101,7 +101,7 @@ extension Daemon {
       configurationPath: configurationPath,
       workingDirectory: hello.workingDirectory,
     )
-    await attachments.attach(hello)
+    guard await admit(hello, on: connection) else { return }
     let session = hello.origin.session
     await connection.say(.serving(
       notes: notes, resuming: attachments.live(for: session),
@@ -160,6 +160,30 @@ extension Daemon {
         : "a newer cowork is installed; this one is finishing \(live) dispatch"
         + (live == 1 ? "" : "es") + " before it goes"))
     await connection.close()
+  }
+
+  /// Attached, unless the daemon retired since this session was let in: then
+  /// it is told so, as it would have been at the door.
+  private func admit(_ hello: SessionHello, on connection: any SessionConnection) async -> Bool {
+    guard await attachments.attach(hello) else {
+      await connection.say(.retiring(reason: attachments.retiring ?? "asked to"))
+      await connection.close()
+      return false
+    }
+    return true
+  }
+
+  /// Asked by a session that started this daemon and closed before it used
+  /// it. Retires, and lets the way in go as a new install's retirement does,
+  /// only while no other session is attached.
+  func retireIfAlone() async -> RegistryResult {
+    guard await attachments.retireIfAlone(
+      because: "it was started for a session that closed before it was used",
+    ) else {
+      return .unavailable("retire.in_use: another session is attached")
+    }
+    await lease.surrender(accepting)
+    return .retired
   }
 
   private func isInstalled(_ hello: SessionHello) -> Bool {

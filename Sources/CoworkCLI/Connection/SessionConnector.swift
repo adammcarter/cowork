@@ -7,16 +7,20 @@ public struct SessionConnector: DaemonConnecting {
   let delay: Duration
   let attempts: Int
   let clock: any Clock<Duration>
+  /// How many tries a given-up connect makes to reach the daemon it started.
+  let retiring: Int
   public init(
     host: any BinaryConnecting,
     delay: Duration = .milliseconds(250),
     attempts: Int = 57600,
     clock: any Clock<Duration> = ContinuousClock(),
+    retiring: Int = 40,
   ) {
     self.host = host
     self.delay = delay
     self.attempts = attempts
     self.clock = clock
+    self.retiring = retiring
   }
 
   public func connect(_ hello: SessionHello) async throws -> any DaemonLink {
@@ -25,14 +29,34 @@ public struct SessionConnector: DaemonConnecting {
       return try await connect(hello, started: &started)
     } catch {
       // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#given-up
-      // A connect given up part-way, as a closing session's is, leaves no
-      // daemon it started behind.
+      // A connect given up part-way, as a closing session's is, asks the
+      // daemon it started to retire. The daemon decides: it stays for any
+      // other session that has attached to it meanwhile.
       if started, Task.isCancelled {
-        await host.stopStarted()
+        await askToRetire(hello)
       }
       // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#given-up
       throw error
     }
+  }
+
+  /// Run apart from the cancelled connect, which can no longer wait or ask,
+  /// and bounded: a daemon that never comes up, or has already ended, is
+  /// asked nothing.
+  private func askToRetire(_ hello: SessionHello) async {
+    await Task { [host, clock, delay, retiring] in
+      for _ in 0 ..< retiring {
+        guard await host.startupStatus() == nil else { return }
+        if let client = try? await host.open(hello) {
+          if case .serving? = try? await client.attach(hello) {
+            _ = try? await client.call(.retireIfAlone(request: "retire-if-alone"))
+          }
+          await client.close()
+          return
+        }
+        try? await clock.sleep(for: delay)
+      }
+    }.value
   }
 
   private func connect(

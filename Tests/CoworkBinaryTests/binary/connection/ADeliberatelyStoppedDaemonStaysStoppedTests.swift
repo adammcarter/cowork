@@ -64,9 +64,9 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
 
   // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-silent-end-is-followed-at-once
 
-  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-stops-what-it-started
-  @Test func `a connect given up after it started a daemon stops that daemon`() async {
-    let host = MockBinaryConnection(absences: Int.max, holdingStart: true)
+  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-asks-what-it-started-to-retire
+  @Test func `a connect given up after it started a daemon asks that daemon to retire`() async {
+    let host = MockBinaryConnection(absences: 1, holdingStart: true)
     let connector = SessionConnector(host: host, delay: .zero)
     let connecting = Task { try await connector.connect(ToolsRig.hello) }
     #expect(await host.until { $0.starts == 1 })
@@ -75,10 +75,28 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
     await host.releaseStart()
 
     await #expect(throws: CancellationError.self) { try await connecting.value }
-    #expect(await host.stoppedStarts == 1)
+    #expect(await host.daemon.retireAsks == 1)
+    #expect(await host.daemon.closes == 1)
   }
 
-  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-stops-what-it-started
+  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-asks-what-it-started-to-retire
+
+  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-daemon-that-already-ended-is-not-asked
+  @Test func `a daemon that already ended is not asked to retire`() async {
+    let host = MockBinaryConnection(absences: 1, exitStatus: 1, holdingStart: true)
+    let connector = SessionConnector(host: host, delay: .zero)
+    let connecting = Task { try await connector.connect(ToolsRig.hello) }
+    #expect(await host.until { $0.starts == 1 })
+
+    connecting.cancel()
+    await host.releaseStart()
+
+    await #expect(throws: CancellationError.self) { try await connecting.value }
+    #expect(await host.daemon.retireAsks == 0)
+    #expect(await host.daemon.hellos.isEmpty)
+  }
+
+  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-daemon-that-already-ended-is-not-asked
 
   // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-connect-given-up-first-starts-nothing
   @Test func `a connect given up before it starts anything starts nothing`() async {
@@ -91,7 +109,7 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
 
     await #expect(throws: CancellationError.self) { try await connecting.value }
     #expect(await host.starts == 0)
-    #expect(await host.stoppedStarts == 0)
+    #expect(await host.daemon.retireAsks == 0)
   }
 
   // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-connect-given-up-first-starts-nothing

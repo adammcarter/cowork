@@ -532,3 +532,27 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+  - id: a-daemon-asked-to-retire-retires-only-when-alone
+    title: A daemon asked to retire if alone retires only when no other session is attached
+    description: "Actor: The cowork daemon, asked over its socket by a session that started it and closed before using it."
+    value_tier: critical
+    intent: A daemon nobody needs does not outlive the session that started it, and one somebody does is never taken from them.
+    scenarios:
+      - id: golden
+        given: [A daemon whose only attached connection is the asking session.]
+        when: [The session asks it to retire if alone.]
+        then:
+          - It answers that it is retiring, lets the way in go as a new install's retirement does, and leaves once what it holds has ended.
+      - id: bad
+        given: [A daemon with another session attached.]
+        when: [A session asks it to retire if alone.]
+        then: ["It refuses by name, retire.in_use, and goes on serving as before."]
+      - id: edge
+        given: ["A session let in at the door before the daemon retired, and not yet attached."]
+        when: [The daemon retires before that session attaches.]
+        then:
+          - "The session is told the daemon is retiring and is not attached: the retirement and every attach are decided in one place, so neither slips past the other."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
