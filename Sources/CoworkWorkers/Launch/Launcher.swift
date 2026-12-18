@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import Foundation
 
@@ -172,8 +173,18 @@ private extension Launcher {
     processLaunched: Bool,
     carrierNotes: [String],
   ) async {
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#refused-launch-stored
+    // The ending holds the refusal's word; its text is kept beside it, for the
+    // command line, and never sent.
+    let ending = Ending(
+      state: .failed,
+      at: Date(),
+      reason: refusal.word.text,
+      detail: refusal.settlementReason,
+    )
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#refused-launch-stored
     await settler.settle(
-      Ending(state: .failed, at: Date(), reason: refusal.settlementReason),
+      ending,
       outputFault: outputFault,
       processObserved: processLaunched,
       notes: carrierNotes + (processLaunched ? [] : ["no process was launched"]),

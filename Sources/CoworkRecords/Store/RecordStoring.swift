@@ -17,8 +17,13 @@ public protocol RecordStoring: ConversationRecording, WorkspaceLocating, Teardow
   func complete(_ id: DispatchID, with completion: Completion) async throws(RecordStoreFailure)
   /// Persists owned-file cleanup before materializing a launch file.
   func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure)
-  /// Retains a settlement fault across owner loss. Completion clears it.
-  func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure)
+  /// Retains a settlement fault across owner loss, as its word with its text
+  /// beside it. Completion clears both.
+  func fault(
+    _ id: DispatchID,
+    because word: String,
+    detail: String?,
+  ) async throws(RecordStoreFailure)
   func recordIsolatedHome(
     _ home: IsolatedHomeLease,
     for id: DispatchID,
@@ -52,6 +57,11 @@ public protocol RecordStoring: ConversationRecording, WorkspaceLocating, Teardow
 }
 
 public extension RecordStoring {
+  /// A settlement fault with nothing to keep beside its word.
+  func fault(_ id: DispatchID, because word: String) async throws(RecordStoreFailure) {
+    try await fault(id, because: word, detail: nil)
+  }
+
   func recordDirectory(for _: DispatchID) -> URL? {
     nil
   }

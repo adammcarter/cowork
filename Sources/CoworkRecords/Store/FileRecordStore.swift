@@ -158,6 +158,7 @@ public actor FileRecordStore: RecordStoring {
     guard record.completion == nil else { throw .alreadyCompleted(id) }
     record.completion = completion
     record.settlementFault = nil
+    record.settlementFaultDetail = nil
     try write(record)
   }
 
@@ -170,12 +171,17 @@ public actor FileRecordStore: RecordStoring {
     try write(record)
   }
 
-  public func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
+  public func fault(
+    _ id: DispatchID,
+    because word: String,
+    detail: String?,
+  ) async throws(RecordStoreFailure) {
     let held = try await exclusion.take(id)
     defer { held.release() }
     guard var record = try snapshot(id) else { throw .notFound(id) }
     guard record.completion == nil else { throw .alreadyCompleted(id) }
-    record.settlementFault = message
+    record.settlementFault = word
+    record.settlementFaultDetail = detail
     try write(record)
   }
 

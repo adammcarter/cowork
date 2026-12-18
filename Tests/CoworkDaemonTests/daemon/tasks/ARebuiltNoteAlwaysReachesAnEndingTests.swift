@@ -251,7 +251,10 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
     let faulted = await Self.progress(Self.task, through: keeper)
 
     #expect(settling == .working, "an ending is told once its settlement is discharged")
-    #expect(faulted == .completed(.settlementFault("the output could not be sealed")))
+    #expect(faulted == .completed(.settlementFault(SaidFailure(
+      word: .fault("settlement.faulted"),
+      id: id.value,
+    ))))
   }
 
   // @use-case:end daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-settlement-fault-ends-the-watch

@@ -20,6 +20,10 @@ public struct Ending: Equatable, Sendable, Codable {
   /// Absent on a raw row, where the transcript already is the answer, and on a
   /// row whose stream never yielded one.
   public let answer: String?
+  /// What a failure that ended the dispatch said in any words: a path, the
+  /// system's text. The reason holds its word; this is kept beside it for the
+  /// command line and is never sent to a client.
+  public let detail: String?
 
   public init(
     state: DispatchState,
@@ -27,6 +31,7 @@ public struct Ending: Equatable, Sendable, Codable {
     exitStatus: Int32? = nil,
     reason: String? = nil,
     answer: String? = nil,
+    detail: String? = nil,
   ) {
     precondition(state.isEnding, "an ending must be an ending state")
     self.state = state
@@ -34,5 +39,11 @@ public struct Ending: Equatable, Sendable, Codable {
     self.exitStatus = exitStatus
     self.reason = reason
     self.answer = answer
+    self.detail = detail
+  }
+
+  /// The same ending with nothing kept beside its word: what the daemon sends.
+  public var withoutDetail: Ending {
+    Ending(state: state, at: at, exitStatus: exitStatus, reason: reason, answer: answer)
   }
 }

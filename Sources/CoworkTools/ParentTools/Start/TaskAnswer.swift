@@ -54,8 +54,7 @@ enum TaskAnswer {
       ))
     case let .awaitingInput(turn): waited = .awaitingInput(turn: turn)
     case .noSuchDispatch: return ToolResult(message: "no such dispatch")
-    case let .settlementFault(fault): return ToolResult(failure: "fault", message: fault)
-    case let .recordUnreadable(failure): return ToolResult(failure: "fault", message: failure)
+    case let .settlementFault(said), let .recordUnreadable(said): return ToolResult(said: said)
     }
     let report = try await DispatchReport(daemon: daemon).answer(id: dispatch, wait: waited)
     return withoutFollowUps(report)

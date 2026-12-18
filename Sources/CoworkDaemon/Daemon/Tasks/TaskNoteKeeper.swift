@@ -2,6 +2,7 @@ import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
+import CoworkWorkers
 
 /// Makes, reads and ends task notes for one session's asks.
 ///
@@ -111,13 +112,19 @@ struct TaskNoteKeeper: FailureSaying {
       }
       record = found
     } catch {
-      return .completed(.recordUnreadable(Self.excerpt("\(error)")))
+      await writeDown(error)
+      return .completed(.recordUnreadable(error.said))
     }
     if record.completion != nil, let ending = record.ending {
       return .completed(.ended(ending))
     }
-    if let fault = record.settlementFault {
-      return .completed(.settlementFault(Self.excerpt(fault)))
+    // The stored fault is its word, or an old record's text: either way the
+    // note says the settlement faulted, about this dispatch, and no more.
+    if record.settlementFault != nil {
+      return .completed(.settlementFault(SaidFailure(
+        word: SettlementFault.persisted("").word,
+        id: note.dispatch.value,
+      )))
     }
     if record.ending == nil, let journal = record.conversation, journal.phase == .awaiting,
        journal.turn > note.start.turn
@@ -142,9 +149,5 @@ struct TaskNoteKeeper: FailureSaying {
     } catch {
       return await say(error)
     }
-  }
-
-  private static func excerpt(_ text: String) -> String {
-    String(text.prefix(512))
   }
 }

@@ -29,9 +29,9 @@ struct AReplacedExecutableIsRefusedBeforeTheSpawnTests {
 
     let ending = try #require(await stage.records.read(stage.id)?.ending)
     #expect(ending.state == .failed)
-    let reason = try #require(ending.reason)
-    #expect(reason.contains("executable_replaced"))
-    #expect(reason.contains(program.path))
+    // The reason is the refusal's word; the path it names is kept beside it.
+    #expect(ending.reason == "executable_replaced")
+    #expect(ending.detail?.contains(program.path) == true)
     #expect(!FileManager.default.fileExists(atPath: canary.path))
   }
 
