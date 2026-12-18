@@ -1,18 +1,25 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
 import CoworkTransport
 import Foundation
 
-actor ReadContext {
+actor ReadContext: FailureRefusing {
   let daemon: any DaemonCalling
   let session: String
+  let failures: any FailureReporting
   let cursors = ReadCursors()
 
-  init(daemon: any DaemonCalling, session: String) {
+  init(
+    daemon: any DaemonCalling,
+    session: String,
+    failures: any FailureReporting = SessionFailureLines(),
+  ) {
     self.daemon = daemon
     self.session = session
+    self.failures = failures
   }
 
   func call(name: String, arguments: JSON) async -> ToolResult {
@@ -32,10 +39,9 @@ actor ReadContext {
         ))
       default: throw ToolFailure(message: "Unknown read tool")
       }
-    } catch let failure as ToolFailure { return failure.result } catch { return ToolResult(
-      failure: "fault",
-      message: "Daemon read failed",
-    ) }
+    } catch {
+      return await refuse(error)
+    }
   }
 
   func ask(_ make: (String) -> SessionAsk) async throws -> RegistryResult {

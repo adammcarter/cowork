@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkToolKit
 
@@ -11,24 +12,27 @@ enum TaskAddressing {
   static func accepting(
     _ handlers: [any ToolHandling],
     resolver: any TaskResolving,
+    failures: any FailureReporting = SessionFailureLines(),
   ) -> [any ToolHandling] {
     handlers.map { handler in
       guard handler.schema["inputSchema"]["properties"]["id"] != .null else { return handler }
       if let admitting = handler as? any TaskAdmitting {
-        return TaskAddressedTaskTool(inner: admitting, resolver: resolver)
+        return TaskAddressedTaskTool(inner: admitting, resolver: resolver, failures: failures)
       }
-      return TaskAddressedTool(inner: handler, resolver: resolver)
+      return TaskAddressedTool(inner: handler, resolver: resolver, failures: failures)
     }
   }
 
   /// The arguments with a task id read as its dispatch id. Arguments the tool
   /// would refuse, and an id that is not a task id, pass through untouched,
   /// so the tool refuses them exactly as before and the daemon is asked
-  /// nothing. An unknown task is refused in the daemon's closed words.
+  /// nothing. An unknown task is refused in the daemon's closed words, and a
+  /// daemon that could not be asked by the word for why.
   static func resolve(
     _ arguments: JSON,
     schema: JSON,
     resolver: any TaskResolving,
+    refusing: any FailureRefusing,
   ) async -> TaskAddressedArguments {
     guard (try? ReadArguments(arguments, schema: schema)) != nil,
           var fields = arguments.object,
@@ -40,8 +44,8 @@ enum TaskAddressing {
       return .arguments(.object(fields))
     case let .refused(result):
       return .refused(WriteResult.refusal(result))
-    case .unreachable:
-      return .refused(ToolResult(failure: "fault", message: "Daemon call failed or was cancelled"))
+    case let .unreachable(error):
+      return await .refused(refusing.refuse(error))
     }
   }
 

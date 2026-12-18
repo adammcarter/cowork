@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -41,6 +42,9 @@ struct EchoedDiagnosticsAreBoundedTests {
     #expect(await eventually { channel.lines.count == 1 })
     if case let .notSomethingCoworkSays(retained) = await session.lastRefusal {
       #expect(retained.utf8.count <= 256)
+      let bound = HostileScalars.escaping(retained).utf8.count + 128
+      let reported = await reporter.lines
+      #expect(reported.allSatisfy { $0.utf8.count <= bound }, "\(reported.map(\.utf8.count))")
     } else {
       Issue.record("Missing retained refusal")
     }
@@ -54,7 +58,7 @@ struct EchoedDiagnosticsAreBoundedTests {
       }
       let reported = await reporter.lines
       #expect(reported.count == 1)
-      #expect(reported.allSatisfy { $0.utf8.count < hostile.utf8.count && !$0.contains("\n") })
+      #expect(reported.allSatisfy { !$0.contains("\n") })
     }
     await session.close()
   }

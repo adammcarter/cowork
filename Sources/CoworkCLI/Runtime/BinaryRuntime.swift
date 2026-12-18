@@ -46,6 +46,7 @@ public enum BinaryRuntime {
         worker: identity,
         roles: roles?.roles ?? [],
         hangUp: hangUp,
+        failures: SessionFailureLines(lines: lines),
       ),
       acknowledgingRenderedMessages: true,
       hangUp: hangUp,

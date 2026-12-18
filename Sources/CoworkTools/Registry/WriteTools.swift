@@ -1,13 +1,16 @@
+import CoworkFailures
 import CoworkToolKit
 
 /// `clock` paces each launch's watch: production passes none and keeps the
-/// real one.
+/// real one. `failures` is where a failed call's detail is written: the
+/// session's stderr unless a test keeps it.
 public func writeTools(
   daemon: any DaemonCalling,
   session: String,
   clock: any Clock<Duration> = ContinuousClock(),
+  failures: any FailureReporting = SessionFailureLines(),
 ) -> [any ToolHandling] {
-  let context = WriteContext(daemon: daemon, session: session, clock: clock)
+  let context = WriteContext(daemon: daemon, session: session, clock: clock, failures: failures)
   return [
     StartHandler(context: context),
     ResumeHandler(context: context),
@@ -27,6 +30,7 @@ public func childTools(
   environment: [String: String],
   hangUp: (any HangUpNoticing)? = nil,
   clock: any Clock<Duration> = ContinuousClock(),
+  failures: any FailureReporting = SessionFailureLines(),
 ) -> [any ToolHandling] {
   let context = WriteContext(
     daemon: daemon,
@@ -34,6 +38,7 @@ public func childTools(
     worker: environment["COWORK_DISPATCH_ID"],
     clock: clock,
     hangUp: hangUp,
+    failures: failures,
   )
   return [
     TellHandler(context: context),

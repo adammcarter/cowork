@@ -31,7 +31,7 @@ struct OnlyAllowedCliModelsAreAdmittedTests {
     ))
     let answer = await connection.answer(for: "resume")
     if case let .failed(said)? = answer?.result {
-      #expect(said.word.kind == .refused, "\(said)")
+      #expect(said.word == .refused("launch.invalid_choice"), "\(said)")
       let reported = await stage.failures.lines.joined(separator: "\n")
       for expected in ["claude", AllowedModelsFixture.opus] + AllowedModelsFixture.allowed {
         #expect(reported.contains(expected))

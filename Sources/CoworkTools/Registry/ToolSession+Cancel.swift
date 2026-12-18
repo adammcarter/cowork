@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkMCP
 import CoworkRecords
 import CoworkToolKit
@@ -24,13 +25,17 @@ extension ToolSession {
       ))
       return .stopped
     } catch {
-      return .refused("daemon.unreachable: nothing was stopped")
+      let failure = naming(error)
+      await writeDown(failure)
+      return .refused(failure.said.spoken)
     }
   }
 
+  /// The daemon's own word for why nothing was stopped.
   private static func words(_ result: RegistryResult) -> String {
-    let text = WriteResult.refusal(result).value["content"][0]["text"].string ?? "refused"
-    return text.hasPrefix("refused: ") ? String(text.dropFirst(9)) : text
+    guard case let .failed(said) = result
+    else { return SessionFailure.unexpectedAnswer.said.spoken }
+    return said.spoken
   }
 }
 

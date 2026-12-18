@@ -17,10 +17,8 @@ extension WriteContext {
     let admitted: Admitted
     do {
       admitted = try await operation(ReadArguments(arguments, schema: schema))
-    } catch let failure as ToolFailure {
-      return .answered(failure.result)
     } catch {
-      return .answered(ToolResult(failure: "fault", message: "Daemon call failed or was cancelled"))
+      return await .answered(refuse(error))
     }
     guard let dispatch = admitted.watched else { return .answered(admitted.answer) }
     let watch = DispatchWatch(daemon: daemon, clock: clock, kind: kind, start: admitted.start)

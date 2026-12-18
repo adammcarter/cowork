@@ -56,11 +56,10 @@ public struct ToolResult: Sendable {
   /// A failure as the client reads it: whose it is, its word, and the id it is
   /// about. It takes nothing that can hold text, so it has nothing to leak.
   public init(said: SaidFailure) {
-    let id = said.id.map { " id=" + $0 } ?? ""
     value = [
       "content": [[
         "type": "text",
-        "text": .string("\(said.word.kind.rawValue): \(said.word.text)" + id),
+        "text": .string(said.spoken),
       ]],
       "isError": true,
     ]

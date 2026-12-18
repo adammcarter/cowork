@@ -133,7 +133,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   @Test(arguments: zip(
     [
       RegistryResult.failed(LedgerFailure.notFound(ToolsRig.record.id).said),
-      .failed(DaemonRefusal.requestMalformed("daemon fault").said),
+      .malformed("daemon fault"),
     ],
     Self.missing,
   ))
