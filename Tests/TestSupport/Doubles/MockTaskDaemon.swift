@@ -1,0 +1,208 @@
+import CoworkDaemon
+import CoworkRecords
+import CoworkRegistry
+import CoworkTools
+import CoworkTransport
+import Foundation
+
+/// A daemon that launches one dispatch and keeps task notes the way the real
+/// one does, with every fact the test needs turned by hand: what the note
+/// reckons, whether a cancel is refused, whether the daemon is there at all.
+public actor MockTaskDaemon: DaemonCalling {
+  public static var dispatch: DispatchID {
+    var generator = SeededGenerator(seed: 7)
+    return DispatchID(minting: &generator, at: 7)
+  }
+
+  public private(set) var record: Record
+  public private(set) var notes: [String: TaskNote] = [:]
+  /// Every ask's name, in the order it came.
+  public private(set) var asks: [String] = []
+  /// What the next read of each task reckons it as, while it reads working.
+  private var reckoning: TaskProgress = .working
+  /// What a plain wait on the dispatch answers, for the same thing reckoned.
+  private var waited: Waited = .boundElapsed(after: .seconds(1), waitsRunOut: 1)
+  /// How many messages the dispatch's conversation holds; none means it is
+  /// not a conversation.
+  private var messages: Int?
+  /// Each acknowledgement as `<dispatch id>#<count>`, in the order it came.
+  public private(set) var shown: [String] = []
+  private var refusingLaunch = false
+  private var refusingCancel = false
+  private var settlingOnCancel = false
+  private var gone = false
+
+  public init() {
+    record = Record(
+      id: Self.dispatch,
+      backend: "backend",
+      intent: "Watch me",
+      origin: ToolsRig.hello.origin,
+      startedAt: Date(timeIntervalSince1970: 0),
+      pid: 4242,
+    )
+  }
+
+  public func refuseLaunch() {
+    refusingLaunch = true
+  }
+
+  public func refuseCancel() {
+    refusingCancel = true
+  }
+
+  /// A read of the note lands while the cancel is under way, as the watch's
+  /// own poll can on the real daemon: the note settles on the dispatch's
+  /// cancelled ending before the canceller gets to end it.
+  public func settleOnCancel() {
+    settlingOnCancel = true
+  }
+
+  /// The daemon goes: every ask from now on fails as a broken wire.
+  public func leave() {
+    gone = true
+  }
+
+  /// The dispatch comes to `result`: the next read of a working note says so.
+  public func reckon(_ result: TaskResult) {
+    switch result {
+    case let .ended(ending):
+      record.ending = ending
+      waited = .ended(ending)
+    case let .askedItsCaller(number, text):
+      waited = .askedItsCaller(Question(number: number, text: text))
+    case let .awaitingInput(turn):
+      waited = .awaitingInput(turn: turn)
+    default:
+      break
+    }
+    reckoning = .completed(result)
+  }
+
+  /// The dispatch is a conversation holding `count` messages.
+  public func converse(messages count: Int) {
+    messages = count
+  }
+
+  /// A note this daemon kept from before, as one kept across a restart.
+  public func keep(_ note: TaskNote) {
+    notes[note.task.value] = note
+  }
+
+  public func count(_ name: String) -> Int {
+    asks.count { $0 == name }
+  }
+
+  public func attach(_: SessionHello) -> Greeting {
+    .serving(notes: [], resuming: [])
+  }
+
+  public func call(_ ask: SessionAsk) async throws -> RegistryResult {
+    asks.append(Self.name(ask))
+    guard !gone else { throw WireFault.theFarEndHasGone }
+    return task(ask) ?? dispatch(ask)
+  }
+
+  public func close() {}
+
+  private func dispatch(_ ask: SessionAsk) -> RegistryResult {
+    switch ask {
+    case .startCorrelated:
+      return refusingLaunch ? .unavailable("launchRefused") : .started(record.id)
+    case .status:
+      return .status(record)
+    case .conversationStatus:
+      return conversation()
+    case .wait:
+      return .waited(waited)
+    case let .showed(_, id, count):
+      shown.append("\(id.value)#\(count)")
+      return .conversationStatus(ConversationView(
+        journal: ConversationJournal(),
+        unreadMessages: 0,
+        driverAvailable: false,
+        transferFailed: false,
+      ))
+    case .cancelCorrelated:
+      guard !refusingCancel else {
+        return .unavailable("cancel.not_owned: no live dispatch owned by this session")
+      }
+      let ending = Ending(state: .cancelled, at: Date(timeIntervalSince1970: 2000))
+      record.ending = ending
+      if settlingOnCancel {
+        for (task, note) in notes where !note.progress.isTerminal {
+          notes[task]?.progress = .completed(.ended(ending))
+        }
+      }
+      return .status(record)
+    default:
+      return .malformed("not staged")
+    }
+  }
+
+  private func task(_ ask: SessionAsk) -> RegistryResult? {
+    switch ask {
+    case let .noteTask(_, task, dispatch, watch):
+      guard let id = TaskID(task) else { return .unavailable("task.malformed_id") }
+      let note = notes[task] ?? TaskNote(
+        task: id,
+        dispatch: dispatch,
+        watch: watch,
+        session: ToolsRig.hello.origin.session,
+        createdAt: Date(timeIntervalSince1970: 1000),
+      )
+      notes[task] = note
+      return .taskNote(note)
+    case let .readTask(_, task):
+      guard var note = notes[task] else { return .unavailable("task.unknown") }
+      if !note.progress.isTerminal, let progress = reckoned() {
+        note.progress = progress
+        notes[task] = note
+      }
+      return .taskNote(note)
+    case let .endTask(_, task, progress):
+      return settle(task, as: progress)
+    default:
+      return nil
+    }
+  }
+
+  private func conversation() -> RegistryResult {
+    guard let messages else { return .conversationRefused(.notConversation) }
+    var journal = ConversationJournal()
+    journal.turn = 1
+    journal.phase = .awaiting
+    journal.messages = (0 ..< messages).map { ConversationMessage(text: "message \($0)") }
+    return .conversationStatus(ConversationView(
+      journal: journal,
+      unreadMessages: messages,
+      driverAvailable: true,
+      transferFailed: false,
+    ))
+  }
+
+  /// What a read settles a working note as: the record's ending first, as the
+  /// real keeper reckons, then whatever the test reckoned.
+  private func reckoned() -> TaskProgress? {
+    if let ending = record.ending {
+      return .completed(.ended(ending))
+    }
+    return reckoning.isTerminal ? reckoning : nil
+  }
+
+  private func settle(_ task: String, as progress: TaskProgress) -> RegistryResult {
+    guard let note = notes[task] else { return .unavailable("task.unknown") }
+    do {
+      let settled = try note.settled(as: progress)
+      notes[task] = settled
+      return .taskNote(settled)
+    } catch {
+      return .unavailable("task.already_ended")
+    }
+  }
+
+  private static func name(_ ask: SessionAsk) -> String {
+    let spelled = String(describing: ask)
+    return String(spelled.prefix { $0 != "(" })
+  }
+}

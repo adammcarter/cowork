@@ -1,0 +1,118 @@
+import CoworkRecords
+import CoworkToolKit
+import CoworkTools
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("tools.sdk-session.only-tasks-cancel-stops-a-launch", .timeLimit(.minutes(1)))
+struct OnlyTasksCancelStopsALaunchTests {
+  // @use-case:tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.cancel-stops-the-worker
+  @Test
+  func `tasks cancel stops the worker and the task reads cancelled`() async throws {
+    let daemon = MockTaskDaemon()
+    let rig = Self.session(daemon)
+    let id = try await Self.launched(rig, daemon)
+
+    let cancelled = await rig.request("tasks/cancel", params: ["taskId": .string(id)])
+    let read = await rig.request("tasks/get", params: ["taskId": .string(id)])
+
+    #expect(cancelled["error"] == .null)
+    #expect(await daemon.count("cancelCorrelated") == 1)
+    #expect(await daemon.record.ending?.state == .cancelled)
+    #expect(await daemon.notes[id]?.progress == .cancelled)
+    #expect(read["result"]["status"] == "cancelled")
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.cancel-stops-the-worker
+
+  // @use-case:tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.refused-cancel-keeps-working
+  @Test
+  func `a cancel the daemon refuses leaves the task working`() async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.refuseCancel()
+    let rig = Self.session(daemon)
+    let id = try await Self.launched(rig, daemon)
+
+    let cancelled = await rig.request("tasks/cancel", params: ["taskId": .string(id)])
+    let read = await rig.request("tasks/get", params: ["taskId": .string(id)])
+
+    #expect(cancelled["error"]["message"].string?.contains("cancel.not_owned") == true)
+    #expect(await daemon.notes[id]?.progress == .working)
+    #expect(read["result"]["status"] == "working")
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.refused-cancel-keeps-working
+
+  // @use-case:tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.note-settled-first
+  @Test
+  func `a note the daemon settles first still leaves the cancel answered and the worker stopped`(
+  ) async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.settleOnCancel()
+    let rig = Self.session(daemon)
+    let id = try await Self.launched(rig, daemon)
+
+    let cancelled = await rig.request("tasks/cancel", params: ["taskId": .string(id)])
+    let read = await rig.request("tasks/get", params: ["taskId": .string(id)])
+    let other = Self.session(daemon)
+    let elsewhere = await other.request("tasks/get", params: ["taskId": .string(id)])
+
+    #expect(cancelled["error"] == .null)
+    #expect(await daemon.count("endTask") == 1)
+    #expect(await daemon.record.ending?.state == .cancelled)
+    #expect(read["result"]["status"] == "cancelled")
+    #expect(elsewhere["result"]["status"] == "completed")
+    #expect(elsewhere["result"]["result"]["structuredContent"]["state"] == "cancelled")
+    await rig.close()
+    await other.close()
+  }
+
+  // @use-case:end tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.note-settled-first
+
+  // @use-case:tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.cancel-from-another-process
+  @Test
+  func `a task this process never saw is cancelled through its note`() async throws {
+    let daemon = MockTaskDaemon()
+    let first = Self.session(daemon)
+    let id = try await Self.launched(first, daemon)
+    await first.close()
+    let second = Self.session(daemon)
+
+    let cancelled = await second.request("tasks/cancel", params: ["taskId": .string(id)])
+    let read = await second.request("tasks/get", params: ["taskId": .string(id)])
+
+    #expect(cancelled["error"] == .null)
+    #expect(await daemon.record.ending?.state == .cancelled)
+    #expect(read["result"]["status"] == "cancelled")
+    await second.close()
+  }
+  // @use-case:end tools.sdk-session.only-tasks-cancel-stops-a-launch#unit-tests.cancel-from-another-process
+}
+
+private extension OnlyTasksCancelStopsALaunchTests {
+  static let launch: JSON = [
+    "backend": "backend", "task": "Watch me", "intent": "Watch me", "workspace": .null,
+  ]
+
+  static func session(_ daemon: MockTaskDaemon) -> ServedSessionRig {
+    let session = ToolsRig.hello.origin.session
+    return ServedSessionRig(
+      throughSDK: true,
+      daemon: daemon,
+      handlers: readTools(daemon: daemon, session: session)
+        + writeTools(daemon: daemon, session: session),
+      declaringTasks: true,
+    )
+  }
+
+  /// Launches one dispatch and waits until its task is noted.
+  static func launched(_ rig: ServedSessionRig, _ daemon: MockTaskDaemon) async throws -> String {
+    let created = await rig.call("dispatch_start", arguments: launch)
+    let id = try #require(created["result"]["taskId"].string)
+    #expect(await eventually { await daemon.count("readTask") >= 1 })
+    return id
+  }
+}

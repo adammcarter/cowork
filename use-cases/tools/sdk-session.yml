@@ -187,6 +187,102 @@ use_cases:
         then:
           - Nothing is acknowledged while the answer waits for room, and it is acknowledged once room comes and the write returns.
           - An answer never written because the caller went is never acknowledged, and the session still ends.
+      - id: task-answer
+        given:
+          - A session served through the SDK, with a client that runs tasks, and a launch's task that completed on a status observing the dispatch's messages.
+        when:
+          - The client reads the task's result through tasks/get, once or more, and each answer is written.
+        then:
+          - After each written read the daemon is told that the dispatch's observed count was shown, as for a status call; a re-read tells the same count again, never a different one.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, task-answer]
+  - id: a-launch-runs-as-a-task
+    title: A launch through the official SDK runs as a task that watches the dispatch
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    value_tier: core
+    intent: Let a caller start a worker and get on with other things, and be told when the worker asks something, wants a reply or ends, without holding a call open.
+    scenarios:
+      - id: golden
+        given: ["A session served through the SDK, with a client that declared it runs tasks."]
+        when: [The client starts a dispatch.]
+        then:
+          - The answer is a task, working, polled every ten seconds, that never expires.
+          - The daemon keeps a note of the task.
+          - The task stays working until the worker asks its caller something, waits for a reply, or ends.
+          - The task then completes with what dispatch_wait would answer, without the next, monitor, monitor-bound and monitor-session hints.
+      - id: bad
+        given: [A session served through the SDK.]
+        when:
+          - A client that does not run tasks, such as claude -p, starts a dispatch; or the daemon refuses the launch.
+        then:
+          - A client that does not run tasks is refused with -32021 and nothing is launched.
+          - A refused launch is answered at once as an error and makes no task.
+      - id: edge
+        given: [A session served through the SDK for a worker.]
+        when: [The worker calls its own tools.]
+        then: ["They stay plain calls answered at once, never tasks."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-launch-task-survives-a-restart
+    title: A launch's task can be read from a new session and outlives a lost daemon without stopping anything
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    value_tier: critical
+    intent: Keep a task answerable after the session or the daemon restarts, and never let a broken wire or a session end stop a worker.
+    scenarios:
+      - id: golden
+        given: ["A task the daemon has a note of, started by an earlier session."]
+        when: [A new session is asked for it.]
+        then:
+          - "It answers from the note: working while the dispatch runs, and completed with the wait answer once it has come to something."
+      - id: bad
+        given: [A session served through the SDK.]
+        when:
+          - The client asks for a task the daemon has no note of; or the daemon is lost while a task watches.
+        then:
+          - The task reads completed with an error result naming why.
+          - Nothing is cancelled and no note is ended.
+      - id: edge
+        given: [A task that watches a dispatch.]
+        when: [The session ends; or a send to the daemon fails.]
+        then:
+          - Ending the session stops nothing and ends no note.
+          - A failed send is reported as a broken wire, never as a cancellation.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: only-tasks-cancel-stops-a-launch
+    title: Cancelling a launch's task is the one way the task path stops a worker
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    value_tier: critical
+    intent: Let the caller stop a worker by cancelling its task, through one door that the daemon's ownership check guards.
+    scenarios:
+      - id: golden
+        given: [A task watching a dispatch the session started.]
+        when: [The client cancels the task.]
+        then:
+          - The daemon is asked once to cancel the dispatch.
+          - The dispatch record reads cancelled, and the task reads cancelled in the session that cancelled it.
+          - The note is ended as cancelled.
+      - id: bad
+        given: [A task watching a dispatch.]
+        when:
+          - The daemon refuses the cancel, for example because the session does not hold the dispatch.
+        then:
+          - The cancel is answered with an error naming the refusal.
+          - The task and its note stay working.
+      - id: edge
+        given: [A task watching a dispatch.]
+        when:
+          - A new session of the same label cancels it; or a read of the note settles it on the dispatch's cancelled ending before the canceller ends it.
+        then:
+          - The worker is stopped through the note, and the task reads cancelled in the session that cancelled it.
+          - A note already settled is left as the daemon settled it; the cancel is still answered without an error.
+          - Another session reading that task then sees it completed, with the dispatch's cancelled ending as its result.
     validation:
       - id: unit-tests
         type: { kind: unit }

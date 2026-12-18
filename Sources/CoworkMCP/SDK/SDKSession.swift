@@ -35,8 +35,13 @@ actor SDKSession: ToolServing {
       ),
       configuration: Server.Configuration(protocolVersions: Version.stateless),
     )
+    await serveTasks(on: server)
     for handler in handlers {
-      await server.addTool(Tool(serving: handler)) { [self] arguments, context in
+      var tool = Tool(serving: handler)
+      if handler is any TaskAdmitting {
+        tool.execution = .taskRequired
+      }
+      await server.addTool(tool) { [self] arguments, context in
         await call(
           handler,
           arguments: arguments,
@@ -72,6 +77,10 @@ actor SDKSession: ToolServing {
       return CallTool.Result(
         rendered: ToolResult(failure: "fault", message: host.introductionFailure).value,
       )
+    }
+
+    if let admitting = handler as? any TaskAdmitting {
+      return await start(admitting, arguments: arguments, context: context)
     }
 
     let progress = CallProgress(context: context)

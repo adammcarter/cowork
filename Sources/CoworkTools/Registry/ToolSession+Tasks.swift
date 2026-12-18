@@ -1,0 +1,47 @@
+import CoworkDaemon
+import CoworkMCP
+import CoworkRecords
+import CoworkToolKit
+import Foundation
+
+// @use-case:tools.sdk-session.a-launch-task-survives-a-restart#note
+extension ToolSession {
+  /// A task read from its note, through the daemon, so a task this process
+  /// never saw still says what became of it. A note the daemon refuses (not
+  /// known, not readable) ends the task with that refusal, never leaving a
+  /// client polling a task forever.
+  func watchedTask(_ id: String) async -> WatchedTask {
+    guard TaskID(id) != nil else { return .none }
+    let read: RegistryResult
+    do {
+      read = try await daemon.call(.readTask(request: UUID().uuidString, task: id))
+    } catch {
+      return await .unreachable(watched(TaskAnswer.unreachable))
+    }
+    guard case let .taskNote(note) = read else {
+      return await .ended(watched(WriteResult.refusal(read)), since: Self.noNote)
+    }
+    switch note.progress {
+    case .working: return .working(since: note.createdAt)
+    case .cancelled: return .cancelled(since: note.createdAt)
+    case .completed, .failed:
+      do {
+        guard let answer = try await TaskAnswer.answer(note, daemon: daemon) else {
+          return .working(since: note.createdAt)
+        }
+        return await .ended(watched(answer), since: note.createdAt)
+      } catch {
+        return await .unreachable(watched(TaskAnswer.unreachable))
+      }
+    }
+  }
+
+  func watched(_ result: ToolResult) async -> JSON {
+    await naming(whoIsWaiting: result.value)
+  }
+
+  /// When a task the daemon has no note of was made, for want of a note.
+  private static let noNote = Date(timeIntervalSince1970: 0)
+}
+
+// @use-case:end tools.sdk-session.a-launch-task-survives-a-restart#note

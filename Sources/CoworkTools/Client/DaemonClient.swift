@@ -39,7 +39,11 @@ actor DaemonClient: DaemonCalling {
       try await withCheckedThrowingContinuation { continuation in
         pending[id] = continuation
         Task {
-          do { try await wire.send(WireCoder().encode(ask)) } catch { self.reject(id) }
+          // A send that failed is a broken wire, never a cancellation: a
+          // caller must not read it as having been asked to stop.
+          do { try await wire.send(WireCoder().encode(ask)) } catch {
+            self.reject(id, with: error as? WireFault ?? .theFarEndHasGone)
+          }
         }
       }
     } onCancel: {
@@ -57,8 +61,8 @@ actor DaemonClient: DaemonCalling {
     reader = nil
   }
 
-  private func reject(_ id: String) {
-    pending.removeValue(forKey: id)?.resume(throwing: CancellationError())
+  private func reject(_ id: String, with error: any Error = CancellationError()) {
+    pending.removeValue(forKey: id)?.resume(throwing: error)
   }
 
   private func fail() async {

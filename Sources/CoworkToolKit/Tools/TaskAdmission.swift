@@ -1,0 +1,10 @@
+/// What a task-run tool made of one call.
+public enum TaskAdmission: Sendable {
+  /// Answered at once: a refusal, or anything else that started nothing to watch.
+  case answered(ToolResult)
+  /// Work started. `started` is the answer a plain call would have had, for a
+  /// host that could not make a task after all; `watch` runs under the host
+  /// task's id and answers once there is something for the caller. A watch
+  /// never throws: a lost daemon is an answer that says so.
+  case watching(started: ToolResult, watch: @Sendable (_ task: String) async -> ToolResult)
+}

@@ -1,0 +1,51 @@
+import CoworkDaemon
+import CoworkRecords
+import CoworkToolKit
+import CoworkTransport
+import Foundation
+
+// @use-case:tools.sdk-session.a-launch-runs-as-a-task#watch
+/// The watch a launched dispatch's task runs: it notes the task, then reads
+/// the note until the daemon says the dispatch came to something the caller
+/// must see — it ended, its worker asked a question, or a turn finished.
+///
+/// It never throws and never stops anything. A daemon it cannot reach ends
+/// the watch with an answer that says so; the dispatch runs on.
+struct LaunchWatch {
+  /// How often the note is read. Well inside the host's own ten-second poll.
+  static let lap: Duration = .seconds(2)
+
+  let daemon: any DaemonCalling
+  let clock: any Clock<Duration>
+
+  func watch(task: String, dispatch: DispatchID) async -> ToolResult {
+    do {
+      let noted = try await ask { .noteTask(
+        request: $0,
+        task: task,
+        dispatch: dispatch,
+        watch: .launch,
+      ) }
+      guard case .taskNote = noted else { return WriteResult.refusal(noted) }
+      while true {
+        let read = try await ask { .readTask(request: $0, task: task) }
+        guard case let .taskNote(note) = read else { return WriteResult.refusal(read) }
+        if let answer = try await TaskAnswer.answer(note, daemon: daemon) {
+          return answer
+        }
+        try await clock.sleep(for: Self.lap)
+      }
+    } catch {
+      // A wire that broke, or a task that was cancelled or outlived its
+      // session (then nobody reads this): the watch ends, the dispatch runs on.
+      return TaskAnswer.lost(dispatch)
+    }
+  }
+
+  private func ask(_ make: (String) -> SessionAsk) async throws -> RegistryResult {
+    try Task.checkCancellation()
+    return try await daemon.call(make(UUID().uuidString))
+  }
+}
+
+// @use-case:end tools.sdk-session.a-launch-runs-as-a-task#watch

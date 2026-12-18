@@ -13,7 +13,7 @@ extension ToolSession {
   /// because a model reads the top of a tool result and skims the rest — and in
   /// the structured content beside it, so a client never parses prose to branch
   /// on it. The caller's own answer is untouched underneath.
-  private func naming(whoIsWaiting answered: JSON) async -> JSON {
+  func naming(whoIsWaiting answered: JSON) async -> JSON {
     guard let waiting, let banner = await waiting.banner(),
           var result = answered.object,
           var content = result["content"]?.array else { return answered }
@@ -72,7 +72,10 @@ extension ToolSession {
       }
       return
     }
-    let fields = value["result"]["structuredContent"]
+    // A plain answer carries its fields in the result; a task's, read through
+    // tasks/get, one level further in.
+    let answer = value["result"]["structuredContent"]
+    let fields = answer == .null ? value["result"]["result"]["structuredContent"] : answer
     guard let spelling = fields["id"].string, let id = DispatchID(spelling),
           let count = fields["conversation"]["observed-messages"].integer,
           let observed = Int(exactly: count), observed >= 0 else { return }

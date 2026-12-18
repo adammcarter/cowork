@@ -15,6 +15,9 @@ public struct ServedSessionRig: Sendable {
   public let input = MemoryChannel()
   public let output: MemoryChannel
   public let isThroughSDK: Bool
+  /// Whether every request says the client runs tasks, as an interactive
+  /// Claude Code does and `claude -p` does not.
+  public let isDeclaringTasks: Bool
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
 
@@ -25,8 +28,10 @@ public struct ServedSessionRig: Sendable {
     output: MemoryChannel = MemoryChannel(),
     namingWaitingWorkers: Bool = false,
     acknowledgingRenderedMessages: Bool = false,
+    declaringTasks: Bool = false,
   ) {
     isThroughSDK = throughSDK
+    isDeclaringTasks = declaringTasks
     self.output = output
     let server = throughSDK
       ? sdkToolServer(
@@ -64,19 +69,48 @@ public struct ServedSessionRig: Sendable {
     id: JSON,
     arguments: JSON = [:],
   ) {
-    var params: [String: JSON] = ["name": .string(tool), "arguments": arguments]
+    send("tools/call", id: id, params: ["name": .string(tool), "arguments": arguments])
+  }
+
+  /// Sends any request under `id`, with the `_meta` this rig's client
+  /// states, and returns at once.
+  public func send(
+    _ method: String,
+    id: JSON,
+    params: [String: JSON],
+  ) {
+    var params = params
     if isThroughSDK {
-      params["_meta"] = .object(ToolsRig.statelessMeta)
+      params["_meta"] = .object(isDeclaringTasks ? Self.taskMeta : ToolsRig.statelessMeta)
     }
     let request: JSON = [
       "jsonrpc": "2.0",
       "id": id,
-      "method": "tools/call",
+      "method": .string(method),
       "params": .object(params),
     ]
     if let bytes = try? request.bytes() {
       input.arrive(bytes + [10])
     }
+  }
+
+  /// Sends a request and waits for its answer, or `.null` when none came.
+  public func request(
+    _ method: String,
+    params: [String: JSON] = [:],
+  ) async -> JSON {
+    let id = JSON.string(UUID().uuidString)
+    send(method, id: id, params: params)
+    return await response(id: id)
+  }
+
+  /// What a 2026-07-28 client that runs tasks states in every request.
+  public static var taskMeta: [String: JSON] {
+    var meta = ToolsRig.statelessMeta
+    meta["io.modelcontextprotocol/clientCapabilities"] = [
+      "extensions": ["io.modelcontextprotocol/tasks": [:]],
+    ]
+    return meta
   }
 
   /// Calls `tool` and waits for its answer, or `.null` when none came.

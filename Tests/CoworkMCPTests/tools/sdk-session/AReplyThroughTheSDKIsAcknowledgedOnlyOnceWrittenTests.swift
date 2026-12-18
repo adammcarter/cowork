@@ -1,4 +1,5 @@
 import CoworkToolKit
+import CoworkTools
 import CoworkTransport
 import Testing
 import TestSupport
@@ -71,7 +72,44 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     #expect(session.rig.messages.isEmpty)
     #expect(await session.daemon.acknowledgements == 0)
   }
+
   // @use-case:end tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.caller-gone-first
+
+  // @use-case:tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.task-answer
+  @Test
+  func `a task's answer read through tasks get is acknowledged with its id and count`(
+  ) async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.converse(messages: 2)
+    await daemon.reckon(.awaitingInput(turn: 1))
+    let session = ToolsRig.hello.origin.session
+    let rig = ServedSessionRig(
+      throughSDK: true,
+      daemon: daemon,
+      handlers: writeTools(daemon: daemon, session: session),
+      acknowledgingRenderedMessages: true,
+      declaringTasks: true,
+    )
+
+    let created = await rig.call("dispatch_start", arguments: [
+      "backend": "backend", "task": "Talk", "intent": "Talk", "workspace": .null,
+    ])
+    let id = try #require(created["result"]["taskId"].string)
+    let finished = await eventually {
+      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
+        == "completed"
+    }
+
+    _ = await rig.request("tasks/get", params: ["taskId": .string(id)])
+
+    #expect(finished)
+    #expect(await eventually {
+      await daemon.shown.contains("\(MockTaskDaemon.dispatch.value)#2")
+    })
+    #expect(await daemon.shown.allSatisfy { $0 == "\(MockTaskDaemon.dispatch.value)#2" })
+    await rig.close()
+  }
+  // @use-case:end tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.task-answer
 }
 
 private extension AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
