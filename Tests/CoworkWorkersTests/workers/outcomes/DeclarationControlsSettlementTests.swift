@@ -19,7 +19,12 @@ struct DeclarationControlsSettlementTests {
       .declare(DeclaredOutcome(outcome: state, summary: "Done", deliverables: [])),
     )
     let output = MemoryOutputStore(records: records)
-    let settler = Settlements.recording(record.id, records: records, output: output)
+    let settler = Settlements.recording(
+      record.id,
+      records: records,
+      output: output,
+      spawner: MockSpawner(),
+    )
     await settler.settle(Ending(
       state: .failed,
       at: Date(),

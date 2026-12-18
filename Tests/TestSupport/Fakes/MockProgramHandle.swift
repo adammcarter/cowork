@@ -17,13 +17,15 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
   public nonisolated let pid: Int32
   /// What the launcher asked for: executable, arguments, environment, stdin.
   public nonisolated let spec: ProcessSpec
-  public nonisolated let events: AsyncStream<ProcessEvent>
   public private(set) var stopped = false
   /// Every byte cowork has written to stdin, the launch's own included.
   public private(set) var written: Data
-  private let saying: AsyncStream<ProcessEvent>.Continuation
-  /// "input" each time stdin moves, "stopped" and "ended" once each.
+  /// "input" each time stdin moves, "event" each time one is said, "pulled"
+  /// each time the reader asks for the next, "stopped" and "ended" once each.
   private let counts = Tally()
+  private var queue: [ProcessEvent] = []
+  private var said = 0
+  private var pulls = 0
   private let containment: Containment
   private let pipeCapacity: Int
   private let taskBytes: Int
@@ -47,7 +49,20 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
     written = spec.stdin ?? Data()
     unread = spec.stdin ?? Data()
     inputClosed = !spec.keepInputOpen
-    (events, saying) = AsyncStream.makeStream()
+  }
+
+  /// What the process says, in order, ending with how it ended. Whoever reads
+  /// it asks for each next event only once it has finished with the last, which
+  /// is what `whenTaken()` waits on.
+  public nonisolated var events: AsyncStream<ProcessEvent> {
+    AsyncStream { await self.nextEvent() }
+  }
+
+  /// Returns once the reader has finished with everything said so far and
+  /// asked for more, or on cancellation: an event the program said before
+  /// this has been fully handled by then, whatever it led to.
+  public nonisolated func whenTaken() async {
+    await counts.until("pulled") { await self.isDrained }
   }
 
   /// Returns once this process has been asked to stop, or on cancellation.
@@ -98,7 +113,7 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
     on stream: WorkerStream = .stdout,
   ) {
     guard !ended else { return }
-    saying.yield(.output(stream, bytes))
+    enqueue(.output(stream, bytes))
   }
 
   public func send(_ frame: ConversationFrame) async throws(InputFailure) {
@@ -149,9 +164,33 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
 
   private func end(with ending: ProcessEvent) {
     guard !ended else { return }
+    enqueue(ending)
     ended = true
-    saying.yield(ending)
-    saying.finish()
     counts.add("ended")
+  }
+
+  private var isDrained: Bool {
+    pulls > said
+  }
+
+  private func enqueue(_ event: ProcessEvent) {
+    queue.append(event)
+    said += 1
+    counts.add("event")
+  }
+
+  private func nextEvent() async -> ProcessEvent? {
+    pulls += 1
+    counts.add("pulled")
+    while !Task.isCancelled {
+      if !queue.isEmpty {
+        return queue.removeFirst()
+      }
+      if ended {
+        return nil
+      }
+      await counts.reach("event", counts.count("event") + 1)
+    }
+    return nil
   }
 }

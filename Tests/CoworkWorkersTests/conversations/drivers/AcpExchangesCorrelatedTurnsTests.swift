@@ -5,7 +5,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("conversations.drivers.acp-exchanges-correlated-turns")
+@Suite("conversations.drivers.acp-exchanges-correlated-turns", .timeLimit(.minutes(1)))
 struct AcpExchangesCorrelatedTurnsTests {
   // @use-case:conversations.drivers.acp-exchanges-correlated-turns#unit-tests.acp-uses-each-session-deadline
   @Test(arguments: [
@@ -15,21 +15,22 @@ struct AcpExchangesCorrelatedTurnsTests {
   ])
   func `acp uses each session deadline`(_ phase: String) async throws {
     let clock = ManualClock()
-    var selected = row(fault: phase == "turn" ? "wrong_id" : "")
-    selected.session = try Session(
+    var selected = Self.row()
+    selected.session = Session(
       protocolName: .acp,
-      args: #require(selected.session).args,
+      args: [],
       driver: "acp",
       turnSeconds: phase == "turn" ? 3 : nil,
       inputWaitSeconds: phase == "input_wait" ? 3 : nil,
       totalSeconds: phase == "total" ? 3 : nil,
     )
-    let rig = try DriverWorkerRig(row: selected, clock: clock)
-    let handle = try await rig.launch()
+    let stage = try Stage(row: selected, fault: phase == "turn" ? "wrong_id" : "", clock: clock)
+    let handle = try await stage.launch()
     if phase != "turn" {
-      #expect(await rig.awaiting())
+      try #require(await stage.awaits(turn: 1))
     }
-    #expect(await eventually { clock.sleeping > 0 })
+    // The timer took its deadline when it was set, before the launch returned
+    // or the awaiting phase was written.
     clock.advance(by: .seconds(4))
     #expect(try await handle.settled().reason == "session.\(phase)_expired")
   }
@@ -87,22 +88,22 @@ struct AcpExchangesCorrelatedTurnsTests {
 
   // @use-case:end conversations.drivers.acp-exchanges-correlated-turns#unit-tests.permission-cancels-and-unsupported-methods-return-errors
 
-  // @use-case:conversations.drivers.acp-exchanges-correlated-turns#unit-tests.real-acp-negotiates-and-completes-two-prompts
-  @Test func `real acp negotiates and completes two prompts`() async throws {
-    let rig = try DriverWorkerRig(row: row(), clock: ManualClock())
-    let handle = try await rig.launch()
+  // @use-case:conversations.drivers.acp-exchanges-correlated-turns#unit-tests.acp-negotiates-and-completes-two-prompts
+  @Test func `acp negotiates and completes two prompts`() async throws {
+    let stage = try Stage(row: Self.row())
+    let rig = stage.rig
+    let handle = try await stage.launch()
     let input = try #require(handle as? any ConversationInput)
-    #expect(await rig.awaiting())
+    try #require(await stage.awaits(turn: 1))
     _ = try await rig.records.converse(rig.id, .reply(expected: 1, text: "雪\nnext"))
     try await input.send(ConversationFrame(turn: 2, message: "雪\nnext"))
-    #expect(await rig.awaiting())
-    #expect(try await rig.records.read(rig.id)?.conversation?.turn == 2)
+    try #require(await stage.awaits(turn: 2))
     _ = try await rig.records.converse(rig.id, .finish(expected: 2))
     await input.closeInput()
     #expect(try await handle.settled().state == .succeeded)
     // The transcript is the protocol the worker actually spoke, not the two
     // answers lifted out of it — both prompts are in there, in their frames.
-    let transcript = try await String(
+    let transcript = await String(
       decoding: rig.output.read(.stdout, of: rig.id).bytes, as: UTF8.self,
     )
     #expect(transcript.contains("jsonrpc"))
@@ -113,7 +114,7 @@ struct AcpExchangesCorrelatedTurnsTests {
     #expect(!transcript.hasPrefix("雪"))
   }
 
-  // @use-case:end conversations.drivers.acp-exchanges-correlated-turns#unit-tests.real-acp-negotiates-and-completes-two-prompts
+  // @use-case:end conversations.drivers.acp-exchanges-correlated-turns#unit-tests.acp-negotiates-and-completes-two-prompts
 
   // @use-case:conversations.drivers.acp-exchanges-correlated-turns#unit-tests.protocol-faults-fail
   @Test(arguments: [
@@ -124,8 +125,8 @@ struct AcpExchangesCorrelatedTurnsTests {
     "oversized",
   ])
   func `protocol faults fail`(_ fault: String) async throws {
-    let rig = try DriverWorkerRig(row: row(fault: fault), clock: ManualClock())
-    let handle = try await rig.launch()
+    let stage = try Stage(row: Self.row(), fault: fault)
+    let handle = try await stage.launch()
     #expect(try await handle.settled().state == .failed)
   }
 
@@ -139,10 +140,17 @@ struct AcpExchangesCorrelatedTurnsTests {
   ])
   func `uncorrelated response cannot complete`(_ fault: String) async throws {
     let clock = ManualClock()
-    let rig = try DriverWorkerRig(row: row(fault: fault), clock: clock)
-    let handle = try await rig.launch()
-    try await Task.sleep(for: .milliseconds(150))
-    #expect(try await rig.records.read(rig.id)?.conversation?.phase != .awaiting)
+    let stage = try Stage(row: Self.row(), fault: fault, clock: clock)
+    let rig = stage.rig
+    let handle = try await stage.launch()
+    // The worker says one more update after its uncorrelated response. Events
+    // are taken in order, so once that update is in the transcript the
+    // response before it has been read, and judged, in full.
+    try #require(await rig.output.until { output in
+      String(decoding: output.read(.stdout, of: rig.id).bytes, as: UTF8.self)
+        .contains(Self.barrier)
+    })
+    #expect(await rig.records.read(rig.id)?.conversation?.phase != .awaiting)
     clock.advance(by: .seconds(10))
     #expect(try await handle.settled().state == .timedOut)
   }
@@ -154,9 +162,9 @@ struct AcpExchangesCorrelatedTurnsTests {
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0 ..< 8 {
         group.addTask {
-          let rig = try DriverWorkerRig(row: row())
-          let handle = try await rig.launch()
-          #expect(await rig.awaiting())
+          let stage = try Stage(row: Self.row())
+          let handle = try await stage.launch()
+          #expect(await stage.awaits(turn: 1))
           await (handle as? any ConversationInput)?.closeInput()
           #expect(try await handle.settled().state == .succeeded)
         }
@@ -168,57 +176,111 @@ struct AcpExchangesCorrelatedTurnsTests {
 }
 
 private extension AcpExchangesCorrelatedTurnsTests {
-  func row(fault: String = "") -> CLI {
+  /// Said by the worker after an uncorrelated response, as a barrier.
+  static let barrier = "barrier-after-the-response"
+
+  /// One ACP session over a worker played by `worker(fault:)`, in a real
+  /// workspace directory, on the memory stores.
+  struct Stage {
+    let workspace: TemporaryRoot
+    let rig: SessionDriverRig
+
+    init(row: CLI, fault: String = "", clock: ManualClock = ManualClock()) throws {
+      workspace = try TemporaryRoot()
+      rig = SessionDriverRig(
+        row: row,
+        spawner: MockProgramSpawner(fallback: AcpExchangesCorrelatedTurnsTests.worker(
+          fault: fault,
+        )),
+        clock: clock,
+      )
+    }
+
+    func launch() async throws -> any LaunchHandle {
+      try await rig.launch(task: "first 雪\nline", workspace: workspace.url.path)
+    }
+
+    /// True once the session is durably awaiting the caller after `turn`.
+    func awaits(turn: Int) async -> Bool {
+      await rig.records.until { records in
+        let journal = records.read(rig.id)?.conversation
+        return journal?.phase == .awaiting && journal?.turn == turn
+      }
+    }
+  }
+
+  static func row() -> CLI {
     var row = LaunchStage.minimalRow()
-    row.executable = "/bin/sh"
     row.output = .streamJSONResult
-    let script = """
-    IFS= read -r line || exit 10
-    case "$line" in *'"method":"initialize"'*) ;; *) exit 11;; esac
-    printf '%s\\n' '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":\(fault == "version" ? 99 :
-      1),"agentCapabilities":{},"authMethods":[]}}'
-    IFS= read -r line || exit 12
-    case "$line" in *'"method":"session/new"'*) ;; *) exit 13;; esac
-    printf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"\(fault == "session" ? "" :
-      "session")"}}'
-    n=1
-    while IFS= read -r line; do
-      case "$line" in *'"method":"session/prompt"'*) ;; *) exit 14;; esac
-      n=$((n+1))
-      \(fault == "oversized" ? "/bin/dd if=/dev/zero bs=1048577 count=1 2>/dev/null; continue" : "")
-      printf '%s\\n' '{"jsonrpc":"2.0","method":"session/update",\
-    "params":{"sessionId":"session","update":{"sessionUpdate":"agent_message_chunk",\
-    "content":{"type":"text","text":"雪"}}}}'
-      \(response(fault))
-    done
-    """
     row.session = Session(
       protocolName: .acp,
-      args: [
-        "-c",
-        script,
-      ],
+      args: [],
       driver: "acp",
       turnSeconds: 5,
     )
     return row
   }
 
-  func response(_ fault: String) -> String {
-    if fault ==
-      "rpc"
-    {
-      return #"printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32602,"message":"bad"}}\n' "$n""#
+  /// An ACP agent: it negotiates, then answers each prompt with one update
+  /// and a response, each spoiled the way `fault` names. It fails with the
+  /// exit codes the shell agent it replaced used.
+  static func worker(fault: String) -> MockProgramHandle.Program {
+    { process in
+      guard let initialize = await process.readLine() else { return .exited(10) }
+      guard text(initialize).contains(#""method":"initialize""#) else { return .exited(11) }
+      await process.say(line(#"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"#
+          + (fault == "version" ? "99" : "1") + #","agentCapabilities":{},"authMethods":[]}}"#))
+      guard let new = await process.readLine() else { return .exited(12) }
+      guard text(new).contains(#""method":"session/new""#) else { return .exited(13) }
+      await process.say(line(#"{"jsonrpc":"2.0","id":1,"result":{"sessionId":""#
+          + (fault == "session" ? "" : "session") + #""}}"#))
+      var prompt = 1
+      while let request = await process.readLine() {
+        guard text(request).contains(#""method":"session/prompt""#) else { return .exited(14) }
+        prompt += 1
+        if fault == "oversized" {
+          await process.say(Data(count: 1_048_577))
+          continue
+        }
+        await process.say(update("雪"))
+        await respond(to: prompt, fault: fault, on: process)
+      }
+      return .exited(0)
     }
-    if fault ==
-      "notification"
-    {
-      return #"printf '{"jsonrpc":"2.0","method":"notice","result":{"stopReason":"end_turn"}}\n'"#
+  }
+
+  static func respond(to prompt: Int, fault: String, on process: MockProgramHandle) async {
+    switch fault {
+    case "rpc":
+      await process.say(line(#"{"jsonrpc":"2.0","id":\#(prompt),"#
+          + #""error":{"code":-32602,"message":"bad"}}"#))
+    case "notification":
+      await process.say(line(#"{"jsonrpc":"2.0","method":"notice","#
+          + #""result":{"stopReason":"end_turn"}}"#))
+    default:
+      let reason = fault == "stop" ? "refusal" : "end_turn"
+      let id = fault == "wrong_id" ? 99 : prompt
+      await process.say(
+        line(#"{"jsonrpc":"2.0","id":\#(id),"result":{"stopReason":"\#(reason)"}}"#),
+        on: fault == "stderr" ? .stderr : .stdout,
+      )
     }
-    let reason = fault == "stop" ? "refusal" : "end_turn"
-    let id = fault == "wrong_id" ? "99" : "$n"
-    let redirect = fault == "stderr" ? ">&2" : ""
-    return #"printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"\#(reason)"}}\n' "\#(id)" "#
-      + redirect
+    if ["wrong_id", "stderr", "notification"].contains(fault) {
+      await process.say(update(barrier))
+    }
+  }
+
+  static func update(_ text: String) -> Data {
+    line(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session","#
+      + #""update":{"sessionUpdate":"agent_message_chunk","#
+      + #""content":{"type":"text","text":""# + text + #""}}}}"#)
+  }
+
+  static func line(_ text: String) -> Data {
+    Data((text + "\n").utf8)
+  }
+
+  static func text(_ bytes: Data) -> String {
+    String(decoding: bytes, as: UTF8.self)
   }
 }

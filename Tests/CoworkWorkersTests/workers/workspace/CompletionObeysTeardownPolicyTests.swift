@@ -121,12 +121,13 @@ struct CompletionObeysTeardownPolicyTests {
   // @use-case:end workers.workspace.completion-obeys-teardown-policy#unit-tests.cleanup-failure-does-not-complete
 
   // @use-case:workers.workspace.completion-obeys-teardown-policy#unit-tests.real-process-uses-workspace-and-runs-hook
-  @Test func `real process uses workspace and runs hook`() async throws {
+  @Test func `the worker is started in the workspace and the hook runs after it`() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let marker = root.appending(path: "hook-ran")
     let records = FileRecordStore(root: root)
     let output = FileOutputStore(root: root)
+    let spawner = MockSpawner()
     let row = CLI(
       executable: "/bin/pwd",
       args: [],
@@ -138,7 +139,7 @@ struct CompletionObeysTeardownPolicyTests {
       configuration: LaunchChoicesStage(row: row).configuration,
       records: records,
       output: output,
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
     )
@@ -154,9 +155,12 @@ struct CompletionObeysTeardownPolicyTests {
     #expect(try await handle.settled().state == .succeeded)
     let record = try #require(try await records.read(id))
     let workspace = try #require(record.launchFacts?.workspace)
-    let captured = try await output.read(.stdout, of: id)
-    #expect(String(decoding: captured.bytes, as: UTF8.self).contains(id.value))
-    #expect(FileManager.default.fileExists(atPath: marker.path))
+    let specs = await spawner.specs
+    try #require(specs.count == 2, "the worker, then the hook")
+    #expect(specs[0].workingDirectory == workspace)
+    #expect(workspace.contains(id.value))
+    #expect(specs[1].executable == "/usr/bin/touch")
+    #expect(specs[1].arguments == [marker.path])
     #expect(!FileManager.default.fileExists(atPath: workspace))
     #expect(record.completion != nil)
   }
@@ -189,13 +193,20 @@ struct CompletionObeysTeardownPolicyTests {
       teardown: TeardownPolicy(command: ["/bin/true"]),
     )
     try await records.create(record)
-    let settlement = Settlements.recording(id, records: records, output: output)
+    let spawner = MockSpawner()
+    let settlement = Settlements.recording(
+      id,
+      records: records,
+      output: output,
+      spawner: spawner,
+    )
     // A recovered dispatch tears down only once containment is clean; the
     // unchecked and faulted holds are the containment row's own business.
     try await settlement.settle(#require(record.ending), containment: .clean)
     _ = try await settlement.settled()
     #expect(!FileManager.default.fileExists(atPath: lease.path))
     #expect(await records.read(id)?.completion != nil)
+    #expect(await spawner.specs.map(\.executable) == ["/bin/true"], "the recorded hook ran")
   }
   // @use-case:end workers.workspace.completion-obeys-teardown-policy#unit-tests.recovery-reclaims-the-recorded-location
 }

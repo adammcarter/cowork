@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.drivers.session-deadlines-bound-each-phase")
+@Suite("conversations.drivers.session-deadlines-bound-each-phase", .timeLimit(.minutes(1)))
 struct SessionDeadlinesBoundEachPhaseTests {
   // @use-case:conversations.drivers.session-deadlines-bound-each-phase#unit-tests.clock-bounds
   @Test(arguments: ["turn", "input_wait", "total"])
@@ -28,14 +28,16 @@ struct SessionDeadlinesBoundEachPhaseTests {
       clock: clock,
     )
     let handle = try await stage.launch(interactive(stage))
+    // A session timer takes its deadline when it is set, which is before the
+    // launch returns or the awaiting phase is written, so turning the dial
+    // after either reaches it whether or not it has parked yet.
     if phase == "input_wait" {
-      #expect(await eventually {
-        await stage.records.read(stage.id)?.conversation?.phase == .awaiting
-      })
+      try #require(await stage.records
+        .until { $0.read(stage.id)?.conversation?.phase == .awaiting })
     }
-    #expect(await eventually { clock.sleeping > 0 })
     clock.advance(by: .seconds(4))
-    #expect(await eventually { await stage.records.read(stage.id)?.ending?.state == .timedOut })
+    try #require(await stage.records.until { $0.read(stage.id)?.ending != nil })
+    #expect(await stage.records.read(stage.id)?.ending?.state == .timedOut)
     let reason = await stage.records.read(stage.id)?.ending?.reason
     #expect(reason == "session.\(phase)_expired")
     await handle.cancel()
@@ -60,16 +62,17 @@ struct SessionDeadlinesBoundEachPhaseTests {
     let spawner = MockSpawner(fallback: .init(stdout: Data("{\"session_id\":\"handle\"}\n".utf8)))
     let rig = SessionDriverRig(row: row, spawner: spawner, clock: clock)
     let handle = try await rig.launch()
-    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
-    #expect(await eventually { clock.sleeping == 2 })
+    try #require(await rig.records.until { $0.read(rig.id)?.conversation?.phase == .awaiting })
     clock.advance(by: .seconds(6))
     _ = try await rig.records.converse(rig.id, .reply(expected: 1, text: "next"))
     try await (handle as? any ConversationInput)?.send(ConversationFrame(turn: 2, message: "next"))
-    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
-    clock.advance(by: .seconds(4))
-    #expect(await eventually {
-      await rig.records.read(rig.id)?.ending?.reason == "session.total_expired"
+    try #require(await rig.records.until { records in
+      let journal = records.read(rig.id)?.conversation
+      return journal?.turn == 2 && journal?.phase == .awaiting
     })
+    clock.advance(by: .seconds(4))
+    try #require(await rig.records.until { $0.read(rig.id)?.ending != nil })
+    #expect(await rig.records.read(rig.id)?.ending?.reason == "session.total_expired")
     await handle.cancel()
   }
 
@@ -94,16 +97,16 @@ struct SessionDeadlinesBoundEachPhaseTests {
     ])
     let rig = SessionDriverRig(row: row, spawner: spawner, clock: clock)
     let handle = try await rig.launch()
-    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    try #require(await rig.records.until { $0.read(rig.id)?.conversation?.phase == .awaiting })
+    // Ten seconds of a twenty-second input wait: had the wait been charged to
+    // the three-second turn, the ending below would say so instead.
     clock.advance(by: .seconds(10))
     #expect(await rig.records.read(rig.id)?.ending == nil)
     _ = try await rig.records.converse(rig.id, .reply(expected: 1, text: "next"))
     try await (handle as? any ConversationInput)?.send(ConversationFrame(turn: 2, message: "next"))
-    #expect(await eventually { clock.sleeping > 0 })
     clock.advance(by: .seconds(4))
-    #expect(await eventually {
-      await rig.records.read(rig.id)?.ending?.reason == "session.turn_expired"
-    })
+    try #require(await rig.records.until { $0.read(rig.id)?.ending != nil })
+    #expect(await rig.records.read(rig.id)?.ending?.reason == "session.turn_expired")
     await handle.cancel()
   }
   // @use-case:end conversations.drivers.session-deadlines-bound-each-phase#unit-tests.input-wait-does-not-charge-the-turn-and-reply-gets-a-new-turn
