@@ -41,7 +41,7 @@ use_cases:
           - The refusal is one JSON line carrying its word, the id of the record it is about, and its detail escaped through the one escape grammar and cut to the bound.
           - No raw escape, bidi override or line break is printed.
           - The command exits 74, as before.
-          - Any command that ends on a failure says it as one line, its word, id and escaped detail, and exits 74 for a storage or socket failure, 78 for a configuration fault and 70 for anything else, as before.
+          - Any command that ends on a failure says it as one line, its word, id and escaped detail, and exits 74 for a storage or socket failure, 78 for a configuration fault and 70 for anything else, as before; a failure that carries its own status keeps it, as no daemon becoming available keeps 69.
     validation:
       - id: unit-tests
         type: { kind: unit }

@@ -65,7 +65,7 @@ use_cases:
           - A session attaches while the file will not load.
           - "A file that will not load at startup: the daemon refuses to start rather than serving nothing."
         then:
-          - A file that will not load when the daemon starts stops the daemon, in words a person can act on.
+          - A file that will not load when the daemon starts stops the daemon with exit 78, said as one failure line, configuration.unloadable, whose escaped detail names the file and why it will not load.
     validation:
       - id: unit-tests
         type: { kind: unit }

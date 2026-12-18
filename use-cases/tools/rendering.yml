@@ -79,8 +79,10 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - Hostile argument, method and daemon diagnostic never echo unbounded data
-        then: [Every echoed string is capped at 256 UTF-8 bytes with visible truncation]
+          - A hostile argument, a hostile method and a hostile daemon diagnostic are each answered.
+        then:
+          - A hostile argument or method is echoed capped at 256 UTF-8 bytes with visible truncation.
+          - "A hostile daemon diagnostic is not echoed at all: the client is told the failure's word, and the diagnostic stays in the daemon's log."
       - id: edge
         given: [One stdio pair and one daemon connection.]
         when:

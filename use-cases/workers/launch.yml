@@ -671,7 +671,7 @@ use_cases:
           - A dispatch to that row is launched.
           - Load a real configuration naming a planted executable, replace that file with different bytes, and launch on the fake spawner.
         then:
-          - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - The dispatch ends failed with the reason executable_replaced, its word alone, and the path it names is kept beside it in the record's detail; it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
           - "The spawner is never asked to start anything: the impostor did not run, rather than running and being objected to. No journey yet proves this against a real process."
       - id: golden
         given:
@@ -690,7 +690,7 @@ use_cases:
           - A dispatch to that row is launched.
           - Delete the admitted file outright, and launch a row whose path held nothing when the snapshot looked.
         then:
-          - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - The dispatch ends failed with the reason executable_replaced, its word alone, and the path it names is kept beside it in the record's detail; it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
           - A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer, exactly as before.
     validation:
       - id: unit-tests

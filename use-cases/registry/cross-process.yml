@@ -547,7 +547,13 @@ use_cases:
         then:
           - Each ask is answered with its own failure's word.
           - Each fault, and each failure that has detail, is one whole line on the daemon's stderr; none is interleaved or lost.
+      - id: a-listing-refusal-is-written-once
+        given: [A records root holding a record that cannot be read.]
+        when: ["A session reads a listing a page at a time, and reads the tags."]
+        then:
+          - Every page and the tags answer name the unreadable record by word and id.
+          - The daemon's stderr gains one line for it per listing captured and one per tags read, at the point the read met it, never one per page.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, stress]
+        covers: [golden, bad, edge, stress, a-listing-refusal-is-written-once]
