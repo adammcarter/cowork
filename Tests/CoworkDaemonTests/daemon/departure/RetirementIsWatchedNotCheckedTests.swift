@@ -21,7 +21,9 @@ struct RetirementIsWatchedNotCheckedTests {
 
     // No connection, no session, no ask. Only time.
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
-    try #require(await turning(stage.clock, until: { await departed.hasGone }))
+    try #require(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await running.value == .retired("a newer cowork is installed"))
   }
@@ -40,7 +42,9 @@ struct RetirementIsWatchedNotCheckedTests {
     await stage.clock.parked(atLeast: 1)
     #expect(await departed.hasGone == false)
 
-    try #require(await turning(stage.clock, until: { await departed.hasGone }))
+    try #require(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
     _ = await running.value
   }
 
@@ -63,7 +67,9 @@ struct RetirementIsWatchedNotCheckedTests {
     #expect(await departed.hasGone == false)
     #expect(stage.clock.date.timeIntervalSince1970 >= 1_700_000_000 + 14 * 24 * 60 * 60)
     await stage.finish(0)
-    try #require(await turning(stage.clock, until: { await departed.hasGone }))
+    try #require(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
     _ = await running.value
   }
   // @use-case:end daemon.departure.retirement-is-watched-not-checked#unit-tests.a-fortnight-of-ticks-with-work-still-live-leaves-the-daemon-serving

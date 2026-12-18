@@ -35,7 +35,9 @@ struct RetiringBeforeAnyoneConnectsStillCountsTheAdoptedTests {
     #expect(await departed.hasGone == false, "it still owes the adopted worker an ending")
 
     inherited.stop()
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
     #expect(await running.value == .retired("a newer cowork is installed"))
     #expect(try await stage.records.read(DaemonStage.id(1))?.completion != nil)
   }
@@ -49,7 +51,9 @@ struct RetiringBeforeAnyoneConnectsStillCountsTheAdoptedTests {
     await stage.journal.reached("accept")
 
     await stage.daemon.attachments.retire(because: "nothing to finish")
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await running.value == .retired("nothing to finish"))
   }

@@ -117,7 +117,9 @@ struct LaunchesAreReservedBeforeSpawningTests {
     if retiring {
       #expect(await handle.cancelled == false)
       await handle.finish()
-      #expect(await turning(stage.clock, until: { await departed.hasGone }))
+      #expect(await ticking(stage.clock, by: .seconds(60)) {
+        await departed.until { $0.hasGone }
+      })
       #expect(await task.value == .retired("test retirement"))
     } else {
       try #require(await handle.until { $0.cancelled })

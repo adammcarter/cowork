@@ -70,7 +70,9 @@ struct AStoppedDaemonLeavesNothingRunningTests {
 
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
     await stage.finish(0)
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await running.value == .retired("a newer cowork is installed"))
     #expect(await stage.stillRunning().isEmpty)

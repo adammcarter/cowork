@@ -34,7 +34,9 @@ struct RetirementWaitsForTheLastWorkerTests {
     #expect(await departed.hasGone == false, "one still live")
 
     await stage.finish(1)
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
     #expect(await running.value == .retired("a newer cowork is installed"))
   }
 
@@ -53,7 +55,9 @@ struct RetirementWaitsForTheLastWorkerTests {
     try #require(await stage.completed(1))
 
     await stage.daemon.attachments.retire(because: "nothing left")
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await running.value == .retired("nothing left"))
   }
@@ -67,7 +71,9 @@ struct RetirementWaitsForTheLastWorkerTests {
     await stage.journal.reached("accept")
 
     await stage.daemon.attachments.retire(because: "asked to")
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await running.value == .retired("asked to"))
   }

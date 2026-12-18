@@ -171,19 +171,19 @@ private extension CompletionCrashProof {
     answered: Tally,
   ) async throws {
     // A stopping cut leaves a TERM-ignoring worker; the successor's grace
-    // before KILL is the rig's manual clock, turned while the table is watched.
-    try #require(await turning(stage.clock, by: .seconds(1), until: {
-      await (try? records.read(id))?.completion != nil
-    }))
+    // before KILL is the rig's manual clock, turned while the waiter, which
+    // re-reads disk on its own dial, waits for durable completion.
+    try #require(await ticking(stage.clock, by: .seconds(1)) {
+      await ticking(rereading, by: .milliseconds(25)) {
+        await answered.until("answered") { answered.count("answered") > 0 }
+      }
+    })
+    #expect(try await records.read(id)?.completion != nil)
     for process in await launches.processes {
       #expect(!processes.isAlive(process.pid))
       // A stopping cut's worker ignores TERM, so only the successor's KILL ends it.
       #expect(processes.wasDelivered(SIGKILL, to: -process.pid) == cut.stops)
     }
-    // The waiter parked before completion sees it on its next re-read.
-    try #require(await turning(rereading, by: .milliseconds(25), until: {
-      answered.count("answered") > 0
-    }))
     for stream in WorkerStream.allCases {
       #expect(try await output.read(stream, of: id).sealed)
     }
