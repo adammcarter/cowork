@@ -87,22 +87,20 @@ struct TheWorkerPidSurvivesARoundTripTests {
 
   // @use-case:end records.model.the-worker-pid-survives-a-round-trip#unit-tests.the-file-store-persists-pid-and-birth-together-and-legacy-pid-remains-unproven
 
-  // @use-case:records.model.the-worker-pid-survives-a-round-trip#unit-tests.kernel-birth-readings-are-stable-for-a-live-child-and-absent-for-an-invalid-pid
-  @Test func `kernel birth readings are stable for a live child and absent for an invalid pid`(
-  ) async throws {
-    let child = try await ProcessSpawner().spawn(ProcessSpec(
-      executable: "/bin/sleep", arguments: ["600"], environment: [:],
-    ))
+  // @use-case:records.model.the-worker-pid-survives-a-round-trip#unit-tests.kernel-birth-readings-are-stable-for-a-live-process-and-absent-for-an-invalid-pid
+  @Test func `kernel birth readings are stable for a live process and absent for an invalid pid`(
+  ) throws {
+    // This test's own process is as live as any child and needs no spawning.
+    let live = getpid()
     let identity = SystemProcessIdentity()
-    let birth = try #require(identity.startTime(of: child.pid))
-    #expect(identity.startTime(of: child.pid) == birth)
+    let birth = try #require(identity.startTime(of: live))
+    #expect(identity.startTime(of: live) == birth)
     #expect(birth.seconds > 0)
     #expect(birth.microseconds < 1_000_000)
     #expect(identity.startTime(of: -1) == nil)
-    await child.stop(gracePeriod: .zero)
   }
 
-  // @use-case:end records.model.the-worker-pid-survives-a-round-trip#unit-tests.kernel-birth-readings-are-stable-for-a-live-child-and-absent-for-an-invalid-pid
+  // @use-case:end records.model.the-worker-pid-survives-a-round-trip#unit-tests.kernel-birth-readings-are-stable-for-a-live-process-and-absent-for-an-invalid-pid
 
   // @use-case:records.model.the-worker-pid-survives-a-round-trip#unit-tests.a-legacy-record-without-pid-still-decodes
   @Test func `a legacy record without pid still decodes`() throws {

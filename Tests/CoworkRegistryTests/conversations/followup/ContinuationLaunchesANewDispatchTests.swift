@@ -8,20 +8,22 @@ import TestSupport
 
 @Suite("conversations.followup.continuation-launches-a-new-dispatch")
 struct ContinuationLaunchesANewDispatchTests {
-  // @use-case:conversations.followup.continuation-launches-a-new-dispatch#unit-tests.real-isolated-process-resumes-its-rollout
+  // @use-case:conversations.followup.continuation-launches-a-new-dispatch#unit-tests.an-isolated-home-is-resumed-with-its-rollout
   @Test(arguments: [
     false,
     true,
   ])
-  func `real isolated process resumes its rollout`(_ retain: Bool) async throws {
+  func `an isolated home is resumed with its rollout`(_ retain: Bool) async throws {
     let root = try TemporaryRoot()
-    let configuration = try configuration(at: root.url)
+    let configuration = Self.configuration()
     let records = FileRecordStore(root: root.url)
+    // The successor says a thread only when it keeps the conversation going.
+    let spawner = MockSpawner(scripts: [Self.threadOne, retain ? Self.threadOne : .init()])
     let launcher = Launcher(
       configuration: configuration,
       records: records,
       output: FileOutputStore(root: root.url),
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
     )
@@ -31,6 +33,9 @@ struct ContinuationLaunchesANewDispatchTests {
     #expect(try await records.read(first.id)?.continuation == "thread-one")
     let home = try #require(try await records.read(first.id)?.launchFacts?.isolatedHome)
     #expect(home.isPresent)
+    // What the first worker leaves in its home is what a resume needs back.
+    let rollout = URL(filePath: home.path).appending(path: "rollout")
+    try Data("rollout".utf8).write(to: rollout)
     // Recovery cleanup after owner loss must honor the durable continuation too.
     _ = try await LaunchFileWriter(records: records).removeAll(for: first.id)
     #expect(home.isPresent)
@@ -41,26 +46,28 @@ struct ContinuationLaunchesANewDispatchTests {
       invocation: InvocationRequest(task: retain ? "retain" : "next"),
     )
     let follow = try await records.followUp(first.id, request: next, configuration: configuration)
+    #expect(try Data(contentsOf: rollout) == Data("rollout".utf8))
     let resumed = try await launcher.launch(follow.request, as: follow.row)
     #expect(follow.request.inheritedIsolatedHome == home)
     #expect(try await resumed.settled().state == .succeeded)
+    let successor = try #require(await spawner.specs.last)
+    #expect(successor.arguments.suffix(2) == ["resume", "thread-one"])
+    #expect(successor.environment["CODEX_HOME"] == home.path)
     #expect(try await records.read(next.id)?.launchFacts?.isolatedHome == home)
     #expect(home.isPresent == retain)
   }
 
-  // @use-case:end conversations.followup.continuation-launches-a-new-dispatch#unit-tests.real-isolated-process-resumes-its-rollout
+  // @use-case:end conversations.followup.continuation-launches-a-new-dispatch#unit-tests.an-isolated-home-is-resumed-with-its-rollout
 
-  // @use-case:conversations.followup.continuation-launches-a-new-dispatch#unit-tests.real-followup-preserves-codex-and-claude-base-args-and-stdin
+  // @use-case:conversations.followup.continuation-launches-a-new-dispatch#unit-tests.a-followup-preserves-codex-and-claude-base-args-and-stdin
   @Test(arguments: [
     false,
     true,
   ])
-  func `real followup preserves codex and claude base args and stdin`(_ codex: Bool) async throws {
+  func `a followup preserves codex and claude base args and stdin`(_ codex: Bool) async throws {
     let root = try TemporaryRoot()
-    let script = root.url.appending(path: "fake-cli.sh")
-    try Self.script.write(to: script, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-    let row = Self.resumeRow(script: script, codex: codex)
+    let row = Self.resumeRow(codex: codex)
+    let spawner = MockSpawner()
     let stage = WaitStage()
     let predecessor = await stage.started()
     try await stage.records.continueWith("opaque/雪", for: predecessor)
@@ -89,17 +96,25 @@ struct ContinuationLaunchesANewDispatchTests {
       configuration: config,
       records: stage.records,
       output: output,
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
     )
     let handle = try await launcher.launch(prepared.request, as: prepared.row)
     #expect(try await handle.settled().state == .succeeded)
-    #expect(try await output.read(.stdout, of: prepared.request.id).bytes
-      == Data(DenialRule.ahead(of: task).utf8))
+    let spec = try #require(await spawner.specs.last)
+    #expect(spec.executable == row.executable)
+    #expect(spec.arguments == Self.base(codex: codex) + [
+      "-m", "model",
+      "-c", "model_reasoning_effort=low",
+      "-C", root.url.path,
+      "-c", #"mcp_servers.worker.command="/unused""#,
+      "-c", #"mcp_servers.x.command="/bin/echo""#,
+    ] + (codex ? ["resume", "opaque/雪", "-"] : ["--resume", "opaque/雪"]))
+    #expect(spec.stdin == Data(DenialRule.ahead(of: task).utf8))
   }
 
-  // @use-case:end conversations.followup.continuation-launches-a-new-dispatch#unit-tests.real-followup-preserves-codex-and-claude-base-args-and-stdin
+  // @use-case:end conversations.followup.continuation-launches-a-new-dispatch#unit-tests.a-followup-preserves-codex-and-claude-base-args-and-stdin
 
   // @use-case:conversations.followup.continuation-launches-a-new-dispatch#unit-tests.fresh-launch-request
   @Test func `fresh launch request`() async throws {
@@ -157,22 +172,13 @@ struct ContinuationLaunchesANewDispatchTests {
 }
 
 private extension ContinuationLaunchesANewDispatchTests {
-  func configuration(at root: URL) throws -> any ConfigurationDescribing {
-    let script = root.appending(path: "codex")
-    try Data("""
-    #!/bin/sh
-    task=$(/bin/cat)
-    if [ "$1" = resume ]; then
-      [ -f "$CODEX_HOME/rollout" ] || { echo 'no rollout found' >&2; exit 42; }
-      case "$task" in *retain) echo '{"thread_id":"thread-one"}';; esac
-    else
-      echo rollout > "$CODEX_HOME/rollout"
-      echo '{"thread_id":"thread-one"}'
-    fi
-    """.utf8).write(to: script)
+  static let threadOne = MockSpawner
+    .Script(stdout: Data(#"{"thread_id":"thread-one"}"#.utf8 + [10]))
+
+  static func configuration() -> any ConfigurationDescribing {
     var row = CLI(
-      executable: "/bin/sh",
-      args: [script.path],
+      executable: "/usr/local/bin/codex",
+      args: [],
       taskDelivery: .stdinRaw,
       output: .streamJSONResult,
       verdict: .exitCode,
@@ -186,48 +192,9 @@ private extension ContinuationLaunchesANewDispatchTests {
     row.isolation = Isolation(variable: "CODEX_HOME", seed: "")
     return MockScriptedConfiguration.oneRow(row)
   }
-}
 
-private extension ContinuationLaunchesANewDispatchTests {
-  static let script = #"""
-  #!/bin/sh
-  if [ "$1" = exec ]; then
-    test "$2" = --json || exit 21
-    test "$3" = --ignore-user-config || exit 22
-    test "$4" = --dangerously-bypass-approvals-and-sandbox || exit 23
-    test "$5" = --skip-git-repo-check || exit 24
-    resume=resume
-    shift 5
-  else
-    test "$1" = -p || exit 31
-    test "$2" = --output-format || exit 32
-    test "$3" = stream-json || exit 33
-    resume=--resume
-    shift 3
-  fi
-  test "$1" = -m && test "$2" = model || exit 41
-  test "$3" = -c && test "$4" = model_reasoning_effort=low || exit 42
-  test "$5" = -C && test -d "$6" || exit 43
-  shift 6
-  test "$1" = -c && test "$2" = 'mcp_servers.worker.command="/unused"' || exit 48
-  test "$3" = -c && test "$4" = 'mcp_servers.x.command="/bin/echo"' || exit 49
-  shift 4
-  test "$1" = "$resume" || exit 44
-  test "$2" = 'opaque/雪' || exit 45
-  if [ "$resume" = resume ]; then
-    test "$3" = - && test "$#" = 3 || exit 46
-  else
-    test "$#" = 2 || exit 47
-  fi
-  /bin/cat
-  """#
-}
-
-private extension ContinuationLaunchesANewDispatchTests {
-  static func resumeRow(script: URL, codex: Bool) -> CLI {
-    var row = LaunchStage.minimalRow()
-    row.executable = script.path
-    row.args = codex ? [
+  static func base(codex: Bool) -> [String] {
+    codex ? [
       "exec",
       "--json",
       "--ignore-user-config",
@@ -238,6 +205,14 @@ private extension ContinuationLaunchesANewDispatchTests {
       "--output-format",
       "stream-json",
     ]
+  }
+}
+
+private extension ContinuationLaunchesANewDispatchTests {
+  static func resumeRow(codex: Bool) -> CLI {
+    var row = LaunchStage.minimalRow()
+    row.executable = codex ? "/usr/local/bin/codex" : "/usr/local/bin/claude"
+    row.args = base(codex: codex)
     row.resumeArgs = codex ? [
       "resume",
       "{resume}",
