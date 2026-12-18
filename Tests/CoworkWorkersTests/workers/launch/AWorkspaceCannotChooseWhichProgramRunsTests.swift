@@ -29,7 +29,7 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
       _ = try await workspace.launch("claude")
       Issue.record("a bare image was launched")
     } catch {
-      #expect(error == .invalidChoice("executable.not_absolute: claude"))
+      #expect(error == .choice(.plan(.executableNotAbsolute("claude"))))
       #expect(error.settlementReason.contains("executable.not_absolute"))
     }
     #expect(await workspace.spawner.specs.isEmpty)
@@ -70,7 +70,7 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
     } catch {
       // Expanded to an absolute pathname, so this guard let it by; what refused
       // it is the program not being there, which is a different fact.
-      #expect(error != .invalidChoice("executable.not_absolute: ~/nowhere/claude"))
+      #expect(error != .choice(.plan(.executableNotAbsolute("~/nowhere/claude"))))
       #expect("\(error)".contains(expanded))
     }
     #expect(

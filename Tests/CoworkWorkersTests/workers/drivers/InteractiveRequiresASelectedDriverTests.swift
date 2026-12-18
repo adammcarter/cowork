@@ -14,7 +14,9 @@ struct InteractiveRequiresASelectedDriverTests {
       let handle = try await stage.launch(interactive(stage))
       await handle.cancel()
       Issue.record("interactive launch accepted without a session driver")
-    } catch { #expect(String(describing: error).contains("interactive.no_driver")) }
+    } catch {
+      #expect(error == .choice(.interactive(.noDriver)))
+    }
     #expect(await stage.spawner.specs.isEmpty)
   }
 
@@ -25,7 +27,7 @@ struct InteractiveRequiresASelectedDriverTests {
     var row = LaunchStage.minimalRow()
     row.session = Session(protocolName: .streamJSON, args: [], driver: "unreviewed")
     let stage = LaunchStage(row: row)
-    await #expect(throws: LaunchRefusal.invalidChoice("interactive.unknown_driver: unreviewed")) {
+    await #expect(throws: LaunchRefusal.choice(.interactive(.unknownDriver("unreviewed")))) {
       try await stage.launch(interactive(stage))
     }
     #expect(await stage.spawner.specs.isEmpty)

@@ -80,7 +80,7 @@ struct ProjectSelectionTests {
       _ = await stage.stop(running)
       return
     }
-    #expect(said.word == .refused("launch.invalid_choice"))
+    #expect(said.word == .refused("backend.unknown"))
     #expect(said.id == nil)
     #expect(await stage.spawner.handles.isEmpty)
     await client.close()

@@ -18,9 +18,7 @@ struct ABypassRowIsRefusedUnlessTheDispatchAsksForItTests {
     let rig = try await Self.rig(declaring: .bypass)
     let result = try await Self.start(rig, arguments: [:])
     #expect(result.value["isError"] == true)
-    let reported = await rig.stage.failures.lines
-    #expect(result.value["content"][0]["text"] == "refused: launch.invalid_choice")
-    #expect(reported.contains { $0.contains("approval.bypass_not_requested") })
+    #expect(result.value["content"][0]["text"] == "refused: approval.bypass_not_requested")
     #expect(await rig.stage.spawner.specs.isEmpty)
     await rig.close()
   }
@@ -63,7 +61,7 @@ struct ABypassRowIsRefusedUnlessTheDispatchAsksForItTests {
     #expect(plain.value["isError"] == false, Comment(rawValue: Self.text(plain)))
     let asked = try await Self.start(rig, arguments: ["approval": "bypass"])
     #expect(asked.value["isError"] == true, Comment(rawValue: Self.text(asked)))
-    #expect(asked.value["content"][0]["text"] == "refused: launch.invalid_choice")
+    #expect(asked.value["content"][0]["text"] == "refused: approval.bypass_not_declared")
     let reported = await rig.stage.failures.lines
     #expect(reported.contains { $0.contains("approval.bypass_not_declared") })
     #expect(reported.contains { $0.contains(posture.rawValue) })

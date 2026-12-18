@@ -102,6 +102,8 @@ struct NoFailureDetailReachesTheClientTests {
     let environment = EnvironmentRefusal.invalidVariable(variable: Self.hostile)
     let servers = ToolServerRefusal.notDeclared(Self.hostile)
     let spawn = SpawnFailure.failed(Self.hostile)
+    let route = RouteFailure.modelNotAllowed(row: "r", model: Self.hostile, allowed: [])
+    let plan = PlanRefusal.executableNotAbsolute(Self.hostile)
 
     try expectForwarded(LedgerFailure.storage(stored), stored)
     try expectForwarded(EnvironmentRefusal.credentialSource(credential), credential)
@@ -109,6 +111,8 @@ struct NoFailureDetailReachesTheClientTests {
     try expectForwarded(LaunchRefusal.environment(environment), environment)
     try expectForwarded(LaunchRefusal.toolServers(servers), servers)
     try expectForwarded(LaunchRefusal.spawn(spawn), spawn)
+    try expectForwarded(LaunchRefusal.choice(.route(route)), route)
+    try expectForwarded(LaunchRefusal.choice(.plan(plan)), plan)
   }
 
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.an-engine-wrapper-forwards-the-inner-failure

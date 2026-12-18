@@ -11,7 +11,7 @@ enum LaunchInput {
     }
     if row.session?.protocolName == .acp || row.session?.driver == "acp" {
       do { return try ACPSessionDriver.initialize() } catch {
-        throw .invalidChoice("session.acp_initialization")
+        throw .choice(.session(.acpInitialization))
       }
     }
     do { return try ConversationFrame(turn: 1, message: request.invocation.task).bytes() } catch {

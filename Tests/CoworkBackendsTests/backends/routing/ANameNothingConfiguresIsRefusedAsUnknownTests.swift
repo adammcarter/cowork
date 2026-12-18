@@ -26,7 +26,7 @@ struct ANameNothingConfiguresIsRefusedAsUnknownTests {
       through: launchers,
     )
 
-    #expect(refusal == .invalidChoice("backend.unknown"))
+    #expect(refusal?.word == .refused("backend.unknown"))
     #expect(await launchers.cli.requests.isEmpty)
     #expect(await launchers.provider.requests.isEmpty)
   }
@@ -42,7 +42,7 @@ struct ANameNothingConfiguresIsRefusedAsUnknownTests {
     let hidden = await Self.refusal(launching: "hidden", in: selected, through: launchers)
     let absent = await Self.refusal(launching: "nonesuch", in: selected, through: launchers)
 
-    #expect(hidden == .invalidChoice("backend.unknown"))
+    #expect(hidden?.word == .refused("backend.unknown"))
     #expect(hidden == absent)
     #expect(await launchers.cli.requests.isEmpty)
   }
@@ -62,7 +62,7 @@ struct ANameNothingConfiguresIsRefusedAsUnknownTests {
       through: launchers,
     )
 
-    #expect(refusal == .invalidChoice("backend.unavailable"))
+    #expect(refusal?.word == .refused("backend.unavailable"))
     #expect(await launchers.cli.requests.isEmpty)
   }
   // @use-case:end backends.routing.a-name-nothing-configures-is-refused-as-unknown#unit-tests.a-visible-row-refused-by-its-grant-is-unavailable

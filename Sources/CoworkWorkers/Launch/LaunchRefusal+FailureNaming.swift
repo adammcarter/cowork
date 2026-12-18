@@ -10,7 +10,7 @@ extension LaunchRefusal: FailureNaming {
     case let .spawn(inner): inner.word
     case .unwritable: .fault("launch.unwritable")
     case .noSuchRow: .refused("backend.unknown")
-    case .invalidChoice: .refused("launch.invalid_choice")
+    case let .choice(inner): inner.word
     case .executableReplaced: .fault("executable_replaced")
     }
   }
@@ -21,7 +21,8 @@ extension LaunchRefusal: FailureNaming {
     case let .environment(inner): inner.subject
     case let .toolServers(inner): inner.subject
     case let .spawn(inner): inner.subject
-    case .unwritable, .noSuchRow, .invalidChoice, .executableReplaced: nil
+    case let .choice(inner): inner.subject
+    case .unwritable, .noSuchRow, .executableReplaced: nil
     }
   }
 
@@ -32,7 +33,8 @@ extension LaunchRefusal: FailureNaming {
     case let .toolServers(inner): inner.detail
     case let .spawn(inner): inner.detail
     case let .unwritable(path, reason): "\(path): \(reason)"
-    case let .noSuchRow(text), let .invalidChoice(text), let .executableReplaced(text): text
+    case let .choice(inner): inner.detail
+    case let .noSuchRow(text), let .executableReplaced(text): text
     }
   }
 }

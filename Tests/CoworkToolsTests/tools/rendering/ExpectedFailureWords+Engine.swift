@@ -55,7 +55,8 @@ extension ExpectedFailureWords {
       "spawn": fault("spawn.failed", text: true),
       "unwritable": fault("launch.unwritable", text: true),
       "noSuchRow": refused("backend.unknown", text: true),
-      "invalidChoice": refused("launch.invalid_choice", text: true),
+      // Forwards its sample's inner word: PlanRefusal.executableNotAbsolute.
+      "choice": refused("executable.not_absolute", text: true),
       "executableReplaced": fault("executable_replaced", text: true),
     ],
     "InvocationRefusal": [

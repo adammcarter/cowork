@@ -21,11 +21,7 @@ struct CapabilityWarningsTests {
     do { try SessionSelection.validate(row)
       expected = []
     } catch {
-      if case let .invalidChoice(reason) = error {
-        expected = [reason]
-      } else {
-        expected = ["\(error)"]
-      }
+      expected = [error.settlementReason]
     }
     #expect(sessionWarnings(row) == expected)
     if driver == "cowork-session-v1" || driver == "acp" {

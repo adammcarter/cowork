@@ -11,7 +11,7 @@ struct AnEndpointRefusesAnyWorkspaceGrantTests {
   // @use-case:tools.start.an-endpoint-refuses-any-workspace-grant#unit-tests.a-provisioned-workspace-is-refused-by-name
   @Test func `a provisioned workspace is refused by name`() async throws {
     let stage = EndpointStage(body: Self.completion)
-    await #expect(throws: LaunchRefusal.invalidChoice("provider.workspace_refused")) {
+    await #expect(throws: LaunchRefusal.choice(.provider(.workspaceRefused))) {
       _ = try await stage.launch(provisionWorkspace: true)
     }
     #expect(await stage.read().record == nil)
@@ -23,7 +23,7 @@ struct AnEndpointRefusesAnyWorkspaceGrantTests {
   @Test(arguments: ["/tmp/granted", "relative/place", ""])
   func `a caller granted directory is refused by the same name`(_ path: String) async throws {
     let stage = EndpointStage(body: Self.completion)
-    await #expect(throws: LaunchRefusal.invalidChoice("provider.workspace_refused")) {
+    await #expect(throws: LaunchRefusal.choice(.provider(.workspaceRefused))) {
       _ = try await stage.launch(workspace: path)
     }
     // Nothing was created before the gate, so there is nothing to clean up after it.

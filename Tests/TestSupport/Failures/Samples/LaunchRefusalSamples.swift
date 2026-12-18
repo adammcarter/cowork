@@ -4,7 +4,7 @@ import CoworkWorkers
 /// Every case of LaunchRefusal, built with a detail.
 public enum LaunchRefusalSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
-    case invocation, environment, toolServers, spawn, unwritable, noSuchRow, invalidChoice,
+    case invocation, environment, toolServers, spawn, unwritable, noSuchRow, choice,
          executableReplaced
   }
 
@@ -16,7 +16,7 @@ public enum LaunchRefusalSamples: FailureSampling {
     case .spawn: .spawn
     case .unwritable: .unwritable
     case .noSuchRow: .noSuchRow
-    case .invalidChoice: .invalidChoice
+    case .choice: .choice
     case .executableReplaced: .executableReplaced
     }
   }
@@ -32,7 +32,7 @@ public enum LaunchRefusalSamples: FailureSampling {
     case .spawn: .spawn(.failed(detail))
     case .unwritable: .unwritable(path: detail, reason: detail)
     case .noSuchRow: .noSuchRow(detail)
-    case .invalidChoice: .invalidChoice(detail)
+    case .choice: .choice(.plan(.executableNotAbsolute(detail)))
     case .executableReplaced: .executableReplaced(detail)
     }
   }

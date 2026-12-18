@@ -10,7 +10,7 @@ struct IsolationSeed {
   init(_ path: String, inspecting: any FileStatusReading = KernelFileStatus()) throws {
     let path = InvocationBuilder.expandingHome(path)
     let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-    guard descriptor >= 0 else { throw LaunchRefusal.invalidChoice("isolation.seed_untrusted") }
+    guard descriptor >= 0 else { throw LaunchRefusal.choice(.isolation(.seedUntrusted)) }
     defer { close(descriptor) }
     let status = try inspecting.status(of: descriptor)
     guard status.st_uid == geteuid(),
@@ -18,15 +18,15 @@ struct IsolationSeed {
           [0o400, 0o600].contains(Int(status.st_mode & 0o777)),
           try !FilePermissions.hasACL(descriptor)
     else {
-      throw LaunchRefusal.invalidChoice("isolation.seed_untrusted")
+      throw LaunchRefusal.choice(.isolation(.seedUntrusted))
     }
     let bound = 1024 * 1024
     guard status.st_size <= bound
-    else { throw LaunchRefusal.invalidChoice("isolation.seed_oversized") }
+    else { throw LaunchRefusal.choice(.isolation(.seedOversized)) }
     let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
     bytes = try handle.read(upToCount: bound + 1) ?? Data()
     guard bytes.count <= bound
-    else { throw LaunchRefusal.invalidChoice("isolation.seed_oversized") }
+    else { throw LaunchRefusal.choice(.isolation(.seedOversized)) }
     name = URL(filePath: path).lastPathComponent
   }
 }

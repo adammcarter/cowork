@@ -31,7 +31,7 @@ struct OnlyAllowedCliModelsAreAdmittedTests {
     ))
     let answer = await connection.answer(for: "resume")
     if case let .failed(said)? = answer?.result {
-      #expect(said.word == .refused("launch.invalid_choice"), "\(said)")
+      #expect(said.word == .refused("backend.model_not_allowed"), "\(said)")
       let reported = await stage.failures.lines.joined(separator: "\n")
       for expected in ["claude", AllowedModelsFixture.opus] + AllowedModelsFixture.allowed {
         #expect(reported.contains(expected))
@@ -69,7 +69,8 @@ struct OnlyAllowedCliModelsAreAdmittedTests {
       let handle = try await launcher.launch(Self.request(model: model), as: "claude")
       await handle.cancel()
       Issue.record("A model outside the list was launched")
-    } catch let LaunchRefusal.invalidChoice(reason) {
+    } catch let LaunchRefusal.choice(.route(failure)) {
+      let reason = failure.message
       #expect(reason.contains("claude"))
       #expect(reason.contains(model ?? "required"))
       for allowed in AllowedModelsFixture.allowed {
@@ -139,7 +140,8 @@ struct OnlyAllowedCliModelsAreAdmittedTests {
       let handle = try await launcher.launch(followUp.request, as: followUp.row)
       await handle.cancel()
       #expect(model == AllowedModelsFixture.sonnet)
-    } catch let LaunchRefusal.invalidChoice(reason) {
+    } catch let LaunchRefusal.choice(.route(failure)) {
+      let reason = failure.message
       #expect(model != AllowedModelsFixture.sonnet)
       #expect(reason.contains(model ?? "required"))
       #expect(reason.contains(AllowedModelsFixture.sonnet))

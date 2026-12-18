@@ -196,7 +196,7 @@ private extension Launcher {
       try SessionSelection.validate(row)
       if row.session?.protocolName == .acp || row.session?.driver == "acp" {
         guard request.invocation.resume == nil, request.toolServers.isEmpty else {
-          throw .invalidChoice("interactive.acp_resume_or_tool_servers_unsupported")
+          throw .choice(.interactive(.resumeOrToolServersUnsupported))
         }
       }
     }
@@ -207,10 +207,10 @@ private extension Launcher {
       )
     } catch { throw .invocation(error) }
     if row.verdict == .stopReason {
-      throw .invalidChoice("unsupported verdict rule: stop_reason")
+      throw .choice(.plan(.verdictRuleUnsupported))
     }
     if request.invocation.hasStandingText, request.standingText == nil {
-      throw .invalidChoice("standing text is missing")
+      throw .choice(.plan(.standingTextMissing))
     }
   }
 
@@ -321,7 +321,7 @@ private extension Launcher {
 
   func provision(_ request: LaunchRequest) async throws(LaunchRefusal) -> LaunchRequest {
     guard request.provisionWorkspace == true else { return request }
-    guard let workspaces else { throw .invalidChoice("workspace provisioning is unavailable") }
+    guard let workspaces else { throw .choice(.plan(.workspaceProvisioningUnavailable)) }
     do { return try await request.placed(in: workspaces.provision(for: request.id)) } catch {
       throw .unwritable(
         path: "provisioned workspace",
