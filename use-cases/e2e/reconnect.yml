@@ -1,0 +1,86 @@
+prefix: e2e.reconnect
+use_cases:
+  - id: a-reconnected-session-still-gets-its-answer
+    title: After an MCP reconnect, Claude keeps watching its running task and is woken with the answer
+    description: "Actor: a person in Claude Code who reconnects cowork while a worker runs. Row 5.g. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: A reconnect loses no work and no wake.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A task running in the background.
+        when: [The person runs /mcp reconnect for cowork while it runs.]
+        then:
+          - The worker keeps running.
+          - Claude carries on reading the same task after the reconnect.
+          - Claude is woken when it ends, with the answer.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py reconnect"
+            - Check the same task id is read before and after the reconnect, and the answer arrives.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: a-daemon-restart-mid-task-loses-no-work
+    title: If the daemon is lost mid-task, the worker keeps running and its answer can still be read
+    description: "Actor: a person in Claude Code whose cowork daemon dies or is restarted while a detached worker runs. Row 5.g. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: A lost daemon is told to the person and costs no work.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A detached task running in the background.
+        when: [The daemon is killed while it runs.]
+        then:
+          - Claude is woken with a result that says the daemon was lost, not that the work was cancelled.
+          - The worker keeps running.
+          - A later dispatch_status, through a new daemon, reads the dispatch ended with its answer.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py daemon-restart"
+            - Kill only the daemon this run started, by pid.
+            - Check the worker pid outlives it and the later status.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: leaving-claude-code-stops-attached-workers-only
+    title: Leaving Claude Code stops its attached workers and leaves detached ones running
+    description: "Actor: a person who quits Claude Code with workers still running. Row 5.g. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: Workers the person tied to the session go with it; workers they let go of carry on.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - One attached and one detached task running in the background.
+        when: [The person quits Claude Code.]
+        then:
+          - Within the grace the session is given, the attached worker is stopped and its record reads session detached.
+          - The detached worker keeps running and ends with its answer.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py leaving"
+            - Check both records after the grace.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

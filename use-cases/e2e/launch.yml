@@ -1,0 +1,85 @@
+prefix: e2e.launch
+use_cases:
+  - id: a-task-wakes-the-session-with-its-answer
+    title: A task on a provider or a raw-stdin CLI backend wakes Claude when it ends, with the worker's answer in the result
+    description: "Actor: a person in Claude Code who hands a small task to a worker and gets on with something else. Row 5.c. The answer is expected from a provider backend too (bug 4.f). The CLI backend that takes a JSON stream has a use case of its own. The procedure names the backends this installation uses for each kind. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: Hand work to a worker on a provider or a raw-stdin CLI backend and be woken with its answer, without asking for it.
+    scenarios:
+      - id: provider-backend
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - An OpenAI-compatible provider backend whose server is up.
+        when:
+          - Claude starts a task on it whose answer has to be worked out
+          - so the answer is not in the task's own words.
+        then:
+          - The start answers with a background task at once, and Claude is free while it runs.
+          - When the worker ends, Claude is woken without being sent anything more, and reads the task's result.
+          - The result holds the worker's answer.
+          - The dispatch record reads succeeded.
+      - id: cli-backend-raw
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A CLI backend that takes its task as raw stdin.
+        when: [Claude starts the same kind of task on it.]
+        then: [Claude is woken when it ends, and the result holds the worker's answer.]
+    validation:
+      - id: real-run-provider
+        type: { kind: e2e }
+        covers: [provider-backend]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-provider --backend mtplx/mtplx-qwen4-35b-a3b-optimized-quality --grant null --prefix <an install of its own>"
+            - "Check the wire log: dispatch_start answered with a task; after the one prompt, the server sent the task result with the answer, and no more keys were sent."
+            - Check the dispatch record reads succeeded.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+      - id: real-run-cli-raw
+        type: { kind: e2e }
+        covers: [cli-backend-raw]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-cli-raw --backend codex/gpt-5.6-luna --effort low --grant provisioned --prefix <an install of its own>"
+            - Check as for the provider backend.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: a-task-on-a-json-stream-cli-wakes-the-session-with-its-answer
+    title: A task on a CLI backend that takes a JSON stream wakes Claude when it ends, with the worker's answer in the result
+    description: "Actor: a person in Claude Code who hands a small task to a worker and gets on with something else. Row 5.c, split from the other kinds so they can read verified while this backend's credential has no credit (until 2027-01-01 in the installation first proven). The procedure names the backend. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: Hand work to a worker on a CLI backend that takes a JSON stream and be woken with its answer, without asking for it.
+    scenarios:
+      - id: cli-backend-json-stream
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A CLI backend that takes its task as a JSON stream, with a working credential.
+        when: [Claude starts the same kind of task on it.]
+        then:
+          - The start answers with a background task at once.
+          - When the worker ends, Claude is woken without being sent anything more.
+          - The result holds the worker's answer.
+          - The dispatch record reads succeeded.
+    validation:
+      - id: real-run-cli-json-stream
+        type: { kind: e2e }
+        covers: [cli-backend-json-stream]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-cli-json-stream --backend claude --grant provisioned --prefix <an install of its own>"
+            - Check the wire log and the dispatch record as for the other kinds of backend.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: a-task-through-a-fronting-cli-wakes-the-session-with-its-answer
+    title: A task on a CLI that fronts a provider wakes Claude when it ends, with the worker's answer in the result
+    description: Placeholder (row 5.c) until a CLI row fronting a provider is configured in the installation under test. Left a draft so it blocks nothing.
+    intent: Hand work to a CLI that fronts a provider and be woken with its answer, as on any other backend.

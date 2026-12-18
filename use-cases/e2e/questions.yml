@@ -1,0 +1,32 @@
+prefix: e2e.questions
+use_cases:
+  - id: a-workers-question-wakes-the-session-and-the-reply-lets-it-finish
+    title: A worker's question wakes Claude, Claude's reply reaches the worker, and the worker finishes with it
+    description: "Actor: a person in Claude Code whose worker needs one answer before it can finish. Row 5.d. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: Let a worker stop to ask its caller something and carry on with the answer, without the person polling.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+        when:
+          - Claude starts a task telling the worker to ask "Which colour?" and then finish with the answer it got.
+        then:
+          - Claude is woken by the question, and the question's text reaches it.
+          - Claude answers with dispatch_reply, naming the question.
+          - Claude is woken again when the worker finishes, and the summary holds the colour Claude gave.
+          - The conversation record holds one question and its one answer.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py questions"
+            - Check the wire log for the wake on the question, the dispatch_reply and the second wake.
+            - Check the summary and the conversation record.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
