@@ -91,6 +91,12 @@ public final class MockProcessTable: ProcessIdentifying, ProcessObserving, Proce
     counts.count("\(signal) \(pid)") > 0
   }
 
+  /// A pid this table never started, or whose process has gone, is held by
+  /// nobody.
+  public func isAbsent(_ pid: Int32) -> Bool {
+    !isAlive(pid)
+  }
+
   public func startTime(of pid: Int32) -> ProcessStartTime? {
     table.withLock { table in
       guard let entry = table.entries[pid], entry.isAlive else { return nil }

@@ -56,12 +56,27 @@ extension Daemon {
       await ownership.release(id)
       return
     }
-    guard let pid = record.pid, pid > 1, let birth = record.processStartTime else {
-      await lost(record)
+    guard let pid = record.pid, pid > 1 else {
+      await lost(record, provenGone: false)
       return
     }
-    guard await identifying.startTime(of: pid) == birth else {
-      await lost(record)
+    guard let birth = record.processStartTime else {
+      await lost(record, provenGone: identifying.isAbsent(pid))
+      return
+    }
+    let current = await identifying.startTime(of: pid)
+    guard current == birth else {
+      // @use-case:daemon.inheritance.process-birth-identity-gates-adoption#proven-gone
+      // Another process holding the pid proves this one gone as surely as no
+      // process holding it does. An identity that cannot be read proves nothing:
+      // the worker may still be writing the stream.
+      let gone = if current != nil {
+        true
+      } else {
+        await identifying.isAbsent(pid)
+      }
+      // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#proven-gone
+      await lost(record, provenGone: gone)
       return
     }
     let sealSecrets = await sealSecrets(for: record)
@@ -87,13 +102,14 @@ extension Daemon {
     }
   }
 
-  private func lost(_ record: Record) async {
+  private func lost(_ record: Record, provenGone: Bool) async {
     let sealSecrets = await sealSecrets(for: record)
     let handle = LostLaunch(
       record: record,
       records: records,
       output: output,
       sealSecrets: sealSecrets,
+      provenGone: provenGone,
     )
     await attachments.launched(HeldDispatch(record: record, handle: handle))
     await finishInherited(handle)

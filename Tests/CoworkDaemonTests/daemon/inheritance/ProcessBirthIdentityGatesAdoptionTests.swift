@@ -56,6 +56,7 @@ struct ProcessBirthIdentityGatesAdoptionTests {
       records: store,
       output: store,
       sealSecrets: [Self.secret],
+      provenGone: true,
     )
 
     let ending = try await handle.settled()
@@ -70,6 +71,50 @@ struct ProcessBirthIdentityGatesAdoptionTests {
   }
 
   // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.a-lost-worker-keeps-what-its-kept-stream-says
+
+  // @use-case:daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.only-a-worker-proven-gone-is-judged
+  @Test(arguments: [
+    ("absent", true), ("reused", true), ("legacy-absent", true),
+    ("unavailable", false), ("legacy-present", false), ("no-pid", false),
+  ])
+  func `only a lost worker proven gone has its kept stream judged`(
+    _ scenario: String,
+    judged: Bool,
+  ) async throws {
+    let stage = try DaemonStage()
+    let processes = MockProcessTable()
+    if scenario == "reused" {
+      processes.start(pid: Self.pid, birth: ProcessStartTime(seconds: 200, microseconds: 1))
+    }
+    if scenario == "unavailable" || scenario == "legacy-present" {
+      processes.start(pid: Self.pid, birth: Self.birth)
+    }
+    var record = Self.lostRecord(stage)
+    record.pid = scenario == "no-pid" ? nil : Self.pid
+    record.processStartTime = scenario.hasPrefix("legacy") ? nil : Self.birth
+    try await stage.records.create(record)
+    try await stage.output.append(Data(Self.lostTurn.utf8), to: .stdout, of: record.id)
+    let identifying: any ProcessIdentifying = scenario == "unavailable"
+      ? MockStatedProcessIdentity(nil) : processes
+    let rig = DaemonRig(stage: stage, identifying: identifying, processes: processes)
+    let (task, _) = rig.start()
+    let session = await rig.attach()
+    await session.greeted()
+
+    let kept = try await stage.records.read(record.id)
+
+    #expect(kept?.ending?.state == .lost)
+    if judged {
+      #expect(kept?.ending?.answer?.hasPrefix("391") == true)
+      #expect(kept?.continuation == "thread-1")
+    } else {
+      #expect(kept?.ending?.answer == nil)
+      #expect(kept?.continuation == nil)
+    }
+    await rig.stop(task)
+  }
+
+  // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.only-a-worker-proven-gone-is-judged
 
   // @use-case:daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.only-proven-process-identities-can-be-observed-and-signalled
   @Test(arguments: ["matching", "mismatched", "unavailable", "legacy"])
@@ -122,6 +167,23 @@ struct ProcessBirthIdentityGatesAdoptionTests {
 
 private extension ProcessBirthIdentityGatesAdoptionTests {
   static let secret = "sk-lost-credential-0123456789"
+  static let pid: Int32 = 4242
+  static let birth = ProcessStartTime(seconds: 100, microseconds: 123_456)
+
+  /// A detached codex worker left running by a daemon that is gone.
+  static func lostRecord(_ stage: DaemonStage) -> Record {
+    var record = stage.leftRunning(1)
+    record.outputRule = "stream_json_result"
+    record.verdictRule = "exit_code"
+    record.launchFacts = LaunchFacts(
+      backendFingerprint: "cw-fp-test",
+      workers: "detached",
+      backendSnapshot: BackendSnapshot(fields: [
+        BackendField(name: "continuation_field", value: "thread_id"),
+      ]),
+    )
+    return record
+  }
 
   /// A codex turn with one declined command, ending in an answer that quotes a credential.
   static var lostTurn: String {

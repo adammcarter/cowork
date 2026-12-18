@@ -4,7 +4,9 @@ import CoworkWorkers
 import Foundation
 
 /// An unowned process has no observer or signal path, but still owes durable
-/// settlement, and what its kept stream says is read as an adopted one's is.
+/// settlement. Once its process is proven gone, what its kept stream says is
+/// read as an adopted one's is; until then the stream may still be growing,
+/// and nothing is judged from it.
 struct LostLaunch: LaunchHandle {
   let id: DispatchID
   private let settlement: any Settling
@@ -16,6 +18,7 @@ struct LostLaunch: LaunchHandle {
     records: any RecordStoring,
     output: any OutputStoring,
     sealSecrets: Set<String> = [],
+    provenGone: Bool,
   ) {
     id = record.id
     self.output = output
@@ -24,7 +27,7 @@ struct LostLaunch: LaunchHandle {
       records: records,
       output: output,
       sealSecrets: sealSecrets,
-      keptStream: LostStreamJudge(record: record, secrets: sealSecrets),
+      keptStream: provenGone ? LostStreamJudge(record: record, secrets: sealSecrets) : nil,
     )
     ending = Ending(
       state: .lost,
