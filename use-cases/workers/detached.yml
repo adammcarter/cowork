@@ -88,3 +88,31 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "54bc51eafa33a9d57bc3a94de07c4f723a53dbd8d0a3fb6a8be66cf9b9c46047"
+  - id: a-detached-worker-ends-with-its-answer
+    title: A detached worker ends with its answer, like an attached one
+    description: "Actor: the caller who started a detached worker and reads its record when it ends. A detached worker writes its stream straight to its kept files, so no capture sees the bytes while it runs."
+    value_tier: critical
+    intent: The row's output rule reads the answer, the declared verdict and the continuation out of the stream the kernel kept, before the ending is written, so a detached worker's record says the same as an attached one's.
+    scenarios:
+      - id: golden
+        given:
+          - A stream_json_result row launched detached, whose worker writes a turn ending with the agent message 391 to its kept stdout.
+        when: [The worker exits 0 while the launching daemon still follows it.]
+        then:
+          - The record reads succeeded with the answer 391 and the stream's continuation, and no stream.result.absent reason.
+      - id: bad
+        given:
+          - A declared_result row launched detached, whose worker exits 0 having written no result.
+        when: [The worker exits.]
+        then:
+          - The ending carries stream.result.absent exactly once, as an attached worker's would.
+      - id: edge
+        given:
+          - A detached worker whose kept stdout carries a resolved credential inside its answer.
+        when: [The worker exits 0.]
+        then:
+          - The answer on the record is redacted with the values the launch resolved, and the kept transcript is not written to a second time.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
