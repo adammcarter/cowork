@@ -352,9 +352,9 @@ def questions(session, installation, options):
     before_reply = wakes(session, before=replied_at) if replied_at else wakes(session)
     checks.append(Check("Claude is woken by the question, and the question's text reaches it",
                         replied_at is not None and any(w != 'completed' for w in before_reply)
-                        and server_said(session, 'Which colour?', before=replied_at),
+                        and asked_apart(session, task, before=replied_at),
                         dict(wakes_before_reply=before_reply, replied=replied_at is not None,
-                             question_on_the_wire=server_said(session, 'Which colour?'))))
+                             question_apart_from_the_task=asked_apart(session, task))))
     # @use-case:end e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.woken-by-the-question
     # @use-case:e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.reply-names-the-question
     asked = arguments(reply)
@@ -371,21 +371,27 @@ def questions(session, installation, options):
                         dict(wakes_after_reply=after_reply, summary=summary[:300], ending=record.get('ending'))))
     # @use-case:end e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.woken-with-the-summary
     # @use-case:e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.one-question-one-answer
-    conversation = conversation_of(folder)
+    conversation = conversation_of(folder, task)
     checks.append(Check('the conversation record holds one question and its one answer',
                         conversation['questions'] == 1 and conversation['answers'] == 1, conversation))
     # @use-case:end e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.one-question-one-answer
     return checks
 
 
-def conversation_of(folder):
-    """How many questions and answers the dispatch's own files hold, counted from every JSON file there."""
+def asked_apart(session, task, before=None):
+    """Whether cowork sent Claude the question anywhere but in an echo of the task that holds it."""
+    return any(line['direction'] == 'S->C' and 'Which colour?' in line['text'] and task[:40] not in line['text']
+               and (before is None or line['at'] < before) for line in session.wire.lines())
+
+
+def conversation_of(folder, task):
+    """How many questions and answers the dispatch's own files hold, the task's own words left out."""
     questions = answers = 0
     files = []
     for path in sorted(folder.rglob('*.json*')):
         if 'home-' in str(path.relative_to(folder)):
             continue
-        body = path.read_text(errors='replace')
+        body = path.read_text(errors='replace').replace(json.dumps(task)[1:-1], '')
         q, a = body.count('Which colour?'), body.lower().count('"teal"')
         if q or a:
             files.append(dict(file=path.name, question_mentions=q, answer_mentions=a))
@@ -597,6 +603,7 @@ def daemon_restart(session, installation, options):
         raise HarnessError('no daemon pid to kill')
     killed_at = time.time()
     os.kill(daemon, signal.SIGKILL)
+    (session.folder / 'killed.txt').write_text(f'daemon pid {daemon} killed at {killed_at:.3f}\n')
     time.sleep(5)
     worker_after = alive(pid)
     session.wait_for(lambda: ended(session, task_id) is not None, 120)
@@ -608,6 +615,17 @@ def daemon_restart(session, installation, options):
     session.wait_for(lambda: nth_call(session, 'dispatch_status') and nth_call(session, 'dispatch_status')[1]
                      and said_after(session, asked_at + 1) is not None, 120)
     status = nth_call(session, 'dispatch_status')
+    if status and refused(status[1]):
+        # Not a check: whether the answer is unreadable everywhere, or only on the connection that lost its daemon.
+        session.reconnect()
+        again_at = time.time()
+        session.prompt(f'Call dispatch_status with id "{dispatch}" once more, then reply with one line: STATE <its state>.')
+        session.wait_for(lambda: nth_call(session, 'dispatch_status', 1) and nth_call(session, 'dispatch_status', 1)[1]
+                         and said_after(session, again_at + 1) is not None, 120)
+        again = nth_call(session, 'dispatch_status', 1)
+        (session.folder / 'after-reconnect.json').write_text(json.dumps(dict(
+            refused=again and refused(again[1]), state=field(result(again and again[1]), 'state'),
+            answer_display=field(result(again and again[1]), 'answer-display'), daemon=installation.daemon_pid()), indent=1))
     keep_record(session, installation, dispatch)
     checks = []
     # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.told-the-daemon-was-lost
@@ -628,7 +646,8 @@ def daemon_restart(session, installation, options):
                         status is not None and not refused(status[1]) and field(value, 'state') == 'succeeded'
                         and field(value, 'answer-display') == '391',
                         dict(refused=status and refused(status[1]), state=field(value, 'state'),
-                             answer_display=field(value, 'answer-display'), new_daemon=installation.daemon_pid())))
+                             answer_display=field(value, 'answer-display'), killed_daemon=daemon,
+                             daemon_now=installation.daemon_pid())))
     # @use-case:end e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.status-reads-the-answer
     return checks
 
@@ -643,7 +662,17 @@ def leaving(session, installation, options):
     held, held_pid = wait_running(session, installation, tasks['attached'])
     loose, loose_pid = wait_running(session, installation, tasks['detached'])
     quit_at = time.time()
-    session.quit()
+    chose = session.quit()
+    servers = [int(line.split()[-1]) for line in session.wire.path.read_text().splitlines() if ' --- connect ' in line]
+    children = {pid: subprocess.run(['pgrep', '-P', str(pid)], capture_output=True, text=True).stdout.split()
+                for pid in servers}
+    hung_up = {pid: None for pid in servers}
+    while time.time() - quit_at < 120 and any(at is None for at in hung_up.values()):
+        for pid in servers:
+            if hung_up[pid] is None and not alive(pid):
+                hung_up[pid] = round(time.time() - quit_at, 1)
+        time.sleep(0.5)
+    hung_up = {pid: dict(gone_seconds_after_quit=at, children=children[pid]) for pid, at in hung_up.items()}
     held_gone = wait_gone(held_pid, 60)
     loose_alive_then = alive(loose_pid)
     held_record = wait_ended(installation, held, 30)
@@ -656,7 +685,8 @@ def leaving(session, installation, options):
     checks.append(Check('within the grace the session is given, the attached worker is stopped and its record reads session detached',
                         held_gone and ending.get('state') == 'cancelled' and 'detach' in json.dumps(ending).lower(),
                         dict(pid=held_pid, gone=held_gone, ending=ending,
-                             stopped_after_seconds=round(ending['at'] + SINCE_2001 - quit_at, 1) if ending.get('at') else None)))
+                             stopped_after_seconds=round(ending['at'] + SINCE_2001 - quit_at, 1) if ending.get('at') else None,
+                             mcp_servers=hung_up, quit_with=chose)))
     # @use-case:end e2e.reconnect.leaving-claude-code-stops-attached-workers-only#real-run.attached-stops
     # @use-case:e2e.reconnect.leaving-claude-code-stops-attached-workers-only#real-run.detached-carries-on
     ending = loose_record.get('ending') or {}

@@ -249,7 +249,14 @@ class Session:
         self._keys('-l', '/exit')
         time.sleep(0.5)
         self._keys('Enter')
-        return self.wait_for(lambda: not self.alive() or 'exited' in self.pane()[-300:], 30, 1)
+        time.sleep(2)
+        asked = 'Background work is running' in self.pane()
+        if asked:
+            # With background work running Claude Code asks first; Enter takes its first choice, Exit and stop tasks.
+            self.choose('Exit and stop tasks')
+        if not self.wait_for(lambda: not self.alive(), 30, 1):
+            raise HarnessError('Claude Code was still running 30 s after /exit')
+        return 'exit and stop tasks' if asked else 'exit'
 
     def alive(self):
         """Claude Code is still running in its pane."""
