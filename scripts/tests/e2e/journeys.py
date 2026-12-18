@@ -625,7 +625,7 @@ def daemon_restart(session, installation, options):
         again = nth_call(session, 'dispatch_status', 1)
         (session.folder / 'after-reconnect.json').write_text(json.dumps(dict(
             refused=again and refused(again[1]), state=field(result(again and again[1]), 'state'),
-            answer_display=field(result(again and again[1]), 'answer-display'), daemon=installation.daemon_pid()), indent=1))
+            answer=field(result(again and again[1]), 'answer'), daemon=installation.daemon_pid()), indent=1))
     keep_record(session, installation, dispatch)
     checks = []
     # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.told-the-daemon-was-lost
@@ -644,9 +644,9 @@ def daemon_restart(session, installation, options):
     value = result(status and status[1])
     checks.append(Check('a later dispatch_status, through a new daemon, reads the dispatch ended with its answer',
                         status is not None and not refused(status[1]) and field(value, 'state') == 'succeeded'
-                        and field(value, 'answer-display') == '391',
+                        and field(value, 'answer') == '391',
                         dict(refused=status and refused(status[1]), state=field(value, 'state'),
-                             answer_display=field(value, 'answer-display'), killed_daemon=daemon,
+                             answer=field(value, 'answer'), killed_daemon=daemon,
                              daemon_now=installation.daemon_pid())))
     # @use-case:end e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.status-reads-the-answer
     return checks

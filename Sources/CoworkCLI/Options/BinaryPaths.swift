@@ -52,7 +52,13 @@ public struct BinaryPaths: Sendable, Equatable {
     guard !path.isEmpty, !path.utf8.contains(0) else {
       throw BinaryFailure(message: "cowork: empty or invalid path", status: 78)
     }
+    // @use-case:binary.paths.a-path-is-spelled-the-same-before-and-after-it-exists#lexical
+    // By the words alone. `standardizedFileURL` also drops a leading /private,
+    // but only once the path exists, so a session that worked out its records
+    // root before the folder was made and a daemon started after it would name
+    // one folder two ways, and the daemon would refuse the session.
     return URL(filePath: path, relativeTo: URL(filePath: directory, directoryHint: .isDirectory))
-      .standardizedFileURL.path
+      .absoluteURL.standardized.path(percentEncoded: false)
+    // @use-case:end binary.paths.a-path-is-spelled-the-same-before-and-after-it-exists#lexical
   }
 }

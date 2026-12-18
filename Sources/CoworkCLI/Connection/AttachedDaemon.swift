@@ -2,10 +2,10 @@ import CoworkDaemon
 import CoworkTools
 import CoworkTransport
 
-actor AttachedDaemon: DaemonCalling {
-  let underlying: any DaemonCalling
+actor AttachedDaemon: DaemonCalling, LinkEnding {
+  let underlying: any DaemonLink
   let greeting: Greeting
-  init(_ underlying: any DaemonCalling, greeting: Greeting) {
+  init(_ underlying: any DaemonLink, greeting: Greeting) {
     self.underlying = underlying
     self.greeting = greeting
   }
@@ -16,6 +16,10 @@ actor AttachedDaemon: DaemonCalling {
 
   func call(_ ask: SessionAsk) async throws -> RegistryResult {
     try await underlying.call(ask)
+  }
+
+  func ended() async {
+    await underlying.ended()
   }
 
   func close() async {
