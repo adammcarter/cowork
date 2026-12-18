@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -85,11 +86,11 @@ extension Daemon {
         return
       }
       source = held
-      /// SAID, on this connection, by name. A session running under a snapshot
-      /// that is not what the file says is a fact it is entitled to, and the
-      /// silent version of this is somebody editing a file and wondering why
-      /// nothing changed.
-      notes.append("cowork: \(reason.description) — serving the last configuration that loaded.")
+      // SAID, on this connection, by its word. A session running under a
+      // snapshot that is not what the file says is a fact it is entitled to,
+      // and the silent version of this is somebody editing a file and
+      // wondering why nothing changed.
+      notes.append(Self.servingLastGood(because: reason))
     }
 
     guard let selected = await sessionConfiguration(source, hello: hello, on: connection)
@@ -125,6 +126,16 @@ extension Daemon {
     await serveRequests(connection, hello: hello, launcher: launcher, source: source, roles: roles)
     await attachments.detach(session)
     await connection.close()
+  }
+
+  /// The note a session attaching under the last good configuration is given:
+  /// the word, and what it is being served. Which file, and what is wrong with
+  /// it, went to the daemon's own stderr when the read failed.
+  private static func servingLastGood(because reason: ConfigurationFault) -> String {
+    // @use-case:daemon.configuration.the-session-is-told-the-file-would-not-load#note-says-the-word
+    "cowork: \(reason.word.text) — today's file would not load; "
+      + "serving the last configuration that loaded."
+    // @use-case:end daemon.configuration.the-session-is-told-the-file-would-not-load#note-says-the-word
   }
 
   /// **A DIFFERENT BUILD MEANS THIS DAEMON IS THE OLD ONE** — but only one
