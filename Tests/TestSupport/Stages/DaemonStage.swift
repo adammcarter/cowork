@@ -17,7 +17,7 @@ public struct DaemonStage: Sendable {
   public let journal: DaemonJournal
   public let lock: MockLock
   public let detacher: MockRecordingDetacher
-  public let signals: MockHandSignals
+  public let signals = MockHandSignals()
   public let acceptor: MemoryAcceptor
   public let clock: ManualClock
   public let configuration: MockScriptedConfiguration
@@ -28,6 +28,8 @@ public struct DaemonStage: Sendable {
   public let taskNotes: any TaskNoteStoring
   public let spawner: MockSpawner
   public let launchers: MockJournalledLaunchers
+  /// Told each time what the daemon holds changes.
+  public let held = MockHeldObserver()
   /// Where the configuration and the daemon's own files live for this test.
   public let root: TemporaryRoot
   public let configurationPath: String
@@ -73,7 +75,6 @@ public struct DaemonStage: Sendable {
     journal = DaemonJournal()
     lock = MockLock(journal: journal)
     detacher = detaching ?? MockRecordingDetacher(journal: journal)
-    signals = MockHandSignals()
     acceptor = MemoryAcceptor(journal: journal)
     clock = ManualClock()
     self.configuration = MockScriptedConfiguration(
@@ -116,6 +117,7 @@ public struct DaemonStage: Sendable {
       wall: wall ?? clock,
       keeping: keeping,
       watchingEvery: watchingEvery,
+      observingHeld: held,
     )
   }
 
