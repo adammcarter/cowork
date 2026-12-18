@@ -6,13 +6,15 @@ import TestSupport
 
 @Suite("records.store.record-updates-exclude-other-processes", .timeLimit(.minutes(1)))
 struct RecordUpdatesExcludeOtherProcessesTests {
-  // @use-case:records.store.record-updates-exclude-other-processes#unit-tests.a-second-process-owns-exclusion-during-record-updates
+  // @use-case:records.store.record-updates-exclude-other-processes#unit-tests.another-open-of-the-lock-owns-exclusion-during-record-updates
   @Test(arguments: [
     "ending",
     "continuation",
     "pid",
   ])
-  func `a second process owns exclusion during record updates`(mutation: String) async throws {
+  func `another open of the lock owns exclusion during record updates`(
+    mutation: String,
+  ) async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
     let store: any RecordStoring = FileRecordStore(root: root.url)
@@ -53,7 +55,7 @@ struct RecordUpdatesExcludeOtherProcessesTests {
     }
   }
 
-  // @use-case:end records.store.record-updates-exclude-other-processes#unit-tests.a-second-process-owns-exclusion-during-record-updates
+  // @use-case:end records.store.record-updates-exclude-other-processes#unit-tests.another-open-of-the-lock-owns-exclusion-during-record-updates
 
   // @use-case:records.store.record-updates-exclude-other-processes#unit-tests.an-ended-record-refuses-a-pid-without-rewriting-it
   @Test func `an ended record refuses a pid without rewriting it`() async throws {
