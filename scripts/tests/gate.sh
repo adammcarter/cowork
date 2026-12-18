@@ -66,9 +66,13 @@ if command -v use-cases >/dev/null 2>&1; then
     check "$tests" swift test
     check "use-cases verify" sh -c 'printf "%s\n" "$1"; exit 1' _ "$started"
   fi
+  # The real-binary journeys record their own routes' verdicts, so they run
+  # before the gate reads them.
+  check "journeys" scripts/tests/journeys.sh
   check "use-cases gate" use-cases status --gate
 else
   check "$tests" swift test
+  check "journeys" scripts/tests/journeys.sh
   skip "use-cases" "use-cases is not installed"
 fi
 
