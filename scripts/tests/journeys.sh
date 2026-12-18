@@ -27,6 +27,9 @@ journeys=(
   "probe-diagnostics|stdio-probe-journey.py diagnostics|tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line real-process"
   "role-refusal|role-refusal-journey.py|tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line real-binary"
   "install-rename|install-rename-journey.py|binary.install.installs-separate-binary real-installer"
+  "drivers-journal|drivers-journey.py journal|conversations.drivers.journal-seals-the-turn real-binary"
+  "drivers-acp|drivers-journey.py acp|conversations.drivers.acp-exchanges-correlated-turns real-binary"
+  "drivers-resume|drivers-journey.py resume|conversations.drivers.process-per-turn-resumes-the-handle real-binary"
   "detached-crash|detached-journey.py crash|"
   "detached-stop|detached-journey.py stop|"
 )
