@@ -16,7 +16,7 @@ use_cases:
           - Hostile arguments, an environment, stdin and a directory.
         then:
           - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
-          - That a real child then receives exactly that, with no variable beyond the spec and sh's own, is the operating system's part and is not proven by swift test. python3 scripts/tests/e2e/run.py launch starts real workers from real specs, but nothing yet records a real child's arguments and environment item for item.
+          - "A real child receives exactly that: python3 scripts/tests/process-journey.py argv-env runs /usr/bin/printf and /usr/bin/env as workers, on the attached and the detached spawn paths, and compares what they print item for item. argv arrives exactly as configured, empty and newline items included; the environment is PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, and nothing from the daemon's environment."
       - id: edge
         given: [A spec with a program to run.]
         when:
@@ -24,11 +24,24 @@ use_cases:
           - An empty argument; a newline in an argument; an empty variable.
         then:
           - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
-          - That a real child then receives exactly that, with no variable beyond the spec and sh's own, is the operating system's part and is not proven by swift test. python3 scripts/tests/e2e/run.py launch starts real workers from real specs, but nothing yet records a real child's arguments and environment item for item.
+          - "A real child receives exactly that: python3 scripts/tests/process-journey.py argv-env runs /usr/bin/printf and /usr/bin/env as workers, on the attached and the detached spawn paths, and compares what they print item for item. argv arrives exactly as configured, empty and newline items included; the environment is PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, and nothing from the daemon's environment."
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py argv-env"
+            - "Check it exits 0 and prints 'process argv-env: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -69,11 +82,24 @@ use_cases:
         then:
           - A reader of stdin does not hang on none; the megabyte arrives entire.
           - The stdin writer is nonblocking and is closed before either natural or stopped settlement, even while a descendant holds stdin open.
-          - A real worker receiving its task is proven end to end by python3 scripts/tests/e2e/run.py launch.
+          - A real worker receiving its task is proven end to end by python3 scripts/tests/e2e/run.py launch; a real worker counting a 64 KiB task on stdin receives every byte, and one that never reads it does not hold the run, in python3 scripts/tests/process-journey.py stdin.
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py stdin"
+            - "Check it exits 0 and prints 'process stdin: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -157,16 +183,29 @@ use_cases:
         given: [A spec with a program to run.]
         when: ["Twenty workers are started for real at once, outside swift test."]
         then:
-          - Each of twenty gets its own stdout. No journey or end-to-end case starts twenty at once yet, so this is unproven until one does.
+          - "Each of twenty gets its own child: all twenty are alive at once, each record names the pid of the child that ran for it, the twenty pids are distinct and none is the daemon, and each settles succeeded holding only the pid its own child printed. Proven end to end by python3 scripts/tests/process-journey.py twenty."
     validation:
       - id: real-run
         type: { kind: e2e }
-        covers: [golden, stress]
+        covers: [golden]
         procedure:
           steps:
             - "Run: python3 scripts/tests/detached-journey.py"
             - Check the worker's pid leads its own session and is alive until the worker ends.
-            - "Twenty at once: no runner case yet; start twenty with the end-to-end runner and check each output is its own."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+      - id: real-process
+        type: { kind: e2e }
+        covers: [stress]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py twenty"
+            - "Check it exits 0 and prints 'process twenty: green'"
+            - It starts twenty dispatches with every request in flight before any answer is read, holds each child until all twenty are running, and compares each record pid with the pid its child printed.
         resources:
           - kind: glob
             pattern: Sources/**/*.swift
@@ -189,6 +228,7 @@ use_cases:
           - A run's leader exits 0 while a descendant still holds both output pipes, on in-process pipes and a clock the test turns; exited(0) is seen without waiting for the descendant.
         then:
           - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
+          - "On a real worker, python3 scripts/tests/process-journey.py group-exit: the leader exits while a grandchild sleeping thirty seconds still holds both pipes, and the dispatch settles with the leader's output well inside the journey's ten-second deadline (measured about half a second), so the ending did not wait for the descendant. The 250 ms figure itself is proven only by the unit tests."
       - id: edge
         given: ["The corresponding store, waiter or worker is configured."]
         when:
@@ -208,6 +248,19 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py group-exit"
+            - "Check it exits 0 and prints 'process group-exit: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -225,7 +278,7 @@ use_cases:
           - Stop a leader and its descendant on a made-up process table; TERM goes to the whole group.
         then:
           - Stop targets the entire group even when the leader has exited.
-          - That each real launch gets its own process group, and that a real group ends, is proven end to end by python3 scripts/tests/e2e/run.py cancel and python3 scripts/tests/detached-journey.py; swift test starts no real process.
+          - "That each real launch gets its own process group, and that a real group ends on a stop, is proven end to end by python3 scripts/tests/process-journey.py group-cancel: a cancelled worker's grandchild is checked to be in the leader's group, and both are gone once the dispatch settles cancelled. Like group-exit it proves the outcome: the containment survey after a stop also kills group members, so only removing both the group signal and the survey turns it red; swift test starts no real process."
       - id: edge
         given: ["The corresponding store, waiter or worker is configured."]
         when:
@@ -238,6 +291,19 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py group-cancel"
+            - "Check it exits 0 and prints 'process group-cancel: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -255,6 +321,7 @@ use_cases:
           - Let a leader exit 0 or 3 with a TERM-ignoring descendant in its group, on a made-up process table and in-process pipes.
         then:
           - Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved.
+          - "On a real worker, python3 scripts/tests/process-journey.py group-exit: a leader that exits 0 leaving a TERM-ignoring grandchild in its group, holding both output pipes, settles succeeded with its output, and the grandchild does not outlive the settlement. The journey proves the outcome, not which mechanism gave it: the containment survey also kills members of the trusted group, and removing either the exit kill or the survey alone leaves it green; removing both turns it red."
       - id: edge
         given: ["The corresponding store, waiter or worker is configured."]
         when:
@@ -266,6 +333,19 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py group-exit"
+            - "Check it exits 0 and prints 'process group-exit: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"

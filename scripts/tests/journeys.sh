@@ -29,6 +29,14 @@ journeys=(
   "install-rename|install-rename-journey.py|binary.install.installs-separate-binary real-installer"
   "detached-crash|detached-journey.py crash|"
   "detached-stop|detached-journey.py stop|"
+  "process-twenty|process-journey.py twenty|workers.process.the-pid-is-the-childs-and-many-run-at-once real-process,workers.launch.many-launches-at-once-keep-their-records-apart real-process"
+  "process-argv-env|process-journey.py argv-env|workers.process.the-program-gets-exactly-what-was-specified real-process"
+  "process-group-exit|process-journey.py group-exit|workers.process.an-exit-ends-the-process-group real-process,workers.process.descendant-pipes-have-a-drain-bound real-process"
+  "process-group-cancel|process-journey.py group-cancel|workers.process.stopping-ends-the-process-group real-process"
+  "process-waiters|process-journey.py waiters|wire.readiness.one-loop-serves-every-descriptor real-process"
+  "process-stdin|process-journey.py stdin|workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly real-process,workers.process.stdin-is-fed-whole-and-closed real-process"
+  "process-replaced|process-journey.py replaced|workers.launch.a-replaced-executable-is-refused-before-the-spawn real-process"
+  "process-planted|process-journey.py planted|workers.launch.a-workspace-cannot-choose-which-program-runs real-process"
 )
 
 # Every *-journey.py must be in the table: a new one cannot be left out.
