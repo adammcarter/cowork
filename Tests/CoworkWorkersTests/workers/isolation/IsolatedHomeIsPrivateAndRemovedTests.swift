@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("workers.isolation.isolated-home-is-private-and-removed")
+@Suite("workers.isolation.isolated-home-is-private-and-removed", .timeLimit(.minutes(1)))
 struct IsolatedHomeIsPrivateAndRemovedTests {
   // @use-case:workers.isolation.isolated-home-is-private-and-removed#unit-tests.cleanup-waits-for-another-live-home-claimant
   @Test func `cleanup waits for another live home claimant`() async throws {
@@ -93,6 +93,7 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
       spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
+      clock: ManualClock(),
     )
     let stage = LaunchStage()
     let handle = try await launcher.launch(stage.request(), as: "c")
@@ -161,6 +162,7 @@ struct IsolatedHomeIsPrivateAndRemovedTests {
       spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
+      clock: ManualClock(),
     )
     let stage = LaunchStage()
     let handle = try await launcher.launch(stage.request(), as: "c")

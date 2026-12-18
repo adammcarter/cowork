@@ -20,6 +20,7 @@ public struct LaunchChoicesStage: Sendable {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
       workspaces: workspaces,
     )
   }

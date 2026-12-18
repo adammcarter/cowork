@@ -12,7 +12,7 @@ import TestSupport
 /// `--- stdout ---` produced a reply with two of them, and what a reader took
 /// for the worker's answer was the caller's own prose. Cowork carries the
 /// prose to a file and never speaks it, so a forged banner has nowhere to land.
-@Suite("tools.standing.standing-prose-cannot-forge-the-transcript-banner")
+@Suite("tools.standing.standing-prose-cannot-forge-the-transcript-banner", .timeLimit(.minutes(1)))
 struct StandingProseCannotForgeTheTranscriptBannerTests {
   // @use-case:tools.standing.standing-prose-cannot-forge-the-transcript-banner#unit-tests.each-stream-returns-the-worker-s-own-bytes-and-none-of-the-prose
   @Test func `each stream returns the worker's own bytes and none of the prose`() async throws {
@@ -104,6 +104,7 @@ private extension StandingProseCannotForgeTheTranscriptBannerTests {
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: LaunchFileWriter(records: records),
+        clock: ManualClock(),
       )
     }
 

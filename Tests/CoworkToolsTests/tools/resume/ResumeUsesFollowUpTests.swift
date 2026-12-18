@@ -152,6 +152,7 @@ private extension ResumeUsesFollowUpTests {
         output: output,
         spawner: spawner,
         coworkExecutable: "/unused",
+        clock: ManualClock(),
       ),
     )
   }

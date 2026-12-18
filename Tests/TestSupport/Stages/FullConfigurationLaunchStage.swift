@@ -52,6 +52,7 @@ public struct FullConfigurationLaunchStage: Sendable {
       credentials: EnvironmentCredentials(["NVIDIA_API_KEY": "fake-proof-credential"]),
       coworkExecutable: "/unused",
       files: files,
+      clock: ManualClock(),
     )
   }
 

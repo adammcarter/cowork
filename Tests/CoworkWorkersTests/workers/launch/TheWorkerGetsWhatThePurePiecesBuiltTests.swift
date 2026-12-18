@@ -67,6 +67,7 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
     )
     var random = SeededGenerator(seed: 2)
     let id = DispatchID(minting: &random, at: 2)

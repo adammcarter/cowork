@@ -9,7 +9,10 @@ import TestSupport
 /// `git add -A && git commit` as ordinary behaviour, and 0600 does not stop
 /// the same user's git. So the carrier is cowork's own file, in cowork's own
 /// records, and the worker is handed the path to it.
-@Suite("workers.standing.the-carrier-lives-in-coworks-own-records-and-never-in-the-users-tree")
+@Suite(
+  "workers.standing.the-carrier-lives-in-coworks-own-records-and-never-in-the-users-tree",
+  .timeLimit(.minutes(1)),
+)
 struct TheCarrierLivesInCoworksOwnRecordsAndNeverInTheUsersTreeTests {
   // @use-case:workers.standing.the-carrier-lives-in-coworks-own-records-and-never-in-the-users-tree#unit-tests.the-carrier-is-under-the-records-root-and-the-workspace-is-untouched
   @Test(arguments: [".cowork-standing.md", "nested/指示.md"])
@@ -96,6 +99,7 @@ private extension TheCarrierLivesInCoworksOwnRecordsAndNeverInTheUsersTreeTests 
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: LaunchFileWriter(records: records),
+        clock: ManualClock(),
       )
     }
 

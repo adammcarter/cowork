@@ -133,6 +133,7 @@ private extension StorageFaultsRefuseCleanDepartureTests {
         output: store,
         spawner: spawner ?? stage.spawner,
         coworkExecutable: DaemonStage.ownPath,
+        clock: ManualClock(),
       ),
       credentialFile: CredentialFile(besides: stage.configurationPath),
       clock: stage.clock,

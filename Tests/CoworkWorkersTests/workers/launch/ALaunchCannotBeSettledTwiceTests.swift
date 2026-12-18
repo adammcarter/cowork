@@ -5,7 +5,7 @@ import TestSupport
 
 /// A second exit, cancel or timeout after an ending is ignored and the first
 /// ending stands.
-@Suite("workers.launch.a-launch-cannot-be-settled-twice")
+@Suite("workers.launch.a-launch-cannot-be-settled-twice", .timeLimit(.minutes(1)))
 struct ALaunchCannotBeSettledTwiceTests {
   // @use-case:workers.launch.a-launch-cannot-be-settled-twice#unit-tests.a-timeout-firing-after-a-cancel-is-ignored
   @Test func `a timeout firing after a cancel is ignored`() async throws {
@@ -44,6 +44,7 @@ struct ALaunchCannotBeSettledTwiceTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/opt/cowork",
       files: stage.files,
+      clock: ManualClock(),
     )
     let handle = try await launcher.launch(stage.request(), as: "c")
     async let first: Void = handle.cancel()
@@ -72,6 +73,7 @@ struct ALaunchCannotBeSettledTwiceTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/opt/cowork",
       files: stage.files,
+      clock: ManualClock(),
     )
     let handle = try await launcher.launch(stage.request(), as: "c")
     await handle.cancel()
