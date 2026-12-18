@@ -5,9 +5,11 @@ import CoworkTransport
 import Foundation
 
 // @use-case:tools.sdk-session.a-launch-runs-as-a-task#watch
-/// The watch a launched dispatch's task runs: it notes the task, then reads
-/// the note until the daemon says the dispatch came to something the caller
-/// must see — it ended, its worker asked a question, or a turn finished.
+/// The watch a dispatch's task runs: it notes the task as the watch `kind` it
+/// is (a launch, a reply, a resume), then reads the note until the daemon says
+/// the dispatch came to something the caller must see — it ended, its worker
+/// asked a question, or a turn finished. Where a reply's or a resume's watch
+/// starts is the daemon's to reckon from the note's kind.
 ///
 /// It never throws and never stops anything. A daemon it cannot reach ends
 /// the watch with an answer that says so; the dispatch runs on.
@@ -17,6 +19,7 @@ struct LaunchWatch {
 
   let daemon: any DaemonCalling
   let clock: any Clock<Duration>
+  var kind: TaskWatch = .launch
 
   func watch(task: String, dispatch: DispatchID) async -> ToolResult {
     do {
@@ -24,7 +27,7 @@ struct LaunchWatch {
         request: $0,
         task: task,
         dispatch: dispatch,
-        watch: .launch,
+        watch: kind,
       ) }
       guard case .taskNote = noted else { return WriteResult.refusal(noted) }
       while true {

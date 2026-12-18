@@ -3,6 +3,7 @@ import CoworkRecords
 import CoworkRegistry
 import CoworkTools
 import CoworkTransport
+import CoworkWorkers
 import Foundation
 
 /// A daemon that launches one dispatch and keeps task notes the way the real
@@ -14,7 +15,15 @@ public actor MockTaskDaemon: DaemonCalling {
     return DispatchID(minting: &generator, at: 7)
   }
 
+  /// The dispatch a resume of `dispatch` launches.
+  public static var followUp: DispatchID {
+    var generator = SeededGenerator(seed: 8)
+    return DispatchID(minting: &generator, at: 8)
+  }
+
   public private(set) var record: Record
+  /// Every launch asked for, a start's or a resume's, in the order it came.
+  public private(set) var launched: [LaunchRequest] = []
   public private(set) var notes: [String: TaskNote] = [:]
   /// Every ask's name, in the order it came.
   public private(set) var asks: [String] = []
@@ -28,6 +37,7 @@ public actor MockTaskDaemon: DaemonCalling {
   /// Each acknowledgement as `<dispatch id>#<count>`, in the order it came.
   public private(set) var shown: [String] = []
   private var refusingLaunch = false
+  private var refusingConversation = false
   private var refusingCancel = false
   private var disowned = false
   private var settlingOnCancel = false
@@ -44,8 +54,15 @@ public actor MockTaskDaemon: DaemonCalling {
     )
   }
 
+  /// The daemon refuses every launch: a start's and a resume's.
   public func refuseLaunch() {
     refusingLaunch = true
+  }
+
+  /// The daemon refuses every reply and answer, as it does one to a question
+  /// no longer asked.
+  public func refuseConversation() {
+    refusingConversation = true
   }
 
   /// The daemon refuses to stop the dispatch at all, as it does a worker no
@@ -116,8 +133,10 @@ public actor MockTaskDaemon: DaemonCalling {
 
   private func dispatch(_ ask: SessionAsk) -> RegistryResult {
     switch ask {
-    case .startCorrelated:
-      return refusingLaunch ? .unavailable("launchRefused") : .started(record.id)
+    case .startCorrelated, .followUp:
+      return launch(ask)
+    case let .conversation(_, _, command):
+      return conversed(command)
     case .status:
       return .status(record)
     case .conversationStatus:
@@ -184,6 +203,34 @@ public actor MockTaskDaemon: DaemonCalling {
       }
     }
     return .status(record)
+  }
+
+  /// A start or a resume, launched: a start is the one dispatch, a resume
+  /// its follow-up.
+  private func launch(_ ask: SessionAsk) -> RegistryResult {
+    guard !refusingLaunch else { return .unavailable("launchRefused") }
+    switch ask {
+    case let .startCorrelated(_, launch, _):
+      launched.append(launch)
+      return .started(record.id)
+    case let .followUp(_, _, launch):
+      launched.append(launch)
+      return .followedUp(Self.followUp)
+    default:
+      return .malformed("not a launch")
+    }
+  }
+
+  /// A reply or an answer, delivered: the turn moves on after a reply.
+  private func conversed(_ command: ConversationCommand) -> RegistryResult {
+    guard !refusingConversation else { return .conversationRefused(.notAsking) }
+    var journal = ConversationJournal()
+    journal.turn = 1
+    journal.phase = .running
+    if case let .reply(expected, _) = command {
+      journal.turn = expected + 1
+    }
+    return .conversation(journal)
   }
 
   private func conversation() -> RegistryResult {

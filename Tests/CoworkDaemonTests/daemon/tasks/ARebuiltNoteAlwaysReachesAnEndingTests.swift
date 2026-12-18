@@ -166,6 +166,37 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
 
   // @use-case:end daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-watch-ends-on-a-question-asked-after-it-began
 
+  // @use-case:daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-reply-noted-after-delivery-waits-for-what-comes-next
+  @Test func `a reply noted after it was delivered waits for what comes next`() async throws {
+    let memory = MemoryRecordStore()
+    let questions = MockStatedQuestions()
+    let keeper = Self.keeper(memory, questions: questions)
+    let turned = DaemonStage.id(5)
+    let asked = DaemonStage.id(6)
+    for id in [turned, asked] {
+      try await memory.create(Self.record(id))
+    }
+    _ = try await memory.converse(turned, .begin)
+    _ = try await memory.converse(turned, .awaitTurn(1))
+    await questions.ask(Question(number: 1, text: "which one?"), of: asked)
+
+    _ = try await memory.converse(turned, .reply(expected: 1, text: "go on"))
+    await questions.answered(asked)
+    let replied = await Self.noted(Self.task, on: turned, as: .reply, through: keeper)
+    let answered = await Self.noted(Self.other, on: asked, as: .reply, through: keeper)
+    _ = try await memory.converse(turned, .awaitTurn(2))
+    await questions.ask(Question(number: 2, text: "and then?"), of: asked)
+    let nextTurn = await Self.progress(Self.task, through: keeper)
+    let nextQuestion = await Self.progress(Self.other, through: keeper)
+
+    #expect(replied == .working, "the turn replied to is not the one it waits for")
+    #expect(answered == .working, "the question answered is not the one it waits for")
+    #expect(nextTurn == .completed(.awaitingInput(turn: 2)))
+    #expect(nextQuestion == .completed(.askedItsCaller(number: 2, text: "and then?")))
+  }
+
+  // @use-case:end daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-reply-noted-after-delivery-waits-for-what-comes-next
+
   // @use-case:daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-settlement-fault-ends-the-watch
   @Test func `a settlement fault ends the watch, and an ending still settling does not`(
   ) async throws {

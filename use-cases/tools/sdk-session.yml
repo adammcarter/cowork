@@ -199,26 +199,27 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge, task-answer]
   - id: a-launch-runs-as-a-task
-    title: A launch through the official SDK runs as a task that watches the dispatch
+    title: A launch through the official SDK, by dispatch_start or a role tool, runs as a task that watches the dispatch
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
     value_tier: core
     intent: Let a caller start a worker and get on with other things, and be told when the worker asks something, wants a reply or ends, without holding a call open.
     scenarios:
       - id: golden
         given: ["A session served through the SDK, with a client that declared it runs tasks."]
-        when: [The client starts a dispatch.]
+        when: [The client starts a dispatch with dispatch_start or with a role tool.]
         then:
           - The answer is a task, working, polled every ten seconds, that never expires.
           - The daemon keeps a note of the task.
           - The task stays working until the worker asks its caller something, waits for a reply, or ends.
           - The task then completes with what dispatch_wait would answer, without the next, monitor, monitor-bound and monitor-session hints.
+          - A role tool's launch carries its role's task, standing and provenance exactly as its plain call does.
       - id: bad
         given: [A session served through the SDK.]
         when:
-          - A client that does not run tasks, such as claude -p, starts a dispatch; or the daemon refuses the launch.
+          - A client that does not run tasks, such as claude -p, starts a dispatch or calls a role tool; or the daemon refuses the launch; or a role's slots cannot be rendered.
         then:
           - A client that does not run tasks is refused with -32021 and nothing is launched.
-          - A refused launch is answered at once as an error and makes no task.
+          - A refused launch, or a role call refused before launching, is answered at once as an error and makes no task.
       - id: edge
         given: [A session served through the SDK for a worker.]
         when: [The worker calls its own tools.]
@@ -284,6 +285,43 @@ use_cases:
           - "dispatch_cancel from that same session is still refused as not owned: only the task path is opened by holding the task id."
           - A note already settled is left as the daemon settled it; the cancel is still answered without an error.
           - Another session reading that task then sees it completed, with the dispatch's cancelled ending as its result.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-reply-or-resume-runs-as-a-task
+    title: A reply or a resume through the official SDK runs as a task that watches what comes next
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    value_tier: core
+    intent: Let a caller answer a worker or resume a finished one and get on with other things, and be told when that worker next asks something, wants a reply or ends, without calling dispatch_wait.
+    scenarios:
+      - id: golden
+        given:
+          - A session served through the SDK, with a client that declared it runs tasks, a worker stopped on a question or waiting for a reply, and a finished dispatch that can be resumed.
+        when:
+          - The client answers the question or replies to the turn with dispatch_reply; or resumes the finished dispatch with dispatch_resume.
+        then:
+          - The reply is delivered, or the follow-up launched, before the answer comes back.
+          - The answer is a task, working, polled every ten seconds, that never expires.
+          - "The daemon keeps a note of the task: a reply watch on the dispatch replied to, or a resume watch on the new follow-up dispatch, never its predecessor."
+          - A reply's task passes over the question answered and the turn replied to, and stays working until the worker asks again, waits for another reply, or ends.
+          - A resume's task stays working until the new turn waits for a reply or the follow-up ends.
+          - The task then completes with what dispatch_wait would answer for that dispatch, without the next, monitor, monitor-bound and monitor-session hints.
+      - id: bad
+        given: [A session served through the SDK.]
+        when:
+          - A client that does not run tasks, such as claude -p, calls dispatch_reply or dispatch_resume; or the daemon refuses the reply or the resume.
+        then:
+          - A client that does not run tasks is refused with -32021; nothing is delivered and nothing is launched.
+          - A refused reply or resume is answered at once as an error and makes no task.
+      - id: edge
+        given: [A reply's or a resume's task watching a dispatch.]
+        when:
+          - The client cancels the task; or the daemon refuses to stop it; or a client that does not run tasks calls dispatch_wait.
+        then:
+          - Cancelling stops the worker the task watches, the follow-up for a resume, through the task's note, and the task and its note read cancelled.
+          - A refused stop is answered with an error naming the refusal, and the task stays working.
+          - dispatch_wait stays a plain call answered without a task.
     validation:
       - id: unit-tests
         type: { kind: unit }

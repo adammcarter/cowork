@@ -2,7 +2,7 @@ import CoworkConfig
 import CoworkRecords
 import CoworkToolKit
 
-struct RoleHandler: ToolHandling {
+struct RoleHandler: TaskAdmitting {
   let role: RoleTemplate
   let context: WriteContext
   var name: String {
@@ -15,26 +15,52 @@ struct RoleHandler: ToolHandling {
 
   func call(arguments: JSON) async -> ToolResult {
     await context.perform(arguments, schema: schema) { arguments in
-      var values = arguments.values
-      var slots: [String: String] = [:]
-      for slot in role.slots {
-        if let value = try arguments.string(slot.name) {
-          slots[slot.name] = value
-        }
-        values.removeValue(forKey: slot.name)
-      }
-      values["task"] = try .string(role.render(role.template, values: slots))
-      if let standing = role.standing {
-        let own = try role.render(standing, values: slots)
-        let caller = try arguments.string("standing")
-        values["standing"] = .string(own + (caller.map { "\n\n" + $0 } ?? ""))
-      }
-      return try await StartAnswer.call(
-        ReadArguments(.object(values), schema: StartSchema.value),
+      try await StartAnswer.call(
+        start(arguments),
         context: context,
-        role: RoleProvenance(name: role.toolName, origin: role.origin, digest: role.digest),
+        role: provenance,
       )
     }
+  }
+
+  // @use-case:tools.sdk-session.a-launch-runs-as-a-task#role
+  /// A role's launch runs as a task exactly as `dispatch_start`'s does, with
+  /// the same task, standing and provenance its plain call sends.
+  func admit(arguments: JSON) async -> TaskAdmission {
+    await context.admit(arguments, schema: schema, watching: .launch) { arguments in
+      let launched = try await StartAnswer.launch(
+        start(arguments),
+        context: context,
+        role: provenance,
+      )
+      return (launched.answer, launched.started)
+    }
+  }
+
+  // @use-case:end tools.sdk-session.a-launch-runs-as-a-task#role
+
+  private var provenance: RoleProvenance {
+    RoleProvenance(name: role.toolName, origin: role.origin, digest: role.digest)
+  }
+
+  /// The role's arguments as `dispatch_start` reads them: its slots rendered
+  /// into the task, and its own standing ahead of the caller's.
+  private func start(_ arguments: ReadArguments) throws -> ReadArguments {
+    var values = arguments.values
+    var slots: [String: String] = [:]
+    for slot in role.slots {
+      if let value = try arguments.string(slot.name) {
+        slots[slot.name] = value
+      }
+      values.removeValue(forKey: slot.name)
+    }
+    values["task"] = try .string(role.render(role.template, values: slots))
+    if let standing = role.standing {
+      let own = try role.render(standing, values: slots)
+      let caller = try arguments.string("standing")
+      values["standing"] = .string(own + (caller.map { "\n\n" + $0 } ?? ""))
+    }
+    return try ReadArguments(.object(values), schema: StartSchema.value)
   }
 }
 

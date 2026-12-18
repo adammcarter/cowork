@@ -3,7 +3,7 @@ import CoworkRecords
 import CoworkToolKit
 import CoworkTransport
 
-struct ResumeHandler: ToolHandling {
+struct ResumeHandler: TaskAdmitting {
   let context: WriteContext
   let name = "dispatch_resume"
   var schema: JSON {
@@ -15,4 +15,15 @@ struct ResumeHandler: ToolHandling {
       try await ResumeAnswer.call(arguments, context: context)
     }
   }
+
+  // @use-case:tools.sdk-session.a-reply-or-resume-runs-as-a-task#resume
+  /// The follow-up is launched first; then it, never its predecessor, is
+  /// watched as a resume. A refused resume makes no task.
+  func admit(arguments: JSON) async -> TaskAdmission {
+    await context.admit(arguments, schema: schema, watching: .resume) { arguments in
+      let launched = try await ResumeAnswer.launch(arguments, context: context)
+      return (launched.answer, launched.followUp)
+    }
+  }
+  // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#resume
 }

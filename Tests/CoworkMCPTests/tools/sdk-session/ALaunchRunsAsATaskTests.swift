@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkRecords
 import CoworkToolKit
 import CoworkTools
@@ -131,11 +132,66 @@ struct ALaunchRunsAsATaskTests {
   }
 
   // @use-case:end tools.sdk-session.a-launch-runs-as-a-task#unit-tests.worker-tools-stay-plain
+
+  // @use-case:tools.sdk-session.a-launch-runs-as-a-task#unit-tests.role-launch-is-a-task
+  @Test
+  func `a role tool's launch runs as a task carrying its role`() async throws {
+    let daemon = MockTaskDaemon()
+    let (rig, role) = try Self.roleSession(daemon)
+
+    let reply = await rig.call(role, arguments: Self.review)
+    let id = try #require(Self.task(reply)["taskId"].string)
+
+    #expect(Self.task(reply)["status"] == "working")
+    #expect(await eventually { await daemon.notes[id] != nil })
+    #expect(await daemon.notes[id]?.watch == .launch)
+    let launch = try #require(await daemon.launched.first)
+    #expect(launch.role?.name == role)
+    #expect(launch.invocation.task == "Review the parser")
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.a-launch-runs-as-a-task#unit-tests.role-launch-is-a-task
+
+  // @use-case:tools.sdk-session.a-launch-runs-as-a-task#unit-tests.role-no-tasks-refused
+  @Test
+  func `a client that runs no tasks is refused before a role launches anything`() async throws {
+    let daemon = MockTaskDaemon()
+    let (rig, role) = try Self.roleSession(daemon, declaringTasks: false)
+
+    let reply = await rig.call(role, arguments: Self.review)
+
+    #expect(reply["error"]["code"] == -32021)
+    #expect(await daemon.asks.isEmpty)
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.a-launch-runs-as-a-task#unit-tests.role-no-tasks-refused
+
+  // @use-case:tools.sdk-session.a-launch-runs-as-a-task#unit-tests.role-refusal-makes-no-task
+  @Test
+  func `a refused role launch is answered at once and makes no task`() async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.refuseLaunch()
+    let (rig, role) = try Self.roleSession(daemon)
+
+    let reply = await rig.call(role, arguments: Self.review)
+
+    #expect(reply["result"]["isError"] == true)
+    #expect(Self.task(reply) == .null)
+    #expect(await daemon.count("noteTask") == 0)
+    await rig.close()
+  }
+  // @use-case:end tools.sdk-session.a-launch-runs-as-a-task#unit-tests.role-refusal-makes-no-task
 }
 
 private extension ALaunchRunsAsATaskTests {
   static let launch: JSON = [
     "backend": "backend", "task": "Watch me", "intent": "Watch me", "workspace": .null,
+  ]
+
+  static let review: JSON = [
+    "backend": "backend", "brief": "the parser", "intent": "Review", "workspace": .null,
   ]
 
   static let outcomes: [TaskResult] = [
@@ -153,6 +209,33 @@ private extension ALaunchRunsAsATaskTests {
         + writeTools(daemon: daemon, session: session),
       declaringTasks: declaringTasks,
     )
+  }
+
+  /// A session serving one role tool beside the read and write tools, and
+  /// that role tool's name.
+  static func roleSession(
+    _ daemon: MockTaskDaemon,
+    declaringTasks: Bool = true,
+  ) throws -> (ServedSessionRig, String) {
+    let role = try RoleTemplate.parse("""
+    name = "review"
+    description = "Review code"
+    [[slot]]
+    name = "brief"
+    description = "What to review"
+    ---
+    Review {brief}
+    """, project: false)
+    let session = ToolsRig.hello.origin.session
+    let rig = ServedSessionRig(
+      throughSDK: true,
+      daemon: daemon,
+      handlers: readTools(daemon: daemon, session: session)
+        + writeTools(daemon: daemon, session: session)
+        + roleTools([role], daemon: daemon, session: session),
+      declaringTasks: declaringTasks,
+    )
+    return (rig, role.toolName)
   }
 
   /// The task a reply made, wherever the revision puts it; null when none.
