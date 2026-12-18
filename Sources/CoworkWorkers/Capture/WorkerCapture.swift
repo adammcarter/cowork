@@ -95,13 +95,6 @@ struct WorkerCapture: Sendable {
     // @use-case:end workers.capture.the-transcript-is-written-as-the-worker-writes-it#code
   }
 
-  /// Bytes that reached the transcript without passing through here, read back
-  /// for the answer only. The transcript already holds them, so nothing is
-  /// returned to publish and the redactors never see them.
-  mutating func replay(_ kept: Data) {
-    parser?.consume(kept)
-  }
-
   /// A relaunched process starts from fresh parsers and redactors.
   ///
   /// There used to be a boundary to preserve across this: the answer published

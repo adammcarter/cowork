@@ -140,6 +140,7 @@ actor Settler: Settling {
   private func judgedFromKeptStream(_ ending: Ending) async throws(SettlementFault) -> Ending {
     guard let keptStream else { return ending }
     let judged = await keptStream.judge(ending, of: id, keptIn: output)
+    await records.publish(judged.denials, for: id)
     if let continuation = judged.continuation {
       do { try await records.continueWith(continuation, for: id) } catch {
         throw .completion(error)
