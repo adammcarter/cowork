@@ -40,6 +40,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py retention"
+            - "Check it exits 0 and prints 'retention: green'. With a one-second age configured, a real worker's seal takes an older real transcript and keeps its own and every record. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

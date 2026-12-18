@@ -1,0 +1,504 @@
+"""Real daemon journeys: the real cowork binary, its real daemon and real workers.
+
+One mode per behaviour no swift test proves any more, because each needs the
+operating system: a signal a worker really ignores, a real records root a real
+sweep trims, a configuration file really rewritten between sessions, a daemon
+really killed, and a working directory the kernel really reports. Everything
+lives under one temporary folder in /tmp; COWORK_CONFIG and COWORK_RECORDS
+point there, so nothing reaches ~/.cowork or a daemon somebody else is running.
+
+  python3 -I scripts/tests/daemon-journey.py <mode>
+
+modes: escalation, escalation-adopted, retention, config, crash, chdir
+"""
+import base64
+import json
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+root = Path(__file__).resolve().parents[2]
+candidates = [root / '.build/debug/cowork', root / '.build/out/Products/Debug/cowork']
+binary = next((p.resolve() for p in candidates if p.exists()), None)
+assert binary, 'build the cowork product first'
+
+# The worker stop's grace, hard-coded in Run.stop and AdoptedLaunch.stop. The
+# journey checks the worker outlives TERM for most of it, then is gone soon after.
+GRACE = 2.0
+
+meta = {'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientInfo': dict(name='daemon-journey', version='1'),
+        'io.modelcontextprotocol/clientCapabilities': {'extensions': {'io.modelcontextprotocol/tasks': {}}}}
+
+
+def until(condition, seconds, what):
+    deadline = time.monotonic() + seconds
+    while True:
+        value = condition()
+        if value:
+            return value
+        if time.monotonic() > deadline:
+            raise AssertionError('timed out waiting for ' + what)
+        time.sleep(.02)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def group_alive(leader):
+    try:
+        os.killpg(leader, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def real(path):
+    return os.path.realpath(str(path))
+
+
+def cwd_of(pid):
+    listed = subprocess.run(['lsof', '-a', '-p', str(pid), '-d', 'cwd', '-Fn'],
+                            capture_output=True, text=True, timeout=10)
+    names = [line[1:] for line in listed.stdout.splitlines() if line.startswith('n')]
+    assert len(names) == 1, listed
+    return names[0]
+
+
+class World:
+    """One temporary root: configuration, records, the daemons and clients started in it."""
+
+    def __init__(self, temp):
+        self.temp = temp
+        self.config = temp / 'config.toml'
+        self.records = temp / 'records'
+        self.pid_file = temp / 'run/config.toml.pid'
+        self.env = dict(os.environ, COWORK_CONFIG=str(self.config), COWORK_RECORDS=str(self.records),
+                        COWORK_SESSION='daemon-journey')
+        self.processes = []
+        self.daemons = set()
+        self.workers = set()
+        self.index = 0
+
+    def write_config(self, text):
+        # Rewritten in place and kept owner-only: an untrusted file would be
+        # refused and the last good one served, which would look like no re-read.
+        self.config.write_text(text)
+        self.config.chmod(0o600)
+
+    def launch(self, extra, **options):
+        stderr = (self.temp / ('stderr-' + str(len(self.processes)))).open('w+')
+        process = subprocess.Popen([str(binary)] + list(extra), stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=stderr, env=self.env, bufsize=0,
+                                   **options)
+        self.processes.append((process, stderr))
+        return process
+
+    def serve(self):
+        old = self.pid_file.read_text() if self.pid_file.exists() else None
+        daemon = self.launch(['serve'])
+        until(lambda: self.pid_file.exists() and self.pid_file.read_text() != old
+              or daemon.poll() is not None, 10, 'daemon readiness')
+        assert daemon.poll() is None, 'daemon exited before readiness'
+        self.daemons.add(daemon.pid)
+        return daemon
+
+    def hang_up(self, *clients):
+        """Ends sessions first, so none reconnects and starts a daemon of its own."""
+        for client in clients:
+            client.stdin.close()
+            client.wait(timeout=10)
+
+    def crash(self, daemon, *clients):
+        """SIGKILLs a daemon. Its clients are frozen first and killed after, so none
+        hangs up (which would end its attached workers) or starts a daemon of its own."""
+        for client in clients:
+            client.send_signal(signal.SIGSTOP)
+        daemon.kill()
+        daemon.wait(timeout=10)
+        for client in clients:
+            client.kill()
+            client.wait(timeout=10)
+
+    def serving(self):
+        return int(self.pid_file.read_text())
+
+    def stop(self):
+        stopped = subprocess.run([str(binary), 'stop'], env=self.env, capture_output=True, timeout=15)
+        assert stopped.returncode == 0, stopped
+        return stopped
+
+    def request(self, process, method, params, refusal=False):
+        self.index += 1
+        index = self.index
+        process.stdin.write((json.dumps(dict(jsonrpc='2.0', id=index, method=method,
+                                             params=dict(params, _meta=meta))) + '\n').encode())
+        pending = b''
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if not select.select([process.stdout], [], [], .1)[0]:
+                continue
+            chunk = os.read(process.stdout.fileno(), 65536)
+            if not chunk:
+                raise AssertionError('server exited: ' + str(process.poll()))
+            pending += chunk
+            while b'\n' in pending:
+                line, pending = pending.split(b'\n', 1)
+                answer = json.loads(line)
+                if answer.get('id') == index:
+                    assert 'error' not in answer, answer
+                    # A dispatch that ended cancelled is told as an error result, and that is the answer.
+                    assert refusal or not answer.get('result', {}).get('isError'), answer
+                    print(method, json.dumps(answer)[:600], flush=True)
+                    return answer['result']
+        raise AssertionError('response timeout: ' + method)
+
+    def call(self, process, name, arguments, refusal=False):
+        return self.request(process, 'tools/call', dict(name=name, arguments=arguments),
+                            refusal)['structuredContent']
+
+    def meanwhile(self, process, name, arguments):
+        """Calls a tool on a thread, for an answer that only comes once the stop is over."""
+        answer = {}
+        thread = threading.Thread(target=lambda: answer.update(self.call(process, name, arguments, True)))
+        thread.start()
+        return lambda: (thread.join(timeout=15), answer)[1]
+
+    def client(self, **options):
+        client = self.launch(['stdio'], **options)
+        self.request(client, 'tools/list', {})
+        return client
+
+    def start(self, client, backend, workers='attached', task='brief'):
+        answer = self.request(client, 'tools/call', dict(name='dispatch_start', arguments=dict(
+            task=task, backend=backend, workspace=None, workers=workers, intent='daemon journey')))
+        assert answer.get('resultType') == 'task', answer
+        return self.call(client, 'dispatch_status', dict(id=answer['taskId']))['id']
+
+    def record(self, identifier):
+        return json.loads((self.records / 'dispatches' / identifier / 'record.json').read_text())
+
+    def worker(self, identifier):
+        pid = until(lambda: self.record(identifier).get('pid'), 10, 'a worker pid in the record')
+        self.workers.add(pid)
+        return pid
+
+    def finished(self, client, identifier, seconds=10):
+        return until(lambda: (lambda s: s if s['completed'] else None)(
+            self.call(client, 'dispatch_status', dict(id=identifier), True)), seconds, identifier + ' to complete')
+
+    def output(self, client, identifier, source='stdout'):
+        return self.call(client, 'dispatch_output', dict(id=identifier, source=source))
+
+    def text(self, client, identifier):
+        return base64.b64decode(self.output(client, identifier)['content'] or '').decode()
+
+    def close(self):
+        for worker in self.workers:
+            for kill in (os.killpg, os.kill):
+                try:
+                    kill(worker, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+        # Clients first, so none can start a daemon after its own is gone.
+        for process, _ in reversed(self.processes):
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+        # A daemon a client started for itself is no child of ours; this
+        # folder's configuration in its arguments says it is ours to end.
+        listed = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True)
+        for line in listed.stdout.splitlines():
+            pid, _, command = line.strip().partition(' ')
+            if str(self.config) in command and int(pid) != os.getpid():
+                try:
+                    os.kill(int(pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        for _, log in self.processes:
+            log.seek(0)
+            print(log.read())
+            log.close()
+
+
+def stubborn(world):
+    """A worker that ignores TERM, and says so by touching a file once it does."""
+    return '''schema = 1
+[cli.stubborn]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "trap '' TERM; touch %s/ignoring-$$; exec /bin/sleep 30"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+''' % world.temp
+
+
+def ignoring(world, pid):
+    until(lambda: (world.temp / ('ignoring-%d' % pid)).exists(), 10, 'the worker to ignore TERM')
+
+
+def killed_after_grace(world, leader, began):
+    """The group outlives TERM for most of the grace, then is gone soon after it."""
+    while time.monotonic() < began + GRACE * .75 and group_alive(leader):
+        time.sleep(.02)
+    assert group_alive(leader), 'the worker went %.2fs into the grace: TERM was not ignored' % (
+        time.monotonic() - began)
+    until(lambda: not group_alive(leader), GRACE + 3, 'KILL after the grace')
+    elapsed = time.monotonic() - began
+    assert GRACE * .75 <= elapsed <= GRACE + 3, elapsed
+    return elapsed
+
+
+def escalation(world):
+    """A worker ignoring TERM is KILLed after the grace, on cancel and on a daemon stop."""
+    world.write_config(stubborn(world))
+    daemon = world.serve()
+    client = world.client()
+    cancelled = world.start(client, 'stubborn')
+    pid = world.worker(cancelled)
+    ignoring(world, pid)
+    began = time.monotonic()
+    answer = world.meanwhile(client, 'dispatch_cancel', dict(id=cancelled))
+    print('cancel killed the group after %.2fs' % killed_after_grace(world, pid, began), flush=True)
+    assert answer()['state'] == 'cancelled'
+    status = world.finished(client, cancelled)
+    assert status['state'] == 'cancelled', status
+
+    stopped = world.start(client, 'stubborn')
+    pid = world.worker(stopped)
+    ignoring(world, pid)
+    world.hang_up(client)
+    began = time.monotonic()
+    stopper = subprocess.Popen([str(binary), 'stop'], env=world.env, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT)
+    print('stop killed the group after %.2fs' % killed_after_grace(world, pid, began), flush=True)
+    assert stopper.wait(timeout=10) == 0, stopper.stdout.read()
+    daemon.wait(timeout=10)
+    record = world.record(stopped)
+    assert record.get('completion'), record
+    assert record['ending']['state'] == 'cancelled', record
+
+
+def escalation_adopted(world):
+    """A detached worker ignoring TERM, adopted across a crash, is KILLed after the grace on cancel."""
+    world.write_config(stubborn(world))
+    first = world.serve()
+    client = world.client()
+    identifier = world.start(client, 'stubborn', workers='detached')
+    pid = world.worker(identifier)
+    ignoring(world, pid)
+    world.crash(first, client)
+    assert alive(pid), 'the detached worker died with its daemon'
+    world.serve()
+    successor = world.client()
+    began = time.monotonic()
+    answer = world.meanwhile(successor, 'dispatch_cancel', dict(id=identifier))
+    print('adopted cancel killed the group after %.2fs' % killed_after_grace(world, pid, began), flush=True)
+    assert answer()['state'] == 'cancelled'
+    status = world.finished(successor, identifier)
+    assert status['state'] == 'cancelled', status
+
+
+def retention(world):
+    """Configured ceilings trim a real worker's output; the age rule runs at a seal and at startup."""
+    world.write_config('''schema = 1
+[retention]
+ttl_seconds = 1
+live_bytes_per_source = 4
+[cli.ten]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "printf 0123456789"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+''')
+    world.serve()
+    client = world.client()
+    old = world.start(client, 'ten')
+    world.finished(client, old)
+    page = world.output(client, old)
+    assert base64.b64decode(page['content']).decode() == '6789', page
+    assert page['dropped-bytes'] == 6 and page['offset'] == 6, page
+    assert page['availability'] == 'truncated' and page['sealed'], page
+
+    # Past the age, a later seal takes the old transcript and keeps its own.
+    time.sleep(1.5)
+    fresh = world.start(client, 'ten')
+    world.finished(client, fresh)
+    swept = world.output(client, old)
+    assert swept['availability'] != 'available' and swept['purge-reason'], swept
+    kept = world.output(client, fresh)
+    assert kept['availability'] == 'truncated' and kept['content'], kept
+    assert (world.records / 'dispatches' / old / 'record.json').exists(), 'the sweep took a record'
+
+    # Nothing seals again; a daemon starting after the age takes what is left.
+    world.hang_up(client)
+    world.stop()
+    time.sleep(1.5)
+    assert (world.records / 'dispatches' / fresh / 'stdout.log').exists(), 'swept while nothing ran'
+    world.serve()
+    swept = world.output(world.client(), fresh)
+    assert swept['availability'] != 'available' and swept['purge-reason'], swept
+
+
+def config(world):
+    """The file is re-read for every session; a broken edit leaves the last good one, and says so."""
+    def backend(word):
+        return '''schema = 1
+[cli.say]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "printf %s"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+''' % word
+
+    def said(client):
+        identifier = world.start(client, 'say')
+        world.finished(client, identifier)
+        return world.text(client, identifier)
+
+    world.write_config(backend('one'))
+    world.serve()
+    first = world.client()
+    assert said(first) == 'one'
+    world.write_config(backend('two'))
+    second = world.client()
+    assert said(second) == 'two', 'the edit did not reach the next session'
+    assert said(first) == 'one', 'the edit reached a session already attached'
+
+    world.write_config('schema = 1\n[cli.say\n')
+    broken = world.client()
+    assert said(broken) == 'two', 'a file that will not load replaced the last good one'
+    _, log = world.processes[-1]
+    log.seek(0)
+    note = log.read()
+    assert str(world.config) in note, 'the session was not told the file would not load: ' + note
+
+    world.write_config(backend('three'))
+    assert said(world.client()) == 'three', 'the mended file did not reach the next session'
+
+
+def crash(world):
+    """Daemons that die are reconciled by the next; its clean stop leaves nothing running."""
+    world.write_config('''schema = 1
+[cli.long]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "exec /bin/sleep 30"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+[cli.short]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "exec /bin/sleep 0.3"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+''')
+    first = world.serve()
+    client = world.client()
+    long = world.start(client, 'long')
+    short = world.start(client, 'short')
+    long_pid, short_pid = world.worker(long), world.worker(short)
+    world.crash(first, client)
+    for identifier in (long, short):
+        assert not world.record(identifier).get('completion'), 'a dead daemon completed ' + identifier
+    until(lambda: not alive(short_pid), 5, 'the short worker to end while nobody owns it')
+    assert alive(long_pid), 'the long worker died with its daemon'
+
+    # A second daemon takes over and dies too, before anything settles the long worker.
+    second = world.serve()
+    world.crash(second, world.client())
+    assert alive(long_pid)
+
+    world.serve()
+    successor = world.client()
+    status = world.finished(successor, short)
+    print('the short worker, ended while nobody owned it, reads', status['state'], flush=True)
+    assert status['state'] in ('succeeded', 'lost'), status
+    assert not world.call(successor, 'dispatch_status', dict(id=long))['completed']
+    world.hang_up(successor)
+    world.stop()
+    until(lambda: not group_alive(long_pid), GRACE + 3, 'the clean stop to end the adopted worker')
+    for directory in (world.records / 'dispatches').glob('d_*'):
+        record = json.loads((directory / 'record.json').read_text())
+        assert record.get('completion'), 'still owed an ending: ' + directory.name
+
+
+def chdir(world):
+    """The daemon a shim starts leaves the shim's directory and session, and outlives its hang-up."""
+    world.write_config('''schema = 1
+[cli.wait]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "touch %s/working; while [ ! -e %s/release ]; do /bin/sleep 0.05; done; printf done"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+''' % (world.temp, world.temp))
+    start = world.temp / 'terminal'
+    start.mkdir()
+    # The shim stands in for a terminal: a session of its own, in a directory of its own.
+    shim = world.client(cwd=str(start), start_new_session=True)
+    daemon = world.serving()
+    world.daemons.add(daemon)
+    assert daemon != shim.pid
+    assert os.getsid(daemon) == daemon, 'the daemon has no session of its own'
+    assert os.getsid(daemon) != os.getsid(shim.pid)
+    here = cwd_of(daemon)
+    print('daemon cwd', here, 'started in', real(start), flush=True)
+    assert here != real(start), 'the daemon kept the directory it was started in'
+    identifier = world.start(shim, 'wait', workers='detached')
+    worker = world.worker(identifier)
+    until(lambda: (world.temp / 'working').exists(), 10, 'the worker to start')
+    assert os.getsid(worker) not in (os.getsid(shim.pid), os.getsid(daemon))
+    # A worker with no workspace runs where its session says it stands, by design
+    # (SessionStamp's fallback): that is the session's choice, not the daemon's.
+    print('worker cwd', cwd_of(worker), flush=True)
+
+    # The terminal closes: its whole session is hung up, and the directory removed.
+    os.killpg(shim.pid, signal.SIGHUP)
+    shim.wait(timeout=10)
+    start.rmdir()
+    assert alive(daemon) and alive(worker), 'the hang-up took the daemon or its worker'
+    (world.temp / 'release').touch()
+    later = world.launch(['stdio'], cwd=str(world.temp))
+    world.request(later, 'tools/list', {})
+    assert world.serving() == daemon, 'a different daemon is serving'
+    status = world.finished(later, identifier)
+    assert status['state'] == 'succeeded', status
+    assert world.text(later, identifier) == 'done'
+
+
+modes = {'escalation': escalation, 'escalation-adopted': escalation_adopted, 'retention': retention,
+         'config': config, 'crash': crash, 'chdir': chdir}
+
+if len(sys.argv) != 2 or sys.argv[1] not in modes:
+    sys.exit('usage: daemon-journey.py ' + '|'.join(modes))
+mode = sys.argv[1]
+began = time.monotonic()
+with tempfile.TemporaryDirectory(prefix='dj-', dir='/tmp') as temporary:
+    world = World(Path(temporary))
+    try:
+        modes[mode](world)
+        print('%s: green (%.1fs)' % (mode, time.monotonic() - began), flush=True)
+    finally:
+        world.close()

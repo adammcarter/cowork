@@ -27,8 +27,17 @@ journeys=(
   "probe-diagnostics|stdio-probe-journey.py diagnostics|tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line real-process"
   "role-refusal|role-refusal-journey.py|tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line real-binary"
   "install-rename|install-rename-journey.py|binary.install.installs-separate-binary real-installer"
-  "detached-crash|detached-journey.py crash|"
-  "detached-stop|detached-journey.py stop|"
+  "detached-crash|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
+  "detached-stop|detached-journey.py stop|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
+  # The same crash and takeover again, twice, each over a records root of its own.
+  "detached-crash-again|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
+  "detached-crash-third|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
+  "daemon-escalation|daemon-journey.py escalation|daemon.departure.a-stop-ends-every-worker-and-orphans-none real-daemon"
+  "daemon-escalation-adopted|daemon-journey.py escalation-adopted|daemon.inheritance.adopted-workers-are-observed-and-stopped real-daemon,daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
+  "daemon-retention|daemon-journey.py retention|daemon.configuration.configured-retention-trims-real-worker-output real-daemon,daemon.retention.the-age-sweep-runs-at-every-seal real-daemon,daemon.inheritance.the-age-sweep-runs-once-at-startup real-daemon"
+  "daemon-config|daemon-journey.py config|daemon.configuration.the-file-is-reread-for-every-session real-daemon,daemon.configuration.a-file-that-will-not-load-leaves-the-last-good-standing real-daemon,daemon.configuration.the-session-is-told-the-file-would-not-load real-daemon"
+  "daemon-crash|daemon-journey.py crash|daemon.departure.a-daemon-that-died-is-reconciled-by-the-next real-daemon"
+  "daemon-chdir|daemon-journey.py chdir|daemon.detachment.it-leaves-the-directory-it-was-started-in real-daemon,daemon.detachment.the-starting-terminal-takes-nothing-with-it real-daemon,daemon.detachment.it-gets-a-session-of-its-own real-daemon"
 )
 
 # Every *-journey.py must be in the table: a new one cannot be left out.
