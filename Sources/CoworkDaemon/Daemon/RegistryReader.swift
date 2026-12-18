@@ -47,7 +47,7 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
       do {
         result = try await .status(ledger.status(id))
       } catch {
-        result = await say(error)
+        result = await say(error, about: DispatchID(id))
       }
       return SessionAnswer(request: request, result: result)
     case let .list(request, filter, token, offset, limit):

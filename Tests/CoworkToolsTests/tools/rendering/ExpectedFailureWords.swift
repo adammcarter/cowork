@@ -24,6 +24,9 @@ enum ExpectedFailureWords {
     "UnwordedFailure": [
       "whole": fault("failure.unworded", text: true),
     ],
+    "FailureAbout": [
+      "about": fault("failure.unworded", text: true),
+    ],
     "FileAccessFailure": [
       "whole": fault("file.refused", text: true),
     ],

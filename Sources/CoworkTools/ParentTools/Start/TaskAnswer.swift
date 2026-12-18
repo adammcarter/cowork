@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
@@ -25,20 +26,16 @@ enum TaskAnswer {
     }
   }
 
-  /// The daemon could not be reached while watching. The dispatch was not
-  /// stopped, and the answer says so.
+  /// The daemon could not be reached while watching: the watch on this
+  /// dispatch ended, and the dispatch was not stopped.
   static func lost(_ dispatch: DispatchID) -> ToolResult {
-    ToolResult(
-      failure: "fault",
-      message: "daemon.lost: the watch on \(dispatch.value) ended; the dispatch was not stopped",
-    )
+    ToolResult(said: SessionFailure.daemonLost(dispatch).said)
   }
 
-  /// The daemon could not be reached to read a task's note.
-  static let unreachable = ToolResult(
-    failure: "fault",
-    message: "daemon.unreachable: the task's note could not be read; ask again",
-  )
+  /// The daemon could not be reached to read this task's note.
+  static func unreachable(_ task: String) -> ToolResult {
+    ToolResult(said: SessionFailure.daemonUnreachable.about(task).said)
+  }
 
   private static func answer(
     _ result: TaskResult,
@@ -53,7 +50,7 @@ enum TaskAnswer {
         text: text,
       ))
     case let .awaitingInput(turn): waited = .awaitingInput(turn: turn)
-    case .noSuchDispatch: return ToolResult(message: "no such dispatch")
+    case .noSuchDispatch: return ToolResult(said: LedgerFailure.notFound(dispatch).said)
     case let .settlementFault(said), let .recordUnreadable(said): return ToolResult(said: said)
     }
     let report = try await DispatchReport(daemon: daemon).answer(id: dispatch, wait: waited)

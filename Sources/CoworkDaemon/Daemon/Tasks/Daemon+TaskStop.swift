@@ -13,17 +13,17 @@ extension Daemon {
     let note: TaskNote
     do {
       guard let found = try await taskNotes.read(id) else {
-        return await say(DaemonRefusal.taskUnknown)
+        return await say(DaemonRefusal.taskUnknown, about: id)
       }
       note = found
     } catch {
-      return await say(DaemonRefusal.taskUnreadable(error.detail ?? error.word.text))
+      return await say(DaemonRefusal.taskUnreadable(error.detail ?? error.word.text), about: id)
     }
     if let ended = await endedRecord(note.dispatch) {
       return ended
     }
     guard await attachments.holding(note.dispatch) != nil else {
-      return await say(DaemonRefusal.cancelNotLive)
+      return await say(DaemonRefusal.cancelNotLive, about: id)
     }
     return await stopHeld(note.dispatch)
   }

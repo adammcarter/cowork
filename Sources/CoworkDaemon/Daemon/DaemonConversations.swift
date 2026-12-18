@@ -34,7 +34,7 @@ extension Daemon {
       result = if case let .backendChanged(transition, moved) = error {
         .backendChanged(transition, moved)
       } else {
-        await say(error)
+        await say(error, about: Self.dispatch(askedAbout: ask))
       }
     }
     try? await connection.reply(SessionAnswer(request: request, result: result))
@@ -84,6 +84,22 @@ extension Daemon {
 
   // @use-case:end backends.allowed-models.only-allowed-cli-models-are-admitted#resume
 
+  /// The dispatch a conversation ask is about: a follow-up's predecessor.
+  private static func dispatch(askedAbout ask: SessionAsk) -> DispatchID? {
+    switch ask {
+    case let .declare(_, id, _), let .conversation(_, id, _), let .conversationStatus(_, id),
+         let .showed(_, id, _), let .followUp(_, id, _):
+      id
+    default:
+      nil
+    }
+  }
+
+  private func isRecorded(_ id: DispatchID) async -> Bool {
+    let record = try? await records.read(id)
+    return record.flatMap(\.self) != nil
+  }
+
   /// Launches the request, or says why not: the typed failure, so its word
   /// crosses and its detail is written where only the daemon's log keeps it.
   func start(
@@ -113,7 +129,11 @@ extension Daemon {
     } catch {
       await ownership.release(request.id)
       await attachments.launchRefused(request.id)
-      return UnwordedFailure.naming(error)
+      let failure = UnwordedFailure.naming(error)
+      // A refusal that came after the record was made is about that dispatch,
+      // and the caller can read it by the id; one that came before names
+      // nothing, since there is nothing to read.
+      return await isRecorded(request.id) ? failure.about(request.id.value) : failure
     }
   }
 }

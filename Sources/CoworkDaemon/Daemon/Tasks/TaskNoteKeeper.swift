@@ -44,11 +44,11 @@ struct TaskNoteKeeper: FailureSaying {
     let record: Record
     do {
       guard let found = try await records.read(dispatch) else {
-        return await say(DaemonRefusal.taskNoSuchDispatch)
+        return await say(DaemonRefusal.taskNoSuchDispatch, about: task)
       }
       record = found
     } catch {
-      return await say(DaemonRefusal.taskUnreadable(error.detail ?? error.word.text))
+      return await say(DaemonRefusal.taskUnreadable(error.detail ?? error.word.text), about: task)
     }
     let start = if let anchored {
       anchored
@@ -112,8 +112,9 @@ struct TaskNoteKeeper: FailureSaying {
       }
       record = found
     } catch {
-      await writeDown(error)
-      return .completed(.recordUnreadable(error.said))
+      let unreadable = error.about(note.dispatch.value)
+      await writeDown(unreadable)
+      return .completed(.recordUnreadable(unreadable.said))
     }
     if record.completion != nil, let ending = record.ending {
       return .completed(.ended(ending))

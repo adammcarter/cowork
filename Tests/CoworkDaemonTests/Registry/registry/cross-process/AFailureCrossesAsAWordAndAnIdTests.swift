@@ -75,6 +75,33 @@ struct AFailureCrossesAsAWordAndAnIdTests {
 
   // @use-case:end registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.bad
 
+  // @use-case:registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.an-ask-about-an-id-names-it
+  @Test(arguments: AskAboutAnID.allCases)
+  func `a failure of an ask about a dispatch or a task crosses with that id`(
+    ask: AskAboutAnID,
+  ) async throws {
+    let stage = try DaemonStage()
+    let rig = DaemonRig(stage: stage)
+    let (running, _) = rig.start()
+    let session = await rig.attach()
+    try await stage.records.create(stage.leftRunning(2))
+    try await stage.output.create(DaemonStage.id(2))
+
+    await session.ask(ask.ask)
+    let answer = try #require(await session.answer(for: "r"))
+
+    guard case let .failed(said) = answer.result else {
+      Issue.record("\(ask) was not answered as a failure: \(answer.result)")
+      await rig.stop(running)
+      return
+    }
+    #expect(said.word.text == ask.word, "\(ask)")
+    #expect(said.id == ask.id, "\(ask)")
+    await rig.stop(running)
+  }
+
+  // @use-case:end registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.an-ask-about-an-id-names-it
+
   // @use-case:registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.stress
   @Test
   func `many failing asks at once are each answered with their own word and line`() async throws {
@@ -119,6 +146,56 @@ struct AFailureCrossesAsAWordAndAnIdTests {
     await rig.stop(running)
   }
   // @use-case:end registry.cross-process.a-failure-crosses-as-a-word-and-an-id#unit-tests.stress
+}
+
+extension AFailureCrossesAsAWordAndAnIdTests {
+  /// An ask about one dispatch or one task that the daemon refuses.
+  enum AskAboutAnID: CaseIterable, Sendable, CustomStringConvertible {
+    case cancelSomeoneElses
+    case stopAnUnknownTask
+    case noteATaskOnNoDispatch
+    case readOutputPastItsEnd
+    case askTheConversationOfNoDispatch
+
+    static let task = "dGFzay1hYm91dC1hbi1pZA"
+
+    var ask: SessionAsk {
+      switch self {
+      case .cancelSomeoneElses:
+        .cancelCorrelated(request: "r", id: DaemonStage.id(1))
+      case .stopAnUnknownTask:
+        .stopTask(request: "r", task: Self.task)
+      case .noteATaskOnNoDispatch:
+        .noteTask(request: "r", task: Self.task, dispatch: DaemonStage.id(1), watch: .launch)
+      case .readOutputPastItsEnd:
+        .output(request: "r", id: DaemonStage.id(2), stream: .stdout, offset: 99, limit: 1)
+      case .askTheConversationOfNoDispatch:
+        .conversationStatus(request: "r", id: DaemonStage.id(1))
+      }
+    }
+
+    var word: String {
+      switch self {
+      case .cancelSomeoneElses: "cancel.not_owned"
+      case .stopAnUnknownTask: "task.unknown"
+      case .noteATaskOnNoDispatch: "task.no_such_dispatch"
+      case .readOutputPastItsEnd: "cursorInvalid"
+      case .askTheConversationOfNoDispatch: "unknown"
+      }
+    }
+
+    var id: String {
+      switch self {
+      case .cancelSomeoneElses, .askTheConversationOfNoDispatch: DaemonStage.id(1).value
+      case .stopAnUnknownTask, .noteATaskOnNoDispatch: Self.task
+      case .readOutputPastItsEnd: DaemonStage.id(2).value
+      }
+    }
+
+    var description: String {
+      word
+    }
+  }
 }
 
 private extension AFailureCrossesAsAWordAndAnIdTests {

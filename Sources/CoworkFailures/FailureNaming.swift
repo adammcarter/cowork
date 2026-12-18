@@ -26,6 +26,11 @@ public extension FailureNaming {
     nil
   }
 
+  /// The same failure, about `id` when it names no dispatch or task itself.
+  func about(_ id: String) -> any FailureNaming {
+    subject == nil ? FailureAbout(self, subject: id) : self
+  }
+
   /// What crosses: the word and the subject, and nothing that can hold text.
   var said: SaidFailure {
     SaidFailure(word: word, id: subject)
