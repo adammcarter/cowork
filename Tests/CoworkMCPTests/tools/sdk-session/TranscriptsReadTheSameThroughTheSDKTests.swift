@@ -147,7 +147,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-missing
 
-  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.no-subscriptions
+  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.list-changes-without-subscriptions
   @Test
   func `resources advertise list changes but no subscriptions, and a subscribe is refused`(
   ) async {
@@ -164,9 +164,9 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.no-subscriptions
+  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.list-changes-without-subscriptions
 
-  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-nothing
+  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-list-changes
   @Test
   func `a subscription stream naming a transcript is acknowledged honouring list changes only`(
   ) async {
@@ -190,7 +190,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
     #expect(await rig.daemon.recordedAsks.isEmpty)
     await rig.close()
   }
-  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-nothing
+  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-list-changes
 }
 
 private extension TranscriptsReadTheSameThroughTheSDKTests {
