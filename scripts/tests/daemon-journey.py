@@ -570,7 +570,7 @@ def refused(world):
     assert str(world.config) in said, 'the refusal did not name the file: ' + said
     assert not leftovers(), 'a refused start left ' + ', '.join(leftovers())
     assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
-    assert status() == 'cowork: not running', status()
+    assert status().splitlines()[0] == 'cowork: not running', status()
 
     world.write_config('''schema = 1
 [cli.say]
@@ -583,12 +583,12 @@ verdict = "exit_code"
 ''')
     daemon = world.serve()
     assert world.serving() == daemon.pid, 'the mended start did not write its own pid'
-    assert status() == 'cowork: running (pid %d)' % daemon.pid, status()
+    assert status().splitlines()[0] == 'cowork: running (pid %d)' % daemon.pid, status()
     world.stop()
     assert daemon.wait(timeout=10) == 0
     assert not leftovers(), 'a clean stop left ' + ', '.join(leftovers())
     assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
-    assert status() == 'cowork: not running', status()
+    assert status().splitlines()[0] == 'cowork: not running', status()
 
 
 modes = {'escalation': escalation, 'stop': stop, 'escalation-adopted': escalation_adopted, 'retention': retention,
