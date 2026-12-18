@@ -19,6 +19,9 @@ actor Settler: Settling {
   /// The resolved credential values this dispatch's kernel streams are
   /// redacted against at seal. Empty until the launch says otherwise.
   private var sealSecrets: Set<String>
+  /// Reads the answer out of a stream no capture saw. Nil for a launch whose
+  /// bytes passed through its own capture.
+  private var keptStream: (any KeptStreamJudging)?
   private var reserved: Ending?
   private var durable: Ending?
   private var persisting = false
@@ -35,7 +38,9 @@ actor Settler: Settling {
     workspaceCleanup: (any WorkspaceCleaning)? = nil,
     sealObserver: (any OutputSealObserving)? = nil,
     sealSecrets: Set<String> = [],
+    keptStream: (any KeptStreamJudging)? = nil,
   ) {
+    self.keptStream = keptStream
     self.sealSecrets = sealSecrets
     self.sealObserver = sealObserver
     self.homes = homes
@@ -51,6 +56,12 @@ actor Settler: Settling {
   /// so the same values the pipe redactor knows reach the kernel-stream seal.
   func redactAtSeal(_ secrets: Set<String>) {
     sealSecrets.formUnion(secrets)
+  }
+
+  /// Said by a launch whose worker writes its stream past cowork, so the
+  /// ending is judged from what was kept before it is written.
+  func judgeKeptStream(using judge: any KeptStreamJudging) {
+    keptStream = judge
   }
 
   func cleanup(using cleanup: any WorkspaceCleaning) {
@@ -87,11 +98,11 @@ actor Settler: Settling {
   ) async {
     guard !persisting, result == nil else { return }
     persisting = true
-    let ending = reserved ?? proposed
-    reserved = ending
     await watching?.settling(id)
     let finished: Result<Ending, SettlementFault>
     do throws(SettlementFault) {
+      let ending = try await judgedFromKeptStream(reserved ?? proposed)
+      reserved = ending
       let recorded = try await record(ending)
       if let outputFault {
         throw .output(outputFault)
@@ -119,6 +130,25 @@ actor Settler: Settling {
     }
     await publish(finished)
   }
+
+  // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-judged
+  // @use-case:daemon.inheritance.an-adopted-worker-ends-with-its-answer#kept-stream-judged
+  /// The ending a kept stream justifies, and the continuation it named, read
+  /// before anything is written: the record is ended once, with its answer.
+  /// An ending already durable (a stop the daemon chose) is not judged again.
+  private func judgedFromKeptStream(_ ending: Ending) async throws(SettlementFault) -> Ending {
+    guard durable == nil, let keptStream else { return ending }
+    let judged = await keptStream.judge(ending, of: id, keptIn: output)
+    if let continuation = judged.continuation {
+      do { try await records.continueWith(continuation, for: id) } catch {
+        throw .completion(error)
+      }
+    }
+    return judged.ending
+  }
+
+  // @use-case:end daemon.inheritance.an-adopted-worker-ends-with-its-answer#kept-stream-judged
+  // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-judged
 
   /// Closes both streams for good, then tells whoever ages transcripts. The
   /// telling is BEFORE this dispatch is completed, so the transcript whose own
