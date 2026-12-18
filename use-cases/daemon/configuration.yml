@@ -18,7 +18,7 @@ use_cases:
         given: ["A daemon serving, and a configuration file that changes between sessions."]
         when:
           - A session attaches.
-          - Attach and launch, edit the real config file, attach and launch again; verify new args, backend fingerprint, routing, selection and role tools. A broken edit keeps the last-good session snapshot.
+          - Attach and launch, edit the real config file, attach and launch again; verify new args, backend fingerprint, routing, selection and role tools, with each printf-shaped worker answered by a made-up spawner handed to the daemon. A broken edit keeps the last-good session snapshot.
         then:
           - The file is read once per attaching session and never cached across two.
           - The second session's workers are built from the edited file; the first session's are not disturbed by it.
@@ -108,7 +108,7 @@ use_cases:
         given: [A version-one configuration.]
         when:
           - Load the configuration and start a worker.
-          - Start the default daemon with a real TOML file and launch a real /usr/bin/printf worker; inspect stdout on disk and its dropped count.
+          - Start the default daemon with a real TOML file and launch a printf-shaped worker through its own launcher; the daemon is handed a made-up spawner that answers as printf would, and stdout on disk and its dropped count are inspected. Real workers run only in scripts/tests/e2e/run.py and use-cases/e2e/.
         then:
           - The default daemon and its real launcher share the store configured at startup.
           - A 10-byte worker leaves exactly the permitted tail and a matching dropped-byte count.
