@@ -22,6 +22,12 @@ actor PipeBacklog: InputBacklogMeasuring {
     descriptor = copy
   }
 
+  deinit {
+    if let descriptor {
+      Darwin.close(descriptor)
+    }
+  }
+
   func unreadBytes() -> Int? {
     guard let descriptor else { return last }
     var count: Int32 = 0

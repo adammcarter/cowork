@@ -18,6 +18,7 @@ struct DetachedRefusesResolvedCredentialsTests {
     let root = try TemporaryRoot()
     let output = FileOutputStore(root: root.url)
     let launcher = Self.detaching(root: root, output: output, shell: ["KEY": secret]) { process in
+      _ = await process.readToEnd()
       let key = process.spec.environment["KEY"] ?? ""
       guard let streams = process.spec.kernelStreams else { return .exited(70) }
       try? streams.output.write(contentsOf: Data(key.utf8))

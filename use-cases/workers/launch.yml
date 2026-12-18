@@ -249,8 +249,8 @@ use_cases:
         given:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
-          - A worker exits 0 having read none of its task, or only part of it.
-          - Tasks of one byte, of a few bytes and of four times a modelled pipe, to in-process programs; and on a real pipe in python3 scripts/tests/process-journey.py stdin, tasks of 5 bytes, 60,000 bytes and the largest a dispatch takes, 64 KiB, to /bin/sh -c "exit 0".
+          - A worker exits 0 having read none of its task, or only part of it, attached or detached.
+          - Tasks of one byte, of a few bytes and of four times a pipe buffer, to in-process programs; and in python3 scripts/tests/process-journey.py stdin, tasks of 5 bytes, 60,000 bytes and the largest a dispatch takes, 64 KiB, to /bin/sh -c "exit 0" over a real pipe, and a 5-byte task to the same worker detached.
         then:
           - Every one of them ends failed with the reason task_not_taken, never succeeded off its exit code, whatever the task's size.
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
@@ -258,7 +258,7 @@ use_cases:
         given:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
-          - "A worker reads its whole task and exits 0: in-process, a task four times a modelled pipe; in the journey, a 5-byte task and a 64 KiB task, each to a sibling that writes its stdin to a file."
+          - "A worker reads its whole task and exits 0: in-process, a task four times a pipe buffer; in the journey, a 5-byte task and a 64 KiB task attached and a 5-byte task detached, each to a sibling that writes its stdin to a file."
         then:
           - It ends succeeded, so the rule is not a way to fail everything, however small the task.
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
@@ -282,7 +282,7 @@ use_cases:
             - "Build: swift build --product cowork"
             - "Run: python3 scripts/tests/process-journey.py stdin"
             - "Check it exits 0 and prints 'process stdin: green'"
-            - Each unread dispatch (5 bytes, 60,000 bytes, 64 KiB) settles failed with reason task_not_taken, each reading sibling (5 bytes, 64 KiB) settles succeeded having written every byte, and the daemon is still running.
+            - Each unread dispatch (5 bytes, 60,000 bytes and 64 KiB attached, 5 bytes detached) settles failed with reason task_not_taken, each reading sibling (5 bytes and 64 KiB attached, 5 bytes detached) settles succeeded having written every byte, and the daemon is still running.
         resources:
           - kind: glob
             pattern: Sources/**/*.swift

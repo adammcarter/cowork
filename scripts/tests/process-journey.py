@@ -18,8 +18,9 @@ operating system can show, driven through the real cowork binary and its daemon.
                 leaving mid-run changes nothing for the others
   stdin         a task of 5 bytes, 60,000 bytes or 64 KiB, to a worker that
                 exits without reading it, settles failed as task_not_taken
-                without a hang, whatever the pipe buffer swallowed; a sibling
-                that reads its task, small or large, gets every byte of it
+                without a hang, whatever the pipe buffer swallowed, and so does
+                a detached one; a sibling that reads its task, small or large,
+                attached or detached, gets every byte of it
   replaced      an executable replaced after the configuration loaded is refused
                 as executable_replaced, the impostor never runs, and another row
                 still launches afterwards
@@ -385,10 +386,15 @@ def stdin(journey):
         status = client.settled(deaf, seconds=10)
         assert status['state'] == 'failed', (len(task), brief(status))
         assert status.get('reason') == 'task_not_taken', (len(task), brief(status))
-    for task in ('brief', largest):
-        reader = client.start('reader', task=task)
+    # Detached, the task is a file the worker shares one read offset with.
+    deaf = client.start('deaf', task='brief', workers='detached')
+    status = client.settled(deaf, seconds=10)
+    assert status['state'] == 'failed', ('detached', brief(status))
+    assert status.get('reason') == 'task_not_taken', ('detached', brief(status))
+    for task, workers in (('brief', 'attached'), (largest, 'attached'), ('brief', 'detached')):
+        reader = client.start('reader', task=task, workers=workers)
         status = client.settled(reader, seconds=10)
-        assert status['state'] == 'succeeded', (len(task), brief(status))
+        assert status['state'] == 'succeeded', (len(task), workers, brief(status))
         # Every byte, in order: the task is what follows cowork's denial rule.
         got = (folder / reader).read_bytes()
         assert got.endswith(task.encode()), (len(got), got[-40:])

@@ -7,9 +7,8 @@ actor StdinDelivery {
   private let backlog: any InputBacklogMeasuring
   private var feeding: Task<Void, Never>?
   private var closing: Task<Void, Never>?
-  /// What was still unread when cowork closed its write side; nil until then,
-  /// or when it could not be counted.
-  private var leftUnread: Int?
+  /// The last count, taken once the run has ended; nil until then.
+  private var releasing: Task<Int?, Never>?
 
   init(
     writer: StdinWriter,
@@ -43,26 +42,24 @@ actor StdinDelivery {
     try await writer.write(bytes)
   }
 
-  // @use-case:workers.process.what-the-child-left-unread-is-counted-at-the-pipe#judged-from-what-is-left
+  // @use-case:workers.process.what-the-child-left-unread-is-counted-when-it-ends#judged-from-what-is-left
   /// Whether the child read the whole launch task, from what it left unread.
-  /// Asked after the ending, by which time the drains have closed stdin and
+  /// Asked after the ending, by which time the drains have released stdin and
   /// the count is the one taken then; asked earlier, it counts now. Only when
   /// nothing can be counted does it fall back to whether the task reached the
   /// pipe at all.
   func taskWasTaken() async -> Bool {
     await feeding?.value
-    let unread: Int?
-    if let closing {
-      await closing.value
-      unread = leftUnread
+    let unread = if let releasing {
+      await releasing.value
     } else {
-      unread = await backlog.unreadBytes()
+      await backlog.unreadBytes()
     }
     guard let unread else { return await writer.taskWasHandedOver }
     return await writer.taskWasTaken(unread: unread)
   }
 
-  // @use-case:end workers.process.what-the-child-left-unread-is-counted-at-the-pipe#judged-from-what-is-left
+  // @use-case:end workers.process.what-the-child-left-unread-is-counted-when-it-ends#judged-from-what-is-left
 
   func close() async {
     if let closing {
@@ -74,9 +71,25 @@ actor StdinDelivery {
       await writer.close()
       await feeding?.value
       await writer.release()
-      leftUnread = await backlog.release()
     }
     self.closing = closing
     await closing.value
+  }
+
+  /// Once the run has ended: closes stdin if nothing has yet, takes the last
+  /// count of what the child left unread, and lets go of the read side. A
+  /// close before the end, as a conversation's finish makes, leaves the count
+  /// open, because the child may still read what it was given.
+  func release() async {
+    if let releasing {
+      _ = await releasing.value
+      return
+    }
+    let releasing = Task {
+      await close()
+      return await backlog.release()
+    }
+    self.releasing = releasing
+    _ = await releasing.value
   }
 }

@@ -141,12 +141,9 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
   }
 
   /// Taken when the program read every byte of the launch's stdin task, as
-  /// the real handle counts it at the pipe. A detached spec hands its task over
-  /// as a file the real detached handle does not count, so it answers as that
-  /// handle does.
+  /// the real handles count it, in the pipe or past a task file's offset.
   public func taskWasTaken() async -> Bool {
-    guard spec.kernelStreams == nil else { return true }
-    return consumed >= taskBytes
+    consumed >= taskBytes
   }
 
   public func contained(for _: DispatchID) async -> Containment {

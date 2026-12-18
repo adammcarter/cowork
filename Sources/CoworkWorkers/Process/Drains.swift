@@ -120,7 +120,7 @@ actor Drains {
       for (stream, bytes) in final {
         _ = await output.send(bytes, from: stream)
       }
-      await input.close()
+      await input.release()
       if !isStopping, let group, group > 1, signalling.send(0, to: -group) {
         signalling.send(SIGKILL, to: -group)
       }

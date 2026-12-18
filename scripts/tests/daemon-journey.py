@@ -495,7 +495,7 @@ def chdir(world):
 [cli.wait]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "touch %s/working; while [ ! -e %s/release ]; do /bin/sleep 0.05; done; printf done"]
+args = ["-c", "cat >/dev/null; touch %s/working; while [ ! -e %s/release ]; do /bin/sleep 0.05; done; printf done"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"

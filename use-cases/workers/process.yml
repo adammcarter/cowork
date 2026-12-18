@@ -415,11 +415,11 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "379f061147d96dfdd15bdbe9159464e99714633176f5dd3963a7cde69338737f"
-  - id: what-the-child-left-unread-is-counted-at-the-pipe
-    title: What the child left unread on its stdin is counted at the pipe when cowork lets go of it
+  - id: what-the-child-left-unread-is-counted-when-it-ends
+    title: What the child left unread of its task is counted when it ends, in the pipe or in the task file
     description: "Actor: Cowork, running a worker."
     value_tier: core
-    intent: Say whether a child read its whole launch task from what is still unread when cowork lets go of its stdin (the bytes cowork never got into the pipe and the bytes still sitting in it), never from whether cowork's write finished.
+    intent: Say whether a child read its whole launch task from what it left unread when it ended (the bytes cowork never got into the pipe and the bytes still sitting in it, or what lies past the child's place in a detached task file), never from whether cowork's write finished or when cowork closed its side.
     scenarios:
       - id: bad
         given:
@@ -436,7 +436,20 @@ use_cases:
         then:
           - "The run says its task was taken: only the task's own bytes are judged, and what was written after it does not count against it."
           - With the task itself left unread under that later frame, the run says it was not taken.
+      - id: edge
+        given:
+          - A run's stdin is fed through the parts a running process feeds its child through, with the test standing as the child.
+        when:
+          - Cowork closes its side of stdin, as a conversation's finish does, before the child has read anything; the child then reads its whole task and exits.
+        then:
+          - "The run says its task was taken: the count is taken when the run ends, not when cowork stops writing."
+      - id: detached
+        given:
+          - A detached child's task is a file opened once by cowork and handed to the child as its stdin, so both share one read offset.
+        when: ["The child reads none, some or all of the task file before it ends."]
+        then:
+          - Only a child whose offset reached the end of the file has taken its task; nothing past its offset may remain.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [bad, golden]
+        covers: [bad, golden, edge, detached]
