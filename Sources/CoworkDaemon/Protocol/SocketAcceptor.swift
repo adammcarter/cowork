@@ -56,7 +56,11 @@ public actor SocketAcceptor: Accepting {
     let writes = writes
     Task {
       for await channel in channels {
-        continuation.yield(SocketSession(over: channel, through: writes()))
+        continuation.yield(SocketSession(
+          over: channel,
+          through: writes(),
+          clock: ContinuousClock(),
+        ))
       }
       refusal = await listening.refusal
       continuation.finish()

@@ -59,7 +59,7 @@ struct AnUnparseableLineIsRefusedAndTheConnectionSurvivesTests {
     async throws
   {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
     let good = try WireCoder().encode(SessionAsk.cancel(DaemonStage.id(1)))
 
     channel.arrive(Array("rubbish\nmore rubbish\n{\n".utf8))

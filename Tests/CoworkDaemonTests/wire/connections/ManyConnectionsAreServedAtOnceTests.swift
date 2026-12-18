@@ -6,7 +6,7 @@ import TestSupport
 /// One cowork is shared by every session on the machine. A way in that serves
 /// them one at a time is a way in that makes the machine feel broken to
 /// everybody but whoever got there first.
-@Suite("wire.connections.many-connections-are-served-at-once")
+@Suite("wire.connections.many-connections-are-served-at-once", .timeLimit(.minutes(1)))
 struct ManyConnectionsAreServedAtOnceTests {
   // @use-case:wire.connections.many-connections-are-served-at-once#unit-tests.twenty-real-connections-are-all-accepted-and-all-read
   @Test func `twenty real connections are all accepted and all read`() async throws {
@@ -74,8 +74,11 @@ struct ManyConnectionsAreServedAtOnceTests {
   @Test func `each connection's messages stay on that connection`() async throws {
     let one = SocketPair()
     let other = SocketPair()
-    let first = SocketSession(over: DescriptorChannel(descriptor: one.mine))
-    let second = SocketSession(over: DescriptorChannel(descriptor: other.mine))
+    let first = SocketSession(over: DescriptorChannel(descriptor: one.mine), clock: ManualClock())
+    let second = SocketSession(
+      over: DescriptorChannel(descriptor: other.mine),
+      clock: ManualClock(),
+    )
 
     try await one.theySay(StatedHello.line(StatedHello.says(session: "s_one")))
     try await other.theySay(StatedHello.line(StatedHello.says(session: "s_other")))

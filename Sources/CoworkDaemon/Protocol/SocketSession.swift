@@ -83,7 +83,7 @@ public actor SocketSession: SessionConnection {
   public init(
     over channel: any ByteChannel,
     through writes: any Serialising = WriteTurns(),
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration>,
     writeDeadline: Duration = SocketSession.defaultWriteDeadline,
     helloDeadline: Duration = SocketSession.defaultHelloDeadline,
     frameLimit: Int = SocketSession.defaultFrameLimit,
