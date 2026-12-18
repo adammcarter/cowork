@@ -12,11 +12,16 @@ extension Launcher {
       return JournalSessionDriver(journal: journal)
     }
     if row.session?.protocolName == .acp || row.session?.driver == "acp" {
+      // @use-case:workers.launch.the-denial-rule-precedes-every-workers-prose#acp-first-prompt
+      // The first prompt is the task as this row is handed it, which on a row
+      // with no carrier has cowork's denial rule in front, never the caller's
+      // brief as the record keeps it.
       return ACPSessionDriver(
-        task: request.invocation.task,
+        task: plan.invocation.task,
         cwd: request.invocation.workspace ?? plan.spec
           .workingDirectory ?? FileManager.default.currentDirectoryPath,
       )
+      // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#acp-first-prompt
     }
     guard row.session?.driver == "resume-per-turn" else { return RetainedSessionDriver() }
     let invocation = SessionInvocation(
