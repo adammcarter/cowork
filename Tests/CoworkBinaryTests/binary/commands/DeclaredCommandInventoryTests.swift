@@ -87,54 +87,106 @@ struct DeclaredCommandInventoryTests {
 
   // @use-case:end binary.commands.declared-command-inventory#unit-tests.known-invocations-parse-as-before
 
-  // @use-case:binary.commands.declared-command-inventory#unit-tests.only-the-executable-reaches-a-daemon
-  @Test(arguments: ["stdio", "worker", "serve", "daemon", "status", "stop"])
-  func `a verb run outside the executable is refused before it reaches a daemon`(
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.a-verb-without-a-host-reaches-nothing
+  @Test(arguments: ["stdio", "worker", "serve", "daemon", "status", "stop", "history"])
+  func `a verb run without a host asks for its help and reaches nothing`(
     verb: String,
   ) async throws {
     let root = try TemporaryRoot()
     let parsed = try BinaryCommand.parseAsRoot(Self.isolated(verb, in: root))
+    #expect(parsed is any HostedCommand)
     var command = try #require(parsed as? any AsyncParsableCommand)
 
-    let error = await #expect(throws: BinaryFailure.self) {
+    let error = await #expect(throws: (any Error).self) {
       try await command.run()
     }
 
-    #expect(error?.status == 70)
+    let ending = try #require(error)
+    #expect(BinaryCommand.exitCode(for: ending) == .success)
     #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path).isEmpty)
   }
 
-  // @use-case:end binary.commands.declared-command-inventory#unit-tests.only-the-executable-reaches-a-daemon
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.a-verb-without-a-host-reaches-nothing
 
-  // @use-case:binary.commands.declared-command-inventory#unit-tests.no-path-resolves-to-the-home-outside-the-executable
-  @Test func `no path resolves to the home outside the executable`() throws {
-    let root = try TemporaryRoot()
-    let options = try BinaryOptions.parse(Array(Self.isolated("", in: root).dropFirst()))
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.an-unnamed-path-resolves-in-the-hosts-home
+  @Test func `an unnamed path resolves in the home of the host the verb is handed`() throws {
+    let host = try MockBinaryHost(environment: ["COWORK_SESSION": "s_host"])
+    let options = try BinaryOptions.parse([])
 
-    // The hello is discarded, never shown: a failure would print the
-    // environment it carries, credentials and all.
-    #expect(throws: BinaryFailure.self) {
-      _ = try options.hello()
-    }
-    #expect(BinaryPaths.defaultRecords().isEmpty)
-    #expect(throws: (any Error).self) {
-      try HistoryCommand.parse([])
-    }
+    let hello = try options.hello(on: host)
+
+    #expect(hello.configurationPath == host.home + "/.cowork/config.toml")
+    #expect(hello.recordsPath == host.home + "/.cowork/records")
+    #expect(hello.environment == ["COWORK_SESSION": "s_host"])
+    #expect(BinaryPaths.defaultRecords(on: host) == host.home + "/.cowork/records")
   }
 
-  // @use-case:end binary.commands.declared-command-inventory#unit-tests.no-path-resolves-to-the-home-outside-the-executable
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.an-unnamed-path-resolves-in-the-hosts-home
+
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.history-refuses-an-empty-default-root
+  @Test func `history refuses an empty records root its host names, with 64`() async throws {
+    let host = try MockBinaryHost(environment: ["COWORK_RECORDS": ""])
+    let history = try #require(BinaryCommand.parseAsRoot(["history"]) as? any HostedCommand)
+
+    let error = await #expect(throws: (any Error).self) {
+      try await history.run(on: host)
+    }
+
+    #expect(try BinaryCommand.exitCode(for: #require(error)) == .validationFailure)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: host.home).isEmpty)
+  }
+
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.history-refuses-an-empty-default-root
+
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.control-verbs-reach-only-the-hosts-daemon
+  @Test func `status and stop reach only the daemon of the host they are handed`() async throws {
+    let host = try MockBinaryHost(controlling: MockDaemonControl(pid: 4321))
+    let status = try #require(BinaryCommand.parseAsRoot(["status"]) as? any HostedCommand)
+    let stop = try #require(BinaryCommand.parseAsRoot(["stop"]) as? any HostedCommand)
+
+    try await status.run(on: host)
+    #expect(await host.controlling.signalled.isEmpty)
+    try await stop.run(on: host)
+
+    #expect(await host.controlling.signalled == [4321])
+  }
+
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.control-verbs-reach-only-the-hosts-daemon
+
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.a-detached-start-connects-through-the-host
+  @Test func `a detached daemon start connects through the host's own way in`() async throws {
+    let host = try MockBinaryHost(connecting: MockBinaryConnection(absences: 1))
+    let detach = try #require(
+      BinaryCommand.parseAsRoot(["daemon", "--detach"]) as? any HostedCommand,
+    )
+
+    let starting = Task { try await detach.run(on: host) }
+    await host.dial.advance(by: .milliseconds(250), onceParked: 1)
+    try await starting.value
+
+    #expect(await host.connecting.starts == 1)
+    #expect(await host.connecting.daemon.hellos.map(\.recordsPath) == [
+      host.home + "/.cowork/records",
+    ])
+  }
+
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.a-detached-start-connects-through-the-host
 }
 
 private extension DeclaredCommandInventoryTests {
-  /// A verb with its config and records named inside `root`, so even a gate
-  /// that failed would reach a temporary directory, never `~/.cowork`.
+  /// A verb with its config and records named inside `root`, so a verb that
+  /// did reach for them would reach a temporary directory, never `~/.cowork`.
   static func isolated(_ verb: String, in root: TemporaryRoot) -> [String] {
-    [
+    let records = root.url.appending(path: "records").path
+    if verb == "history" {
+      return [verb, "--records", records]
+    }
+    return [
       verb,
       "--config",
       root.url.appending(path: "config.toml").path,
       "--records",
-      root.url.appending(path: "records").path,
+      records,
     ]
   }
 }

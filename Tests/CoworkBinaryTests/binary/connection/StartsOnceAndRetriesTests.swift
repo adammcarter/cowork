@@ -6,7 +6,7 @@ import Testing
 import TestSupport
 @testable import CoworkCLI
 
-@Suite("binary.connection.starts-once-and-retries")
+@Suite("binary.connection.starts-once-and-retries", .timeLimit(.minutes(1)))
 struct StartsOnceAndRetriesTests {
   // @use-case:binary.connection.starts-once-and-retries#unit-tests.starts-once
   @Test func `starts once`() async throws {
@@ -67,6 +67,27 @@ struct StartsOnceAndRetriesTests {
   }
 
   // @use-case:end binary.connection.starts-once-and-retries#unit-tests.unavailable-is-bounded
+
+  // @use-case:binary.connection.starts-once-and-retries#unit-tests.attempts-are-a-quarter-second-apart
+  @Test func `attempts are a quarter of a second apart`() async throws {
+    let host = MockBinaryConnection(absences: 1)
+    let clock = ManualClock()
+    let connecting = Task {
+      try await SessionConnector(host: host, clock: clock).connect(ToolsRig.hello)
+    }
+
+    await clock.advance(by: .milliseconds(249), onceParked: 1)
+    #expect(clock.sleeping == 1, "249 ms is not yet the next attempt")
+    #expect(await host.starts == 1)
+    clock.advance(by: .milliseconds(1))
+    let client = try await connecting.value
+
+    #expect(await host.daemon.hellos == [ToolsRig.hello])
+    #expect(await host.starts == 1)
+    await client.close()
+  }
+
+  // @use-case:end binary.connection.starts-once-and-retries#unit-tests.attempts-are-a-quarter-second-apart
 
   // @use-case:binary.connection.starts-once-and-retries#unit-tests.concurrent-sessions-remain-independent
   @Test(.soak) func `concurrent sessions remain independent`() async throws {

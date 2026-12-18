@@ -7,7 +7,10 @@ prefix: tools.session
 use_cases:
   - id: disconnect-closes-one-session
     title: One stdio pair owns one daemon client and its pending calls
-    description: "Actor: An attached MCP client."
+    description: |-
+      Actor: An attached MCP client.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
     value_tier: critical
     intent: One stdio pair owns one daemon client and its pending calls
     scenarios:
@@ -37,6 +40,23 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py pair"
+            - "Check it exits 0 and prints 'stdio-probe pair: green': both calls answered on real stdout, then end of input ended the process with 0."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
     approved:
       by: Adam Carter
       "on": "2026-12-18"

@@ -6,6 +6,8 @@ use_cases:
       Default attachment remains default across credentialed follow-ups. Default attachment remains default across credentialed follow-ups
 
       Actor: A cowork caller.
+
+      The real binary's part is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest with fakes.
     value_tier: critical
     intent: Default attachment remains default across credentialed follow-ups
     scenarios:
@@ -35,6 +37,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, bad, edge, stress]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/binary-identity-journey.py attachment (the gate's journeys step, scripts/tests/journeys.sh, runs it and records this route)."
+            - "Check each run exits 0 and prints 'binary-identity attachment: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/binary-identity-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

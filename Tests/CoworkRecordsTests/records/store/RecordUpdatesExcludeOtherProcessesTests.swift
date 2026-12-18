@@ -1,37 +1,28 @@
 import CoworkRecords
+import Darwin
 import Foundation
 import Testing
 import TestSupport
 
-@Suite("records.store.record-updates-exclude-other-processes")
+@Suite("records.store.record-updates-exclude-other-processes", .timeLimit(.minutes(1)))
 struct RecordUpdatesExcludeOtherProcessesTests {
-  // @use-case:records.store.record-updates-exclude-other-processes#unit-tests.a-second-process-owns-exclusion-during-record-updates
+  // @use-case:records.store.record-updates-exclude-other-processes#unit-tests.another-open-of-the-lock-owns-exclusion-during-record-updates
   @Test(arguments: [
     "ending",
     "continuation",
     "pid",
   ])
-  func `a second process owns exclusion during record updates`(mutation: String) async throws {
+  func `another open of the lock owns exclusion during record updates`(
+    mutation: String,
+  ) async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
     let store: any RecordStoring = FileRecordStore(root: root.url)
     try await store.create(WaitStage.record(id))
-    let lockDirectory = root.url.appending(path: "dispatches/.locks")
-    try FileManager.default.createDirectory(at: lockDirectory, withIntermediateDirectories: true)
-    let helper = Process()
-    helper.currentDirectoryURL = root.url
-    helper.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-    helper.arguments = ["-c", Self.holder, root.url.path, id.value]
-    try helper.run()
-    defer {
-      if helper.isRunning {
-        helper.terminate()
-      }
-    }
-    let held = root.url.appending(path: "held")
-    #expect(await eventually { FileManager.default.fileExists(atPath: held.path) })
+    let held = try Self.hold(id, in: root)
+    let clock = ManualClock()
+    let competitor: any RecordStoring = FileRecordStore(root: root.url, clock: clock)
     let done = Observed<Bool>()
-    let competitor: any RecordStoring = FileRecordStore(root: root.url)
     let update = Task {
       if mutation == "continuation" {
         try? await competitor.continueWith("next", for: id)
@@ -44,22 +35,27 @@ struct RecordUpdatesExcludeOtherProcessesTests {
       }
       await done.put(true)
     }
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(
-      await done.value == nil,
-      "record update must wait for the OS lock held by another process",
-    )
-    try Data().write(to: root.url.appending(path: "release"))
-    #expect(await eventually { !helper.isRunning })
+
+    // Parked on its retry is waiting on the kernel lock the holder has; an
+    // update that ignored the lock would finish first instead.
+    let waited = await finishesFirst {
+      await clock.parked(atLeast: 1)
+    } before: {
+      _ = await done.until { $0.value != nil }
+    }
+    #expect(waited, "record update must wait for the lock another open holds")
+    try Self.endExternally(id, in: root)
+    Self.release(held)
+    clock.advance(by: .milliseconds(2))
     await update.value
-    #expect(helper.terminationStatus == 0)
+
     #expect(try await store.read(id)?.ending?.reason == "external ending")
     if mutation == "continuation" {
       #expect(try await store.read(id)?.continuation == "next")
     }
   }
 
-  // @use-case:end records.store.record-updates-exclude-other-processes#unit-tests.a-second-process-owns-exclusion-during-record-updates
+  // @use-case:end records.store.record-updates-exclude-other-processes#unit-tests.another-open-of-the-lock-owns-exclusion-during-record-updates
 
   // @use-case:records.store.record-updates-exclude-other-processes#unit-tests.an-ended-record-refuses-a-pid-without-rewriting-it
   @Test func `an ended record refuses a pid without rewriting it`() async throws {
@@ -105,22 +101,32 @@ struct RecordUpdatesExcludeOtherProcessesTests {
 }
 
 private extension RecordUpdatesExcludeOtherProcessesTests {
-  static let holder = """
-  import fcntl, json, os, pathlib, sys, time
-  root = pathlib.Path(sys.argv[1]); ident = sys.argv[2]
-  with open(root / 'dispatches' / '.locks' / (ident + '.lock'), 'a') as lock:
-      fcntl.flock(lock, fcntl.LOCK_EX)
-      (root / 'held').touch()
-      until = time.monotonic() + 10
-      while not (root / 'release').exists():
-          if time.monotonic() > until: raise RuntimeError('test did not release lock')
-          time.sleep(0.005)
-      path = root / 'dispatches' / ident / 'record.json'
-      record = json.loads(path.read_text())
-      record['ending'] = {
-          'state': 'failed', 'at': '2024-08-30T06:40:00Z', 'reason': 'external ending'
-      }
-      temp = path.with_suffix('.pending')
-      temp.write_text(json.dumps(record)); os.replace(temp, path)
-  """
+  /// Takes the dispatch's lock through an open of its own, as another
+  /// process would: flock contends per open, whichever process made it.
+  static func hold(_ id: DispatchID, in root: TemporaryRoot) throws -> Int32 {
+    let locks = root.url.appending(path: "dispatches/.locks")
+    try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
+    let descriptor = open(locks.appending(path: id.value + ".lock").path, O_RDWR | O_CREAT, 0o600)
+    try #require(descriptor >= 0)
+    try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+    return descriptor
+  }
+
+  static func release(_ descriptor: Int32) {
+    flock(descriptor, LOCK_UN)
+    close(descriptor)
+  }
+
+  /// What the holder writes while it has the lock: an ending of its own,
+  /// replacing the record file whole.
+  static func endExternally(_ id: DispatchID, in root: TemporaryRoot) throws {
+    let path = root.url.appending(path: "dispatches/\(id.value)/record.json")
+    var record = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any],
+    )
+    record["ending"] = [
+      "state": "failed", "at": "2024-08-30T06:40:00Z", "reason": "external ending",
+    ]
+    try JSONSerialization.data(withJSONObject: record).write(to: path, options: .atomic)
+  }
 }

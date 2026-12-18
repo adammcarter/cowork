@@ -9,14 +9,13 @@ public struct BinaryOptions: ParsableArguments, Sendable {
   @Option(help: "Records root; then COWORK_RECORDS, then ~/.cowork/dispatches.")
   public var records: String?
   public init() {}
-  func hello() throws -> SessionHello {
-    try BinaryHost.requireLive()
-    let process = ThisProcess()
+  func hello(on host: any BinaryHosting) throws -> SessionHello {
+    let process = host.process
     let paths = try BinaryPaths(
       config: config,
       records: records,
       environment: process.environment,
-      home: FileManager.default.homeDirectoryForCurrentUser.path,
+      home: host.home,
       directory: process.workingDirectory,
     )
     // The label is read HERE, on the session's side, so the daemon and this
@@ -25,7 +24,7 @@ public struct BinaryOptions: ParsableArguments, Sendable {
     // the daemon says what is wrong with the file when it attaches.
     let labels = (try? ConfigurationFile(at: paths.configuration).read())?.general
       .sessionLabels ?? []
-    return Introduction(of: process).hello(
+    return Introduction(of: process, naming: host.builds).hello(
       recordsPath: paths.records,
       configurationPath: paths.configuration,
       labelledBy: labels,

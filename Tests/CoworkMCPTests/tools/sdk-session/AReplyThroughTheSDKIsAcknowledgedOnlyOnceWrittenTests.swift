@@ -47,7 +47,7 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
-    #expect(await session.rig.output.until { $0.waitedForRoom > 2 })
+    #expect(await session.rig.output.until { $0.waitingForRoom > 0 }, "the answer is held")
     #expect(await session.daemon.acknowledgements == 0)
     session.rig.output.makeRoom()
 
@@ -64,7 +64,7 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
-    #expect(await session.rig.output.until { $0.waitedForRoom > 2 })
+    #expect(await session.rig.output.until { $0.waitingForRoom > 0 }, "the answer is held")
     await session.rig.close()
 
     #expect(session.rig.messages.isEmpty)
