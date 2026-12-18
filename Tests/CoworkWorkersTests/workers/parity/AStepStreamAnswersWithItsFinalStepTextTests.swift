@@ -146,6 +146,7 @@ struct AStepStreamAnswersWithItsFinalStepTextTests {
 extension AStepStreamAnswersWithItsFinalStepTextTests {
   enum Missing: CaseIterable, Sendable {
     case lastStepCalledTools
+    case lastStepSpokeThenCalledTools
     case cutMidStep
     case cutAfterAnswerWhileNextStepRuns
     case declaredError
@@ -161,6 +162,14 @@ extension AStepStreamAnswersWithItsFinalStepTextTests {
       switch self {
       case .lastStepCalledTools:
         return firstLines(3)
+      case .lastStepSpokeThenCalledTools:
+        let spoke: [String] = [
+          #"{"type":"step_start","part":{"messageID":"m1","type":"step-start"}}"#,
+          #"{"type":"text","part":{"messageID":"m1","type":"text","text":"Checking."}}"#,
+          #"{"type":"step_finish","part":{"messageID":"m1","type":"step-finish","#
+            + #""reason":"tool-calls"}}"#,
+        ]
+        return Data(spoke.map { $0 + "\n" }.joined().utf8)
       case .cutMidStep:
         return firstLines(5)
       case .cutAfterAnswerWhileNextStepRuns:
