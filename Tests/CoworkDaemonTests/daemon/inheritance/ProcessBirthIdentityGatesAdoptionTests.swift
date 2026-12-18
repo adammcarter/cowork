@@ -1,6 +1,8 @@
+import CoworkFiles
 import CoworkRecords
 import CoworkWorkers
 import Darwin
+import Foundation
 import Testing
 import TestSupport
 @testable import CoworkDaemon
@@ -32,6 +34,42 @@ struct ProcessBirthIdentityGatesAdoptionTests {
   }
 
   // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.a-pid-whose-identity-changes-after-adoption-is-never-signalled
+
+  // @use-case:daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.a-lost-worker-keeps-what-its-kept-stream-says
+  @Test
+  func `a worker lost while no daemon existed keeps what its kept stream says`() async throws {
+    let store = MockHeldStorage()
+    var record = try DaemonStage().leftRunning(1)
+    record.outputRule = "stream_json_result"
+    record.verdictRule = "exit_code"
+    record.launchFacts = LaunchFacts(
+      backendFingerprint: "cw-fp-test",
+      workers: "detached",
+      backendSnapshot: BackendSnapshot(fields: [
+        BackendField(name: "continuation_field", value: "thread_id"),
+      ]),
+    )
+    try await store.create(record)
+    try await store.append(Data(Self.lostTurn.utf8), to: .stdout, of: record.id)
+    let handle = LostLaunch(
+      record: record,
+      records: store,
+      output: store,
+      sealSecrets: [Self.secret],
+    )
+
+    let ending = try await handle.settled()
+
+    #expect(ending.state == .lost)
+    #expect(ending.exitStatus == nil)
+    #expect(ending.reason?.contains("cannot be verified") == true)
+    #expect(ending.answer == "391 [cowork-redacted-credential]")
+    let kept = await store.read(record.id)
+    #expect(kept?.continuation == "thread-1")
+    #expect(kept?.conversation?.messages.map(\.kind) == [.denied])
+  }
+
+  // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.a-lost-worker-keeps-what-its-kept-stream-says
 
   // @use-case:daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.only-proven-process-identities-can-be-observed-and-signalled
   @Test(arguments: ["matching", "mismatched", "unavailable", "legacy"])
@@ -80,4 +118,23 @@ struct ProcessBirthIdentityGatesAdoptionTests {
     #expect(processes.wasDelivered(SIGTERM, to: pid) == (scenario == "matching"))
   }
   // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.only-proven-process-identities-can-be-observed-and-signalled
+}
+
+private extension ProcessBirthIdentityGatesAdoptionTests {
+  static let secret = "sk-lost-credential-0123456789"
+
+  /// A codex turn with one declined command, ending in an answer that quotes a credential.
+  static var lostTurn: String {
+    [
+      #"{"type":"thread.started","thread_id":"thread-1"}"#,
+      #"{"type":"turn.started"}"#,
+      #"{"type":"item.completed","item":{"id":"item_2","type":"command_execution","#
+        + #""status":"declined","command":"echo hello","#
+        + #""aggregated_output":"approval policy disallowed sandbox approval prompt","#
+        + #""exit_code":-1}}"#,
+      #"{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"391 "#
+        + secret + #""}}"#,
+      #"{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}"#,
+    ].joined(separator: "\n") + "\n"
+  }
 }

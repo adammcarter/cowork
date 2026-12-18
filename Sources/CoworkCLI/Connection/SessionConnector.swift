@@ -21,6 +21,24 @@ public struct SessionConnector: DaemonConnecting {
 
   public func connect(_ hello: SessionHello) async throws -> any DaemonLink {
     var started = false
+    do {
+      return try await connect(hello, started: &started)
+    } catch {
+      // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#given-up
+      // A connect given up part-way, as a closing session's is, leaves no
+      // daemon it started behind.
+      if started, Task.isCancelled {
+        await host.stopStarted()
+      }
+      // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#given-up
+      throw error
+    }
+  }
+
+  private func connect(
+    _ hello: SessionHello,
+    started: inout Bool,
+  ) async throws -> any DaemonLink {
     for _ in 0 ..< attempts {
       try Task.checkCancellation()
       if let client = try await host.open(hello) {
@@ -33,7 +51,12 @@ public struct SessionConnector: DaemonConnecting {
           continue
         }
         switch greeting {
-        case .serving: return AttachedDaemon(client, greeting: greeting)
+        case .serving:
+          if Task.isCancelled {
+            await client.close()
+            throw CancellationError()
+          }
+          return AttachedDaemon(client, greeting: greeting)
         case let .refused(message, status):
           await client.close()
           throw BinaryFailure(message: message, status: status)
@@ -50,6 +73,7 @@ public struct SessionConnector: DaemonConnecting {
           )
         }
       } else {
+        try Task.checkCancellation()
         try await host.start(hello)
         started = true
       }

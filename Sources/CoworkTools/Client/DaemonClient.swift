@@ -13,7 +13,8 @@ actor DaemonClient: DaemonCalling, LinkEnding {
   private var attached = false
   private var closed = false
   private var gone = false
-  private var endings: [CheckedContinuation<Void, Never>] = []
+  private var end = LinkEnd.lost
+  private var endings: [CheckedContinuation<LinkEnd, Never>] = []
 
   init(channel: any ByteChannel, preservingGreeting: Bool) {
     self.preservingGreeting = preservingGreeting
@@ -53,9 +54,9 @@ actor DaemonClient: DaemonCalling, LinkEnding {
     }
   }
 
-  func ended() async {
-    guard !gone else { return }
-    await withCheckedContinuation { endings.append($0) }
+  func ended() async -> LinkEnd {
+    guard !gone else { return end }
+    return await withCheckedContinuation { endings.append($0) }
   }
 
   func close() async {
@@ -78,7 +79,7 @@ actor DaemonClient: DaemonCalling, LinkEnding {
     let ending = endings
     endings.removeAll()
     for continuation in ending {
-      continuation.resume()
+      continuation.resume(returning: end)
     }
     greeting?.resume(throwing: WireFault.theFarEndHasGone)
     greeting = nil
@@ -115,6 +116,11 @@ actor DaemonClient: DaemonCalling, LinkEnding {
         return
       }
       greeting.resume(returning: answer)
+    } else if (try? WireCoder().decode(LeavingNotice.self, from: line)) != nil {
+      // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#heard
+      // The end that follows is a stop, not a loss.
+      end = .leftOnPurpose
+      // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#heard
     } else {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
       pending.removeValue(forKey: answer.request)?.resume(returning: answer.result)

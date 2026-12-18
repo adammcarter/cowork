@@ -20,10 +20,14 @@ public actor MockBinaryDaemon: DaemonCalling, LinkEnding, Changing {
 
   /// Every ask this daemon answered, in order.
   public private(set) var asks = 0
-  public private(set) var closes = 0
+  public private(set) var closes = 0 {
+    didSet { changes.add("changed") }
+  }
+
   private var gone = false
+  private var end = LinkEnd.lost
   private var breaksNextCall = false
-  private var endings: [CheckedContinuation<Void, Never>] = []
+  private var endings: [CheckedContinuation<LinkEnd, Never>] = []
 
   let greeting: Greeting
   public init(greeting: Greeting = .serving(notes: [], resuming: [])) {
@@ -48,9 +52,15 @@ public actor MockBinaryDaemon: DaemonCalling, LinkEnding, Changing {
     return .failed(DaemonRefusal.requestMalformed("fake").said)
   }
 
-  public func ended() async {
-    guard !gone else { return }
-    await withCheckedContinuation { endings.append($0) }
+  public func ended() async -> LinkEnd {
+    guard !gone else { return end }
+    return await withCheckedContinuation { endings.append($0) }
+  }
+
+  /// The daemon says it is leaving on purpose, then the far end goes.
+  public func leave() {
+    end = .leftOnPurpose
+    hangUp()
   }
 
   /// The next call fails as a broken wire while the link itself stays up, as
@@ -65,7 +75,7 @@ public actor MockBinaryDaemon: DaemonCalling, LinkEnding, Changing {
     let ending = endings
     endings.removeAll()
     for continuation in ending {
-      continuation.resume()
+      continuation.resume(returning: end)
     }
   }
 

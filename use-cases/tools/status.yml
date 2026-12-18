@@ -185,7 +185,7 @@ use_cases:
           - The client sends a framed JSON-RPC message.
           - "Render id, state, ending, turn, pending question and isolated-home: retained|removed|absent"
         then:
-          - "Every record reports served: transcript, however it was attached, because the transcript is what is kept on every path. A record on an extracting row still names its extractor, which says how the answer was chosen and not that the bytes were replaced. This used to differ by attachment — a kernel-written stream was never extracted from (decision 10), a piped one was withheld until an extractor had an answer — so the same row described itself two ways depending on how it was launched."
+          - "Every record reports served: transcript, however it was attached, because the transcript is what is kept on every path. A record on an extracting row names its extractor on every path, an explicitly detached one included, because its kept stream is read through that rule once the worker ends; the extractor says how the answer was chosen and not that the bytes were replaced."
           - Isolated-home discovery compares recorded directory identity with current existence.
           - Status reads record and conversation view without marking messages shown
       - id: bad
@@ -200,7 +200,7 @@ use_cases:
           - The client sends a framed JSON-RPC message.
           - Default status_only; with_full_task returns the retained exact task when available
         then:
-          - "Every record reports served: transcript, however it was attached, because the transcript is what is kept on every path. A record on an extracting row still names its extractor, which says how the answer was chosen and not that the bytes were replaced. This used to differ by attachment — a kernel-written stream was never extracted from (decision 10), a piped one was withheld until an extractor had an answer — so the same row described itself two ways depending on how it was launched."
+          - "Every record reports served: transcript, however it was attached, because the transcript is what is kept on every path. A record on an extracting row names its extractor on every path, an explicitly detached one included, because its kept stream is read through that rule once the worker ends; the extractor says how the answer was chosen and not that the bytes were replaced."
           - Status reads record and conversation view without marking messages shown
       - id: stress
         given: [One stdio pair and one daemon connection.]
