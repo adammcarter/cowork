@@ -77,11 +77,30 @@ struct RecordUpdatesExcludeOtherProcessesTests {
   @Test func `two independent stores accept exactly one competing ending`() async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
-    let first: any RecordStoring = FileRecordStore(root: root.url)
-    let second: any RecordStoring = FileRecordStore(root: root.url)
+    let clock = ManualClock()
+    let first: any RecordStoring = FileRecordStore(root: root.url, clock: clock)
+    let second: any RecordStoring = FileRecordStore(root: root.url, clock: clock)
     try await first.create(WaitStage.record(id))
-    let accepted = await withTaskGroup(of: Bool.self) { group in
-      for store in [first, second] {
+
+    // The store that loses the lock retries on the shared dial, which turns
+    // only while it is parked there.
+    let race = Task {
+      await Self.competingEndings(id, in: [first, second])
+    }
+    #expect(await ticking(clock, by: .milliseconds(2)) {
+      _ = await race.value
+      return !Task.isCancelled
+    })
+    #expect(await race.value == 1)
+  }
+  // @use-case:end records.store.record-updates-exclude-other-processes#unit-tests.two-independent-stores-accept-exactly-one-competing-ending
+}
+
+private extension RecordUpdatesExcludeOtherProcessesTests {
+  /// How many of the stores had an ending accepted when each tried at once.
+  static func competingEndings(_ id: DispatchID, in stores: [any RecordStoring]) async -> Int {
+    await withTaskGroup(of: Bool.self) { group in
+      for store in stores {
         group.addTask {
           do {
             try await store.end(id, with: Ending(state: .succeeded, at: Date()))
@@ -95,12 +114,8 @@ struct RecordUpdatesExcludeOtherProcessesTests {
       }
       return count
     }
-    #expect(accepted == 1)
   }
-  // @use-case:end records.store.record-updates-exclude-other-processes#unit-tests.two-independent-stores-accept-exactly-one-competing-ending
-}
 
-private extension RecordUpdatesExcludeOtherProcessesTests {
   /// Takes the dispatch's lock through an open of its own, as another
   /// process would: flock contends per open, whichever process made it.
   static func hold(_ id: DispatchID, in root: TemporaryRoot) throws -> Int32 {
