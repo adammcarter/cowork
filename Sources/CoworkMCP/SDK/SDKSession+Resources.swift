@@ -24,6 +24,18 @@ extension SDKSession {
     }
   }
 
+  // @use-case:tools.sdk-session.a-new-transcript-is-announced#announce-on-listen-streams
+  /// Tells every listen stream that asked for resource list changes that the
+  /// listing has grown, so a client lists again instead of answering from the
+  /// list it fetched when it connected. The SDK publishes it to those streams
+  /// only, since this session declares `listChanged`; a server that has
+  /// stopped has no stream left to tell, so its refusal is not an error.
+  func announceTranscriptsChanged(on server: Server) async {
+    try? await server.notify(ResourceListChangedNotification.message())
+  }
+
+  // @use-case:end tools.sdk-session.a-new-transcript-is-announced#announce-on-listen-streams
+
   private func listResources(cursor: JSON?) async throws -> ListResources.Result {
     try await attachForResources()
     do {
