@@ -70,9 +70,12 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
     await counts.reach("stopped", 1)
   }
 
-  /// Returns once this process has said its ending, or on cancellation.
-  public nonisolated func whenEnded() async {
+  /// True once this process has said its ending; false if the wait is
+  /// cancelled first.
+  @discardableResult
+  public nonisolated func whenEnded() async -> Bool {
     await counts.reach("ended", 1)
+    return counts.count("ended") > 0
   }
 
   /// The next line of stdin without its newline, or nil once stdin is closed

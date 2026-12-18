@@ -32,6 +32,7 @@ struct AcpExchangesCorrelatedTurnsTests {
     // The timer took its deadline when it was set, before the launch returned
     // or the awaiting phase was written.
     clock.advance(by: .seconds(4))
+    try #require(await stage.ended())
     #expect(try await handle.settled().reason == "session.\(phase)_expired")
   }
 
@@ -127,6 +128,7 @@ struct AcpExchangesCorrelatedTurnsTests {
   func `protocol faults fail`(_ fault: String) async throws {
     let stage = try Stage(row: Self.row(), fault: fault)
     let handle = try await stage.launch()
+    try #require(await stage.ended())
     #expect(try await handle.settled().state == .failed)
   }
 
@@ -152,6 +154,7 @@ struct AcpExchangesCorrelatedTurnsTests {
     })
     #expect(await rig.records.read(rig.id)?.conversation?.phase != .awaiting)
     clock.advance(by: .seconds(10))
+    try #require(await stage.ended())
     #expect(try await handle.settled().state == .timedOut)
   }
 
@@ -183,21 +186,28 @@ private extension AcpExchangesCorrelatedTurnsTests {
   /// workspace directory, on the memory stores.
   struct Stage {
     let workspace: TemporaryRoot
+    let spawner: MockProgramSpawner
     let rig: SessionDriverRig
 
     init(row: CLI, fault: String = "", clock: ManualClock = ManualClock()) throws {
       workspace = try TemporaryRoot()
-      rig = SessionDriverRig(
-        row: row,
-        spawner: MockProgramSpawner(fallback: AcpExchangesCorrelatedTurnsTests.worker(
-          fault: fault,
-        )),
-        clock: clock,
-      )
+      spawner = MockProgramSpawner(fallback: AcpExchangesCorrelatedTurnsTests.worker(
+        fault: fault,
+      ))
+      rig = SessionDriverRig(row: row, spawner: spawner, clock: clock)
     }
 
     func launch() async throws -> any LaunchHandle {
       try await rig.launch(task: "first 雪\nline", workspace: workspace.url.path)
+    }
+
+    /// True once the worker has ended, stopped by cowork or on its own; false
+    /// if the wait is cancelled first.
+    func ended() async -> Bool {
+      guard await spawner.spawned(1), let process = await spawner.handles.first else {
+        return false
+      }
+      return await process.whenEnded()
     }
 
     /// True once the session is durably awaiting the caller after `turn`.

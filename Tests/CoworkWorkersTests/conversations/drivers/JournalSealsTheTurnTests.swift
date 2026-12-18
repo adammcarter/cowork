@@ -52,11 +52,8 @@ struct JournalSealsTheTurnTests {
       totalSeconds: phase == "total" ? 3 : nil,
     )
     let evidence = phase == "turn" ? Self.nothing : Self.seal()
-    let rig = try DriverWorkerRig(
-      row: selected,
-      spawner: MockProgramSpawner(fallback: Self.worker(evidence, wrote: wrote)),
-      clock: clock,
-    )
+    let spawner = MockProgramSpawner(fallback: Self.worker(evidence, wrote: wrote))
+    let rig = try DriverWorkerRig(row: selected, spawner: spawner, clock: clock)
     let handle = try await rig.launch()
     if phase != "turn" {
       let turns = try #require(await MockTurnNotices.watching(handle))
@@ -66,6 +63,7 @@ struct JournalSealsTheTurnTests {
       try #require(await turns.reached(turn: 1))
     }
     clock.advance(by: .seconds(4))
+    try #require(await Self.ended(spawner))
     #expect(try await handle.settled().reason == "session.\(phase)_expired")
   }
 
@@ -188,6 +186,7 @@ struct JournalSealsTheTurnTests {
     #expect(!believed)
     #expect(try await rig.records.read(rig.id)?.conversation?.phase != .awaiting)
     clock.advance(by: .seconds(4))
+    try #require(await Self.ended(spawner))
     #expect(try await handle.settled().state == .timedOut)
   }
 
@@ -346,7 +345,8 @@ private extension JournalSealsTheTurnTests {
     let handle = try await rig.launch()
     await wrote.reach("wrote", 1)
     let process = try #require(await spawner.handles.first)
-    await lap(clock, parked: 2) { await process.whenEnded() }
+    await lap(clock, parked: 2) { _ = await process.whenEnded() }
+    try #require(await process.whenEnded())
     return try await handle.settled()
   }
 
@@ -361,6 +361,14 @@ private extension JournalSealsTheTurnTests {
     if await finishesFirst({ await clock.parked(atLeast: parked) }, before: done) {
       clock.advance(by: .milliseconds(25))
     }
+  }
+
+  /// True once the worker has ended; false if the wait is cancelled first.
+  static func ended(_ spawner: MockProgramSpawner) async -> Bool {
+    guard await spawner.spawned(1), let process = await spawner.handles.first else {
+      return false
+    }
+    return await process.whenEnded()
   }
 
   static func sealsAndExits() async throws {

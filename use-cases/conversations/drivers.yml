@@ -142,7 +142,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
         then:
-          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A real OS process speaking this driver is proven by scripts/tests/binary-identity-journey.py
+          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. No journey yet drives a real process through this driver; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
           - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
       - id: bad
         given: [An isolated test configuration and records store.]
@@ -157,7 +157,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - Partial lines wait for LF; stdout result spoofing is inert; final seal is read before exit; journal is 0600; tokens differ and are redacted
         then:
-          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A real OS process speaking this driver is proven by scripts/tests/binary-identity-journey.py
+          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. No journey yet drives a real process through this driver; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
           - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
       - id: stress
         given: [An isolated test configuration and records store.]
@@ -165,7 +165,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - Concurrent in-process journal workers keep independent tokens, results and deadlines
         then:
-          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A real OS process speaking this driver is proven by scripts/tests/binary-identity-journey.py
+          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. No journey yet drives a real process through this driver; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -186,7 +186,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - ACP v1 initializes, creates a session and exchanges correlated prompt responses
         then:
-          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A real OS process speaking ACP is proven by scripts/tests/binary-identity-journey.py
+          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. No journey yet drives a real process through ACP; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
           - ACP v1 initializes, creates a session and exchanges correlated prompt responses
       - id: bad
         given: [An isolated test configuration and records store.]
@@ -202,7 +202,7 @@ use_cases:
           - "Structured ACP answers follow the shared delimiter rule: exactly one LF between completed answers, no trailing delimiter."
           - Split UTF-8 JSON lines, unicode prompts, failed stop reasons and stderr result spoofing; no stdin EOF between turns
         then:
-          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A real OS process speaking ACP is proven by scripts/tests/binary-identity-journey.py
+          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. No journey yet drives a real process through ACP; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
           - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
       - id: stress
         given: [An isolated test configuration and records store.]
@@ -210,7 +210,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - Concurrent ACP workers keep independent request ids and existing turn input-wait total deadlines
         then:
-          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A real OS process speaking ACP is proven by scripts/tests/binary-identity-journey.py
+          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. No journey yet drives a real process through ACP; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
     validation:
       - id: unit-tests
         type: { kind: unit }
