@@ -34,7 +34,7 @@ struct AReportSurvivesTheHarnessHangingUpTests {
     await rig.daemon.setResult(.conversation(outstanding))
 
     await rig.sendCall("ask_parent", id: 1, arguments: ["question": "Which way?"])
-    #expect(await eventually { await rig.daemon.recordedAsks.count >= 2 })
+    #expect(await rig.daemon.until { $0.recordedAsks.count >= 2 })
     rig.hangUpInput()
     await rig.ended()
 
@@ -48,7 +48,7 @@ struct AReportSurvivesTheHarnessHangingUpTests {
     let rig = ToolsRig()
     await rig.daemon.holdStatus()
     await rig.sendCall("dispatch_status", id: 1, arguments: ["id": JSON.string(ToolsRig.id)])
-    #expect(await eventually { await rig.daemon.statusCount == 1 })
+    #expect(await rig.daemon.until { $0.statusCount == 1 })
     await rig.close()
     #expect(await rig.daemon.closes == 1)
     #expect(rig.messages.isEmpty)

@@ -4,7 +4,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.waiting.cancellation-covers-suspended-lookups")
+@Suite("registry.waiting.cancellation-covers-suspended-lookups", .timeLimit(.minutes(1)))
 struct CancellationCoversSuspendedLookupsTests {
   // @use-case:registry.waiting.cancellation-covers-suspended-lookups#unit-tests.the-caller-returns-while-its-lookup-is-still-held
   @Test(arguments: ["read", "question"])
@@ -24,9 +24,11 @@ struct CancellationCoversSuspendedLookupsTests {
     )
     let answer = Observed<Waited>()
     let pending = Task { await answer.put(waits.wait(for: id, bound: .seconds(5))) }
-    #expect(await eventually {
-      operation == "read" ? await store.isHolding : await questions.isHolding
-    })
+    if operation == "read" {
+      #expect(await store.until { $0.isHolding })
+    } else {
+      #expect(await questions.until { $0.isHolding })
+    }
     pending.cancel()
     await pending.value
     #expect(await answer.value == .gaveUp)

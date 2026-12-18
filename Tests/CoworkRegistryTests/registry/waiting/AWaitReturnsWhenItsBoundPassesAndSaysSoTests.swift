@@ -7,14 +7,14 @@ import TestSupport
 /// A bound is a ceiling on the CALL and never on the work. It has to be said
 /// out loud which of the two happened: a caller that reads "your time is up" as
 /// "it finished" has been handed a result cowork never established.
-@Suite("registry.waiting.a-wait-returns-when-its-bound-passes-and-says-so")
+@Suite("registry.waiting.a-wait-returns-when-its-bound-passes-and-says-so", .timeLimit(.minutes(1)))
 struct AWaitReturnsWhenItsBoundPassesAndSaysSoTests {
   // @use-case:registry.waiting.a-wait-returns-when-its-bound-passes-and-says-so#unit-tests.a-bound-that-elapses-says-so-and-says-it-was-not-an-ending
   @Test func `a bound that elapses says so, and says it was not an ending`() async {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(5))
-    #expect(await eventually { stage.clock.sleeping == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     stage.clock.advance(by: .seconds(5))
     #expect(await waited == .boundElapsed(after: .seconds(5), waitsRunOut: 1))
@@ -67,7 +67,7 @@ struct AWaitReturnsWhenItsBoundPassesAndSaysSoTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(5))
-    #expect(await eventually { stage.clock.sleeping == 1 })
+    await stage.clock.parked(atLeast: 1)
     stage.clock.advance(by: .seconds(5))
     _ = await waited
 
@@ -91,7 +91,7 @@ struct AWaitReturnsWhenItsBoundPassesAndSaysSoTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(5))
-    #expect(await eventually { stage.clock.sleeping == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
     guard case .ended = await waited else {

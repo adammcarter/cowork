@@ -8,7 +8,7 @@ import TestSupport
 /// condition, or a poll per waiter per tick — spends the machine at a handful of
 /// dispatches, and one cowork serves every session on the box. A thousand parked
 /// callers are a thousand continuations and no threads at all.
-@Suite("registry.waiting.waiting-costs-no-thread")
+@Suite("registry.waiting.waiting-costs-no-thread", .timeLimit(.minutes(1)))
 struct WaitingCostsNoThreadTests {
   // @use-case:registry.waiting.waiting-costs-no-thread#unit-tests.a-thousand-parked-waiters-cost-no-threads
   @Test func `a thousand parked waiters cost no threads`() async {
@@ -28,7 +28,7 @@ struct WaitingCostsNoThreadTests {
         return answered
       }
     }
-    #expect(await eventually(within: .seconds(30)) { await stage.waits.parkedCount == 1000 })
+    await stage.clock.parked(atLeast: 1000)
     let during = ThreadCount.current
 
     await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
@@ -49,14 +49,33 @@ struct WaitingCostsNoThreadTests {
     /// a tick, because there is no tick.
     let stage = WaitStage()
     let id = await stage.started()
-    let parked = Task { await stage.waits.wait(for: id, bound: .seconds(3600)) }
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    let answer = Observed<Waited>()
+    let parked = Task {
+      let waited = await stage.waits.wait(for: id, bound: .seconds(3600))
+      await answer.put(waited)
+      return waited
+    }
+    await stage.clock.parked(atLeast: 1)
 
-    try? await Task.sleep(for: .milliseconds(300))
-    #expect(
-      await stage.waits.parkedCount == 1,
-      "nothing but a settlement, a question, the dial or giving up releases it",
-    )
+    // The watch beside it re-reads the ledger every 25 ms; twelve of its laps
+    // are the 300 ms this once slept for real, and none of them releases it.
+    await stage.rereads.parked(atLeast: 1)
+    for _ in 0 ..< 12 {
+      // Each lap re-reads before it sleeps again, so once the watch is back on
+      // the dial that lap's read is done.
+      stage.rereads.advance(by: .milliseconds(25))
+      _ = await finishesFirst {
+        await answer.until { $0.value != nil }
+      } before: {
+        await stage.rereads.parked(atLeast: 1)
+      }
+      #expect(
+        await stage.waits.parkedCount == 1,
+        "nothing but a settlement, a question, the dial or giving up releases it",
+      )
+    }
+    #expect(await stage.waits.parkedCount == 1)
+    #expect(stage.clock.sleeping == 1, "its bound is the one sleeper on the dial")
 
     parked.cancel()
     #expect(await parked.value == .gaveUp)

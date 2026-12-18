@@ -7,7 +7,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.adoption.adopted-cancel-stays-with-the-daemon")
+@Suite("registry.adoption.adopted-cancel-stays-with-the-daemon", .timeLimit(.minutes(1)))
 struct AdoptedCancelStaysWithTheDaemonTests {
   // @use-case:registry.adoption.adopted-cancel-stays-with-the-daemon#unit-tests.reconnect-and-cancel
   @Test(arguments: [
@@ -28,7 +28,7 @@ struct AdoptedCancelStaysWithTheDaemonTests {
     let rig = DaemonRig(stage: stage, identifying: MockStatedProcessIdentity(nil))
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    #expect(await session.until { $0.greeting != nil })
     if case let .serving(notes, resuming) = await session.greeting {
       let view = try await ledger(records: stage.records).adoption(
         session: "s_one", resuming: resuming, notes: notes,
@@ -69,7 +69,7 @@ private extension AdoptedCancelStaysWithTheDaemonTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    #expect(await session.until { $0.greeting != nil })
     if case let .serving(notes, resuming) = await session.greeting {
       let view = try await ledger(records: stage.records).adoption(
         session: "s_one", resuming: resuming, notes: notes,
@@ -81,15 +81,15 @@ private extension AdoptedCancelStaysWithTheDaemonTests {
     }
     await session.hangUp()
     let reconnected = await rig.attach()
-    #expect(await eventually { await reconnected.greeting != nil })
+    #expect(await reconnected.until { $0.greeting != nil })
     let stranger = MemorySession(saying: stage.hello(session: "other"))
     await rig.acceptor.hand(stranger)
-    #expect(await eventually { await stranger.greeting != nil })
+    #expect(await stranger.until { $0.greeting != nil })
     for draft in drafts {
       await stranger.ask(.cancel(draft.id))
     }
     await stranger.hangUp()
-    #expect(await eventually { await stranger.closes > 0 })
+    #expect(await stranger.until { $0.closes > 0 })
     #expect(await rig.daemon.attachments.liveCount == count)
     for draft in drafts {
       #expect(try await stage.records.read(draft.id)?.ending == nil)

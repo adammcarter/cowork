@@ -10,23 +10,19 @@ import Foundation
 public actor FileOutputStore: KernelOutputStoring {
   public let root: URL
   public let ceilings: OutputCeilings
+  /// The time a seal or a purge is written at and a sweep judges seal times
+  /// against: the wall clock, unless a test hands it a dial of its own.
+  let now: @Sendable () -> Date
   private var owned: Set<DispatchID> = []
 
-  public init(root: URL, ceilings: OutputCeilings = .none) {
+  public init(
+    root: URL,
+    ceilings: OutputCeilings = .none,
+    now: @escaping @Sendable () -> Date = { Date() },
+  ) {
     self.root = root
     self.ceilings = ceilings
-  }
-
-  private var dispatches: URL {
-    root.appendingPathComponent("dispatches", isDirectory: true)
-  }
-
-  func directory(_ id: DispatchID) -> URL {
-    dispatches.appendingPathComponent(id.value, isDirectory: true)
-  }
-
-  func file(_ stream: WorkerStream, _ id: DispatchID) -> URL {
-    directory(id).appendingPathComponent("\(stream.rawValue).log")
+    self.now = now
   }
 
   private func ledgerFile(_ id: DispatchID) -> URL {
@@ -251,7 +247,7 @@ public actor FileOutputStore: KernelOutputStoring {
     if ledger.writer == .kernel {
       try retainKernelStreams(id, ledger: &ledger)
     }
-    ledger.sealedAt = Date()
+    ledger.sealedAt = now()
     var bytes = 0
     for stream in WorkerStream.allCases {
       bytes = try OutputLedger.add(bytes, size(file(stream, id)), of: id)
@@ -357,6 +353,18 @@ public actor FileOutputStore: KernelOutputStoring {
 }
 
 extension FileOutputStore {
+  private var dispatches: URL {
+    root.appendingPathComponent("dispatches", isDirectory: true)
+  }
+
+  func directory(_ id: DispatchID) -> URL {
+    dispatches.appendingPathComponent(id.value, isDirectory: true)
+  }
+
+  func file(_ stream: WorkerStream, _ id: DispatchID) -> URL {
+    directory(id).appendingPathComponent("\(stream.rawValue).log")
+  }
+
   func requireNative(_ id: DispatchID) throws(OutputStoreFailure) {
     do { try LegacyRecordRoot(root: root).requireNative(for: id) } catch { throw .unwritable(
       id,
@@ -402,7 +410,7 @@ extension FileOutputStore {
     }
     ledger.sealedBytes = 0
     ledger.dropped = [:]
-    ledger.purgedAt = Date()
+    ledger.purgedAt = now()
     ledger.purgeReason = OutputAccounting.generationDeleted
     try writeLedger(ledger, id)
     return true

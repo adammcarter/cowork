@@ -11,7 +11,7 @@ import TestSupport
 /// An agent that never started a monitor learns a child has spoken only by
 /// calling status on the right dispatch at the right moment, and nothing
 /// prompts it to. So every reply answers the question nobody asked.
-@Suite("tools.status.every-reply-names-who-is-waiting-on-the-caller")
+@Suite("tools.status.every-reply-names-who-is-waiting-on-the-caller", .timeLimit(.minutes(1)))
 struct EveryReplyNamesWhoIsWaitingOnTheCallerTests {
   // @use-case:tools.status.every-reply-names-who-is-waiting-on-the-caller#unit-tests.a-reply-about-nothing-to-do-with-dispatches-still-names-who-is-waiting
   @Test func `a reply about nothing to do with dispatches still names who is waiting`(
@@ -157,7 +157,7 @@ private extension EveryReplyNamesWhoIsWaitingOnTheCallerTests {
       if let bytes = try? request.bytes() {
         channel.arrive(bytes + [10])
       }
-      _ = await eventually { cache.read(channel.pushed).contains { $0["id"] == id } }
+      await channel.until { cache.read($0.pushed).contains { $0["id"] == id } }
       return cache.read(channel.pushed).first { $0["id"] == id } ?? .null
     }
 

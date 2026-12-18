@@ -5,7 +5,8 @@ import Foundation
 /// One session's connection, scripted: what it says it is, what it asks for,
 /// and when it hangs up. Everything the daemon says back is kept, because the
 /// greeting IS the daemon's answer and there is nothing else to read.
-public actor MemorySession: SessionConnection {
+public actor MemorySession: SessionConnection, Changing {
+  public nonisolated let changes = Tally()
   /// How the connection opens.
   public enum Opening: Sendable {
     /// Says who it is, at once.
@@ -17,43 +18,42 @@ public actor MemorySession: SessionConnection {
     case stalls
   }
 
-  public private(set) var greetings: [Greeting] = []
-  public private(set) var closes = 0
-  public private(set) var answers: [SessionAnswer] = []
-  /// What the daemon has said and done to this connection, counted where a
-  /// test can wait on it: "greetings", "closes" and "answers".
-  private let counts = Tally()
+  public private(set) var greetings: [Greeting] = [] {
+    didSet { changes.add("changed") }
+  }
 
-  /// The answer to `request`, once the daemon has given it, or nil if this
-  /// task is cancelled first.
+  public private(set) var closes = 0 {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var answers: [SessionAnswer] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  /// The daemon's answer to `request`, once it has given one; nil if the
+  /// waiting test is cancelled first.
   public func answer(for request: String) async -> SessionAnswer? {
-    while !Task.isCancelled {
-      if let found = answers.first(where: { $0.request == request }) {
-        return found
-      }
-      await counts.reach("answers", answers.count + 1)
-    }
+    await until { $0.answers.contains { $0.request == request } }
     return answers.first { $0.request == request }
   }
 
   public func reply(_ answer: SessionAnswer) {
     answers.append(answer)
-    counts.add("answers")
   }
 
   /// Returns once the daemon has greeted this connection `count` times.
   public func greeted(_ count: Int = 1) async {
-    await counts.reach("greetings", count)
+    await until { $0.greetings.count >= count }
   }
 
   /// Returns once the daemon has closed this connection `count` times.
   public func closed(_ count: Int = 1) async {
-    await counts.reach("closes", count)
+    await until { $0.closes >= count }
   }
 
   /// Returns once the daemon has answered `count` asks on this connection.
   public func answered(_ count: Int) async {
-    await counts.reach("answers", count)
+    await until { $0.answers.count >= count }
   }
 
   private let opening: Opening
@@ -85,7 +85,6 @@ public actor MemorySession: SessionConnection {
 
   public func say(_ greeting: Greeting) {
     greetings.append(greeting)
-    counts.add("greetings")
   }
 
   public func asks() -> AsyncStream<SessionAsk> {
@@ -119,7 +118,6 @@ public actor MemorySession: SessionConnection {
 
   public func close() {
     closes += 1
-    counts.add("closes")
   }
 
   /// The last thing the daemon said, which is the answer to whether it is

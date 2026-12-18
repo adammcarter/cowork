@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("records.legacy.legacy-roots-are-read-only")
+@Suite("records.legacy.legacy-roots-are-read-only", .timeLimit(.minutes(1)))
 struct LegacyRootsAreReadOnlyTests {
   // @use-case:records.legacy.legacy-roots-are-read-only#unit-tests.a-history-identifier-never-grants-a-native-worker-identity
   @Test func `a history identifier never grants a native worker identity`() {
@@ -74,7 +74,7 @@ struct LegacyRootsAreReadOnlyTests {
       output: FileOutputStore(root: fixture.root.url),
     )
     let (running, departed) = rig.start()
-    #expect(await eventually { await departed.hasGone })
+    #expect(await departed.until { $0.hasGone })
     await rig.stop(running)
     if case let .refused(message, status) = await running.value {
       #expect(status == 74)

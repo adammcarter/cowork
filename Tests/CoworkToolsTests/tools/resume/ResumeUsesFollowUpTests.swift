@@ -8,7 +8,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("tools.resume.resume-uses-follow-up")
+@Suite("tools.resume.resume-uses-follow-up", .timeLimit(.minutes(1)))
 struct ResumeUsesFollowUpTests {
   // @use-case:tools.resume.resume-uses-follow-up#unit-tests.daemon-resume-reuses-the-retained-rollout-inode
   @Test func `daemon resume reuses the retained rollout inode`() async throws {
@@ -31,7 +31,9 @@ struct ResumeUsesFollowUpTests {
     ])
     #expect(first.value["isError"] == false, "\(first.value)")
     let firstID = try #require(try await records.list().first?.id)
-    #expect(await eventually { await (try? records.read(firstID))?.completion != nil })
+    // A wait answers with an ending only once its completion is durable; its
+    // hour-long bound runs on the stage's dial, which nothing here turns.
+    _ = try await client.call(.wait(request: "first", id: firstID.value, milliseconds: 3_600_000))
     let predecessor = try #require(try await records.read(firstID))
     #expect(predecessor.ending?.state == .succeeded)
     #expect(predecessor.continuation == "thread-one")
@@ -45,7 +47,7 @@ struct ResumeUsesFollowUpTests {
     ])
     #expect(answer.value["isError"] == false, "\(answer.value)")
     let nextID = try #require(try await records.list().first { $0.id != firstID }?.id)
-    #expect(await eventually { await (try? records.read(nextID))?.completion != nil })
+    _ = try await client.call(.wait(request: "next", id: nextID.value, milliseconds: 3_600_000))
     let successor = try #require(try await records.read(nextID))
     #expect(successor.launchFacts?.isolatedHome == home)
     #expect(home.isPresent)

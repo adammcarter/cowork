@@ -3,7 +3,7 @@ import Testing
 import TestSupport
 @testable import CoworkRecords
 
-@Suite("records.output.an-untrusted-seal-time-changes-no-victim-order")
+@Suite("records.output.an-untrusted-seal-time-changes-no-victim-order", .timeLimit(.minutes(1)))
 struct AnUntrustedSealTimeChangesNoVictimOrderTests {
   // @use-case:records.output.an-untrusted-seal-time-changes-no-victim-order#unit-tests.an-epoch-seal-time-does-not-make-a-generation-the-first-victim
   @Test func `an epoch seal time does not make a generation the first victim`() async throws {
@@ -58,28 +58,33 @@ private extension AnUntrustedSealTimeChangesNoVictimOrderTests {
 
     init(ceiling: Int, count: Int) async throws {
       root = try TemporaryRoot()
+      let clock = ManualClock()
       output = try FileOutputStore(
         root: root.url,
         ceilings: OutputCeilings(sealedBytesTotal: ceiling),
+        now: { clock.date },
       )
       let records = FileRecordStore(root: root.url)
       var minted: [DispatchID] = []
       for index in 0 ..< count {
-        let id = Self.mint(millisecondsAgo: UInt64((count - index) * 60000))
+        let id = Self.mint(millisecondsAgo: UInt64((count - index) * 60000), from: clock.date)
         minted.append(id)
         try await records.create(WaitStage.record(id))
         try await output.append(Data(repeating: 7, count: 10), to: .stdout, of: id)
       }
       for id in minted {
         try await output.seal(id)
-        try await Task.sleep(for: .milliseconds(15))
+        clock.advance(by: .milliseconds(15))
       }
       ids = minted
     }
 
-    static func mint(millisecondsAgo: UInt64) -> DispatchID {
+    static func mint(
+      millisecondsAgo: UInt64,
+      from date: Date = Date(),
+    ) -> DispatchID {
       var random = SeededGenerator(seed: millisecondsAgo &+ 1)
-      let now = UInt64(Date().timeIntervalSince1970 * 1000)
+      let now = UInt64(date.timeIntervalSince1970 * 1000)
       return DispatchID(minting: &random, at: now - millisecondsAgo)
     }
 

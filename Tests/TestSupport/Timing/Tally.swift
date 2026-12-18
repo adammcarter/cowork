@@ -52,6 +52,27 @@ public final class Tally: Sendable {
     }
   }
 
+  /// Returns true once `condition` holds, checking it again each time `key`
+  /// moves, or false once this task is cancelled first.
+  ///
+  /// The count is read before the condition is checked, so a change landing
+  /// between the two still wakes the wait: nothing is polled and nothing is
+  /// missed, provided whatever changes the condition moves `key` after it.
+  @discardableResult
+  public func until(
+    _ key: String,
+    _ condition: () async -> Bool,
+  ) async -> Bool {
+    while !Task.isCancelled {
+      let seen = count(key)
+      if await condition() {
+        return true
+      }
+      await reach(key, seen + 1)
+    }
+    return await condition()
+  }
+
   /// Returns once `key` has reached `target`, or once this task is cancelled.
   public func reach(
     _ key: String,

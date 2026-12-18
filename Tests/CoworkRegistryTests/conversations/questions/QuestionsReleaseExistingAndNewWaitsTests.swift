@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.questions.questions-release-existing-and-new-waits")
+@Suite("conversations.questions.questions-release-existing-and-new-waits", .timeLimit(.minutes(1)))
 struct QuestionsReleaseExistingAndNewWaitsTests {
   // @use-case:conversations.questions.questions-release-existing-and-new-waits#unit-tests.existing-and-new-waits
   @Test func `existing and new waits`() async throws {
@@ -34,7 +34,7 @@ struct QuestionsReleaseExistingAndNewWaitsTests {
     let waits = Waits(records: records, questions: service)
     await records.hold("read")
     let pending = Task { await waits.wait(for: id, bound: .seconds(3)) }
-    #expect(await eventually { await records.isHolding })
+    #expect(await records.until { $0.isHolding })
     await records.release()
     _ = try await records.converse(id, .ask("external"))
     #expect(await pending.value == .askedItsCaller(Question(number: 1, text: "external")))

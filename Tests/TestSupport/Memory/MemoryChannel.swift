@@ -33,6 +33,9 @@ public final class MemoryChannel: ByteChannel, Sendable {
   }
 
   private let state: Mutex<State>
+  /// Moves after every push, wait, hang-up and let-go, so a test can wait for
+  /// what the wire did rather than poll it.
+  private let changes = Tally()
   private let journal: WireJournal?
   private let named: String
 
@@ -88,6 +91,7 @@ public final class MemoryChannel: ByteChannel, Sendable {
         return (0, nil)
       }
     }
+    changes.add("changed")
     if let fault {
       throw fault
     }
@@ -100,6 +104,7 @@ public final class MemoryChannel: ByteChannel, Sendable {
   public func waitForRoom() async {
     note("wait")
     state.withLock { $0.waits += 1 }
+    changes.add("changed")
     try? await Task.sleep(for: .milliseconds(5))
   }
 
@@ -110,6 +115,7 @@ public final class MemoryChannel: ByteChannel, Sendable {
       state.closed = true
       state.arriving?.finish()
     }
+    changes.add("changed")
   }
 
   // MARK: - What the test does
@@ -133,6 +139,15 @@ public final class MemoryChannel: ByteChannel, Sendable {
       state.closed = true
       state.arriving?.finish()
     }
+    changes.add("changed")
+  }
+
+  /// Returns true once `condition` holds of this channel, looking again each
+  /// time something pushes, waits or lets go; false if the test is cancelled
+  /// first.
+  @discardableResult
+  public func until(_ condition: (MemoryChannel) -> Bool) async -> Bool {
+    await changes.until("changed") { condition(self) }
   }
 
   /// The far end starts taking bytes again.

@@ -7,7 +7,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("tools.child.ask-waits-for-parent-answer")
+@Suite("tools.child.ask-waits-for-parent-answer", .timeLimit(.minutes(1)))
 struct AskWaitsForParentAnswerTests {
   // @use-case:tools.child.ask-waits-for-parent-answer#unit-tests.parent-reply-reaches-the-worker-byte-for-byte
   @Test(arguments: [
@@ -28,8 +28,8 @@ struct AskWaitsForParentAnswerTests {
     let reply = try #require(writeTools(daemon: rig.client, session: "s")
       .first { $0.name == "dispatch_reply" })
     await worker.sendCall("ask_parent", id: "question", arguments: ["question": "Which?"])
-    #expect(await eventually {
-      await (try? rig.stage.records.read(ToolsRig.record.id)?.conversation?.pending) != nil
+    #expect(await rig.stage.records.records.until {
+      $0.read(ToolsRig.record.id)?.conversation?.pending != nil
     })
     let sent = await reply.call(arguments: [
       "id": .string(ToolsRig.id), "answers_question": 1, "message": .string(answer),
@@ -97,8 +97,8 @@ struct AskWaitsForParentAnswerTests {
       environment: ["COWORK_DISPATCH_ID": ToolsRig.id],
     ).first { $0.name == "ask_parent" })
     let first = Task { await tool.call(arguments: ["question": "Choose?"]) }
-    #expect(await eventually {
-      await (try? rig.stage.records.read(ToolsRig.record.id)?.conversation?.pending) != nil
+    #expect(await rig.stage.records.records.until {
+      $0.read(ToolsRig.record.id)?.conversation?.pending != nil
     })
     first.cancel()
     #expect(await first.value.value["isError"] == true)
@@ -126,8 +126,8 @@ struct AskWaitsForParentAnswerTests {
     ).first { $0.name == "ask_parent" })
     let requests = (0 ..< 20)
       .map { _ in Task { await tool.call(arguments: ["question": "Choose?"]) } }
-    #expect(await eventually {
-      await (try? rig.stage.records.read(ToolsRig.record.id)?.conversation?.pending) != nil
+    #expect(await rig.stage.records.records.until {
+      $0.read(ToolsRig.record.id)?.conversation?.pending != nil
     })
     _ = try await rig.client.call(.conversation(
       request: "answer",

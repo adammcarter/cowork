@@ -6,20 +6,20 @@ import CoworkTransport
 import Testing
 import TestSupport
 
-@Suite("tools.wire.daemon-client-correlates-answers")
+@Suite("tools.wire.daemon-client-correlates-answers", .timeLimit(.minutes(1)))
 struct DaemonClientCorrelatesAnswersTests {
   // @use-case:tools.wire.daemon-client-correlates-answers#unit-tests.hello-and-out-of-order-answers
   @Test func `hello and out of order answers`() async throws {
     let channel = MemoryChannel()
     let client = daemonClient(over: channel)
     let attach = Task { try await client.attach(ToolsRig.hello) }
-    #expect(await eventually { channel.lines.count == 1 })
+    #expect(await channel.until { $0.lines.count == 1 })
     #expect(try WireCoder().decode(SessionHello.self, from: channel.lines[0]) == ToolsRig.hello)
     try channel.arrive(WireCoder().encode(Greeting.serving(notes: [], resuming: [])) + [10])
     _ = try await attach.value
     let first = Task { try await client.call(.status(request: "first", id: ToolsRig.id)) }
     let second = Task { try await client.call(.status(request: "second", id: ToolsRig.id)) }
-    #expect(await eventually { channel.lines.count == 3 })
+    #expect(await channel.until { $0.lines.count == 3 })
     try channel.arrive(WireCoder().encode(SessionAnswer(
       request: "second",
       result: .answerTooLarge,
@@ -45,7 +45,7 @@ struct DaemonClientCorrelatesAnswersTests {
     let channel = MemoryChannel()
     let client = daemonClient(over: channel)
     let attach = Task { try await client.attach(ToolsRig.hello) }
-    #expect(await eventually { channel.lines.count == 1 })
+    #expect(await channel.until { $0.lines.count == 1 })
     try channel.arrive(WireCoder().encode(Greeting.refused(message: "no", status: 1)) + [10])
     await #expect(throws: (any Error).self) { try await attach.value }
     await client.close()
@@ -85,7 +85,7 @@ struct DaemonClientCorrelatesAnswersTests {
     let channel = MemoryChannel()
     let client = daemonClient(over: channel)
     let opening = Task { try await client.attach(ToolsRig.hello) }
-    #expect(await eventually { channel.lines.count == 1 })
+    #expect(await channel.until { $0.lines.count == 1 })
     try channel.arrive(WireCoder().encode(Greeting.serving(notes: [], resuming: [])) + [10])
     _ = try await opening.value
     let first = Task { try await client.call(.wait(
@@ -93,7 +93,7 @@ struct DaemonClientCorrelatesAnswersTests {
       id: ToolsRig.id,
       milliseconds: 60000,
     )) }
-    #expect(await eventually { channel.lines.count == 2 })
+    #expect(await channel.until { $0.lines.count == 2 })
     first.cancel()
     await #expect(throws: (any Error).self) { try await first.value }
     try channel.arrive(WireCoder().encode(SessionAnswer(
@@ -101,7 +101,7 @@ struct DaemonClientCorrelatesAnswersTests {
       result: .answerTooLarge,
     )) + [10])
     let second = Task { try await client.call(.status(request: "live", id: ToolsRig.id)) }
-    #expect(await eventually { channel.lines.count == 3 })
+    #expect(await channel.until { $0.lines.count == 3 })
     channel.hangUp()
     await #expect(throws: (any Error).self) { try await second.value }
     await client.close()

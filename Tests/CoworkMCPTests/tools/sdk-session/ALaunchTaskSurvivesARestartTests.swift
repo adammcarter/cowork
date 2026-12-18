@@ -94,7 +94,7 @@ struct ALaunchTaskSurvivesARestartTests {
     let channel = MemoryChannel()
     let client = daemonClient(over: channel)
     let opening = Task { try await client.attach(ToolsRig.hello) }
-    #expect(await eventually { channel.lines.count == 1 })
+    #expect(await channel.until { $0.lines.count == 1 })
     try channel.arrive(WireCoder().encode(Greeting.serving(notes: [], resuming: [])) + [10])
     _ = try await opening.value
     channel.fail(with: .theFarEndHasGone)

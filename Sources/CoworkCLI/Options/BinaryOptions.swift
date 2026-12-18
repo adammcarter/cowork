@@ -10,6 +10,7 @@ public struct BinaryOptions: ParsableArguments, Sendable {
   public var records: String?
   public init() {}
   func hello() throws -> SessionHello {
+    try BinaryHost.requireLive()
     let process = ThisProcess()
     let paths = try BinaryPaths(
       config: config,

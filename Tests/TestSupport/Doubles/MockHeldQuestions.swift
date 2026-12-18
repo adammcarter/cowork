@@ -2,8 +2,12 @@ import CoworkRecords
 import CoworkRegistry
 
 /// Captures a question snapshot, then lets a test publish during the lookup.
-public actor MockHeldQuestions: QuestionWatching {
-  public private(set) var isHolding = false
+public actor MockHeldQuestions: QuestionWatching, Changing {
+  public nonisolated let changes = Tally()
+  public private(set) var isHolding = false {
+    didSet { changes.add("changed") }
+  }
+
   private var outstanding: Question?
   private var held: CheckedContinuation<Void, Never>?
   private var holdNext = true

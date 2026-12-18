@@ -4,7 +4,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.waiting.lookup-time-counts-toward-the-bound")
+@Suite("registry.waiting.lookup-time-counts-toward-the-bound", .timeLimit(.minutes(1)))
 struct LookupTimeCountsTowardTheBoundTests {
   // @use-case:registry.waiting.lookup-time-counts-toward-the-bound#unit-tests.the-caller-returns-while-its-lookup-is-still-held
   @Test(arguments: ["read", "question"])
@@ -24,10 +24,12 @@ struct LookupTimeCountsTowardTheBoundTests {
     )
     let answer = Observed<Waited>()
     let pending = Task { await answer.put(waits.wait(for: id, bound: .seconds(5))) }
-    #expect(await eventually {
-      operation == "read" ? await store.isHolding : await questions.isHolding
-    })
-    clock.advance(by: .seconds(30))
+    if operation == "read" {
+      #expect(await store.until { $0.isHolding })
+    } else {
+      #expect(await questions.until { $0.isHolding })
+    }
+    await clock.advance(by: .seconds(30), onceParked: 1)
     await pending.value
     #expect(await answer.value == .boundElapsed(
       after: .seconds(5),

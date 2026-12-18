@@ -183,7 +183,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
       ],
     ])
 
-    #expect(await eventually { Self.acknowledgement(in: rig) != nil })
+    #expect(await rig.channel.until { _ in Self.acknowledgement(in: rig) != nil })
     #expect(Self.acknowledgement(in: rig)?["notifications"].object?.isEmpty == true)
     #expect(await rig.daemon.recordedAsks.isEmpty)
     await rig.close()

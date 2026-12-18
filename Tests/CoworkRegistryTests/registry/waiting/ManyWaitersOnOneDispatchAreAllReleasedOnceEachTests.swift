@@ -8,7 +8,10 @@ import TestSupport
 /// settlement, and every one exactly once: a waiter missed is a caller hung
 /// until its bound, and a waiter resumed twice is not a wrong answer but a dead
 /// process — resuming a continuation twice traps.
-@Suite("registry.waiting.many-waiters-on-one-dispatch-are-all-released-once-each")
+@Suite(
+  "registry.waiting.many-waiters-on-one-dispatch-are-all-released-once-each",
+  .timeLimit(.minutes(1)),
+)
 struct ManyWaitersOnOneDispatchAreAllReleasedOnceEachTests {
   // @use-case:registry.waiting.many-waiters-on-one-dispatch-are-all-released-once-each#unit-tests.ten-waiters-on-one-dispatch-are-all-released-by-one-ending
   @Test func `ten waiters on one dispatch are all released by one ending`() async {
@@ -30,7 +33,7 @@ struct ManyWaitersOnOneDispatchAreAllReleasedOnceEachTests {
     let mine = await stage.started(seed: 1)
     let theirs = await stage.started(seed: 2)
     async let waited = stage.waits.wait(for: theirs, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     await stage.settle(mine, stage.ending(.succeeded, exitStatus: 0))
     #expect(await stage.waits.parkedCount == 1, "the other dispatch's waiter stays parked")
@@ -51,7 +54,7 @@ struct ManyWaitersOnOneDispatchAreAllReleasedOnceEachTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     let ending = stage.ending(.succeeded, exitStatus: 0)
     await stage.settle(id, ending)
@@ -83,7 +86,7 @@ private extension ManyWaitersOnOneDispatchAreAllReleasedOnceEachTests {
         return answers
       }
     }
-    #expect(await eventually(within: .seconds(30)) { await stage.waits.parkedCount == waiters })
+    await stage.clock.parked(atLeast: waiters)
 
     await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
     let answers = await parked.value

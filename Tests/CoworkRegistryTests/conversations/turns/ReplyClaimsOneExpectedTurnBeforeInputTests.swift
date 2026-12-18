@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.turns.reply-claims-one-expected-turn-before-input")
+@Suite("conversations.turns.reply-claims-one-expected-turn-before-input", .timeLimit(.minutes(1)))
 struct ReplyClaimsOneExpectedTurnBeforeInputTests {
   // @use-case:conversations.turns.reply-claims-one-expected-turn-before-input#unit-tests.guarded-delivery
   @Test func `guarded delivery`() async throws {
@@ -25,7 +25,7 @@ struct ReplyClaimsOneExpectedTurnBeforeInputTests {
     let admitted = try await service.perform(.reply(expected: 1, text: "雪\n\""), for: id)
     #expect(admitted.turn == 2)
     #expect(admitted.phase == .running)
-    #expect(await eventually { await input.frames.count == 1 })
+    #expect(await input.until { $0.frames.count == 1 })
     let frames = await input.frames
     #expect(frames.first?.turn == 2)
     #expect(frames.first?.message == "雪\n\"")
@@ -67,10 +67,11 @@ struct ReplyClaimsOneExpectedTurnBeforeInputTests {
     _ = try await service.perform(.begin, for: id)
     _ = try await service.perform(.awaitTurn(1), for: id)
     _ = try await service.perform(.reply(expected: 1, text: "broken pipe"), for: id)
-    #expect(await eventually { await (try? service.view(id).transferFailed) == true })
-    #expect(await eventually {
-      await (try? conversations(records: stage.records).view(id).transferFailed) == true
-    })
+    // The failure is noted in memory first and then in the ledger, so once
+    // the ledger holds it both views have it.
+    #expect(await stage.records.until { $0.read(id)?.conversation?.inputFailed == true })
+    #expect(try await service.view(id).transferFailed)
+    #expect(try await conversations(records: stage.records).view(id).transferFailed)
     #expect(try await service.view(id).journal.turn == 2)
   }
   // @use-case:end conversations.turns.reply-claims-one-expected-turn-before-input#unit-tests.transfer-failure-is-observable-and-durable
