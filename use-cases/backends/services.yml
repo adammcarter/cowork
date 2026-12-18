@@ -74,7 +74,7 @@ use_cases:
         given: [A loaded configuration and injected service boundaries.]
         when:
           - The caller asks for models or capability proof.
-          - Real process timeout and concurrent finite calls
+          - A scripted process outlives its bound on a hand-turned clock, and concurrent finite calls each finish; real backend programs run end to end in use-cases/e2e/backends.yml
         then: [Processes and HTTP stop at time and output ceilings]
     validation:
       - id: unit-tests
