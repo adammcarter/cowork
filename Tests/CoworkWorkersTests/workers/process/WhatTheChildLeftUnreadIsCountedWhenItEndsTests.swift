@@ -84,6 +84,28 @@ struct WhatTheChildLeftUnreadIsCountedWhenItEndsTests {
 
   // @use-case:end workers.process.what-the-child-left-unread-is-counted-when-it-ends#unit-tests.only-the-tasks-own-bytes-are-judged
 
+  // @use-case:workers.process.what-the-child-left-unread-is-counted-when-it-ends#unit-tests.a-child-that-closed-its-stdin-after-its-task-refuses-the-next-frame
+  @Test func `a frame to a child that read its task and closed its stdin fails at once`(
+  ) async throws {
+    let run = try PipedRun()
+    defer { run.close() }
+    await run.start(
+      stdin: Self.task(10),
+      keepOpen: true,
+    )
+    _ = try await run.readStdin(count: 10)
+
+    try run.stdin.fileHandleForReading.close()
+
+    await #expect(throws: InputFailure.failed) {
+      try await run.input.write(Data("{\"reply\":true}\n".utf8))
+    }
+    await Self.exit(run)
+    #expect(await run.input.taskWasTaken())
+  }
+
+  // @use-case:end workers.process.what-the-child-left-unread-is-counted-when-it-ends#unit-tests.a-child-that-closed-its-stdin-after-its-task-refuses-the-next-frame
+
   // @use-case:workers.process.what-the-child-left-unread-is-counted-when-it-ends#unit-tests.closing-stdin-early-does-not-take-the-count
   @Test func `a task read after cowork closed its side is taken`() async throws {
     let run = try PipedRun()

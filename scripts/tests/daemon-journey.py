@@ -378,7 +378,7 @@ def config(world):
 [cli.say]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "printf %s"]
+args = ["-c", "cat >/dev/null; printf %s"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"

@@ -114,6 +114,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
   // @use-case:end daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.a-pid-already-gone-at-adoption-gets-an-honest-ending
 
   // @use-case:daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.a-second-daemon-observes-or-stops-a-real-inherited-sleep
+  // @use-case:workers.process.what-the-child-left-unread-is-counted-when-it-ends#unit-tests.an-adopted-worker-is-judged-by-its-exit
   @Test(arguments: [false, true])
   func `a second daemon observes or stops an inherited worker`(stop: Bool) async throws {
     let stage = try DaemonStage()
@@ -149,6 +150,7 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     }
     await session.hangUp()
   }
+  // @use-case:end workers.process.what-the-child-left-unread-is-counted-when-it-ends#unit-tests.an-adopted-worker-is-judged-by-its-exit
   // @use-case:end daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.a-second-daemon-observes-or-stops-a-real-inherited-sleep
 }
 

@@ -449,7 +449,37 @@ use_cases:
         when: ["The child reads none, some or all of the task file before it ends."]
         then:
           - Only a child whose offset reached the end of the file has taken its task; nothing past its offset may remain.
+      - id: closed-stdin
+        given:
+          - A conversation worker's stdin is held open after its task, and cowork holds a read side of it to count what is left.
+        when:
+          - The child reads its whole task, closes its stdin and stays alive, and a reply is written to it.
+        then:
+          - Cowork lets go of its own read side once it sees the task read, so the reply finds no reader and fails at once as a broken pipe, and the dispatch ends on the failed input, not at the turn's deadline.
+          - The task still counts as taken.
+          - Until the child has read its whole task, a frame waits behind it, where a child still reading will find it.
+      - id: adopted
+        given:
+          - A detached worker outlives the daemon that launched it and is adopted by the next one.
+        when: [The adopted worker ends.]
+        then:
+          - "It is judged by its exit alone, never task_not_taken: how far it read lives in the open file the first daemon shared with it, which the next daemon never holds and which is gone once the worker's exit can be seen, so no exact count is left to take."
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [bad, golden, edge, detached]
+        covers: [bad, golden, edge, detached, closed-stdin, adopted]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [closed-stdin]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py closed"
+            - "Check it exits 0 and prints 'drivers closed: green': the worker answered its first turn and closed its stdin, the reply settled within five seconds, and the dispatch ended cancelled with reason session.input_failed and transfer-failed true."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/drivers-journey.py

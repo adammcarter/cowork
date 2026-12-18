@@ -29,6 +29,7 @@ journeys=(
   "install-rename|install-rename-journey.py|binary.install.installs-separate-binary real-installer"
   "drivers-journal|drivers-journey.py journal|conversations.drivers.journal-seals-the-turn real-binary"
   "drivers-acp|drivers-journey.py acp|conversations.drivers.acp-exchanges-correlated-turns real-binary,workers.launch.the-denial-rule-precedes-every-workers-prose real-binary"
+  "drivers-closed|drivers-journey.py closed|workers.process.what-the-child-left-unread-is-counted-when-it-ends real-binary"
   "drivers-resume|drivers-journey.py resume|conversations.drivers.process-per-turn-resumes-the-handle real-binary"
   "stop-signal|stop-signal-journey.py|daemon.departure.a-stop-ends-every-worker-and-orphans-none real-signal"
   "detached-crash|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"

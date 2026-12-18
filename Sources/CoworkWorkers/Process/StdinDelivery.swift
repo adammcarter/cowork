@@ -9,6 +9,9 @@ actor StdinDelivery {
   private var closing: Task<Void, Never>?
   /// The last count, taken once the run has ended; nil until then.
   private var releasing: Task<Int?, Never>?
+  /// Set once the child was seen to have read its whole task, when the read
+  /// side cowork held to count it was let go early.
+  private var takenBeforeTheEnd = false
 
   init(
     writer: StdinWriter,
@@ -39,6 +42,7 @@ actor StdinDelivery {
   func write(_ bytes: Data) async throws(InputFailure) {
     await feeding?.value
     guard closing == nil else { throw .closed }
+    await letGoOnceTaken()
     try await writer.write(bytes)
   }
 
@@ -50,6 +54,9 @@ actor StdinDelivery {
   /// pipe at all.
   func taskWasTaken() async -> Bool {
     await feeding?.value
+    if takenBeforeTheEnd {
+      return true
+    }
     let unread = if let releasing {
       await releasing.value
     } else {
@@ -60,6 +67,23 @@ actor StdinDelivery {
   }
 
   // @use-case:end workers.process.what-the-child-left-unread-is-counted-when-it-ends#judged-from-what-is-left
+
+  // @use-case:workers.process.what-the-child-left-unread-is-counted-when-it-ends#let-go-once-taken
+  /// Before each later write: once the child has read its whole task, the
+  /// read side cowork held to count it is let go, so a child that has since
+  /// closed its stdin breaks the pipe and the write fails at once, as it did
+  /// before cowork held one. Until then a write lands behind the task, where
+  /// a child that has not read it yet will find it.
+  private func letGoOnceTaken() async {
+    guard !takenBeforeTheEnd, releasing == nil else { return }
+    guard let unread = await backlog.unreadBytes(),
+          await writer.taskWasTaken(unread: unread)
+    else { return }
+    takenBeforeTheEnd = true
+    _ = await backlog.release()
+  }
+
+  // @use-case:end workers.process.what-the-child-left-unread-is-counted-when-it-ends#let-go-once-taken
 
   func close() async {
     if let closing {
