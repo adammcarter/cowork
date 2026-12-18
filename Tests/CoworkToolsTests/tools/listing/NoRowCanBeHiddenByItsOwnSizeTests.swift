@@ -110,7 +110,6 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
     let response = await rig.call(
       "dispatch_list",
       arguments: ["scope": "global"],
-      within: .seconds(30),
     )
     #expect(
       response["result"]["isError"] != true,

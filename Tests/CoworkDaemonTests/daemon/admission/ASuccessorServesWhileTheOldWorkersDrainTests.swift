@@ -25,30 +25,33 @@ struct ASuccessorServesWhileTheOldWorkersDrainTests {
     let root = stage.root.url.appending(path: "records").path()
     let address = try SocketAddress(forConfigurationAt: stage.configurationPath)
     let launches = MockControlledLaunchers(records: stage.records)
-    let old = try socketRig(stage, root: root, launchers: launches)
+    let oldJournal = DaemonJournal()
+    let old = try socketRig(stage, root: root, journal: oldJournal, launchers: launches)
     let (one, oldDeparture) = old.start()
-    let caller = try await Caller.waitingFor(address)
+    await oldJournal.reached(MockJournalledListener.took)
+    let caller = try Caller(connectingTo: address)
     try await caller.say(StatedHello.line(stage.hello(recordsPath: root)))
-    #expect(await caller.hearsGreeting()?.plainWords.contains("serving") == true)
+    #expect(await caller.nextGreeting()?.plainWords.contains("serving") == true)
     try await caller.say(WireCoder().encode(SessionAsk.start(stage.request(1), row: "c")) + [10])
     try #require(await launches.until { $0.handles.count == 1 })
     let upgrader = try Caller(connectingTo: address)
     try await upgrader.say(StatedHello.line(stage.hello(recordsPath: root, build: "new-build")))
-    #expect(await upgrader.hearsGreeting()?.plainWords.contains("retiring") == true)
-    let successor = try socketRig(stage, root: root, build: "new-build")
+    #expect(await upgrader.nextGreeting()?.plainWords.contains("retiring") == true)
+    let successorJournal = DaemonJournal()
+    let successor = try socketRig(stage, root: root, journal: successorJournal, build: "new-build")
     let (two, _) = successor.start()
-    let connected = try? await Caller.waitingFor(address, within: 2)
-    #expect(connected != nil, "a successor takes the address within two seconds")
-    if let connected {
-      try await connected.say(StatedHello.line(stage.hello(recordsPath: root, build: "new-build")))
-      #expect(await connected.hearsGreeting()?.plainWords.contains("serving") == true)
-      connected.hangUp()
-    }
+    // The successor binds on a task of its own: the take is the signal, and a
+    // successor that never takes the address is a test ended by its time limit.
+    await successorJournal.reached(MockJournalledListener.took)
+    let connected = try Caller(connectingTo: address)
+    try await connected.say(StatedHello.line(stage.hello(recordsPath: root, build: "new-build")))
+    #expect(await connected.nextGreeting()?.plainWords.contains("serving") == true)
+    connected.hangUp()
     #expect(await oldDeparture.hasGone == false)
     let third = DaemonRig(stage: stage, recordsPath: root, locking: FileLock())
     #expect(await third.daemon.run() == .alreadyServed)
     try await caller.say(WireCoder().encode(SessionAsk.start(stage.request(2), row: "c")) + [10])
-    #expect(await caller.hearsGreeting()?.plainWords.contains("retiring") == true)
+    #expect(await caller.nextGreeting()?.plainWords.contains("retiring") == true)
     await successor.stop(two)
     let handle = try #require(await launches.handles.first)
     #expect(await handle.cancelled == false)
@@ -118,6 +121,7 @@ private extension ASuccessorServesWhileTheOldWorkersDrainTests {
   func socketRig(
     _ stage: DaemonStage,
     root: String,
+    journal: DaemonJournal,
     launchers: (any LauncherMaking)? = nil,
     build: String = DaemonStage.build,
   ) throws -> DaemonRig {
@@ -126,7 +130,10 @@ private extension ASuccessorServesWhileTheOldWorkersDrainTests {
       stage: stage,
       recordsPath: root,
       locking: FileLock(),
-      accepting: SocketAcceptor(at: address, over: UnixListener()),
+      accepting: SocketAcceptor(
+        at: address,
+        over: MockJournalledListener(over: UnixListener(clock: stage.clock), journal: journal),
+      ),
       launchers: launchers,
       build: build,
       naming: MockNamedBuilds([DaemonStage.ownPath: "new-build"]),

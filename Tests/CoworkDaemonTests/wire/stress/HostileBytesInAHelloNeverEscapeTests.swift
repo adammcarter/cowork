@@ -71,7 +71,7 @@ struct HostileBytesInAHelloNeverEscapeTests {
       let channel = DescriptorChannel(descriptor: pair.mine)
       let session = SocketSession(over: channel)
       let greeting = Greeting.refused(message: "no: \(hostile)", status: 3)
-      let listening = WholeLines(on: pair.theirs)
+      let listening = Overheard(on: pair.theirs)
 
       async let arrived = listening.lines(1)
       await session.say(greeting)
