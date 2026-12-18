@@ -250,7 +250,7 @@ use_cases:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
           - A dispatch is launched with a task larger than a pipe holds.
-          - A worker that exits 0 without reading a task four times the size of its pipe (an in-process program over a modelled 4 KiB pipe; no journey yet proves this against a real pipe).
+          - "A worker that exits 0 without reading a task four times the size of its pipe (an in-process program over a modelled 4 KiB pipe), and on a real pipe in python3 scripts/tests/process-journey.py stdin: the largest task a dispatch takes, 64 KiB, which with the denial rule in front is more than a macOS pipe holds, to /bin/sh -c \"exit 0\"."
         then:
           - The dispatch whose task went unread ends failed with the reason task_not_taken, never succeeded off its exit code.
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
@@ -259,7 +259,7 @@ use_cases:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
           - A dispatch is launched with a task larger than a pipe holds.
-          - A worker that reads the same task whole and exits 0.
+          - A worker that reads the same task whole and exits 0 (in the journey, a sibling that counts its stdin while the first is refused).
         then:
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
           - A worker that read the whole task and exited 0 ends succeeded, so the rule is not a way to fail everything.
@@ -277,6 +277,20 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [bad, golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py stdin"
+            - "Check it exits 0 and prints 'process stdin: green'"
+            - The unread dispatch settles failed with reason task_not_taken, the reading sibling settles succeeded having counted every byte, and the daemon is still running.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -297,6 +311,20 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [stress]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py twenty"
+            - "Check it exits 0 and prints 'process twenty: green'"
+            - "Twenty real children at once: twenty records, each succeeded and holding only its own child's output."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -672,14 +700,14 @@ use_cases:
           - Load a real configuration naming a planted executable, replace that file with different bytes, and launch on the fake spawner.
         then:
           - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
-          - "The spawner is never asked to start anything: the impostor did not run, rather than running and being objected to. No journey yet proves this against a real process."
+          - "The spawner is never asked to start anything: the impostor did not run, rather than running and being objected to. Against a real process, python3 scripts/tests/process-journey.py replaced loads a configuration naming a script, launches it once, renames different bytes over it, and checks dispatch_start is refused naming the path, the record ends failed with executable_replaced and that path, and a marker the impostor would write is never written."
       - id: golden
         given:
           - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
           - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
         when:
           - A dispatch to that row is launched.
-          - Launch the same row with nothing changed at all, and again after a refusal.
+          - Launch the same row with nothing changed at all, and again after a refusal; in the journey, launch another row after the refusal.
         then:
           - The executable the snapshot admitted still launches and still settles, and the launcher is still usable after a refusal — one bad row ends its own dispatch and nothing else.
       - id: edge
@@ -696,6 +724,19 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [bad, golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py replaced"
+            - "Check it exits 0 and prints 'process replaced: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -715,7 +756,7 @@ use_cases:
           - Launch a row whose executable is a bare name, granting a workspace that holds an executable file of exactly that name, on the fake spawner.
           - Launch a row whose executable is a relative path with a slash in it, pointing at the same planted file.
         then:
-          - "The file the workspace was carrying is never executed: the spawner is never asked to start it, so the impostor did not run rather than running and being objected to. No journey yet proves this against a real process."
+          - "The file the workspace was carrying is never executed: the spawner is never asked to start it, so the impostor did not run rather than running and being objected to. Against the real binary, python3 scripts/tests/process-journey.py planted proves the first of the three guards only: a configuration naming the program as agent or ./agent is refused at load (exit 78, naming cli.agent.executable), even with the daemon started from inside a workspace holding an executable agent, and that program never runs. The launcher's and the spawner's guards behind it cannot be reached from a real configuration, so only the unit tests prove them."
           - A bare or relative image is refused as the caller's CONFIGURATION to fix, by a name that says so, and before any workspace is provisioned or file written.
       - id: golden
         given:
@@ -739,6 +780,19 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [bad]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py planted"
+            - "Check it exits 0 and prints 'process planted: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"

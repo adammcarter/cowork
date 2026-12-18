@@ -36,13 +36,21 @@ journeys=(
   # The same crash and takeover again, twice, each over a records root of its own.
   "detached-crash-again|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
   "detached-crash-third|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
-  "daemon-escalation|daemon-journey.py escalation|"
+  "daemon-escalation|daemon-journey.py escalation|workers.process.stopping-ends-the-process-group real-process"
   "daemon-stop|daemon-journey.py stop|daemon.departure.a-stop-ends-every-worker-and-orphans-none real-daemon"
   "daemon-escalation-adopted|daemon-journey.py escalation-adopted|daemon.inheritance.adopted-workers-are-observed-and-stopped real-daemon,daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
   "daemon-retention|daemon-journey.py retention|daemon.configuration.configured-retention-trims-real-worker-output real-daemon,daemon.retention.the-age-sweep-runs-at-every-seal real-daemon,daemon.inheritance.the-age-sweep-runs-once-at-startup real-daemon"
   "daemon-config|daemon-journey.py config|daemon.configuration.the-file-is-reread-for-every-session real-daemon,daemon.configuration.a-file-that-will-not-load-leaves-the-last-good-standing real-daemon,daemon.configuration.the-session-is-told-the-file-would-not-load real-daemon"
   "daemon-crash|daemon-journey.py crash|daemon.departure.a-daemon-that-died-is-reconciled-by-the-next real-daemon"
   "daemon-chdir|daemon-journey.py chdir|daemon.detachment.it-leaves-the-directory-it-was-started-in real-daemon,daemon.detachment.the-starting-terminal-takes-nothing-with-it real-daemon,daemon.detachment.it-gets-a-session-of-its-own real-daemon"
+  "process-twenty|process-journey.py twenty|workers.process.the-pid-is-the-childs-and-many-run-at-once real-process,workers.launch.many-launches-at-once-keep-their-records-apart real-process"
+  "process-argv-env|process-journey.py argv-env|workers.process.the-program-gets-exactly-what-was-specified real-process"
+  "process-group-exit|process-journey.py group-exit|workers.process.an-exit-ends-the-process-group real-process,workers.process.descendant-pipes-have-a-drain-bound real-process"
+  "process-group-cancel|process-journey.py group-cancel|workers.process.stopping-ends-the-process-group real-process"
+  "process-waiters|process-journey.py waiters|wire.readiness.one-loop-serves-every-descriptor real-process"
+  "process-stdin|process-journey.py stdin|workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly real-process,workers.process.stdin-is-fed-whole-and-closed real-process"
+  "process-replaced|process-journey.py replaced|workers.launch.a-replaced-executable-is-refused-before-the-spawn real-process"
+  "process-planted|process-journey.py planted|workers.launch.a-workspace-cannot-choose-which-program-runs real-process"
 )
 
 # Every *-journey.py must be in the table: a new one cannot be left out.
