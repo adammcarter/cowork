@@ -9,7 +9,7 @@ import TestSupport
 /// use a fact it had just acquired: one bound running out is a hope confirmed
 /// once, and the second is the fact that this worker is outlasting the calls
 /// asking about it.
-@Suite("registry.waiting.a-caller-that-waits-twice-is-told-what-changed")
+@Suite("registry.waiting.a-caller-that-waits-twice-is-told-what-changed", .timeLimit(.minutes(1)))
 struct ACallerThatWaitsTwiceIsToldWhatChangedTests {
   // @use-case:registry.waiting.a-caller-that-waits-twice-is-told-what-changed#unit-tests.a-second-bound-that-elapses-is-not-a-repeat-of-the-first
   @Test func `a second bound that elapses is not a repeat of the first`() async {
@@ -46,7 +46,7 @@ struct ACallerThatWaitsTwiceIsToldWhatChangedTests {
     _ = await stage.elapse(id, bound: .seconds(5))
 
     async let waited = stage.waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
     await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
 
     guard case let .ended(ending) = await waited else {

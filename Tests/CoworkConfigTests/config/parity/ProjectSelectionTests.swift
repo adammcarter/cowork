@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("config.parity.project-selection")
+@Suite("config.parity.project-selection", .timeLimit(.minutes(1)))
 struct ProjectSelectionTests {
   // @use-case:config.parity.project-selection#unit-tests.selected-rows-and-models
   @Test func `selected rows and models`() throws {
@@ -99,7 +99,7 @@ struct ProjectSelectionTests {
     )
     let running = stage.start()
     let connection = await stage.attach(stage.hello(at: stage.root.url.path))
-    #expect(await eventually { await connection.closes == 1 })
+    #expect(await connection.until { $0.closes == 1 })
     guard case let .refused(message, status) = await connection.greeting
     else { Issue.record("Invalid project served")
       _ = await stage.stop(running)

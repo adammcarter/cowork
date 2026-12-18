@@ -1,8 +1,15 @@
 import CoworkWorkers
 
-public actor MemoryConversationInput: ConversationInput {
-  public private(set) var frames: [ConversationFrame] = []
-  public private(set) var closes = 0
+public actor MemoryConversationInput: ConversationInput, Changing {
+  public nonisolated let changes = Tally()
+  public private(set) var frames: [ConversationFrame] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var closes = 0 {
+    didSet { changes.add("changed") }
+  }
+
   public var failure: InputFailure?
 
   public init() {}

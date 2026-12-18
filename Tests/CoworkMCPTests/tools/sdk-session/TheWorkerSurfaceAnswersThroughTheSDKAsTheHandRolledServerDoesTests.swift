@@ -78,7 +78,7 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     await rig.daemon.setResult(.conversation(outstanding))
 
     await rig.sendCall("ask_parent", id: 1, arguments: ["question": "Which way?"])
-    #expect(await eventually { await rig.daemon.recordedAsks.count >= 2 })
+    #expect(await rig.daemon.until { $0.recordedAsks.count >= 2 })
     rig.hangUpInput()
     await rig.ended()
 
@@ -125,7 +125,7 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
         "_meta": .object(ToolsRig.statelessMeta),
       ],
     ])
-    #expect(await eventually { await rig.daemon.statusCount == 1 })
+    #expect(await rig.daemon.until { $0.statusCount == 1 })
     await rig.close()
 
     #expect(await rig.daemon.cancelled == 1)

@@ -26,9 +26,11 @@ public struct BinaryPaths: Sendable, Equatable {
   }
 
   /// The records root a verb uses when none is said: environment, then home.
-  /// Empty when the environment names an empty path, which the caller refuses.
+  /// Empty when the environment names an empty path, which the caller refuses,
+  /// and outside the executable, where no path resolves to the user's home.
   public static func defaultRecords() -> String {
-    (try? BinaryPaths(
+    guard BinaryHost.isLive else { return "" }
+    return (try? BinaryPaths(
       config: nil,
       records: nil,
       environment: ProcessInfo.processInfo.environment,

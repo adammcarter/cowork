@@ -17,7 +17,7 @@ struct DisconnectClosesOneSessionTests {
     let second = ToolsRig()
     await first.daemon.holdStatus()
     await first.sendCall("dispatch_status", id: 1, arguments: ["id": JSON.string(ToolsRig.id)])
-    #expect(await eventually { await first.daemon.statusCount == 1 })
+    #expect(await first.daemon.until { $0.statusCount == 1 })
     await first.close()
     #expect(await first.daemon.closes == 1)
     #expect(first.messages.isEmpty)
@@ -46,11 +46,11 @@ struct DisconnectClosesOneSessionTests {
       "params": ["_meta": .object(ToolsRig.statelessMeta)],
     ]
     try channel.arrive(discover.bytes() + [10])
-    #expect(await eventually { channel.pushAttempts > 0 })
+    #expect(await channel.until { $0.pushAttempts > 0 })
     channel.hangUp()
-    #expect(await eventually { await daemon.closes == 1 })
+    #expect(await daemon.until { $0.closes == 1 })
     // Release if the assertion fails so a broken implementation cannot hang the suite.
-    #expect(await eventually { channel.releases > 0 })
+    #expect(await channel.until { $0.releases > 0 })
     channel.makeRoom(.unlimited)
     await task.value
   }

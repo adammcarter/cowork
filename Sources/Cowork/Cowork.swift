@@ -9,6 +9,13 @@ import Foundation
 @main
 struct Cowork {
   static func main() async {
+    await BinaryHost.$isLive.withValue(true) {
+      await invoke()
+    }
+  }
+
+  /// The one place a verb runs with the user's own cowork in reach.
+  static func invoke() async {
     do {
       var command = try BinaryCommand.parseInvocation(Array(CommandLine.arguments.dropFirst()))
       if var asynchronous = command as? any AsyncParsableCommand {

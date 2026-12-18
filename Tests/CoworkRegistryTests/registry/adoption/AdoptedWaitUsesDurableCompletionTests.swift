@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.adoption.adopted-wait-uses-durable-completion")
+@Suite("registry.adoption.adopted-wait-uses-durable-completion", .timeLimit(.minutes(1)))
 struct AdoptedWaitUsesDurableCompletionTests {
   // @use-case:registry.adoption.adopted-wait-uses-durable-completion#unit-tests.completion-releases-waiters
   @Test(arguments: [
@@ -25,7 +25,7 @@ struct AdoptedWaitUsesDurableCompletionTests {
     #expect(view.ledger.records.map(\.id) == [id])
     let waiting: any Waiting = stage.waits
     let task = Task { await waiting.wait(for: id, bound: .seconds(60)) }
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
     task.cancel()
     #expect(await task.value == .gaveUp)
     #expect(await stage.records.read(id)?.ending == nil)
@@ -56,12 +56,12 @@ private extension AdoptedWaitUsesDurableCompletionTests {
     let tasks = (0 ..< count).map { _ in
       Task { await waiting.wait(for: id, bound: .seconds(60)) }
     }
-    #expect(await eventually { await stage.waits.parkedCount == count })
+    await stage.clock.parked(atLeast: count)
     try await stage.records.complete(id, with: Completion(at: ending.at, processObserved: false))
+    // Nobody tells the waits; the watch finds the completion on its next read.
+    await stage.rereads.advance(by: .milliseconds(25), onceParked: 1)
     for task in tasks {
-      let result = await within(.seconds(5)) { await task.value }
-      #expect(result == .ended(ending))
-      task.cancel()
+      #expect(await task.value == .ended(ending))
     }
     #expect(await stage.waits.parkedCount == 0)
     let fresh: any Waiting = Waits(records: stage.records)

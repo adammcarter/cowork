@@ -9,13 +9,17 @@ public struct WaitStage: Sendable {
   public let records: MemoryRecordStore
   public let questions: MockStatedQuestions
   public let clock: ManualClock
+  /// The dial the settlement watch re-reads the ledger on, kept apart from
+  /// `clock` so a bound's sleeper is the only one `clock` ever holds.
+  public let rereads: ManualClock
   public let waits: Waits
 
   public init() {
     records = MemoryRecordStore()
     questions = MockStatedQuestions()
     clock = ManualClock()
-    waits = Waits(records: records, questions: questions, clock: clock)
+    rereads = ManualClock()
+    waits = Waits(records: records, questions: questions, clock: clock, rereading: rereads)
   }
 
   /// A dispatch the ledger holds and nobody has ended.
@@ -41,8 +45,7 @@ public struct WaitStage: Sendable {
   /// and the tick is spent.
   public func elapse(_ id: DispatchID, bound: Duration) async -> Waited {
     let waiting = Task { await waits.wait(for: id, bound: bound) }
-    _ = await eventually { clock.sleeping == 1 }
-    clock.advance(by: bound)
+    await clock.advance(by: bound, onceParked: 1)
     return await waiting.value
   }
 

@@ -38,7 +38,7 @@ extension FileOutputStore {
 
   func sealed() throws(OutputStoreFailure) -> [Sealed] {
     var found: [Sealed] = []
-    let now = Date()
+    let now = now()
     for id in try ids() {
       let ledger = try readLedger(id)
       if let at = ledger.sealedAt, let bytes = ledger.sealedBytes, bytes > 0 {

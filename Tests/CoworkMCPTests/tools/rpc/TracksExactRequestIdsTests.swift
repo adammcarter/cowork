@@ -43,7 +43,7 @@ struct TracksExactRequestIdsTests {
     let rig = ToolsRig()
     await rig.daemon.holdStatus()
     await rig.sendCall("dispatch_status", id: "same", arguments: ["id": JSON.string(ToolsRig.id)])
-    #expect(await eventually { await rig.daemon.statusCount == 1 })
+    #expect(await rig.daemon.until { $0.statusCount == 1 })
     await rig.sendCall("dispatch_status", id: "same", arguments: ["id": JSON.string(ToolsRig.id)])
     #expect(await rig.response(id: "same")["error"]["code"] == -32600)
     #expect(await rig.daemon.statusCount == 1)
@@ -58,7 +58,7 @@ struct TracksExactRequestIdsTests {
     await rig.daemon.holdStatus()
     await rig.sendCall("dispatch_status", id: "é", arguments: ["id": .string(ToolsRig.id)])
     await rig.sendCall("dispatch_status", id: "é", arguments: ["id": .string(ToolsRig.id)])
-    #expect(await eventually { await rig.daemon.statusCount == 2 })
+    #expect(await rig.daemon.until { $0.statusCount == 2 })
     #expect(rig.messages.isEmpty)
     await rig.close()
   }

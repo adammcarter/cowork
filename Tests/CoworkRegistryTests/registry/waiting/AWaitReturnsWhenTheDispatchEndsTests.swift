@@ -10,7 +10,7 @@ import TestSupport
 /// is over rather than at whatever tick somebody thought to look on — and it
 /// arrives the same way whether the worker exited, was cancelled, ran out of
 /// time, or never started at all.
-@Suite("registry.waiting.a-wait-returns-when-the-dispatch-ends")
+@Suite("registry.waiting.a-wait-returns-when-the-dispatch-ends", .timeLimit(.minutes(1)))
 struct AWaitReturnsWhenTheDispatchEndsTests {
   // @use-case:registry.waiting.a-wait-returns-when-the-dispatch-ends#unit-tests.a-wait-is-released-by-the-launcher-s-own-settlement
   @Test func `a wait is released by the launcher's own settlement`() async throws {
@@ -18,17 +18,21 @@ struct AWaitReturnsWhenTheDispatchEndsTests {
     /// sealing it, and the wait coming back. Nothing here stands in for the
     /// settlement — a second source of endings is the defect this avoids.
     let records = MemoryRecordStore()
-    let waits = Waits(records: records, clock: ManualClock())
+    let bounds = ManualClock()
+    let lifetime = ManualClock()
+    let waits = Waits(records: records, clock: bounds, rereading: ManualClock())
     let stage = LaunchStage(
       script: .init(lingers: .milliseconds(50)),
+      clock: lifetime,
       records: records,
       watching: waits,
     )
     _ = try await stage.launch()
 
-    let waited = await within(.seconds(5)) {
-      await waits.wait(for: stage.id, bound: .seconds(3600))
-    }
+    async let waiting = waits.wait(for: stage.id, bound: .seconds(3600))
+    await bounds.parked(atLeast: 1)
+    await lifetime.advance(by: .milliseconds(50), onceParked: 1)
+    let waited = await waiting
     #expect(ended(waited)?.state == .succeeded)
     #expect(ended(waited)?.exitStatus == 0)
   }
@@ -40,7 +44,7 @@ struct AWaitReturnsWhenTheDispatchEndsTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
     #expect(await ended(waited)?.state == .succeeded)
@@ -55,7 +59,7 @@ struct AWaitReturnsWhenTheDispatchEndsTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     await stage.settle(id, stage.ending(kind, reason: "because"))
     #expect(await ended(waited)?.state == kind)
@@ -104,7 +108,7 @@ struct AWaitReturnsWhenTheDispatchEndsTests {
     await ledger.holdTheNextRead()
 
     async let waited = waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await ledger.isHolding })
+    #expect(await ledger.until { $0.isHolding })
 
     let ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
     try? await inner.end(id, with: ending)
@@ -124,7 +128,7 @@ struct AWaitReturnsWhenTheDispatchEndsTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     try? await stage.records.end(
       id,
@@ -148,10 +152,13 @@ private extension AWaitReturnsWhenTheDispatchEndsTests {
   /// A ledger whose next read can be held open, so a settlement can be made to
   /// land exactly while a wait is looking at the record — and, crucially, the
   /// read answers with the record AS IT WAS when the read began.
-  actor SlowLedger: RecordStoring {
+  actor SlowLedger: RecordStoring, Changing {
+    nonisolated let changes = Tally()
     private let inner: MemoryRecordStore
     private var holdNext = false
-    private var held: [CheckedContinuation<Void, Never>] = []
+    private var held: [CheckedContinuation<Void, Never>] = [] {
+      didSet { changes.add("changed") }
+    }
 
     init(_ inner: MemoryRecordStore) {
       self.inner = inner

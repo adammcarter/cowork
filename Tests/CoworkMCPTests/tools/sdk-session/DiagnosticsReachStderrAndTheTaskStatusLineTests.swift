@@ -60,12 +60,9 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
 
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     let id = try #require(Self.task(created)["taskId"].string)
-    let named = await eventually {
-      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["statusMessage"]
-        == "worker.spawned"
-    }
+    let named = await rig.task(id) { $0["statusMessage"] == "worker.spawned" }
 
-    #expect(named)
+    #expect(named["statusMessage"] == "worker.spawned")
     #expect(await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
       == "working")
     await rig.close()

@@ -75,11 +75,14 @@ public struct ToolsRig: Sendable {
     }
   }
 
+  /// The answer to `id`, once the session has written it. A test cancelled
+  /// first, as by its time limit, gets `.null`. `within` is kept for the
+  /// callers that still name one; nothing here is timed.
   public func response(
     id: JSON,
-    within bound: Duration = .default,
+    within _: Duration = .default,
   ) async -> JSON {
-    _ = await eventually(within: bound) {
+    await channel.until { _ in
       messages.contains { $0["id"] == id && $0["method"] == nil }
     }
     return messages.first { $0["id"] == id && $0["method"] == nil } ?? .null

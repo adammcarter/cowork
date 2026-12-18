@@ -2,11 +2,21 @@ import CoworkDaemon
 import CoworkTools
 import CoworkTransport
 
-public actor MockBinaryDaemon: DaemonCalling {
-  public private(set) var hellos: [SessionHello] = []
-  public private(set) var acknowledgements = 0
+public actor MockBinaryDaemon: DaemonCalling, Changing {
+  public nonisolated let changes = Tally()
+  public private(set) var hellos: [SessionHello] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var acknowledgements = 0 {
+    didSet { changes.add("changed") }
+  }
+
   /// Each acknowledgement as `<dispatch id>#<count>`, in the order it came.
-  public private(set) var shown: [String] = []
+  public private(set) var shown: [String] = [] {
+    didSet { changes.add("changed") }
+  }
+
   let greeting: Greeting
   public init(greeting: Greeting = .serving(notes: [], resuming: [])) {
     self.greeting = greeting

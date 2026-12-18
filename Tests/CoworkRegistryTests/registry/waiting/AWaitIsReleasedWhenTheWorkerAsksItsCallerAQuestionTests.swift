@@ -11,7 +11,10 @@ import TestSupport
 /// is wrong, and a wait that trusted the record alone would sleep to its ceiling
 /// on work that was never going to move. The child waits for the parent and the
 /// parent waits for the child: the deadlock with one extra step.
-@Suite("registry.waiting.a-wait-is-released-when-the-worker-asks-its-caller-a-question")
+@Suite(
+  "registry.waiting.a-wait-is-released-when-the-worker-asks-its-caller-a-question",
+  .timeLimit(.minutes(1)),
+)
 struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
   // @use-case:registry.waiting.a-wait-is-released-when-the-worker-asks-its-caller-a-question#unit-tests.daemon-resumes-and-releases-both-turns
   @Test(arguments: [
@@ -61,7 +64,7 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     let questions = MockHeldQuestions()
     let waits = Waits(records: records, questions: questions)
     let pending = Task { await waits.wait(for: id, bound: .seconds(60)) }
-    #expect(await eventually { await questions.isHolding })
+    #expect(await questions.until { $0.isHolding })
     _ = try await records.converse(id, .awaitTurn(1))
     await waits.awaitingInput(id, turn: 1)
     #expect(await pending.value == .awaitingInput(turn: 1))
@@ -84,7 +87,7 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
       for _ in 0 ..< 100 {
         group.addTask { await stage.waits.wait(for: id, bound: .seconds(60)) }
       }
-      #expect(await eventually { await stage.waits.parkedCount == 100 })
+      await stage.clock.parked(atLeast: 100)
       await stage.waits.awaitingInput(other, turn: 1)
       #expect(await stage.waits.parkedCount == 100)
       _ = try? await stage.records.converse(id, .awaitTurn(1))
@@ -120,7 +123,7 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     let question = Question(number: 2, text: "Shall I force-push?")
     await stage.waits.asked(id, question)
@@ -151,7 +154,7 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     let stage = WaitStage()
     let id = await stage.started()
     async let waited = stage.waits.wait(for: id, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
     guard case .ended = await waited else {
@@ -168,7 +171,7 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     let mine = await stage.started(seed: 1)
     let theirs = await stage.started(seed: 2)
     async let waited = stage.waits.wait(for: theirs, bound: .seconds(3600))
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     await stage.waits.asked(mine, Question(number: 1, text: "not yours"))
     #expect(await stage.waits.parkedCount == 1)
@@ -204,8 +207,11 @@ private extension AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
   ) async throws {
     let id = DaemonStage.id(1)
     let request = "wait-\(turn)"
+    // The wait's bound sleeps on the stage's dial only once the wait is parked,
+    // and nothing turns that dial here, so one more sleeper is the parked wait.
+    let sleepers = stage.clock.sleeping
     await session.ask(.wait(request: request, id: id.value, milliseconds: 60000))
-    #expect(await eventually { await waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: sleepers + 1)
     try Data().write(to: root.url.appending(path: "release-\(turn)"))
     let answer = await session.answer(for: request)
     if case let .waited(outcome) = answer?.result {

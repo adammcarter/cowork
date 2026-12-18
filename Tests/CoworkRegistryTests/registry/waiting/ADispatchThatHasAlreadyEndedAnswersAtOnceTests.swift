@@ -7,7 +7,10 @@ import TestSupport
 /// Nothing about an ended dispatch will ever change, so there is nothing to wait
 /// for. A wait that parked on one would hold a caller for a bound it could never
 /// need, and would let work that is over accumulate watchers.
-@Suite("registry.waiting.a-dispatch-that-has-already-ended-answers-at-once")
+@Suite(
+  "registry.waiting.a-dispatch-that-has-already-ended-answers-at-once",
+  .timeLimit(.minutes(1)),
+)
 struct ADispatchThatHasAlreadyEndedAnswersAtOnceTests {
   // @use-case:registry.waiting.a-dispatch-that-has-already-ended-answers-at-once#unit-tests.whatever-the-bound-an-ended-dispatch-answers-with-its-ending
   @Test(arguments: [Duration.zero, .seconds(1), .seconds(3600)])
@@ -79,17 +82,15 @@ struct ADispatchThatHasAlreadyEndedAnswersAtOnceTests {
     let ending = Ending(state: .succeeded, at: Date())
     try await records.end(id, with: ending)
     let clock = ManualClock()
-    let fresh = Waits(records: FileRecordStore(root: root.url), clock: clock)
+    let rereads = ManualClock()
+    let fresh = Waits(records: FileRecordStore(root: root.url), clock: clock, rereading: rereads)
     let answer = Observed<Waited>()
     let waiting = Task { await answer.put(fresh.wait(for: id, bound: .seconds(2))) }
-    #expect(await eventually(within: .seconds(30)) { await fresh.parkedCount == 1 })
+    // The watch sleeps only once the wait's own read found the work unfinished.
+    await rereads.parked(atLeast: 1)
     #expect(await answer.value == nil)
     try await records.complete(id, with: Completion(at: Date(), processObserved: true))
-    let arrived = await eventually(within: .seconds(30)) { await answer.value != nil }
-    #expect(arrived)
-    if !arrived {
-      waiting.cancel()
-    }
+    rereads.advance(by: .milliseconds(25))
     await waiting.value
     #expect(await answer.value == .ended(ending))
   }

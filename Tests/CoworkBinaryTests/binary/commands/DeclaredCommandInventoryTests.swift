@@ -7,7 +7,7 @@ import Testing
 import TestSupport
 @testable import CoworkCLI
 
-@Suite("binary.commands.declared-command-inventory")
+@Suite("binary.commands.declared-command-inventory", .timeLimit(.minutes(1)))
 struct DeclaredCommandInventoryTests {
   // @use-case:binary.commands.declared-command-inventory#unit-tests.declared
   @Test func declared() throws {
@@ -84,5 +84,57 @@ struct DeclaredCommandInventoryTests {
     }
     #expect(try BinaryCommand.exitCode(for: #require(option)) == .validationFailure)
   }
+
   // @use-case:end binary.commands.declared-command-inventory#unit-tests.known-invocations-parse-as-before
+
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.only-the-executable-reaches-a-daemon
+  @Test(arguments: ["stdio", "worker", "serve", "daemon", "status", "stop"])
+  func `a verb run outside the executable is refused before it reaches a daemon`(
+    verb: String,
+  ) async throws {
+    let root = try TemporaryRoot()
+    let parsed = try BinaryCommand.parseAsRoot(Self.isolated(verb, in: root))
+    var command = try #require(parsed as? any AsyncParsableCommand)
+
+    let error = await #expect(throws: BinaryFailure.self) {
+      try await command.run()
+    }
+
+    #expect(error?.status == 70)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path).isEmpty)
+  }
+
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.only-the-executable-reaches-a-daemon
+
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.no-path-resolves-to-the-home-outside-the-executable
+  @Test func `no path resolves to the home outside the executable`() throws {
+    let root = try TemporaryRoot()
+    let options = try BinaryOptions.parse(Array(Self.isolated("", in: root).dropFirst()))
+
+    // The hello is discarded, never shown: a failure would print the
+    // environment it carries, credentials and all.
+    #expect(throws: BinaryFailure.self) {
+      _ = try options.hello()
+    }
+    #expect(BinaryPaths.defaultRecords().isEmpty)
+    #expect(throws: (any Error).self) {
+      try HistoryCommand.parse([])
+    }
+  }
+
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.no-path-resolves-to-the-home-outside-the-executable
+}
+
+private extension DeclaredCommandInventoryTests {
+  /// A verb with its config and records named inside `root`, so even a gate
+  /// that failed would reach a temporary directory, never `~/.cowork`.
+  static func isolated(_ verb: String, in root: TemporaryRoot) -> [String] {
+    [
+      verb,
+      "--config",
+      root.url.appending(path: "config.toml").path,
+      "--records",
+      root.url.appending(path: "records").path,
+    ]
+  }
 }

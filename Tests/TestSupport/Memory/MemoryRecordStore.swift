@@ -5,9 +5,12 @@ import Foundation
 /// `RecordStoring` in memory: the adopter every suite above Records uses, so
 /// nothing above ever touches a directory. Same refusals as the file store, and
 /// the contract suite proves it.
-public actor MemoryRecordStore: RecordStoring, LedgerReading {
+public actor MemoryRecordStore: RecordStoring, LedgerReading, Changing {
+  public nonisolated let changes = Tally()
   public private(set) var readCalls = 0
-  private var records: [DispatchID: Record] = [:]
+  private var records: [DispatchID: Record] = [:] {
+    didSet { changes.add("changed") }
+  }
 
   private var inventoryRefusals: [RecordStoreFailure] = []
   private var inventoryFailure: RecordStoreFailure?

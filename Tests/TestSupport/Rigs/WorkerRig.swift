@@ -8,7 +8,7 @@ import Foundation
 public struct WorkerRig: Sendable {
   public let channel = MemoryChannel()
   public let daemon = MemoryToolDaemon()
-  public let hangUp = HangUp()
+  public let hangUp = MockHangUp()
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
   private let finished = Tally()
@@ -73,8 +73,10 @@ public struct WorkerRig: Sendable {
     ])
   }
 
+  /// The answer to `id`, once the session has written it. A test cancelled
+  /// first, as by its time limit, gets `.null`.
   public func response(id: JSON) async -> JSON {
-    _ = await eventually {
+    await channel.until { _ in
       messages.contains { $0["id"] == id && $0["method"] == nil }
     }
     return messages.first { $0["id"] == id && $0["method"] == nil } ?? .null
