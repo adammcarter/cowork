@@ -1,20 +1,7 @@
 schema_version: 1
-workspace_id: cowork
-component_id: cowork
-data_root: .
-use_cases_dir: use-cases
-evidence_dir: evidence
-demo_capsules_dir: demo-capsules
-showcase_runs_dir: showcase-runs
-default_workflow_mode: continuous
-# One suite per row. The test file wraps itself in the row's marker pair and
-# declares `@Suite("<row id>")` on a type named cleanly from the row's slug.
-# The verifier finds the file by its marker, filters `swift test` on the TYPE
-# (Swift Testing filters on ids, never display names), and fails when the run
-# matched nothing. Rows are written before the code that satisfies them.
-verifiers:
-  default: suite
-  suite:
-    kind: script
-    evidence_kind: test_result
-    command: ["bash", "use-cases/verifiers/run.sh", "{slug}"]
+root: true
+sign_off: required
+
+discovery:
+  exclude:
+    - ".build/**"
