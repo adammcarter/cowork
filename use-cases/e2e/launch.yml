@@ -30,7 +30,7 @@ use_cases:
         covers: [provider-backend]
         procedure:
           steps:
-            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-provider --backend mtplx/mtplx-qwen4-35b-a3b-optimized-quality --grant null --prefix <an install of its own>"
+            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-provider --backend mtplx/mtplx-qwen4-35b-a3b-optimized-quality --effort '' --grant null --prefix <an install of its own>"
             - "Check the wire log: dispatch_start answered with a task; after the one prompt, the server sent the task result with the answer, and no more keys were sent."
             - Check the dispatch record reads succeeded.
         resources:
