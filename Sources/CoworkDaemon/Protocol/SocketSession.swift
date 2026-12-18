@@ -163,6 +163,18 @@ public actor SocketSession: SessionConnection {
     try await wire.send { try? coder.encode(answer) }
   }
 
+  public func leaving(_ notice: LeavingNotice) async {
+    guard !hungUp else { return }
+    let deadline = expire(after: writeDeadline, on: clock)
+    defer { deadline.cancel() }
+    sending += 1
+    defer { sending -= 1 }
+    let coder = coder
+    // A notice that will not go out changes nothing: the close it announces
+    // follows either way, and the session reads that as a loss.
+    try? await wire.send { try? coder.encode(notice) }
+  }
+
   public func asks() async -> AsyncStream<SessionAsk> {
     guard !asksClaimed else { return AsyncStream { $0.finish() } }
     asksClaimed = true

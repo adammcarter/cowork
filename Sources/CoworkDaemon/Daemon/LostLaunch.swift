@@ -3,17 +3,29 @@ import CoworkTransport
 import CoworkWorkers
 import Foundation
 
-/// An unowned process has no observer or signal path, but still owes durable settlement.
+/// An unowned process has no observer or signal path, but still owes durable
+/// settlement, and what its kept stream says is read as an adopted one's is.
 struct LostLaunch: LaunchHandle {
   let id: DispatchID
   private let settlement: any Settling
   private let output: any OutputStoring
   private let ending: Ending
 
-  init(record: Record, records: any RecordStoring, output: any OutputStoring) {
+  init(
+    record: Record,
+    records: any RecordStoring,
+    output: any OutputStoring,
+    sealSecrets: Set<String> = [],
+  ) {
     id = record.id
     self.output = output
-    settlement = Settlements.recording(record.id, records: records, output: output)
+    settlement = Settlements.recording(
+      record.id,
+      records: records,
+      output: output,
+      sealSecrets: sealSecrets,
+      keptStream: LostStreamJudge(record: record, secrets: sealSecrets),
+    )
     ending = Ending(
       state: .lost,
       at: Date(),

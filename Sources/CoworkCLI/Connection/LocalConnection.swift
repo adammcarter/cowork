@@ -50,6 +50,14 @@ actor LocalConnection: BinaryConnecting {
     } catch { throw BinaryFailure(message: "cowork: daemon startup: \(error)", status: 74) }
   }
 
+  /// Only the process this connection spawned, and only while it has not
+  /// exited: it is our child and unreaped, so its pid cannot belong to anyone
+  /// else yet. A stop signal is a deliberate stop, drained as any other.
+  func stopStarted() {
+    guard let starting, startupStatus() == nil else { return }
+    kill(starting, SIGTERM)
+  }
+
   func startupStatus() -> Int32? {
     if let status {
       return status
