@@ -351,7 +351,7 @@ use_cases:
           - "An endpoint dispatch has been admitted and answered with HTTP 200, one plain assistant message and `finish_reason: stop`."
         when: ["The dispatch settles, and the caller reads the finished task or dispatch_status."]
         then:
-          - The ending carries the assistant message as its answer, redacted exactly as the transcript is and no larger than the response cowork accepted, so `answer` shows it and `answer-bytes` counts it, under the same budget the task is held to.
+          - The ending carries the assistant message as its answer, redacted exactly as the transcript is and no larger than the response cowork accepted, so `answer` shows it and `answer-bytes` counts it, under the answer's own 32 KiB budget.
           - The transcript still holds the same bytes; the answer is kept beside them, never in place of them.
           - "`extractor` stays null and `served` stays `transcript`: no rule ran, the response's message simply is the answer."
       - id: bad
@@ -364,10 +364,10 @@ use_cases:
       - id: edge
         given: [An endpoint dispatch has been admitted and answered with HTTP 200.]
         when:
-          - "The message is `finish_reason: length`, is longer than the task budget, or echoes the dispatch's credential."
+          - "The message is `finish_reason: length`, is longer than the answer budget, or echoes the dispatch's credential."
         then:
           - A `length` completion fails, and the half answer it carried is kept as the failed ending's answer, so the caller sees what came back.
-          - A long answer is cut to the head budget and says so in `answer-truncated`; `answer-bytes` is the whole length.
+          - A long answer is cut to the answer's own budget and says so in `answer-truncated`; `answer-bytes` is the whole length.
           - The answer is the redacted text the transcript holds, so a credential the model echoed is no more visible in the answer than in the transcript.
     validation:
       - id: unit-tests

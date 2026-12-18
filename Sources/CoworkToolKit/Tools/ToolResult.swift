@@ -1,6 +1,6 @@
 /// Text and structured content are views of one bounded answer.
 public struct ToolResult: Sendable {
-  private static let exactFields = ["task-display", "task-info", "next", "next-for"]
+  private static let exactFields = ["task-display", "task-info", "next", "next-for", "answer-rest"]
   public let value: JSON
   /// The answer BEFORE rendering, kept so a later composition step can add to it
   /// and render ONCE.

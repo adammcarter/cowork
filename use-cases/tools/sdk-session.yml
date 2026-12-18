@@ -416,7 +416,7 @@ use_cases:
         covers: [golden, bad, edge, real-process]
   - id: an-ended-dispatch-answers-in-mcp-shape
     title: A finished task, and dispatch_status for an ended dispatch, lead with the worker's answer, link its transcript, and say failed when the worker did not succeed
-    description: "Actor: A model in an MCP client such as Claude Code, woken when its task finishes or reading dispatch_status. Claude Code 2.1.352 shows the model only the structured content and resource links of a successful result, and only the text and resource links of an error (measured, result-shape spike)."
+    description: "Actor: A model in an MCP client such as Claude Code, woken when its task finishes or reading dispatch_status. Claude Code 2.1.352 shows the model only the structured content and resource links of a successful result, and only the text and resource links of an error (measured, result-shape spike). Claude Code saves a foreground result over 50,000 characters to a file and warns past 10,000 tokens (code.claude.com/docs/en/mcp, MCP output limits), so a 32 KiB answer with the status facts beside it stays readable inline."
     value_tier: core
     intent: Read what the worker said at a glance, see at once whether it failed, and know where its whole transcript is, without a second call.
     out_of_scope:
@@ -426,7 +426,7 @@ use_cases:
         given: [A dispatch started through the SDK whose worker ended succeeded with an answer.]
         when: ["Its task completes, or the caller calls dispatch_status for it."]
         then:
-          - "The structured content's first key is `answer`: the worker's answer, escaped through the one grammar and held to the task's head budget, with no bidi frame around it; `answer-bound-by`, `answer-bytes` and `answer-truncated` follow it, and there is no `answer-display`."
+          - "The structured content's first key is `answer`: the worker's answer, escaped through the one grammar and held to its own budget of 32 KiB of escaped content (not the task's 280-character head), with no bidi frame around it; `answer-bound-by`, `answer-bytes` and `answer-truncated` follow it, and there is no `answer-display`."
           - The text content is the structured content serialised as JSON with sorted keys, so either view is the same document with `answer` first.
           - A resource link names the dispatch's transcript, `cowork://dispatch/<id>/stdout`.
           - isError is false.
@@ -447,12 +447,20 @@ use_cases:
           - A dispatch still running carries no transcript link; one that ended needing input carries it.
       - id: hostile
         given:
-          - A worker's answer carries plain Hebrew, a bidi override, an ANSI escape and a line break.
+          - A worker's answer carries plain Hebrew, a bidi override, an ANSI escape, a carriage return, a line break and a tab.
         when: [Its task completes.]
         then:
-          - In `answer` the override, the escape and the line break arrive as visible escape tokens, and plain letters arrive as themselves.
+          - In `answer` the override, the escape and the carriage return arrive as visible escape tokens, and plain letters arrive as themselves.
+          - Line breaks and tabs arrive as themselves, so they travel as JSON `\n` and `\t` inside the answer's string and the model reads real lines.
           - The JSON text stays one line and the answer stays inside its own JSON string, so it cannot start a line, or a field, of cowork's own.
+      - id: long-answer
+        given: [A worker ended with a multi-paragraph answer.]
+        when: ["Its task completes, or the caller calls dispatch_status for it."]
+        then:
+          - An answer of several kilobytes arrives whole, with `answer-truncated` false and its line breaks as line breaks.
+          - An answer over 32 KiB is cut at a whole token on that budget; `answer-truncated` is true, `answer-bound-by` is `bytes` and `answer-bytes` counts the whole answer.
+          - "A cut answer carries `answer-rest`, the dispatch_output call that reads the end of the transcript (`from: end`), beside the transcript link; an answer that was not cut carries no `answer-rest`."
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, failed, not-ended, hostile]
+        covers: [golden, failed, not-ended, hostile, long-answer]

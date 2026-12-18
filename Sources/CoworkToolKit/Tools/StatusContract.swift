@@ -9,6 +9,9 @@ enum StatusContract {
     ] {
       properties[name] = ["type": "string"]
     }
+    for name in ["answer-rest"] {
+      properties[name] = ["type": "string"]
+    }
     for name in ["answer", "task-display", "model", "effort", "workspace", "workspace-display"] {
       properties[name] = ["type": ["string", "null"]]
     }

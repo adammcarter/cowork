@@ -91,10 +91,11 @@ public struct RenderedField: Equatable, Sendable {
   /// The same escaped, bounded content WITHOUT the bidi frame, for a field a
   /// model reads inside a JSON string rather than a person reading a row.
   ///
-  /// The escaping is the guarantee that stays: every bidi control, line ending
-  /// and terminal escape the caller sent is a visible token, so no active
-  /// control of theirs reaches the wire, and the JSON string's own quotes say
-  /// where the value ends. What the frame added — keeping plain right-to-left
+  /// The escaping is the guarantee that stays: every bidi control, carriage
+  /// return and terminal escape the caller sent is a visible token, so no
+  /// active control of theirs reaches the wire, and the JSON string's own
+  /// quotes say where the value ends. A field rendered `keepingLayout` keeps
+  /// its line feeds and tabs, which JSON carries as `\n` and `\t`. What the frame added — keeping plain right-to-left
   /// letters from visually reordering a neighbouring ASCII row — has no row to
   /// protect inside a JSON string, and a model reads logical order; the frame
   /// only reached it as two stray invisible characters it then repeated.
@@ -110,7 +111,14 @@ public struct RenderedField: Equatable, Sendable {
   ///     A cap makes this a recognisable HEAD and never splits a grapheme; no
   ///     cap makes it a byte-bounded preview that cuts between scalars.
   ///   - budget: the escaped content budget, in bytes, framing excluded.
-  public init(_ raw: String, characters: Int? = nil, within budget: Int) {
+  ///   - keepingLayout: line feeds and tabs travel as themselves, for a field
+  ///     read inside a JSON string (`HostileScalars.layout`).
+  public init(
+    _ raw: String,
+    characters: Int? = nil,
+    within budget: Int,
+    keepingLayout: Bool = false,
+  ) {
     // Every budget in the package is a compile-time constant, so a budget below
     // one whole token is a programmer error rather than a runtime path — and it
     // would be a bound honoured with its purpose defeated.
@@ -121,8 +129,9 @@ public struct RenderedField: Equatable, Sendable {
     rawCharacters = raw.count
     rawScalars = raw.unicodeScalars.count
     rawBytes = raw.utf8.count
-    let walk = characters.map { Self.head(of: raw, characters: $0, within: budget) }
-      ?? Self.preview(of: raw, within: budget)
+    let walk = characters.map {
+      Self.head(of: raw, characters: $0, within: budget, keepingLayout: keepingLayout)
+    } ?? Self.preview(of: raw, within: budget, keepingLayout: keepingLayout)
     charactersRepresented = characters == nil
       ? Self.wholeCharacters(of: raw, within: walk.scalars)
       : walk.characters
@@ -139,6 +148,7 @@ public struct RenderedField: Equatable, Sendable {
     of raw: String,
     characters cap: Int,
     within budget: Int,
+    keepingLayout: Bool,
   ) -> Walk {
     var content = String.UnicodeScalarView()
     var spent = 0
@@ -151,7 +161,7 @@ public struct RenderedField: Equatable, Sendable {
       if characters == cap {
         return Walk(content, characters: characters, scalars: scalars, bound: .characters)
       }
-      let width = HostileScalars.width(of: character)
+      let width = HostileScalars.width(of: character, keepingLayout: keepingLayout)
       // Checked BEFORE appending. A budget checked afterwards is a budget already
       // overspent, and one grapheme can overspend it by twenty thousand bytes.
       if spent + width > budget {
@@ -163,16 +173,16 @@ public struct RenderedField: Equatable, Sendable {
           return Walk(content, characters: characters, scalars: scalars, bound: .bytes)
         }
         for scalar in character.unicodeScalars {
-          let scalarWidth = HostileScalars.width(of: scalar)
+          let scalarWidth = HostileScalars.width(of: scalar, keepingLayout: keepingLayout)
           guard spent + scalarWidth <= budget else { break walk }
-          append(scalar, to: &content)
+          append(scalar, to: &content, keepingLayout: keepingLayout)
           spent += scalarWidth
           scalars += 1
         }
         break
       }
       for scalar in character.unicodeScalars {
-        append(scalar, to: &content)
+        append(scalar, to: &content, keepingLayout: keepingLayout)
         scalars += 1
       }
       spent += width
@@ -191,16 +201,17 @@ public struct RenderedField: Equatable, Sendable {
   private static func preview(
     of raw: String,
     within budget: Int,
+    keepingLayout: Bool,
   ) -> Walk {
     var content = String.UnicodeScalarView()
     var spent = 0
     var scalars = 0
     for scalar in raw.unicodeScalars {
-      let width = HostileScalars.width(of: scalar)
+      let width = HostileScalars.width(of: scalar, keepingLayout: keepingLayout)
       guard spent + width <= budget else {
         return Walk(content, characters: 0, scalars: scalars, bound: .bytes)
       }
-      append(scalar, to: &content)
+      append(scalar, to: &content, keepingLayout: keepingLayout)
       spent += width
       scalars += 1
     }
@@ -223,8 +234,12 @@ public struct RenderedField: Equatable, Sendable {
     return whole
   }
 
-  private static func append(_ scalar: Unicode.Scalar, to content: inout String.UnicodeScalarView) {
-    if HostileScalars.requiresEscape(scalar) {
+  private static func append(
+    _ scalar: Unicode.Scalar,
+    to content: inout String.UnicodeScalarView,
+    keepingLayout: Bool,
+  ) {
+    if HostileScalars.requiresEscape(scalar, keepingLayout: keepingLayout) {
       content.append(contentsOf: HostileScalars.token(scalar).unicodeScalars)
     } else {
       content.append(scalar)
