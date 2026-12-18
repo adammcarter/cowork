@@ -41,7 +41,19 @@ verdict = "exit_code"
         processes.append((process, stderr))
         return process
 
-    def request(process, method, params, index):
+    # Every request speaks MCP 2026-07-28 and says the client runs tasks, as an
+    # interactive Claude Code does: there is no initialize, and a launch answers
+    # with a task the client polls.
+    meta = {'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientInfo': dict(name='binary-journey', version='1'),
+            'io.modelcontextprotocol/clientCapabilities': {'extensions': {'io.modelcontextprotocol/tasks': {}}}}
+    counter = [100]
+
+    def request(process, method, params, index=None):
+        if index is None:
+            counter[0] += 1
+            index = counter[0]
+        params = dict(params, _meta=meta)
         process.stdin.write((json.dumps(dict(jsonrpc='2.0', id=index, method=method, params=params))+'\n').encode())
         pending = b''
         deadline = time.monotonic() + 20
@@ -63,23 +75,36 @@ verdict = "exit_code"
                     return answer['result']
         raise AssertionError('response timeout: '+method)
 
-    def initialize(process):
-        return request(process, 'initialize', dict(protocolVersion='2025-06-18', capabilities={},
-                       clientInfo=dict(name='binary-journey', version='1')), 1)
-
     def call(process, name, arguments, index):
         return request(process, 'tools/call', dict(name=name, arguments=arguments), index)['structuredContent']
 
+    def started(process, name, arguments, index):
+        answer = request(process, 'tools/call', dict(name=name, arguments=arguments), index)
+        assert answer.get('resultType') == 'task' and answer.get('status') == 'working', answer
+        return answer['taskId']
+
+    def settled(process, task):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            read = request(process, 'tasks/get', dict(taskId=task))
+            if read['status'] != 'working':
+                assert read['status'] == 'completed', read
+                assert not read['result'].get('isError'), read
+                return read['result']['structuredContent']
+            time.sleep(.1)
+        raise AssertionError('task never settled: ' + task)
+
     try:
         parent = launch()
-        initialize(parent)
+        names = {t['name'] for t in request(parent, 'tools/list', {}, 2)['tools']}
         pid = int((temp / 'run/config.toml.pid').read_text())
         assert os.getsid(pid) == pid, 'daemon did not detach'
-        names = {t['name'] for t in request(parent, 'tools/list', {}, 2)['tools']}
         assert len(names) == 13, names
-        start = call(parent, 'dispatch_start', dict(task='binary-echo-proof', backend='echo', workspace=None,
-                                                    intent='real binary acceptance'), 3)
+        task = started(parent, 'dispatch_start', dict(task='binary-echo-proof', backend='echo', workspace=None,
+                                                      intent='real binary acceptance'), 3)
+        start = settled(parent, task)
         identifier = start['id']
+        assert start['completed'] is True, start
         waited = call(parent, 'dispatch_wait', dict(id=identifier, timeout_seconds=10), 4)
         assert waited['completed'] is True, waited
         output = call(parent, 'dispatch_output', dict(id=identifier, source='stdout'), 5)
@@ -91,7 +116,6 @@ verdict = "exit_code"
         assert parent.wait(timeout=5) == 0
         os.kill(pid, 0)  # daemon survives the stdio client
         child = launch(['worker'], dict(env, COWORK_DISPATCH_ID=identifier))
-        initialize(child)
         assert {t['name'] for t in request(child, 'tools/list', {}, 2)['tools']} == {'tell_parent', 'ask_parent', 'finish'}
         child.stdin.close()
         assert child.wait(timeout=5) == 0

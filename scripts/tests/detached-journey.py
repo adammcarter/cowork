@@ -41,7 +41,14 @@ verdict = "exit_code"
         processes.append((process, stderr))
         return process
 
+    # MCP 2026-07-28 from a client that runs tasks: no initialize, and a launch
+    # answers with a task whose id every parent tool takes for its dispatch.
+    meta = {'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientInfo': dict(name='binary-journey', version='1'),
+            'io.modelcontextprotocol/clientCapabilities': {'extensions': {'io.modelcontextprotocol/tasks': {}}}}
+
     def request(process, method, params, index):
+        params = dict(params, _meta=meta)
         process.stdin.write((json.dumps(dict(jsonrpc='2.0', id=index, method=method, params=params))+'\n').encode())
         pending = b''
         deadline = time.monotonic() + 20
@@ -63,10 +70,6 @@ verdict = "exit_code"
                     return answer['result']
         raise AssertionError('response timeout: '+method)
 
-    def initialize(process):
-        return request(process, 'initialize', dict(protocolVersion='2025-06-18', capabilities={},
-                       clientInfo=dict(name='binary-journey', version='1')), 1)
-
     def call(process, name, arguments, index):
         return request(process, 'tools/call', dict(name=name, arguments=arguments), index)['structuredContent']
 
@@ -79,11 +82,12 @@ verdict = "exit_code"
             assert time.monotonic() < deadline, 'daemon readiness timeout'
             time.sleep(.01)
         parent = launch()
-        initialize(parent)
+        request(parent, 'tools/list', {}, 1)
         pid = int((temp / 'run/config.toml.pid').read_text())
-        start = call(parent, 'dispatch_start', dict(task='brief', backend='echo', workspace=None,
-                     workers='detached', intent='detached proof'), 3)
-        identifier = start['id']
+        task = request(parent, 'tools/call', dict(name='dispatch_start', arguments=dict(
+            task='brief', backend='echo', workspace=None, workers='detached', intent='detached proof')), 2)
+        assert task.get('resultType') == 'task' and task.get('status') == 'working', task
+        identifier = call(parent, 'dispatch_status', dict(id=task['taskId']), 3)['id']
         record_file = records / 'dispatches' / identifier / 'record.json'
         record = json.loads(record_file.read_text())
         worker = record['pid']
@@ -98,7 +102,6 @@ verdict = "exit_code"
         os.kill(worker, 0)
         successor = launch(['serve'])
         next_client = launch()
-        initialize(next_client)
         waited = call(next_client, 'dispatch_wait', dict(id=identifier, timeout_seconds=15), 4)
         assert waited['completed'] is True, waited
         assert waited['state'] == 'succeeded', waited

@@ -2,7 +2,7 @@ prefix: tools.sdk-session
 use_cases:
   - id: the-official-sdk-answers-as-the-hand-rolled-server-does
     title: cowork answers MCP 2026-07-28 through the official SDK exactly as the hand-rolled server answers
-    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`."
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
     value_tier: core
     intent: Serve cowork's tools through the official MCP SDK without the caller seeing any difference in tools, answers or refusals.
     scenarios:
@@ -36,7 +36,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: transcripts-read-the-same-through-the-sdk
     title: A dispatch's transcript reads through the official SDK exactly as through the hand-rolled server
-    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`."
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
     value_tier: critical
     intent: Serve transcript resources through the official MCP SDK with the same addresses, session scope, size cap, header, payload and refusals the hand-rolled server gives.
     scenarios:
@@ -71,7 +71,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does
     title: A worker's tool server answers through the official SDK as the hand-rolled worker server does
-    description: "Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker --sdk`, which a session served by `cowork stdio --sdk` hands its workers."
+    description: "Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker`, the built-in tool server every cowork session hands its workers."
     value_tier: critical
     intent: Move a worker's tell_parent, ask_parent and finish onto the official MCP SDK without losing an answer the hand-rolled worker server would have written, and without a worker being anyone but the dispatch its environment names.
     scenarios:
@@ -83,7 +83,7 @@ use_cases:
         then:
           - Both list the same three tools, tell_parent, ask_parent and finish, and tell_parent gives the same answer.
           - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
-          - A session served by `cowork stdio --sdk` launches its workers' built-in tool server as `cowork worker --sdk`, and keeps the session label its configuration read (sessions.label_from); every other session still launches `cowork worker`.
+          - Every session launches its workers' built-in tool server as plain `cowork worker`, which answers through the SDK; no flag, and nothing a session states, chooses another server, and `stdio --sdk`, `connect --sdk` and `worker --sdk` are refused as unknown options.
       - id: bad
         given: [A worker served through the SDK.]
         when:
@@ -104,7 +104,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: a-waiting-question-reports-progress-only-while-it-is-open
     title: A waiting ask_parent tells its caller it is alive only while the daemon shows the question open
-    description: "Actor: A worker's MCP client, such as Claude Code, that sent ask_parent with a progress token to `cowork worker --sdk` and resets its idle limit on each progress notification for that call."
+    description: "Actor: A worker's MCP client, such as Claude Code, that sent ask_parent with a progress token to `cowork worker` and resets its idle limit on each progress notification for that call."
     value_tier: critical
     intent: Keep a worker's long wait for a person from tripping its client's idle timeout, without ever claiming the call is alive when nothing was checked.
     scenarios:
@@ -133,7 +133,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: every-reply-through-the-sdk-names-who-is-waiting
     title: Every reply through the official SDK names the workers waiting on the caller exactly as the hand-rolled server does
-    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`, whose session has workers running."
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, whose session has workers running."
     value_tier: critical
     intent: Keep the line that tells an agent a worker is blocked on it, word for word and field for field, when its session is answered by the official MCP SDK.
     scenarios:
@@ -164,7 +164,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: a-reply-through-the-sdk-is-acknowledged-only-once-written
     title: A reply through the official SDK tells the daemon its messages were shown only after the reply was written
-    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`, reading a dispatch's status."
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, reading a dispatch's status."
     value_tier: critical
     intent: Never mark a worker's messages as seen unless the answer that showed them really reached the caller, when the session is answered by the official MCP SDK.
     scenarios:
@@ -200,7 +200,7 @@ use_cases:
         covers: [golden, bad, edge, task-answer]
   - id: a-launch-runs-as-a-task
     title: A launch through the official SDK, by dispatch_start or a role tool, runs as a task that watches the dispatch
-    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
     value_tier: core
     intent: Let a caller start a worker and get on with other things, and be told when the worker asks something, wants a reply or ends, without holding a call open.
     scenarios:
@@ -230,7 +230,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: a-launch-task-survives-a-restart
     title: A launch's task can be read from a new session and outlives a lost daemon without stopping anything
-    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
     value_tier: critical
     intent: Keep a task answerable after the session or the daemon restarts, and never let a broken wire or a session end stop a worker.
     scenarios:
@@ -258,7 +258,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: only-tasks-cancel-stops-a-launch
     title: Cancelling a launch's task is the one way the task path stops a worker
-    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
     value_tier: critical
     intent: Let the caller stop a worker by cancelling its task; holding the task id is enough (D6), so a reconnect that changed the session's label can still stop it.
     scenarios:
@@ -291,7 +291,7 @@ use_cases:
         covers: [golden, bad, edge]
   - id: a-reply-or-resume-runs-as-a-task
     title: A reply or a resume through the official SDK runs as a task that watches what comes next
-    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`."
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
     value_tier: core
     intent: Let a caller answer a worker or resume a finished one and get on with other things, and be told when that worker next asks something, wants a reply or ends, without calling dispatch_wait.
     scenarios:
@@ -337,7 +337,7 @@ use_cases:
         covers: [golden, bad, edge, race]
   - id: every-parent-tool-accepts-a-task-id
     title: A parent tool that takes a dispatch id also takes the task id that watches it
-    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`, holding only the task id a launch, reply or resume gave it."
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`, holding only the task id a launch, reply or resume gave it."
     value_tier: critical
     intent: Let the caller address a running worker by the task id it was handed, through the daemon's task note, without a task id opening anything a dispatch id would not.
     scenarios:

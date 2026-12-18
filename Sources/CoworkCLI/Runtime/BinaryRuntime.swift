@@ -8,6 +8,8 @@ import Darwin
 import Foundation
 
 public enum BinaryRuntime {
+  /// `stdio`, `connect` and `worker`: one session answered through the
+  /// official MCP SDK at protocol 2026-07-28, the only revision it serves.
   static func session(_ options: BinaryOptions, worker: Bool) async throws {
     let hello = try options.hello()
     try BinaryPaths.requireWritableRecords(hello.recordsPath)
@@ -26,7 +28,7 @@ public enum BinaryRuntime {
     // the exit code decide an outcome the worker had already declared. An
     // ordinary session keeps cancelling its in-flight calls on end of input.
     let hangUp = identity == nil ? nil : HangUp()
-    await toolServer(
+    await sdkToolServer(
       input: DescriptorChannel(descriptor: 0),
       output: DescriptorChannel(descriptor: 1),
       daemon: client,

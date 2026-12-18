@@ -45,9 +45,15 @@ credential = "env:SURFACE2_TOKEN"
     index = 0
     def run(args, **kw):
         return subprocess.run([str(serving)]+args, env=env, capture_output=True, timeout=15, **kw)
+    # MCP 2026-07-28 from a client that runs tasks: no initialize, and a launch
+    # answers with a task the client polls.
+    meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28',
+          'io.modelcontextprotocol/clientInfo':dict(name='binary-identity',version='1'),
+          'io.modelcontextprotocol/clientCapabilities':{'extensions':{'io.modelcontextprotocol/tasks':{}}}}
     def request(p, method, params):
         global index
         index += 1
+        params=dict(params,_meta=meta)
         p.stdin.write((json.dumps(dict(jsonrpc='2.0', id=index, method=method, params=params))+'\n').encode())
         pending=b''
         deadline=time.monotonic()+15
@@ -67,14 +73,30 @@ credential = "env:SURFACE2_TOKEN"
         answer=request(p,'tools/call',dict(name=name,arguments=args))
         assert bool(answer.get('isError')) != success, answer
         return answer.get('structuredContent', answer)
+    early={}
+    def launched(p, name, args):
+        # A launch is a task: poll it until the dispatch comes to something.
+        answer=request(p,'tools/call',dict(name=name,arguments=args))
+        assert answer.get('resultType')=='task' and answer.get('status')=='working', answer
+        # While the task works, the dispatch's status (read by the task's id)
+        # is the answer that carries the serving directives.
+        early.clear()
+        early.update(call(p,'dispatch_status',dict(id=answer['taskId'])))
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            read=request(p,'tasks/get',dict(taskId=answer['taskId']))
+            if read['status']!='working':
+                assert read['status']=='completed' and not read['result'].get('isError'), read
+                return read['result']['structuredContent']
+            time.sleep(.1)
+        raise AssertionError('task never settled '+name)
     def start_client():
         log=(temp/'server.log').open('ab')
         p=subprocess.Popen([str(serving),'connect'],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,bufsize=0)
         processes.append((p,log))
-        request(p,'initialize',dict(protocolVersion='2025-06-18',capabilities={},clientInfo=dict(name='binary-identity',version='1')))
         return p
     def start(p, **extra):
-        return call(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='binary-identity',**extra))
+        return launched(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='binary-identity',**extra))
     def wait(p, value):
         ending=call(p,'dispatch_wait',dict(id=value['id'],timeout_seconds=10))
         assert ending['completed'],ending
@@ -91,26 +113,28 @@ credential = "env:SURFACE2_TOKEN"
             p=start_client()
             first=start(p)
             if mode=='directives':
-                status=call(p,'dispatch_status',dict(id=first['id']))
-                directive(status)
-                directive(first)
+                assert early['id']==first['id'],(early,first)
+                directive(early)
             wait(p, first)
             current=first
             for _ in range(2):
-                current=call(p,'dispatch_resume',dict(id=current['id'],task='follow up',intent='binary-identity resume'))
-                if mode=='directives': directive(current)
+                current=launched(p,'dispatch_resume',dict(id=current['id'],task='follow up',intent='binary-identity resume'))
+                if mode=='directives':
+                    assert early['id']==current['id'],(early,current)
+                    directive(early)
                 wait(p,current)
             if mode=='attachment':
                 facts=json.loads((records/'dispatches'/current['id']/'record.json').read_text())['launchFacts']
                 assert facts['attachmentProvenance']=='resolvedDefault',facts
                 # A credentialed row detaches like any other (decision 10, amended): it launches and settles.
-                detached=call(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='detached',workers='detached'))
+                detached=launched(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='detached',workers='detached'))
                 wait(p,detached)
-                attached=call(p,'dispatch_resume',dict(id=current['id'],task='override',intent='attached',workers='attached'))
+                attached=launched(p,'dispatch_resume',dict(id=current['id'],task='override',intent='attached',workers='attached'))
                 wait(p,attached)
             else:
-                role=call(p,'role_review',dict(backend='c',workspace=None,intent='role'))
-                directive(role)
+                role=launched(p,'role_review',dict(backend='c',workspace=None,intent='role'))
+                assert early['id']==role['id'],(early,role)
+                directive(early)
         elif mode=='warnings':
             config.write_text('''schema = 1
 [cli.valid]

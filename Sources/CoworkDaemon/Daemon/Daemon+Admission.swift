@@ -113,7 +113,6 @@ extension Daemon {
       spawner: ProcessSpawner(),
       coworkExecutable: executablePath,
       workerRouting: ["COWORK_CONFIG": configurationPath, "COWORK_RECORDS": recordsPath],
-      workerServerArguments: ResolvedToolServer.builtInArguments(statedBy: hello.environment),
       identifying: identifying,
       sealObserver: SealRetention(
         records: records,

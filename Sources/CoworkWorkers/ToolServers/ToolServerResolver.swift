@@ -11,18 +11,13 @@ public struct ToolServerResolver: ToolServerResolving {
   private let filler: any TokenFilling
   private let builtInEnvironment: [String: String]
   private let coworkExecutable: String
-  private let builtInArguments: [String]
 
-  /// - Parameters:
-  ///   - coworkExecutable: the path of this cowork, for the built-in server.
-  ///   - builtInArguments: what the built-in server is started with.
+  /// - Parameter coworkExecutable: the path of this cowork, for the built-in server.
   public init(
     coworkExecutable: String,
-    builtInArguments: [String] = ["worker"],
     builtInEnvironment: [String: String] = [:],
     filler: any TokenFilling = Substitution(),
   ) {
-    self.builtInArguments = builtInArguments
     self.builtInEnvironment = builtInEnvironment
     self.coworkExecutable = coworkExecutable
     self.filler = filler
@@ -44,7 +39,7 @@ public struct ToolServerResolver: ToolServerResolving {
     var servers = [ResolvedToolServer(
       name: ResolvedToolServer.builtInName,
       command: coworkExecutable,
-      args: builtInArguments,
+      args: ["worker"],
       environment: builtInEnvironment,
     )]
     var seen: Set<String> = [ResolvedToolServer.builtInName]

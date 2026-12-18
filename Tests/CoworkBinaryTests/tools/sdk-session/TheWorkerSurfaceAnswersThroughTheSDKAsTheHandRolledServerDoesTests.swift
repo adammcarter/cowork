@@ -1,7 +1,6 @@
 import CoworkConfig
 import CoworkDaemon
 import CoworkWorkers
-import Foundation
 import Testing
 import TestSupport
 @testable import CoworkCLI
@@ -13,12 +12,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.identity-from-the-environment
   @Test(arguments: [nil, "", "not-a-dispatch"])
   func `a worker without a dispatch in its environment exits 78`(identity: String?) throws {
-    let command = try #require(
-      try BinaryCommand.parseAsRoot(["worker", "--sdk"]) as? WorkerCommand,
-    )
     let hello = Self.hello(environment: identity.map { ["COWORK_DISPATCH_ID": $0] } ?? [:])
 
-    #expect(command.sdk)
+    #expect(try BinaryCommand.parseAsRoot(["worker"]) is WorkerCommand)
     #expect {
       try BinaryRuntime.workerIdentity(of: hello, worker: true)
     } throws: { error in
@@ -35,65 +31,34 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
 
     #expect(try BinaryRuntime.workerIdentity(of: hello, worker: true) == ToolsRig.id)
     #expect(try BinaryRuntime.workerIdentity(of: hello, worker: false) == nil)
-    #expect(try (BinaryCommand.parseAsRoot(["worker"]) as? WorkerCommand)?.sdk == false)
   }
 
   // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.identity-is-the-environment-s
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.only-an-sdk-session-s-workers-are-served-through-the-sdk
-  @Test(arguments: [
-    ([:], ["worker"]),
-    (["COWORK_WORKER_SERVER": "sdk"], ["worker", "--sdk"]),
-    (["COWORK_WORKER_SERVER": "SDK"], ["worker"]),
-    (["COWORK_WORKER_SERVER": ""], ["worker"]),
-  ] as [([String: String], [String])])
-  func `the built-in server is started as the launching session states`(
-    environment: [String: String],
-    arguments: [String],
-  ) throws {
-    let handover = try Self.handover(statedBy: environment)
+  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.no-flag-selects-a-server
+  @Test(arguments: [["stdio", "--sdk"], ["connect", "--sdk"], ["worker", "--sdk"]])
+  func `no verb takes a flag that chooses which server answers`(arguments: [String]) {
+    #expect(throws: (any Error).self) {
+      try BinaryCommand.parseAsRoot(arguments)
+    }
+  }
 
-    #expect(handover.servers.first?.args == arguments)
+  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.no-flag-selects-a-server
+
+  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.every-worker-is-started-as-worker
+  @Test
+  func `every worker's built-in server is started as plain worker`() throws {
+    let handover = try Self.handover()
+
+    #expect(handover.servers.first?.name == ResolvedToolServer.builtInName)
     #expect(handover.servers.first?.command == "/bin/cowork-next")
+    #expect(handover.servers.first?.args == ["worker"])
   }
-
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.only-an-sdk-session-s-workers-are-served-through-the-sdk
-
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-sdk-session-states-it
-  @Test
-  func `a session served through the SDK states it for its workers`() throws {
-    let hello = Self.hello(environment: ["COWORK_SESSION": "one"])
-
-    let stated = hello.launchingWorkersThroughSDK()
-
-    #expect(try Self.handover(statedBy: stated.environment).servers.first?.args == [
-      "worker",
-      "--sdk",
-    ])
-    #expect(stated.origin == hello.origin)
-    #expect(stated.environment["COWORK_SESSION"] == "one")
-  }
-
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-sdk-session-states-it
-
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-sdk-session-keeps-its-label
-  @Test
-  func `a session served through the SDK keeps the label its configuration read`() {
-    let hello = Self.hello(
-      environment: ["HOST_SESSION": "conversation-1"],
-      lineage: "conversation-1",
-    )
-
-    let stated = hello.launchingWorkersThroughSDK()
-
-    #expect(stated.origin.session == "conversation-1")
-    #expect(stated.origin == hello.origin)
-  }
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-sdk-session-keeps-its-label
+  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.every-worker-is-started-as-worker
 }
 
 private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
-  static func hello(environment: [String: String], lineage: String? = nil) -> SessionHello {
+  static func hello(environment: [String: String]) -> SessionHello {
     SessionHello(
       processID: 1,
       workingDirectory: "/work",
@@ -102,23 +67,19 @@ private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesT
       configurationPath: "/config",
       build: "test",
       executablePath: "/bin/cowork-next",
-      lineage: lineage,
     )
   }
 
-  static func handover(statedBy environment: [String: String]) throws -> ToolServerHandover {
+  static func handover() throws -> ToolServerHandover {
     var row = LaunchStage.minimalRow()
     row.mcpArgs = ["--mcp", "{mcp_config}"]
-    return try ToolServerResolver(
-      coworkExecutable: "/bin/cowork-next",
-      builtInArguments: ResolvedToolServer.builtInArguments(statedBy: environment),
-    )
-    .resolve(
-      [ToolServerRequest(name: "extra")],
-      for: row,
-      declared: ["extra": ToolServer(command: "/bin/echo", args: [])],
-      values: TokenValues(),
-      workspaceProvisioned: false,
-    )
+    return try ToolServerResolver(coworkExecutable: "/bin/cowork-next")
+      .resolve(
+        [ToolServerRequest(name: "extra")],
+        for: row,
+        declared: ["extra": ToolServer(command: "/bin/echo", args: [])],
+        values: TokenValues(),
+        workspaceProvisioned: false,
+      )
   }
 }

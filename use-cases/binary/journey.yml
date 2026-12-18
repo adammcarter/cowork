@@ -1,36 +1,36 @@
 prefix: binary.journey
 use_cases:
   - id: real-stdio-dispatch
-    title: Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised.
+    title: Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
     description: |-
-      real stdio dispatch. Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised.
+      real stdio dispatch. Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
 
       Actor: A caller of the cowork executable.
     value_tier: critical
-    intent: Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised.
+    intent: Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
     scenarios:
       - id: golden
         given: ["An isolated config and records root, or protocol fakes."]
         when:
           - Invoke the command or its protocol boundary.
-          - Initialize, list, start echo, wait, output and status traverse the real binary and its automatically started daemon.
+          - A 2026-07-28 client that runs tasks lists the tools, starts echo, polls the task it gets back to completion, then waits, reads output and status, all through the real binary and its automatically started daemon, with no initialize.
         then:
           - The real stdio caller decodes byte output from legacy content and rejects a duplicate bytes alias.
-          - Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised.
+          - Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
       - id: bad
         given: ["An isolated config and records root, or protocol fakes."]
         when:
           - Invoke the command or its protocol boundary.
           - Missing worker identity exits 78; unknown verb exits 64; invalid foreground config exits 78.
         then:
-          - Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised.
+          - Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
       - id: edge
         given: ["An isolated config and records root, or protocol fakes."]
         when:
           - Invoke the command or its protocol boundary.
           - Daemon session equals its pid; it survives parent EOF, serves child tools, then stops; foreground daemon also stops without detaching.
         then:
-          - Real executable starts a detached temporary daemon; initialize/list/start echo/wait/output/status cross real stdio; child surface and clean stop are exercised.
+          - Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -39,3 +39,31 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "9d4a8a26a39d3f1e9312c03043e9dbb6a3df0fca37d62a9197dd8aaa794d75ca"
+  - id: older-protocols-are-refused-on-every-surface
+    title: Every MCP surface of the real executable refuses a protocol revision older than 2026-07-28
+    description: "Actor: An MCP client that speaks only an older revision (2024-11-05, 2025-06-18 or 2025-11-25) and is pointed at `cowork stdio`, `cowork connect` or `cowork worker`."
+    value_tier: core
+    intent: Serve MCP 2026-07-28 only, on every surface, so a client that has not updated is told plainly which revision cowork speaks instead of getting a half-working session.
+    scenarios:
+      - id: golden
+        given:
+          - The real executable on stdio, connect or worker, over an isolated configuration and records root.
+        when: [A 2026-07-28 client lists the tools.]
+        then:
+          - "It gets the tools for that surface: the parent tools on stdio and connect, tell_parent, ask_parent and finish on worker."
+      - id: bad
+        given:
+          - The real executable on stdio, connect or worker, over an isolated configuration and records root.
+        when:
+          - A client sends initialize offering 2024-11-05, 2025-06-18 or 2025-11-25, or a request whose _meta names 2025-06-18.
+        then:
+          - Each is refused with the SDK's error -32022, whose data names the revision requested and 2026-07-28 as the only one supported.
+          - Nothing is answered as though the older revision had been accepted.
+      - id: edge
+        given: [A session that has just refused older revisions.]
+        when: ["The same client then speaks 2026-07-28, and later closes stdin."]
+        then: ["The session still answers, and exits 0 when its input ends."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
