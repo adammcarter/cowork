@@ -43,8 +43,13 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     #expect(answer["isError"] == false)
     let facts = try #require(answer["structuredContent"].object)
     let text = try #require(answer["content"].array?.last?["text"].string)
-    for key in facts.keys {
-      #expect(text.contains(key + ":"))
+    if tool == "dispatch_status" {
+      // One dispatch's report: its text is its structured content as JSON.
+      #expect(try JSONDecoder().decode(JSON.self, from: Data(text.utf8)) == .object(facts))
+    } else {
+      for key in facts.keys {
+        #expect(text.contains(key + ":"))
+      }
     }
     await rig.close()
   }

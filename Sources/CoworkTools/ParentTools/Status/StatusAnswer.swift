@@ -63,11 +63,11 @@ enum StatusAnswer {
         fields["reason"] = .string(reason)
       }
       // What the extractor made of the transcript, when the row declared one.
-      // Held to the same budget as the task, and for the same reason: it is a
-      // worker's own words, of no fixed length, and one row in a page must not
-      // be able to spend the whole page's ceiling. A caller that wants every
-      // byte reads the transcript through `dispatch_output`.
-      fields.merge(answerFields(ending.answer, preview: preview)) { _, new in new }
+      // Its own budget when one record is read, because it is what the caller
+      // came for; the task preview's in a page, because one row in a page must
+      // not be able to spend the whole page's ceiling. A caller that wants
+      // every byte reads the transcript through `dispatch_output`.
+      fields.merge(answerFields(ending.answer, of: record.id, preview: preview)) { _, new in new }
     }
     if let fault = record.settlementFault {
       fields["settlement-fault"] = .string(fault)
@@ -81,15 +81,28 @@ enum StatusAnswer {
     return fields
   }
 
-  /// The extracted answer, rendered under the same budget the task is held to.
+  /// The extracted answer, rendered under its own budget.
   ///
   /// Always present as a key, `null` when the row named no extractor or its
   /// stream yielded nothing — an absent key would leave a caller unable to tell
   /// "no answer" from "this build does not report one".
-  private static func answerFields(_ answer: String?, preview: Bool) -> [String: JSON] {
+  ///
+  /// Called `answer` so it is the first key of a sorted answer, the one a model
+  /// reads first; escaped and bounded like every worker string, but unframed,
+  /// because it is read inside a JSON string rather than as a row; its line
+  /// feeds and tabs travel as themselves for the same reason.
+  ///
+  /// Read on purpose it has `StatusProjection.answerBytes` and no character
+  /// cap, and a cut one names the call that reads the end of the transcript
+  /// in `answer-rest`. In a page it is held to the task preview.
+  private static func answerFields(
+    _ answer: String?,
+    of id: DispatchID,
+    preview: Bool,
+  ) -> [String: JSON] {
     guard let answer else {
       return [
-        "answer-display": .null,
+        "answer": .null,
         "answer-bytes": .null,
         "answer-truncated": .bool(false),
         "answer-bound-by": "unavailable",
@@ -97,15 +110,22 @@ enum StatusAnswer {
     }
     let rendered = RenderedField(
       answer,
-      characters: StatusProjection.taskCharacters,
-      within: preview ? StatusProjection.taskPreviewBytes : StatusProjection.taskHeadBytes,
+      characters: preview ? StatusProjection.taskCharacters : .max,
+      within: preview ? StatusProjection.taskPreviewBytes : StatusProjection.answerBytes,
+      keepingLayout: true,
     )
-    return [
-      "answer-display": rendered.display,
+    var fields: [String: JSON] = [
+      "answer": rendered.unframed,
       "answer-bytes": .integer(Int64(rendered.rawBytes)),
       "answer-truncated": .bool(rendered.truncated),
       "answer-bound-by": .string(rendered.boundBy.rawValue),
     ]
+    if rendered.truncated, !preview {
+      fields["answer-rest"] = .string(StatusProjection.call("dispatch_output", arguments: [
+        "id": .string(id.value), "source": "stdout", "from": "end", "view": "text",
+      ]))
+    }
+    return fields
   }
 
   static func conversation(_ view: ConversationView, active: Bool) -> JSON {

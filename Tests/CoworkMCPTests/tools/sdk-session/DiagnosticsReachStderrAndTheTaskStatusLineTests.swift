@@ -70,6 +70,30 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
 
   // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.status-line
 
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.status-line-cleared
+  @Test
+  func `a finished task's status line is cleared before it completes`() async throws {
+    let clock = ManualClock()
+    let daemon = MockTaskDaemon()
+    let rig = Self.session(daemon, clock: clock)
+
+    let created = await rig.call("dispatch_start", arguments: Self.launch)
+    let id = try #require(Self.task(created)["taskId"].string)
+    let named = await eventually {
+      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["statusMessage"]
+        == "worker.spawned"
+    }
+    await daemon.reckon(.ended(Ending(state: .succeeded, at: Date(timeIntervalSince1970: 3000))))
+    let finished = await rig.settled(task: id, clock: clock, daemon: daemon)
+
+    #expect(named)
+    #expect(finished["status"] == "completed")
+    #expect(finished["statusMessage"] == .null)
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.status-line-cleared
+
   // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.hostile-role-name
   @Test
   func `a hostile role file name is escaped and bounded on one line`() async throws {
