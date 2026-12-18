@@ -43,7 +43,9 @@ public struct RouteResolver: RouteResolving {
       let provider = try frontedProvider(cli, model: model, configuration: configuration)
       route = BackendRoute(row: row, model: model, provider: provider, endpoint: false)
     } else {
-      throw RouteFailure.unavailable
+      // @use-case:backends.routing.a-name-nothing-configures-is-refused-as-unknown#no-visible-row
+      throw RouteFailure.unknown
+      // @use-case:end backends.routing.a-name-nothing-configures-is-refused-as-unknown#no-visible-row
     }
     return try admitted(route, in: configuration)
   }
