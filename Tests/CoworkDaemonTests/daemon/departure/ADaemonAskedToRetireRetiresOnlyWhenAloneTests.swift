@@ -95,7 +95,7 @@ struct ADaemonAskedToRetireRetiresOnlyWhenAloneTests {
     let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
     pair.disown(pair.mine)
     let daemonEnd = DescriptorChannel(descriptor: pair.mine, owning: true)
-    await rig.acceptor.hand(SocketSession(over: daemonEnd))
+    await rig.acceptor.hand(SocketSession(over: daemonEnd, clock: ManualClock()))
     _ = try await client.attach(stage.hello())
 
     let answer = try await client.call(.retireIfAlone(request: "r"))

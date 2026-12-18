@@ -59,6 +59,7 @@ public actor MockInterruptedLaunchers: LauncherMaking, Launching, ProcessSpawnin
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
       files: files,
+      clock: ManualClock(),
     )
     return try await launcher.launch(request, as: row)
   }

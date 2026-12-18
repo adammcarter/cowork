@@ -112,6 +112,7 @@ extension Daemon {
       output: output,
       spawner: spawner,
       coworkExecutable: executablePath,
+      clock: clock,
       workerRouting: ["COWORK_CONFIG": configurationPath, "COWORK_RECORDS": recordsPath],
       identifying: identifying,
       sealObserver: SealRetention(

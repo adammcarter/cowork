@@ -12,7 +12,11 @@ struct AnswersCrossTheExistingWireTests {
   @Test func `requests and replies`() async throws {
     let coder = WireCoder()
     let channel = MemoryChannel(room: .atMost(3))
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     let requests: [SessionAsk] = [
       .status(request: "s", id: "missing"),
       .wait(request: "w", id: "missing", milliseconds: 0),
@@ -31,13 +35,13 @@ struct AnswersCrossTheExistingWireTests {
     }
     #expect(received == requests.count)
     let output = MemoryChannel(room: .atMost(3))
-    let replies = SocketSession(over: output, failures: MemoryFailureReporter())
-    for request in [
-      "s",
-      "w",
-      "l",
-      "t",
-    ] {
+    let replies = SocketSession(
+      over: output,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
+    let names = ["s", "w", "l", "t"]
+    for request in names {
       try await replies.reply(SessionAnswer(
         request: request,
         result: .failed(LedgerFailure.invalidID.said),
@@ -46,12 +50,7 @@ struct AnswersCrossTheExistingWireTests {
     #expect(output.lines.count == 4)
     for (index, line) in output.lines.enumerated() {
       let answer = try coder.decode(SessionAnswer.self, from: line)
-      #expect(answer.request == [
-        "s",
-        "w",
-        "l",
-        "t",
-      ][index])
+      #expect(answer.request == names[index])
     }
     await session.close()
     await replies.close()
@@ -62,7 +61,11 @@ struct AnswersCrossTheExistingWireTests {
   // @use-case:registry.cross-process.answers-cross-the-existing-wire#unit-tests.typed-success-and-refusal-answers
   @Test func `typed success and refusal answers`() async throws {
     let channel = MemoryChannel(room: .atMost(3))
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     #expect(channel.lines.isEmpty)
     let record = WaitStage.record(DaemonStage.id(1))
     let ending = Ending(state: .succeeded, at: Date(timeIntervalSince1970: 1))
@@ -125,7 +128,11 @@ struct AnswersCrossTheExistingWireTests {
       for _ in 0 ..< 20 {
         group.addTask {
           let channel = MemoryChannel(room: .atMost(3))
-          let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+          let session = SocketSession(
+            over: channel,
+            clock: ManualClock(),
+            failures: MemoryFailureReporter(),
+          )
           await withTaskGroup(of: Void.self) { replies in
             for index in 0 ..< 50 {
               replies.addTask {
@@ -154,7 +161,11 @@ struct AnswersCrossTheExistingWireTests {
   @Test func `failed delivery is thrown`() async {
     let channel = MemoryChannel()
     channel.fail(with: .theWireHasBeenLetGo)
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     await #expect(throws: WireFault.self) {
       try await session.reply(SessionAnswer(
         request: "a",

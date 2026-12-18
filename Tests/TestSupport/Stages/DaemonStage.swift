@@ -52,7 +52,6 @@ public struct DaemonStage: Sendable {
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     over memory: MemoryRecordStore = MemoryRecordStore(),
     detaching: MockRecordingDetacher? = nil,
-    signals watching: (any SignalWatching)? = nil,
     clocking: (any Clock<Duration>)? = nil,
     wall: (any WallClock)? = nil,
     /// A real way in, for the tests that need one. Left alone, sessions are
@@ -101,7 +100,7 @@ public struct DaemonStage: Sendable {
       executablePath: executablePath,
       locking: lock,
       detaching: detacher,
-      signals: watching ?? signals,
+      signals: signals,
       accepting: accepting ?? acceptor,
       configuration: self.configuration,
       records: records,
@@ -237,14 +236,28 @@ public struct DaemonStage: Sendable {
     journal: DaemonJournal,
   ) -> MockJournalledLaunchers {
     MockJournalledLaunchers(
-      making: LauncherFactory(
-        records: records,
-        output: output,
-        spawner: spawner,
-        coworkExecutable: ownPath,
-        identifying: MockStatedProcessIdentity(nil),
-      ),
+      making: launcherFactory(records: records, output: output, spawner: spawner),
       journal: journal,
+    )
+  }
+}
+
+private extension DaemonStage {
+  /// The daemon's launchers, their timeouts on a dial of their own that no
+  /// test turns: the stage's dial is turned through hours and fortnights, and
+  /// a row's timeout must not ride on it.
+  static func launcherFactory(
+    records: any RecordStoring,
+    output: any OutputStoring,
+    spawner: any ProcessSpawning,
+  ) -> LauncherFactory {
+    LauncherFactory(
+      records: records,
+      output: output,
+      spawner: spawner,
+      coworkExecutable: ownPath,
+      clock: ManualClock(),
+      identifying: MockStatedProcessIdentity(nil),
     )
   }
 }

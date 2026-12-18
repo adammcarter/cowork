@@ -32,7 +32,7 @@ struct ManyConnectionsAtOnceNeverInterleaveAMessageTests {
     let channel = DescriptorChannel(descriptor: pair.mine)
     let wire = ConnectionWire(over: channel)
     let sending = (1 ... 40).map { String(repeating: "\($0 % 10)", count: $0 * $0 * 40) }
-    let listening = WholeLines(on: pair.theirs)
+    let listening = Overheard(on: pair.theirs)
 
     async let arrived = listening.lines(sending.count)
     await withTaskGroup(of: Void.self) { senders in
@@ -100,7 +100,7 @@ private extension ManyConnectionsAtOnceNeverInterleaveAMessageTests {
     private let pair = SocketPair()
     private let channel: DescriptorChannel
     private let wire: ConnectionWire
-    private let listening: WholeLines
+    private let listening: Overheard
 
     init(number: Int) {
       self.number = number
@@ -109,7 +109,7 @@ private extension ManyConnectionsAtOnceNeverInterleaveAMessageTests {
       }
       channel = DescriptorChannel(descriptor: pair.mine)
       wire = ConnectionWire(over: channel)
-      listening = WholeLines(on: pair.theirs)
+      listening = Overheard(on: pair.theirs)
     }
 
     /// Every message at once, from a task each, and the whole lines the far end

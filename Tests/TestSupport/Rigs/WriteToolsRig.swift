@@ -36,7 +36,10 @@ public struct WriteToolsRig: Sendable {
     let (running, _) = rig.start()
     let pair = SocketPair()
     let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
-    await rig.acceptor.hand(SocketSession(over: DescriptorChannel(descriptor: pair.mine)))
+    await rig.acceptor.hand(SocketSession(
+      over: DescriptorChannel(descriptor: pair.mine),
+      clock: ManualClock(),
+    ))
     _ = try await client.attach(stage.hello())
     return WriteToolsRig(stage: stage, rig: rig, client: client, pair: pair, running: running)
   }

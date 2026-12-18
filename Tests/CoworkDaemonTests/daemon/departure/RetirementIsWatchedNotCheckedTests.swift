@@ -62,7 +62,9 @@ struct RetirementIsWatchedNotCheckedTests {
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await stage.daemon.attachments.retire(because: "asked to")
 
-    #expect(await turning(stage.clock, by: .seconds(3600), ticks: 336, until: { false }) == false)
+    #expect(await turnsQuietly(stage.clock, by: .seconds(3600), laps: 336, parked: 1) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await departed.hasGone == false)
     #expect(stage.clock.date.timeIntervalSince1970 >= 1_700_000_000 + 14 * 24 * 60 * 60)

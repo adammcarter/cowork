@@ -140,7 +140,10 @@ struct CredentialsNeverEscapeTests {
     ] {
       let pair = SocketPair()
       let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
-      await rig.acceptor.hand(SocketSession(over: DescriptorChannel(descriptor: pair.mine)))
+      await rig.acceptor.hand(SocketSession(
+        over: DescriptorChannel(descriptor: pair.mine),
+        clock: ManualClock(),
+      ))
       _ = try await client
         .attach(stage.hello(environment: ["COWORK_BACKEND_PROOF_TEST_KEY": value]))
       let result = try await client.call(.backendModels(request: "models", backend: "c"))

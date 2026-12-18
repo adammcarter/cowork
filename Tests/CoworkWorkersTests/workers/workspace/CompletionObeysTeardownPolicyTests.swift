@@ -142,6 +142,7 @@ struct CompletionObeysTeardownPolicyTests {
       spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
+      clock: ManualClock(),
     )
     let id = WaitStage.mint(seed: 1)
     let handle = try await launcher.launch(LaunchRequest(

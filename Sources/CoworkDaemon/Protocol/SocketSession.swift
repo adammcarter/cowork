@@ -74,14 +74,23 @@ public actor SocketSession: SessionConnection, FailureSaying {
     }
   }
 
+  /// How long one write may stay blocked before the session is let go.
+  public static let defaultWriteDeadline: Duration = .seconds(10)
+  /// How long a connection has to say who it is.
+  public static let defaultHelloDeadline: Duration = .seconds(30)
+  /// How many framed asks may wait to be consumed before reading pauses.
+  public static let defaultFrameLimit = 64
+  /// How many bytes may wait to be written before the session is let go.
+  public static let defaultOutboundBudget = 4 * 1024 * 1024
+
   public init(
     over channel: any ByteChannel,
     through writes: any Serialising = WriteTurns(),
-    clock: any Clock<Duration> = ContinuousClock(),
-    writeDeadline: Duration = .seconds(10),
-    helloDeadline: Duration = .seconds(30),
-    frameLimit: Int = 64,
-    outboundBudget: Int = 4 * 1024 * 1024,
+    clock: any Clock<Duration>,
+    writeDeadline: Duration = SocketSession.defaultWriteDeadline,
+    helloDeadline: Duration = SocketSession.defaultHelloDeadline,
+    frameLimit: Int = SocketSession.defaultFrameLimit,
+    outboundBudget: Int = SocketSession.defaultOutboundBudget,
     failures: any FailureReporting = StandardErrorFailures(),
   ) {
     self.init(
@@ -358,8 +367,8 @@ package extension SocketSession {
   /// told to `watcher` as they move.
   init(
     over channel: any ByteChannel,
-    clock: any Clock<Duration> = ContinuousClock(),
-    frameLimit: Int = 64,
+    clock: any Clock<Duration>,
+    frameLimit: Int = SocketSession.defaultFrameLimit,
     watching watcher: any CountWatching,
     failures: any FailureReporting = StandardErrorFailures(),
   ) {
@@ -367,10 +376,10 @@ package extension SocketSession {
       over: channel,
       through: WriteTurns(),
       clock: clock,
-      writeDeadline: .seconds(10),
-      helloDeadline: .seconds(30),
+      writeDeadline: Self.defaultWriteDeadline,
+      helloDeadline: Self.defaultHelloDeadline,
       frameLimit: frameLimit,
-      outboundBudget: 4 * 1024 * 1024,
+      outboundBudget: Self.defaultOutboundBudget,
       watcher: watcher,
       failures: failures,
     )

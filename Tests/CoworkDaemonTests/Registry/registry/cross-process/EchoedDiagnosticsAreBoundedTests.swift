@@ -31,7 +31,7 @@ struct EchoedDiagnosticsAreBoundedTests {
     }
     let channel = MemoryChannel()
     let reporter = MemoryFailureReporter()
-    let session = SocketSession(over: channel, failures: reporter)
+    let session = SocketSession(over: channel, clock: ManualClock(), failures: reporter)
     _ = await session.asks()
     let raw = try JSONSerialization.data(withJSONObject: ["status": [
       "request": hostile,
@@ -96,7 +96,11 @@ struct EchoedDiagnosticsAreBoundedTests {
       .tags([], refusals: [failure.said]),
     ]
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     for result in results + said {
       try await session.reply(SessionAnswer(request: "r", result: result))
     }
@@ -131,7 +135,11 @@ struct EchoedDiagnosticsAreBoundedTests {
   // @use-case:registry.cross-process.echoed-diagnostics-are-bounded#unit-tests.repeated-refusals-stay-small
   @Test(.soak) func `repeated refusals stay small`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     _ = await session.asks()
     for _ in 0 ..< 1000 {
       channel.arrive(Array(String(repeating: "bad", count: 1000).utf8) + [10])

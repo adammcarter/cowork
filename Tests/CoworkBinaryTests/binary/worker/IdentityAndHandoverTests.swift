@@ -9,7 +9,7 @@ import Testing
 import TestSupport
 @testable import CoworkCLI
 
-@Suite("binary.worker.identity-and-handover")
+@Suite("binary.worker.identity-and-handover", .timeLimit(.minutes(1)))
 struct IdentityAndHandoverTests {
   // @use-case:binary.worker.identity-and-handover#unit-tests.launch-identity
   @Test func `launch identity`() async throws {
@@ -34,6 +34,7 @@ private extension IdentityAndHandoverTests {
       coworkExecutable: "/bin/cowork-next",
       workerRouting: ["COWORK_CONFIG": "/temp/config", "COWORK_RECORDS": "/temp/records"],
       files: stage.files,
+      clock: ManualClock(),
       identifying: MockStatedProcessIdentity(nil),
     )
     let handle = try await launcher.launch(stage.request(), as: "c")

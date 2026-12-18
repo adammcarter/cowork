@@ -104,6 +104,7 @@ struct AnExitSettlesTheRecordAndSealsTheOutputInThatOrderTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/opt/cowork",
       files: stage.files,
+      clock: ManualClock(),
     )
     _ = try await (launcher.launch(stage.request(), as: "c")).settled()
     #expect(await observer.order == ["end", "seal"])

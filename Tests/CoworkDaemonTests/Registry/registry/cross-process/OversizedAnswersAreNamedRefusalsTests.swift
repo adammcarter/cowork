@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.oversized-answers-are-named-refusals")
+@Suite("registry.cross-process.oversized-answers-are-named-refusals", .timeLimit(.minutes(1)))
 struct OversizedAnswersAreNamedRefusalsTests {
   // @use-case:registry.cross-process.oversized-answers-are-named-refusals#unit-tests.large-results
   @Test(arguments: [
@@ -30,7 +30,11 @@ struct OversizedAnswersAreNamedRefusalsTests {
       .tags([LedgerTag(value: text, workers: 1)], refusals: []),
     ]
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     try await session.reply(SessionAnswer(request: "large", result: results[kind]))
     try await session.reply(SessionAnswer(
       request: "small",
@@ -81,7 +85,11 @@ struct OversizedAnswersAreNamedRefusalsTests {
       result: .waited(.askedItsCaller(Question(number: 1, text: text))),
     )
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     try await session.reply(answer)
     #expect(channel.lines.count == 1)
     if let line = channel.lines.first {

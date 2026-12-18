@@ -27,9 +27,9 @@ struct LaunchesAreReservedBeforeSpawningTests {
     await second.ask(.cancel(DaemonStage.id(1)))
     // Give an implementation that consumed the cancel with no handle every
     // chance to drop the reservation before the launch returns.
-    #expect(await turning(stage.clock, by: .seconds(1), ticks: 24, until: {
-      await rig.daemon.attachments.liveCount == 0
-    }) == false)
+    #expect(await turnsQuietly(stage.clock, by: .seconds(1), laps: 24, parked: 1) {
+      await rig.held.until { await rig.daemon.attachments.liveCount == 0 }
+    })
     await gate.release()
     let handle = try #require(await launches.handles.first)
     try #require(await handle.until { $0.cancelled })
@@ -108,10 +108,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
       await stage.journal.reached("release")
       #expect(await stage.acceptor.releases > 0)
     }
-    #expect(
-      await turning(stage.clock, by: .seconds(1), ticks: 24, until: { await departed.hasGone })
-        == false,
-    )
+    #expect(await Self.staysWhileTheLaunchIsHeld(stage, departed: departed, retiring: retiring))
     await gate.release()
     try #require(await launches.until { $0.handles.count == 1 })
     let handle = try #require(await launches.handles.first)
@@ -123,7 +120,14 @@ struct LaunchesAreReservedBeforeSpawningTests {
       })
       #expect(await task.value == .retired("test retirement"))
     } else {
-      try #require(await handle.until { $0.cancelled })
+      // Stopping, the watch has handed departure to the stop and parks no
+      // more; the stop's own order is the proof: the launch it waited for is
+      // cancelled before it leaves.
+      #expect(await finishesFirst {
+        _ = await handle.until { $0.cancelled }
+      } before: {
+        await Self.departure(departed, leaving: handle)
+      })
     }
     await rig.stop(task)
     await session.hangUp()
@@ -151,4 +155,36 @@ struct LaunchesAreReservedBeforeSpawningTests {
     await session.hangUp()
   }
   // @use-case:end daemon.departure.launches-are-reserved-before-spawning#unit-tests.a-refused-launch-releases-its-reservation
+}
+
+private extension LaunchesAreReservedBeforeSpawningTests {
+  /// Returns once the daemon has gone with the launch it reserved still
+  /// uncancelled. A departure after the cancel is no answer, so this then
+  /// waits on until it is cancelled; what is read is the state at the
+  /// departure, not which wake-up arrived first.
+  static func departure(_ departed: Departed, leaving handle: MockControlledLaunch) async {
+    _ = await departed.until { $0.hasGone }
+    guard await handle.cancelled else { return }
+    _ = await departed.until { _ in false }
+  }
+
+  /// Retiring, the watch looks every second and parks again, so a day of laps
+  /// and the park after it is where a departure would have been. Stopping, the
+  /// watch wakes once, joins the stop and parks no more, so all there is to see
+  /// is that it has not gone yet; the order once the gate opens is the proof.
+  static func staysWhileTheLaunchIsHeld(
+    _ stage: DaemonStage,
+    departed: Departed,
+    retiring: Bool,
+  ) async -> Bool {
+    guard retiring else {
+      // One lap of the watch, which wakes to find the stop under way and
+      // joins it rather than leaving on its own account.
+      await stage.clock.advance(by: .seconds(1), onceParked: 1)
+      return await departed.hasGone == false
+    }
+    return await turnsQuietly(stage.clock, by: .seconds(1), laps: 24, parked: 1) {
+      await departed.until { $0.hasGone }
+    }
+  }
 }

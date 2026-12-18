@@ -6,7 +6,7 @@ import TestSupport
 @testable import CoworkWorkers
 
 /// Twenty launches at once each keep their own record, output and ending.
-@Suite("workers.launch.many-launches-at-once-keep-their-records-apart")
+@Suite("workers.launch.many-launches-at-once-keep-their-records-apart", .timeLimit(.minutes(1)))
 struct ManyLaunchesAtOnceKeepTheirRecordsApartTests {
   // @use-case:workers.launch.many-launches-at-once-keep-their-records-apart#unit-tests.twenty-scripted-workers-at-once-each-keep-their-own-bytes-and-ending
   @Test func `twenty scripted workers at once each keep their own bytes and ending`() async throws {
@@ -28,6 +28,7 @@ struct ManyLaunchesAtOnceKeepTheirRecordsApartTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
     )
     var random = SeededGenerator(seed: 4)
     let ids = (0 ..< 20).map { DispatchID(minting: &random, at: UInt64($0)) }

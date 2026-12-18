@@ -47,11 +47,15 @@ struct AHangupLeavesTheWorkersRunningTests {
     try #require(await session.until { $0.closes == 1 })
 
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
-    #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
+    #expect(await turnsQuietly(stage.clock, by: .seconds(3600), laps: 24, parked: 1) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await departed.hasGone == false, "an orphaned worker still counts")
     await stage.finish(0)
-    try #require(await turning(stage.clock, until: { await departed.hasGone }))
+    try #require(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
     #expect(await running.value == .retired("a newer cowork is installed"))
   }
 

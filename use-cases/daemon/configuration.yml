@@ -40,6 +40,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress, version]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py config"
+            - "Check it exits 0 and prints 'config: green'. The real configuration file is rewritten between real sessions: the next session's worker answers from the edit and the session already attached answers from the file it attached under. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -70,6 +85,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py config"
+            - "Check it exits 0 and prints 'config: green'. A session attaching while the real file will not load is served the last one that did, and once it is mended the next session gets the new one. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -94,6 +124,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py config"
+            - "Check it exits 0 and prints 'config: green'. A real session attaching while the file will not load is told on its stderr, naming the file, and is still served. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -108,7 +153,7 @@ use_cases:
         given: [A version-one configuration.]
         when:
           - Load the configuration and start a worker.
-          - Start the default daemon with a real TOML file and launch a printf-shaped worker through its own launcher; the daemon is handed a made-up spawner that answers as printf would, and stdout on disk and its dropped count are inspected. Real workers run only in scripts/tests/e2e/run.py and use-cases/e2e/.
+          - Start the default daemon with a real TOML file and launch a printf-shaped worker through its own launcher; the daemon is handed a made-up spawner that answers as printf would, and stdout on disk and its dropped count are inspected. A real 10-byte worker under a real daemon is read back by scripts/tests/daemon-journey.py retention.
         then:
           - The default daemon and its real launcher share the store configured at startup.
           - A 10-byte worker leaves exactly the permitted tail and a matching dropped-byte count.
@@ -131,6 +176,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py retention"
+            - "Check it exits 0 and prints 'retention: green'. A real 10-byte worker under a real daemon configured with live_bytes_per_source = 4 leaves the last four bytes and a dropped-byte count of six. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

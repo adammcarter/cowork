@@ -27,7 +27,7 @@ public struct ServedSessionRig: Sendable {
     acknowledgingRenderedMessages: Bool = false,
     declaringTasks: Bool = false,
     refusedRoles: [String]? = nil,
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration> = ManualClock(),
     diagnostics: MemoryDiagnosticLines = MemoryDiagnosticLines(),
   ) {
     self.diagnostics = diagnostics

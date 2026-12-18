@@ -452,19 +452,6 @@ let package = Package(
       swiftSettings: strict,
     ),
 
-    /// A real session process for registry tests: a reader has to observe
-    /// durable completion written by someone other than itself.
-    .executableTarget(
-      name: "RegistryProbe",
-      dependencies: [
-        "CoworkDaemon",
-        "CoworkTransport",
-        "CoworkRecords",
-      ],
-      path: "Tests/RegistryProbe",
-      swiftSettings: strict,
-    ),
-
     /// Shared across every suite: the fakes that stand in for each protocol
     /// seam, the stages and rigs that assemble a subject, a seeded generator
     /// and the hostile strings the property tests draw from.

@@ -130,6 +130,7 @@ private extension AWorkspaceCannotChooseWhichProgramRunsTests {
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/opt/cowork",
         files: MemoryLaunchFiles(),
+        clock: ManualClock(),
       )
       return try await launcher.launch(
         LaunchRequest(

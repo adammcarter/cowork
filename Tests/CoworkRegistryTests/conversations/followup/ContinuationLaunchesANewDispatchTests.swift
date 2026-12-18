@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.followup.continuation-launches-a-new-dispatch")
+@Suite("conversations.followup.continuation-launches-a-new-dispatch", .timeLimit(.minutes(1)))
 struct ContinuationLaunchesANewDispatchTests {
   // @use-case:conversations.followup.continuation-launches-a-new-dispatch#unit-tests.an-isolated-home-is-resumed-with-its-rollout
   @Test(arguments: [
@@ -26,6 +26,7 @@ struct ContinuationLaunchesANewDispatchTests {
       spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
+      clock: ManualClock(),
     )
     let first = LaunchStage().request()
     let handle = try await launcher.launch(first, as: "c")
@@ -102,6 +103,7 @@ struct ContinuationLaunchesANewDispatchTests {
       spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
+      clock: ManualClock(),
     )
     let handle = try await launcher.launch(prepared.request, as: prepared.row)
     #expect(try await handle.settled().state == .succeeded)

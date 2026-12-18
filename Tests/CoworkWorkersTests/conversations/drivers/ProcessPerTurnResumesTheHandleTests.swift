@@ -204,6 +204,7 @@ struct ProcessPerTurnResumesTheHandleTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/unused",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
       watching: watching,
     )
     let stage = LaunchStage()

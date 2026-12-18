@@ -143,6 +143,7 @@ private extension AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/opt/cowork",
         files: MemoryLaunchFiles(),
+        clock: ManualClock(),
       )
     }
 

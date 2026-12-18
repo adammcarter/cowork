@@ -53,6 +53,7 @@ public actor MockOrphaningLaunchers: LauncherMaking, Launching, ProcessSpawning 
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
     )
     let handle = try await launcher.launch(request, as: row)
     handles.append(handle)

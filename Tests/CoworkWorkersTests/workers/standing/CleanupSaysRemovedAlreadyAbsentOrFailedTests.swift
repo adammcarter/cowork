@@ -9,7 +9,7 @@ import TestSupport
 /// removal it may not have performed. Three words, each reachable, each meaning
 /// one thing — a word no journey can reach is a word an implementation is free
 /// to leave unbuilt, and a caller branching on it waits for ever.
-@Suite("workers.standing.cleanup-says-removed-already-absent-or-failed")
+@Suite("workers.standing.cleanup-says-removed-already-absent-or-failed", .timeLimit(.minutes(1)))
 struct CleanupSaysRemovedAlreadyAbsentOrFailedTests {
   // @use-case:workers.standing.cleanup-says-removed-already-absent-or-failed#unit-tests.an-untouched-carrier-settles-as-removed-and-the-prose-is-gone
   @Test func `an untouched carrier settles as removed and the prose is gone`() async throws {
@@ -138,6 +138,7 @@ private extension CleanupSaysRemovedAlreadyAbsentOrFailedTests {
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: LaunchFileWriter(records: records),
+        clock: ManualClock(),
       )
     }
 

@@ -20,6 +20,12 @@ public actor MockGatedRecords: RecordStoring, Changing {
     didSet { changes.add("changed") }
   }
 
+  /// Dispatches whose completion was written through this store, each once
+  /// it is durable.
+  public private(set) var completed: Set<DispatchID> = [] {
+    didSet { changes.add("changed") }
+  }
+
   private let records: any RecordStoring
   private var shut: DispatchID?
   private var holding: [CheckedContinuation<Void, Never>] = []
@@ -90,6 +96,7 @@ public actor MockGatedRecords: RecordStoring, Changing {
     _ id: DispatchID, with completion: Completion,
   ) async throws(RecordStoreFailure) {
     try await records.complete(id, with: completion)
+    completed.insert(id)
   }
 
   public func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure) {

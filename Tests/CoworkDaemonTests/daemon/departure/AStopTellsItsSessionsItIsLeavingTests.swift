@@ -42,7 +42,9 @@ struct AStopTellsItsSessionsItIsLeavingTests {
     await session.greeted()
 
     await stage.daemon.attachments.retire(because: "asked to")
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    try #require(await ticking(stage.clock, by: .seconds(60)) {
+      await departed.until { $0.hasGone }
+    })
     _ = await running.value
 
     #expect(await session.notices.isEmpty)

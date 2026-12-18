@@ -61,7 +61,10 @@ struct ProjectSelectionTests {
     let running = stage.start()
     let pair = SocketPair()
     let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
-    await stage.acceptor.hand(SocketSession(over: DescriptorChannel(descriptor: pair.mine)))
+    await stage.acceptor.hand(SocketSession(
+      over: DescriptorChannel(descriptor: pair.mine),
+      clock: ManualClock(),
+    ))
     _ = try await client.attach(stage.hello(at: stage.root.url.path))
     let result = try await client.call(.backends(request: "b", backend: nil))
     guard case let .backends(listing) = result else { Issue.record("No backends")

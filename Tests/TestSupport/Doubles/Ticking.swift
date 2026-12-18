@@ -1,12 +1,11 @@
 /// Turns `clock` by `step` each time something is asleep on it, for as long
 /// as `fact` is still being waited on, and answers what `fact` answers.
 ///
-/// Unlike `turning`, which looks at its condition between turns and gives up
-/// after so many, nothing here is counted or polled: every turn waits for a
-/// sleeper to be on the dial, and `fact` is a wait of its own that returns
-/// when what it waits for changes, or false once the test is cancelled. On a
-/// machine too busy to schedule the daemon between turns, a budget of turns
-/// can run out; a wait cannot.
+/// Nothing here is counted or polled: every turn waits for a sleeper to be on
+/// the dial, and `fact` is a wait of its own that returns when what it waits
+/// for changes, or false once the test is cancelled. On a machine too busy to
+/// schedule the daemon between turns, a budget of turns can run out; a wait
+/// cannot. A proof that something does not happen is `turnsQuietly`.
 public func ticking(
   _ clock: ManualClock,
   by step: Duration,

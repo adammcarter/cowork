@@ -1,4 +1,3 @@
-import Darwin
 import Testing
 import TestSupport
 @testable import CoworkDaemon
@@ -10,48 +9,16 @@ import TestSupport
 /// running — reconciled hours later by whichever cowork next swept the root, as
 /// owner loss. That was never a decision anybody made.
 ///
-/// Proved on the real signal and on the hand-delivered one alike. The real case
-/// really sends this process a stop, with the disposition put back afterwards.
-@Suite(
-  "daemon.departure.a-stop-ends-every-worker-and-orphans-none",
-  .serialized,
-  .timeLimit(.minutes(1)),
-)
+/// Proved here on a hand-delivered stop, so no signal reaches this process. The
+/// real signal, through the real watch, is proved on the real binary by
+/// `scripts/tests/stop-signal-journey.py`.
+@Suite("daemon.departure.a-stop-ends-every-worker-and-orphans-none", .timeLimit(.minutes(1)))
 struct AStopEndsEveryWorkerAndOrphansNoneTests {
-  enum Adopter: CaseIterable, CustomTestStringConvertible {
-    case real
-    case fake
-
-    var testDescription: String {
-      "\(self)"
-    }
-  }
-
   // @use-case:daemon.departure.a-stop-ends-every-worker-and-orphans-none#unit-tests.every-worker-is-ended-the-way-in-is-let-go-and-the-daemon-departs-stopped
-  @Test(arguments: Adopter.allCases)
-  func `every worker is ended, the way in is let go, and the daemon departs stopped`(
-    adopter: Adopter,
+  @Test func `every worker is ended, the way in is let go, and the daemon departs stopped`(
   ) async throws {
-    // Under a debugger a real SIGTERM is the debugger's to catch, and it stops
-    // the run on it whatever this process would do. The fake proves the rule;
-    // the real adopter is proved by `swift test`, where nothing intercepts.
-    if adopter == .real, Debugger.isAttached {
-      return
-    }
-    // Ignored up front in the real case: a stop that arrived before the watch
-    // existed would kill the test runner outright, which is the very failure
-    // this seam is here to end.
-    if adopter == .real {
-      signal(SIGTERM, SIG_IGN)
-    }
-    defer {
-      if adopter == .real {
-        signal(SIGTERM, SIG_DFL)
-      }
-    }
-    let watcher = Self.watching(adopter)
     let processes = MockProcessTable()
-    let stage = try DaemonStage(signals: watcher, processes: processes)
+    let stage = try DaemonStage(processes: processes)
     _ = try await MockInheritedWorkers(
       [stage.leftRunning(9, session: "s_inherited")],
       records: stage.records,
@@ -68,7 +35,8 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     try #require(await stage.spawned(3))
     #expect(await stage.daemon.attachments.liveCount == 4)
 
-    try #require(await Self.deliverStop(adopter, watcher, until: departed))
+    await stage.signals.deliverStop()
+    try #require(await departed.until { $0.hasGone })
 
     #expect(await running.value == .stopped)
     #expect(await stage.stillRunning().isEmpty, "nothing orphaned")
@@ -168,31 +136,4 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     #expect(await stage.stillRunning().isEmpty)
   }
   // @use-case:end daemon.departure.a-stop-ends-every-worker-and-orphans-none#unit-tests.a-stop-while-the-daemon-is-already-retiring-still-ends-everything
-}
-
-// MARK: - Helpers
-
-private extension AStopEndsEveryWorkerAndOrphansNoneTests {
-  static func watching(_ adopter: Adopter) -> any SignalWatching {
-    adopter == .real ? MockWatchedSignals(SignalWatcher(watching: SIGTERM)) : MockHandSignals()
-  }
-
-  /// Delivers one stop and answers once the daemon has gone. The real watch is
-  /// installed by the daemon's own task, and a signal delivered before it
-  /// exists is one nobody counted, so the real one is sent only once the watch
-  /// says it is in place.
-  static func deliverStop(
-    _ adopter: Adopter, _ watcher: any SignalWatching, until departed: Departed,
-  ) async -> Bool {
-    switch adopter {
-    case .real:
-      guard let watched = watcher as? MockWatchedSignals, await watched.watched() else {
-        return false
-      }
-      kill(getpid(), SIGTERM)
-    case .fake:
-      await (watcher as? MockHandSignals)?.deliverStop()
-    }
-    return await departed.until { $0.hasGone }
-  }
 }

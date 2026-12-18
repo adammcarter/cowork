@@ -17,7 +17,11 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
       + [UInt8(ascii: "\n")])
 
     await #expect(throws: AttachRefusal.saidSomethingThatIsNotAHello) {
-      try await SocketSession(over: channel, failures: MemoryFailureReporter()).hello()
+      try await SocketSession(
+        over: channel,
+        clock: ManualClock(),
+        failures: MemoryFailureReporter(),
+      ).hello()
     }
     #expect(channel.pushed.isEmpty, "and nothing is said back")
   }
@@ -38,7 +42,11 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
     channel.arrive(Array("\(line)\n".utf8))
 
     await #expect(throws: AttachRefusal.saidSomethingThatIsNotAHello, "\(what)") {
-      try await SocketSession(over: channel, failures: MemoryFailureReporter()).hello()
+      try await SocketSession(
+        over: channel,
+        clock: ManualClock(),
+        failures: MemoryFailureReporter(),
+      ).hello()
     }
   }
 
@@ -47,7 +55,7 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
   // @use-case:wire.hello.a-first-line-that-is-not-a-hello-is-refused#unit-tests.a-first-line-that-never-ends-is-refused-as-such-rather-than-buffered
   @Test func `a first line that never ends is refused as such rather than buffered`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, through: WriteTurns())
+    let session = SocketSession(over: channel, through: WriteTurns(), clock: ManualClock())
     channel.arrive(Array(repeating: UInt8(ascii: "x"), count: LineFrames.ceiling + 1))
 
     await #expect(throws: AttachRefusal.saidTooMuchBeforeItsFirstNewline) {
@@ -64,7 +72,11 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
       channel.arrive(Array("\(hostile)\n".utf8))
       channel.hangUp()
 
-      guard await (try? SocketSession(over: channel, failures: MemoryFailureReporter()).hello()) ==
+      guard await (try? SocketSession(
+        over: channel,
+        clock: ManualClock(),
+        failures: MemoryFailureReporter(),
+      ).hello()) ==
         nil
       else {
         Issue.record("a hostile first line was read as a hello: \(hostile.debugDescription)")

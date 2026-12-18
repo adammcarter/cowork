@@ -81,7 +81,8 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.waiting-call-gives-up-on-the-hang-up
   @Test
   func `a call waiting on a person gives up on the hang up and is still answered`() async {
-    let rig = WorkerRig()
+    let clock = ManualClock()
+    let rig = WorkerRig(clock: clock)
     var outstanding = ConversationJournal()
     outstanding.questions = [QuestionExchange(number: 1, text: "Which way?")]
     await rig.daemon.setResult(.conversation(outstanding))
@@ -89,7 +90,12 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     await rig.sendCall("ask_parent", id: 1, arguments: ["question": "Which way?"])
     #expect(await rig.daemon.until { $0.recordedAsks.count >= 2 })
     rig.hangUpInput()
-    await rig.ended()
+    // The waiting call looks again every quarter second on the rig's dial,
+    // turned only while it is parked there, until the session has ended.
+    #expect(await ticking(clock, by: .milliseconds(250)) {
+      await rig.ended()
+      return !Task.isCancelled
+    })
 
     let reply = rig.messages.first { $0["id"] == 1 }
     #expect(reply?["result"]["structuredContent"]["waiting"] == false)

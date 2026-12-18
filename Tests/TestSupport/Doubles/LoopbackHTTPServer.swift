@@ -28,14 +28,21 @@ public actor LoopbackHTTPServer {
   }
 
   private let reply: Reply
+  private let delivered: @Sendable (Int) async -> Void
   private let waiter = Waiter()
   private var listener: Int32?
   private var connection: Int32?
   private var serving: Task<Void, Never>?
   public private(set) var requestBytes = Data()
 
-  public init(_ reply: Reply) {
+  /// `delivered` returns once the reader has this many body bytes. A cut
+  /// waits on it before the connection ends.
+  public init(
+    _ reply: Reply,
+    delivered: @escaping @Sendable (Int) async -> Void = { _ in },
+  ) {
     self.reply = reply
+    self.delivered = delivered
   }
 
   /// Bind, listen, and begin serving. Answers the base URL to configure.
@@ -121,9 +128,9 @@ public actor LoopbackHTTPServer {
       // The delivery and the cut are two events, and a receiver that sees them
       // as one has nothing to retain. Foundation surfaces a stream error the
       // moment it lands, and with the FIN in the same breath as the bytes it
-      // can reach the reader first — so the bytes are given their own moment
-      // to be delivered before the connection ends.
-      try? await Task.sleep(for: .milliseconds(50))
+      // can reach the reader first — so the connection ends only once the
+      // reader says the bytes have arrived.
+      await delivered(prefix.utf8.count)
     }
   }
 

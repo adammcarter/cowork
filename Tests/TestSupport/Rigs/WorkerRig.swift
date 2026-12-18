@@ -14,7 +14,7 @@ public struct WorkerRig: Sendable {
   private let finished = Tally()
 
   public init(
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration> = ManualClock(),
     custom: [any ToolHandling]? = nil,
   ) {
     let handlers = custom ?? childTools(

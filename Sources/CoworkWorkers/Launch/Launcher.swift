@@ -40,7 +40,7 @@ public struct Launcher: Launching {
     coworkExecutable: String,
     workerRouting: [String: String] = [:],
     files: (any LaunchFileWriting)? = nil,
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration>,
     watching: (any SettlementWatching)? = nil,
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     workspaces: (any WorkspaceProvisioning)? = nil,

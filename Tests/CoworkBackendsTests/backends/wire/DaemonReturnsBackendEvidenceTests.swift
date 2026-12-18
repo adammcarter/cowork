@@ -8,7 +8,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.wire.daemon-returns-backend-evidence")
+@Suite("backends.wire.daemon-returns-backend-evidence", .timeLimit(.minutes(1)))
 struct DaemonReturnsBackendEvidenceTests {
   // @use-case:backends.wire.daemon-returns-backend-evidence#unit-tests.catalogue-tool
   @Test func `catalogue tool`() async throws {
@@ -67,7 +67,10 @@ struct DaemonReturnsBackendEvidenceTests {
     let (running, _) = rig.start()
     let pair = SocketPair()
     let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
-    await rig.acceptor.hand(SocketSession(over: DescriptorChannel(descriptor: pair.mine)))
+    await rig.acceptor.hand(SocketSession(
+      over: DescriptorChannel(descriptor: pair.mine),
+      clock: ManualClock(),
+    ))
     _ = try await client.attach(stage.hello())
     let models = try await client.call(.backendModels(request: "models", backend: "c"))
     if case let .backendCatalogues(rows) = models {
