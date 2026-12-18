@@ -245,6 +245,7 @@ use_cases:
       - What a person reads on the command line, where detail is allowed and escaped.
       - The sentences argument checks say about the caller's own arguments.
       - "Words that are not dotted lowercase: every word a client already receives is kept as it is."
+      - "How the sources are written: scripts/tests/failure-words.sh in the gate holds that no edge module describes an error and that every FailureNaming type is catalogued."
     scenarios:
       - id: every-case-has-its-word
         given: ["Every failure type in Sources, and one sample of every case of each."]
@@ -274,9 +275,6 @@ use_cases:
         then:
           - The launch refusal's reason and the settlement fault read as words, and the text is in none of them.
           - A record written before this change still reads, and is served as it was stored.
-      - id: no-edge-module-describes-an-error
-        when: ["The sources of CoworkTools, CoworkToolKit and CoworkMCP are read."]
-        then: ["None turns an error into text, by describing it or by interpolating it."]
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -285,4 +283,3 @@ use_cases:
           - the-answer-is-the-word
           - hostile-detail-never-arrives
           - stored-text-is-not-served
-          - no-edge-module-describes-an-error

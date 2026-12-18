@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Failure words. Two rules about the source that no behaviour test can hold,
+# kept here beside shape and neutral rather than in a test that reads files.
+#
+#   edge       CoworkTools, CoworkToolKit and CoworkMCP are where words reach a
+#              client. None of them turns an error into text: no
+#              String(describing:), String(reflecting:), .localizedDescription,
+#              and no error, failure, fault or refusal dropped bare into a string.
+#
+#   catalogue  every type in Sources that adopts FailureNaming has its samples
+#              in Tests/TestSupport/Failures/FailureCatalogue.swift, so the walk
+#              test reaches each of its cases.
+#
+# Exits non-zero and names every offence.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+bad=0
+
+edge="$(grep -rnE --include='*.swift' \
+  'String\(describing:|String\(reflecting:|\.localizedDescription|\\\((error|failure|fault|refusal)\)' \
+  Sources/CoworkTools Sources/CoworkToolKit Sources/CoworkMCP || true)"
+if [[ -n "$edge" ]]; then
+  echo "an edge module turns an error into text:"
+  echo "$edge"
+  bad=1
+fi
+
+adopters="$(grep -rhoE --include='*.swift' \
+  '(struct|enum|class|actor|extension)[[:space:]]+[A-Z][A-Za-z0-9_.]*[[:space:]]*:[^{]*\bFailureNaming\b' Sources \
+  | sed -E 's/^(struct|enum|class|actor|extension)[[:space:]]+([A-Za-z0-9_.]+).*/\2/' | sort -u)"
+catalogue="Tests/TestSupport/Failures/FailureCatalogue.swift"
+[[ -n "$adopters" ]] || { echo "no type in Sources adopts FailureNaming"; bad=1; }
+for type in $adopters; do
+  if ! grep -qE "^[[:space:]]*${type##*.}Samples\.catalogued," "$catalogue"; then
+    echo "${type} adopts FailureNaming and is not in $catalogue"
+    bad=1
+  fi
+done
+
+exit $bad
