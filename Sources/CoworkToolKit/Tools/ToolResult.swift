@@ -1,3 +1,5 @@
+import CoworkFailures
+
 /// Text and structured content are views of one bounded answer.
 public struct ToolResult: Sendable {
   private static let exactFields = ["task-display", "task-info", "next", "next-for"]
@@ -49,6 +51,25 @@ public struct ToolResult: Sendable {
       value = ToolResult(failure: "fault", message: "answerTooLarge").value
     }
   }
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#renderer
+  /// A failure as the client reads it: whose it is, its word, and the id it is
+  /// about. It takes nothing that can hold text, so it has nothing to leak.
+  public init(said: SaidFailure) {
+    let id = said.id.map { " id=" + $0 } ?? ""
+    value = [
+      "content": [[
+        "type": "text",
+        "text": .string("\(said.word.kind.rawValue): \(said.word.text)" + id),
+      ]],
+      "isError": true,
+    ]
+    fields = .null
+    payloadKey = nil
+    payload = nil
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#renderer
 
   public init(failure kind: String = "refused", message: String) {
     value = [
