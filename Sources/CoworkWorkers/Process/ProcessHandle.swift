@@ -25,9 +25,6 @@ public protocol ProcessHandle: Sendable {
   /// How each output channel stopped, per channel. Asked once, after the
   /// ending event and before the output is sealed.
   func streamEndings() async -> [WorkerStream: StreamEnding]
-  /// Whether the worker's stdout goes straight to the record rather than
-  /// through this handle, so nothing it says passes the run as it is said.
-  var writesItsOwnTranscript: Bool { get }
 }
 
 public extension ProcessHandle {
@@ -45,10 +42,5 @@ public extension ProcessHandle {
   /// A handle with no pipes of its own saw nothing stop, and says nothing.
   func streamEndings() async -> [WorkerStream: StreamEnding] {
     [:]
-  }
-
-  /// A handle says what its worker writes, unless it says otherwise.
-  var writesItsOwnTranscript: Bool {
-    false
   }
 }

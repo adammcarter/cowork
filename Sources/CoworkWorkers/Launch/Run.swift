@@ -117,13 +117,6 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
 
   func processExit(_ event: ProcessEvent) async -> Ending? {
     await pollResult()
-    // @use-case:workers.capture.a-detached-transcript-is-judged-when-its-worker-ends#launched
-    if handle.writesItsOwnTranscript,
-       let transcript = try? await output.read(.stdout, of: id).bytes
-    {
-      capture.read(transcript: transcript)
-    }
-    // @use-case:end workers.capture.a-detached-transcript-is-judged-when-its-worker-ends#launched
     let bytes = capture.finish()
     let ending = await tookItsTask(Self.ending(event).map { capture.judge($0) })
     if let ending, driver?.processPerTurn != true || ending.state != .succeeded {

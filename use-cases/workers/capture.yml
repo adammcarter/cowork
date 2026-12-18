@@ -145,33 +145,3 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: e73e6a66ab14fec272aa9036782a77d79cb1ab20543ccf06b2c3020b034bc355
-  - id: a-detached-transcript-is-judged-when-its-worker-ends
-    title: A detached worker's transcript is read through its row's extractor when the worker ends, so it settles with its answer as an attached worker does
-    description: "Actor: A caller reading an explicitly detached dispatch, whichever daemon saw its worker end."
-    value_tier: critical
-    intent: Give an explicitly detached dispatch the answer and verdict an attached one gets from the same bytes, whether its own daemon or a successor saw the worker end.
-    scenarios:
-      - id: golden
-        given:
-          - A row with an extractor, and an explicitly detached worker whose stdout the kernel wrote straight to the record.
-        when: [The daemon that launched it sees it exit.]
-        then:
-          - The ending carries the answer the extractor finds in the transcript, redacted, with the state and reasons an attached run of the same bytes would have.
-      - id: edge
-        given:
-          - A row with an extractor, and an explicitly detached worker whose stdout the kernel wrote straight to the record.
-        when: ["A successor daemon adopted the worker while it ran, and sees it exit."]
-        then:
-          - The adopted ending carries the same answer, redacted against every credential the successor can still resolve for the row.
-      - id: bad
-        given:
-          - A row with an extractor, and an explicitly detached worker whose stdout the kernel wrote straight to the record.
-        when:
-          - The transcript holds no result; or the dispatch was cancelled before the worker exited.
-        then:
-          - A transcript with no result ends saying stream.result.absent, as an attached run would.
-          - An ending chosen before the exit keeps its state, and no answer is read into it.
-    validation:
-      - id: unit-tests
-        type: { kind: unit }
-        covers: [golden, edge, bad]
