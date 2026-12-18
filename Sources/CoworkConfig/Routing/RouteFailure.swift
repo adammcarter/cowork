@@ -1,5 +1,8 @@
-/// Masked routes remain unavailable; a visible row's model refusal names its limit.
+/// A name no visible row answers to is unknown, and a masked row reads exactly as
+/// one, so the refusal never says a hidden row exists. A visible row the session
+/// may not run is unavailable; a visible row's model refusal names its limit.
 public enum RouteFailure: Error, Equatable, Sendable {
+  case unknown
   case unavailable
   case malformed
   case providerRequired
@@ -12,6 +15,7 @@ public enum RouteFailure: Error, Equatable, Sendable {
   /// Stable machine-readable code, independent of a refusal's diagnostic detail.
   public var rawValue: String {
     switch self {
+    case .unknown: "backend.unknown"
     case .unavailable: "backend.unavailable"
     case .malformed: "backend.malformed"
     case .providerRequired: "backend.provider_required"
