@@ -40,7 +40,9 @@ actor SDKSession: ToolServing {
         version: host.serverInfo["version"].string ?? "",
       ),
       capabilities: Server.Capabilities(
-        resources: Server.Capabilities.Resources(),
+        // @use-case:tools.sdk-session.a-new-transcript-is-announced#advertised
+        resources: Server.Capabilities.Resources(listChanged: true),
+        // @use-case:end tools.sdk-session.a-new-transcript-is-announced#advertised
         tools: Server.Capabilities.Tools(),
       ),
       configuration: Server.Configuration(protocolVersions: Version.stateless),
@@ -56,6 +58,7 @@ actor SDKSession: ToolServing {
           handler,
           arguments: arguments,
           context: context,
+          server: server,
         )
       }
     }
@@ -80,6 +83,7 @@ actor SDKSession: ToolServing {
     _ handler: any ToolHandling,
     arguments: [String: Value],
     context: Server.HandlerContext,
+    server: Server,
   ) async -> CallTool.Result {
     do {
       try await introduce().value
@@ -90,7 +94,12 @@ actor SDKSession: ToolServing {
     }
 
     if let admitting = handler as? any TaskAdmitting {
-      return await start(admitting, arguments: arguments, context: context)
+      return await start(
+        admitting,
+        arguments: arguments,
+        context: context,
+        server: server,
+      )
     }
 
     let progress = CallProgress(context: context)

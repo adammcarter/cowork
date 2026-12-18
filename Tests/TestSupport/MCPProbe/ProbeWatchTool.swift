@@ -19,7 +19,7 @@ struct ProbeWatchTool: TaskAdmitting {
   }
 
   func admit(arguments _: JSON) -> TaskAdmission {
-    .watching(started: started) { [daemon] _, noted in
+    .watching(started: started, addsTranscript: false) { [daemon] _, noted in
       noted()
       await daemon.listed()
       return ToolResult(fields: ["id": .string(ProbeDaemon.dispatch.value), "state": "timed_out"])
