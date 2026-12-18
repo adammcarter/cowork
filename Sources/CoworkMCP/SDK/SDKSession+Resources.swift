@@ -46,7 +46,7 @@ extension SDKSession {
     do {
       try await introduce().value
     } catch {
-      throw Self.error(ResourceRefusal(code: -32001, message: host.introductionFailure))
+      throw Self.error(ResourceRefusal(code: -32001, message: host.introductionFailure.spoken))
     }
   }
 

@@ -47,8 +47,8 @@ struct ToolSession: SessionHosting, FailureRefusing {
     ["name": "cowork", "version": .string(CoworkVersion.current)]
   }
 
-  var introductionFailure: String {
-    "Daemon introduction failed"
+  var introductionFailure: SaidFailure {
+    SessionFailure.introductionFailed("").said
   }
 
   var templates: JSON {

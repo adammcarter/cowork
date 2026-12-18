@@ -54,6 +54,10 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
   private var disowned = false
   private var settlingOnCancel = false
   private var gone = false
+  /// What the kernel says as the wire breaks, once the daemon has gone.
+  private var breaking: WireFault = .theFarEndHasGone
+  /// What the daemon greets the session with.
+  private var greeting: Greeting = .serving(notes: [], resuming: [])
   /// What the worker does between the delivery and the note, if anything.
   private var gap: Gap?
   /// The question the worker has asked and nobody answered yet.
@@ -117,6 +121,18 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
     gone = true
   }
 
+  /// The wire breaks under the daemon, the kernel saying `reason` as it
+  /// refuses every ask from now on.
+  public func leave(saying reason: String) {
+    breaking = .theKernelRefused(reason)
+    gone = true
+  }
+
+  /// The daemon will not take the session, and greets it with `refusal`.
+  public func refuseSession(_ refusal: Greeting) {
+    greeting = refusal
+  }
+
   /// The dispatch comes to `result`: the next read of a working note says so.
   public func reckon(_ result: TaskResult) {
     switch result {
@@ -173,13 +189,13 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
   }
 
   public func attach(_: SessionHello) -> Greeting {
-    .serving(notes: [], resuming: [])
+    greeting
   }
 
   public func call(_ ask: SessionAsk) async throws -> RegistryResult {
     asks.append(Self.name(ask))
     tally.add(Self.name(ask))
-    guard !gone else { throw WireFault.theFarEndHasGone }
+    guard !gone else { throw breaking }
     if let named = Self.addressed(by: ask) {
       addressed.append(named)
     }

@@ -85,7 +85,7 @@ actor SDKSession: ToolServing {
       try await introduce().value
     } catch {
       return CallTool.Result(
-        rendered: ToolResult(failure: "fault", message: host.introductionFailure).value,
+        rendered: ToolResult(said: host.introductionFailure).value,
       )
     }
 
