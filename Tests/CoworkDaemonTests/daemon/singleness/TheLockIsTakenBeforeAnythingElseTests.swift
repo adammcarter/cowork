@@ -29,7 +29,8 @@ struct TheLockIsTakenBeforeAnythingElseTests {
   @Test func `the lock is taken for the configuration file this daemon serves`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.lock.asked.count == 1 })
+    // The lock notes itself once it has been asked.
+    await stage.journal.reached("lock")
     #expect(await stage.lock.asked == [stage.configurationPath])
     await stage.stop(running)
   }

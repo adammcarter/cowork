@@ -19,7 +19,8 @@ struct AcceptingNeverBlocksARunningSessionTests {
 
     await after.greeted()
     await after.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    #expect(await stage.spawner.until { $0.handles.count == 1 })
+    #expect(await stage.daemon.attachments.liveCount == 1)
     await stage.stop(running)
   }
 
@@ -32,7 +33,8 @@ struct AcceptingNeverBlocksARunningSessionTests {
     let before = await stage.attach(stage.hello(session: "s_before"))
     await before.greeted()
     await before.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     // The live count includes reservations; join the actual launch before stalling peers.
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
@@ -41,7 +43,8 @@ struct AcceptingNeverBlocksARunningSessionTests {
 
     #expect(await stage.stillRunning() == [DaemonStage.id(1)])
     await stage.finish(0)
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 0 })
+    try #require(await stage.held.holds(exactly: 0))
+    #expect(await stage.daemon.attachments.liveCount == 0)
     await stage.stop(running)
   }
 

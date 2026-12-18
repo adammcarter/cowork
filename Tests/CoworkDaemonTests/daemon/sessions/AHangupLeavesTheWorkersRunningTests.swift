@@ -19,11 +19,12 @@ struct AHangupLeavesTheWorkersRunningTests {
     let session = await stage.attach(stage.hello(session: "s_one"))
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
 
     await session.hangUp()
-    #expect(await eventually { await session.closes == 1 })
+    // Closed only after the daemon has let the session go.
+    try #require(await session.until { $0.closes == 1 })
 
     #expect(await stage.spawner.handles[0].stopped == false, "the worker was not signalled")
     #expect(await stage.stillRunning() == [DaemonStage.id(1)])
@@ -40,10 +41,10 @@ struct AHangupLeavesTheWorkersRunningTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await session.hangUp()
-    #expect(await eventually { await session.closes == 1 })
+    try #require(await session.until { $0.closes == 1 })
 
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
     #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
@@ -65,7 +66,7 @@ struct AHangupLeavesTheWorkersRunningTests {
 
     await session.hangUp()
     await session.hangUp()
-    #expect(await eventually { await session.closes == 1 })
+    try #require(await session.until { $0.closes == 1 })
 
     #expect(await stage.daemon.attachments.liveCount == 0)
     #expect(await session.greetings.count == 1)
@@ -80,12 +81,13 @@ struct AHangupLeavesTheWorkersRunningTests {
     let (attachments, worker) = try await Self.labelledSessionHolding(attached: true, on: clock)
 
     await attachments.detach(Self.label)
-    #expect(await eventually { clock.sleeping == 1 }, "the grace is running")
+    await clock.parked(atLeast: 1)
+    #expect(clock.sleeping == 1, "the grace is running")
     clock.advance(by: .seconds(29))
     #expect(await !worker.cancelled, "inside the grace nothing is stopped")
 
     clock.advance(by: .seconds(1))
-    #expect(await eventually { await worker.cancelled }, "stopped, as on exit")
+    #expect(await worker.until { $0.cancelled }, "stopped, as on exit")
   }
 
   // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.an-attached-worker-is-stopped-once-the-grace-runs-out
@@ -96,10 +98,11 @@ struct AHangupLeavesTheWorkersRunningTests {
     let (attachments, worker) = try await Self.labelledSessionHolding(attached: true, on: clock)
 
     await attachments.detach(Self.label)
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
     clock.advance(by: .seconds(29))
     try await attachments.attach(Self.hello(pid: 902))
-    #expect(await eventually { clock.sleeping == 0 }, "the return ends the grace")
+    // Cancelling a parked grace takes it off the dial before `attach` returns.
+    #expect(clock.sleeping == 0, "the return ends the grace")
     clock.advance(by: .seconds(3600))
 
     #expect(await !worker.cancelled)
@@ -114,16 +117,18 @@ struct AHangupLeavesTheWorkersRunningTests {
     let (attachments, worker) = try await Self.labelledSessionHolding(attached: true, on: clock)
 
     await attachments.detach(Self.label)
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
     clock.advance(by: .seconds(20))
     try await attachments.attach(Self.hello(pid: 902))
+    #expect(clock.sleeping == 0, "the first grace is over")
     await attachments.detach(Self.label)
-    #expect(await eventually { clock.sleeping == 1 }, "one grace, the second one")
+    await clock.parked(atLeast: 1)
+    #expect(clock.sleeping == 1, "one grace, the second one")
     clock.advance(by: .seconds(15))
     #expect(await !worker.cancelled, "the first grace's end is not the second's")
 
     clock.advance(by: .seconds(15))
-    #expect(await eventually { await worker.cancelled })
+    #expect(await worker.until { $0.cancelled })
   }
 
   // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-second-hang-up-gets-a-whole-grace-of-its-own
