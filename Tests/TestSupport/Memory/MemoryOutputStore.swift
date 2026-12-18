@@ -12,6 +12,8 @@ public actor MemoryOutputStore: KernelOutputStoring {
     var sealedBytes = 0
     var endings: [WorkerStream: StreamEnding] = [:]
     var purged = false
+    /// The worker wrote straight to the kept streams, so the seal transforms them.
+    var kernelWritten = false
   }
 
   private let records: MemoryRecordStore
@@ -188,7 +190,29 @@ public actor MemoryOutputStore: KernelOutputStoring {
 }
 
 public extension MemoryOutputStore {
+  /// No descriptors to hand out in memory; the test appends what the kernel
+  /// would have written. The dispatch is marked kernel-written, as the file
+  /// store's ledger marks it, so the seal transforms it.
   func kernelStreams(_ id: DispatchID, input: Data) -> KernelStreams {
-    KernelStreams(input: .nullDevice, output: .nullDevice, errors: .nullDevice)
+    kept[id, default: Kept()].kernelWritten = true
+    return KernelStreams(input: .nullDevice, output: .nullDevice, errors: .nullDevice)
+  }
+
+  /// As the file store: a kernel-written dispatch's streams pass through the
+  /// transform once, before the seal.
+  func finalize(
+    _ id: DispatchID,
+    transforming: @Sendable () -> any OutputTransforming,
+  ) async throws(OutputStoreFailure) {
+    if var entry = kept[id], entry.kernelWritten, entry.sealedAt == nil {
+      for stream in WorkerStream.allCases {
+        var transform = transforming()
+        var bytes = transform.consume(entry.bytes[stream] ?? Data())
+        bytes.append(transform.finish())
+        entry.bytes[stream] = bytes
+      }
+      kept[id] = entry
+    }
+    try await finalize(id)
   }
 }

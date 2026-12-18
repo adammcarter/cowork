@@ -137,12 +137,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
   func publishDenials() async {
     let denials = capture.takeDenials()
     guard !denials.isEmpty, let records else { return }
-    for denial in denials {
-      _ = try? await records.converse(
-        id,
-        .denied(tool: denial.tool, reason: denial.reason),
-      )
-    }
+    await records.publish(denials, for: id)
   }
 
   /// An exit code alone does not prove the worker ever held the task.
