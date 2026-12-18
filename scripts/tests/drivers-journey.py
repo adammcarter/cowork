@@ -39,6 +39,9 @@ assert mode in ('journal', 'acp', 'resume'), mode
 FIRST = 'first 雪\nline'
 SECOND = '雪\nnext'
 THIRD = 'third ✓'
+# Cowork's own denial rule, which every route puts ahead of a first brief.
+RULE = ('If a permission or approval is denied, report it with tell_parent and stop; '
+        'never work around it.')
 
 # Each worker logs what it was handed to sys.argv[1], one JSON object a line.
 JOURNAL_WORKER = r'''
@@ -270,7 +273,9 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
         assert [prompt['id'] for prompt in prompts] == [2, 3], prompts
         assert {prompt['params']['sessionId'] for prompt in prompts} == {'journey-session'}, prompts
         texts = [prompt['params']['prompt'][0]['text'] for prompt in prompts]
-        assert texts[0].endswith(FIRST) and texts[1] == SECOND, texts
+        # The first prompt is the rule, a blank line, then the brief; the reply
+        # after it is the reply alone.
+        assert texts == [RULE + '\n\n' + FIRST, SECOND], texts
         # Each permission request was answered cancelled, by its own id.
         answers = [message for message in received if message.get('method') is None]
         assert [(answer['id'], answer['result']) for answer in answers] == [
