@@ -49,8 +49,14 @@ extension Daemon {
       }
       return .started(request.id)
     case .cancelCorrelated, .stopTask: return await cancelResult(ask, hello: hello)
-    case let .output(_, id, stream, offset, limit):
-      return await outputResult(id: id, stream: stream, offset: offset, limit: limit)
+    case let .output(_, id, stream, offset, limit, from):
+      return await outputResult(
+        id: id,
+        stream: stream,
+        offset: offset,
+        limit: limit,
+        from: from ?? .start,
+      )
     case let .backends(_, backend):
       return await backendResult(source, backend: backend, hello: hello)
     case let .backendModels(_, backend):
@@ -122,7 +128,11 @@ extension Daemon {
   }
 
   private func outputResult(
-    id: DispatchID, stream: OutputSource, offset: Int?, limit: Int,
+    id: DispatchID,
+    stream: OutputSource,
+    offset: Int?,
+    limit: Int,
+    from: OutputAnchor,
   ) async -> RegistryResult {
     let record: Record
     do {
@@ -144,7 +154,13 @@ extension Daemon {
           endCause: dispatchEnding,
         ))
       }
-      let start = offset ?? retained.droppedBytes
+      // @use-case:tools.output.the-end-of-an-output-reads-in-one-call#end-page-start
+      // An end page starts limit bytes before the last kept byte, and never
+      // before the first one.
+      let start = from == .end
+        ? retained.droppedBytes + max(0, retained.bytes.count - limit)
+        : offset ?? retained.droppedBytes
+      // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#end-page-start
       guard start >= retained.droppedBytes
       else { return .unavailable("cursorInvalid: output was trimmed") }
       let relative = start - retained.droppedBytes

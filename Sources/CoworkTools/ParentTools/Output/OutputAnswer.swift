@@ -18,8 +18,13 @@ enum OutputAnswer {
     guard view == "bytes" || view == "text"
     else { throw ToolFailure(message: "view must be bytes or text") }
     let limit = try pageLimit(arguments)
+    let from = try anchor(arguments)
     var offset: Int?
     if let key = try arguments.string("cursor") {
+      guard from == .start
+      else {
+        throw ToolFailure(message: "from: end reads the end itself; send it without a cursor")
+      }
       let cursor = try await context.outputCursors.read(key)
       guard cursor.id == id, cursor.stream == stream,
             cursor.view == view else { throw ToolFailure(message: "cursorInvalid: query changed") }
@@ -31,6 +36,7 @@ enum OutputAnswer {
       stream: stream,
       offset: offset,
       limit: limit,
+      from: from,
     ) }
     guard case let .output(page) = result else { return WriteResult.refusal(result) }
     return await render(page, id: id, stream: stream, view: view, context: context)
@@ -90,6 +96,17 @@ enum OutputAnswer {
       payload: payload,
     )
   }
+
+  // @use-case:tools.output.the-end-of-an-output-reads-in-one-call#from-argument
+  /// Where the page starts when no cursor places it: the first kept byte
+  /// unless the caller asks for the end.
+  private static func anchor(_ arguments: ReadArguments) throws -> OutputAnchor {
+    guard arguments.values["from"] != nil else { return .start }
+    let value = try WriteArguments.choice(arguments, "from", allowed: ["start", "end"])
+    return OutputAnchor(rawValue: value) ?? .start
+  }
+
+  // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#from-argument
 
   private static func pageLimit(_ arguments: ReadArguments) throws -> Int {
     guard let value = arguments.values["max_bytes"] else { return 65536 }

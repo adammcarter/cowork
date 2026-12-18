@@ -420,7 +420,7 @@ private extension MockTaskDaemon {
   static func addressed(by ask: SessionAsk) -> String? {
     switch ask {
     case let .status(_, id), let .wait(_, id, _): id
-    case let .output(_, id, _, _, _), let .cancelCorrelated(_, id), let .conversation(_, id, _),
+    case let .output(_, id, _, _, _, _), let .cancelCorrelated(_, id), let .conversation(_, id, _),
          let .conversationStatus(_, id): id.value
     case let .followUp(_, predecessor, _): predecessor.value
     case let .list(_, filter, _, _, _): filter.id?.value
