@@ -304,6 +304,7 @@ use_cases:
           - A mismatched or unavailable live start produces a lost ending without observation or signals
         then:
           - A mismatched or unavailable identity preserves any chosen ending, otherwise ends as lost; settlement seals output, reconciles launch files and records unknown process evidence.
+          - "A worker that ended while no daemon existed still ends lost with its exit unproven. Its kept stream is read through the row's output rule, as an adopted worker's would be, only once its process is proven gone: no process holds its pid, or another process now does. Then the lost ending keeps the answer, redacted, and the record keeps the continuation and the denials the stream reported. When its identity cannot be read, or it has no pid, the worker may still be writing, and the lost ending keeps no judged answer."
       - id: edge
         given: [The daemon or its lifecycle dependency is running.]
         when:

@@ -16,7 +16,7 @@ struct DaemonService: Sendable {
     let (departures, saying) = AsyncStream<Departure>.makeStream()
     let stop = Stopping()
     let connections = Connections()
-    let stopping = Task { await watchStops(stop, saying: saying) }
+    let stopping = Task { await watchStops(stop, telling: connections, saying: saying) }
     let watching = Task { await watchRetirement(stopping, saying: saying) }
     let serving = Task { await accept(connections, saying: saying) }
     var departure = await departed(from: departures, stopping: stop)
@@ -62,12 +62,19 @@ struct DaemonService: Sendable {
   }
 
   private func watchStops(
-    _ stop: Stopping, saying: AsyncStream<Departure>.Continuation,
+    _ stop: Stopping,
+    telling connections: Connections,
+    saying: AsyncStream<Departure>.Continuation,
   ) async {
     for await _ in await signals.stops() {
       guard !Task.isCancelled else { break }
       let departure = await stop.run {
         await attachments.beginStop()
+        // @use-case:daemon.departure.a-stop-tells-its-sessions-it-is-leaving#told-first
+        // Said while every connection is still open, so a session hears that
+        // the end coming is a stop before it sees the end.
+        await connections.leaving(because: "cowork was stopped")
+        // @use-case:end daemon.departure.a-stop-tells-its-sessions-it-is-leaving#told-first
         // Signal stops retain the early listener release contract. Task
         // cancellation keeps its serving lease until the drain and joins finish.
         await lease.surrender(accepting)

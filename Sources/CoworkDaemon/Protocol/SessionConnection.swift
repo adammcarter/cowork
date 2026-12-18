@@ -12,7 +12,8 @@ public protocol SessionConnection: Sendable {
   /// for itself, and that is the whole point. Throws when the session leaves
   /// before saying.
   func hello() async throws(AttachRefusal) -> SessionHello
-  /// The daemon's one answer, in plain words, before any protocol starts.
+  /// The daemon's one answer, in plain words, before any protocol starts, and
+  /// `leaving` once more when it is stopped on purpose.
   func say(_ greeting: Greeting) async
   /// What the session asks for while it is attached. Finishes when it hangs up.
   func asks() async -> AsyncStream<SessionAsk>

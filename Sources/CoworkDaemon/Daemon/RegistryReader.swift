@@ -66,7 +66,7 @@ actor RegistryReader: RegistryAnswering {
     case .sessionRoles, .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels,
          .backendProve,
          .start, .cancel, .declare, .conversation, .conversationStatus, .showed, .followUp,
-         .noteTask, .readTask, .endTask, .stopTask:
+         .noteTask, .readTask, .endTask, .stopTask, .retireIfAlone:
       return nil
     }
   }

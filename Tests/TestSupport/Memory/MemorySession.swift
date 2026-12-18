@@ -22,6 +22,16 @@ public actor MemorySession: SessionConnection, Changing {
     didSet { changes.add("changed") }
   }
 
+  /// The reason of every `leaving` the daemon said, in order. Kept apart from
+  /// `greetings`, which answer whether the session is served.
+  public private(set) var notices: [String] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  /// What the daemon did to this connection, in order: `greeting`, `notice`
+  /// and `close`.
+  public private(set) var heard: [String] = []
+
   public private(set) var closes = 0 {
     didSet { changes.add("changed") }
   }
@@ -84,6 +94,12 @@ public actor MemorySession: SessionConnection, Changing {
   }
 
   public func say(_ greeting: Greeting) {
+    if case let .leaving(reason) = greeting {
+      heard.append("notice")
+      notices.append(reason)
+      return
+    }
+    heard.append("greeting")
     greetings.append(greeting)
   }
 
@@ -117,6 +133,7 @@ public actor MemorySession: SessionConnection, Changing {
   }
 
   public func close() {
+    heard.append("close")
     closes += 1
   }
 
