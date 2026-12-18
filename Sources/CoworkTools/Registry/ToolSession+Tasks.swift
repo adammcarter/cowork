@@ -37,8 +37,25 @@ extension ToolSession {
   }
 
   func watched(_ result: ToolResult) async -> JSON {
-    await naming(whoIsWaiting: Self.report(result))
+    await naming(whoIsWaiting: Self.report(Self.namingItsDispatch(result)))
   }
+
+  // @use-case:tools.sdk-session.every-answer-names-the-id-cowork-wants#dispatch-id
+  /// A task's answer with the dispatch it watched under `dispatch-id`, beside
+  /// `id`, so the id cowork wants is named for what it is. A refusal, which
+  /// has no fields, is left as it is.
+  private static func namingItsDispatch(_ result: ToolResult) -> ToolResult {
+    guard var fields = result.fields.object, let spelling = fields["id"]?.string,
+          DispatchID(spelling) != nil else { return result }
+    fields["dispatch-id"] = .string(spelling)
+    return ToolResult(
+      fields: .object(fields),
+      payloadKey: result.payloadKey,
+      payload: result.payload,
+    )
+  }
+
+  // @use-case:end tools.sdk-session.every-answer-names-the-id-cowork-wants#dispatch-id
 
   /// When a task the daemon has no note of was made, for want of a note.
   private static let noNote = Date(timeIntervalSince1970: 0)
