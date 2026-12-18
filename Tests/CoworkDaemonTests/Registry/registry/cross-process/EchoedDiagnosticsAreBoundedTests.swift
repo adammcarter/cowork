@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.echoed-diagnostics-are-bounded")
+@Suite("registry.cross-process.echoed-diagnostics-are-bounded", .timeLimit(.minutes(1)))
 struct EchoedDiagnosticsAreBoundedTests {
   // @use-case:registry.cross-process.echoed-diagnostics-are-bounded#unit-tests.scalar-safe-refusals
   @Test(arguments: [
@@ -36,8 +36,8 @@ struct EchoedDiagnosticsAreBoundedTests {
       "id": "x",
     ]])
     channel.arrive(Array(raw) + [10])
-    #expect(await eventually { await session.refusalCount == 1 })
-    #expect(await eventually { channel.lines.count == 1 })
+    try #require(await channel.until { $0.lines.count == 1 })
+    #expect(await session.refusalCount == 1)
     if case let .notSomethingCoworkSays(retained) = await session.lastRefusal {
       #expect(retained.utf8.count <= 256)
     } else {
@@ -125,8 +125,8 @@ struct EchoedDiagnosticsAreBoundedTests {
     for _ in 0 ..< 1000 {
       channel.arrive(Array(String(repeating: "bad", count: 1000).utf8) + [10])
     }
-    #expect(await eventually { await session.refusalCount == 1000 })
-    #expect(await eventually { channel.lines.count == 1000 })
+    #expect(await channel.until { $0.lines.count == 1000 })
+    #expect(await session.refusalCount == 1000)
     #expect(channel.lines.allSatisfy { $0.utf8.count < 1024 })
     await session.close()
   }

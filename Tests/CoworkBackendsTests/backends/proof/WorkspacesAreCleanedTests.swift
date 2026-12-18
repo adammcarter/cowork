@@ -9,7 +9,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.proof.workspaces-are-cleaned")
+@Suite("backends.proof.workspaces-are-cleaned", .timeLimit(.minutes(1)))
 struct WorkspacesAreCleanedTests {
   // @use-case:backends.proof.workspaces-are-cleaned#unit-tests.failure-cleanup
   @Test func `failure cleanup`() async throws {
@@ -112,21 +112,20 @@ struct WorkspacesAreCleanedTests {
   // @use-case:backends.proof.workspaces-are-cleaned#unit-tests.cancellation-cleans
   @Test func `cancellation cleans`() async throws {
     let files = MockProofFiles()
+    let running = Tally()
+    // A worker that never finishes on its own: only the cancellation ends it.
     let programs = MockBackendProgram { _ in
-      try await Task.sleep(for: .seconds(30))
-      return BackendFixtures.reply("")
+      running.add("running")
+      await Tally.untilCancelled()
+      throw CancellationError()
     }
     let task = Task {
       try await BackendFixtures.service(programs: programs, files: files).prove(
         BackendFixtures.config(), backend: "c",
       )
     }
-    for _ in 0 ..< 10000 {
-      if await !programs.specs.isEmpty {
-        break
-      }
-      await Task.yield()
-    }
+    await running.reach("running", 1)
+    try #require(running.count("running") == 1)
     task.cancel()
     await #expect(throws: BackendFailure.cancelled) { try await task.value }
     #expect(await files.made.count == 1)

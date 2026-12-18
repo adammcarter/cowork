@@ -7,7 +7,10 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.wire.conversation-commands-cross-the-daemon-surface")
+@Suite(
+  "conversations.wire.conversation-commands-cross-the-daemon-surface",
+  .timeLimit(.minutes(1)),
+)
 struct ConversationCommandsCrossTheDaemonSurfaceTests {
   // @use-case:conversations.wire.conversation-commands-cross-the-daemon-surface#unit-tests.wire-round-trip
   @Test func `wire round trip`() throws {
@@ -34,7 +37,8 @@ struct ConversationCommandsCrossTheDaemonSurfaceTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await !session.greetings.isEmpty })
+    await session.greeted()
+    try #require(await !session.greetings.isEmpty)
     let id = WaitStage.mint()
     await session.ask(.conversation(request: "unknown", id: id, command: .ask("question")))
     let answer = await session.answer(for: "unknown")
@@ -54,7 +58,8 @@ struct ConversationCommandsCrossTheDaemonSurfaceTests {
     let rig = DaemonRig(stage: stage, launchers: launchers)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await !session.greetings.isEmpty })
+    await session.greeted()
+    try #require(await !session.greetings.isEmpty)
     let id = WaitStage.mint()
     try await stage.records.create(WaitStage.record(id))
     await session.ask(.conversation(request: "q", id: id, command: .ask("hello")))

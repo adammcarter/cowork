@@ -7,8 +7,12 @@ import Foundation
 /// rows prove is about the request: one GET, no body, an Authorization header
 /// only where a credential is declared, and never a second call to a redirect's
 /// host.
-public actor MockEndpointProbe: EndpointProbing {
-  public private(set) var requests: [URLRequest] = []
+public actor MockEndpointProbe: EndpointProbing, Changing {
+  public nonisolated let changes = Tally()
+  public private(set) var requests: [URLRequest] = [] {
+    didSet { changes.add("changed") }
+  }
+
   public private(set) var bounds: [Duration] = []
   public private(set) var mostConcurrent = 0
   private var answers: [String: EndpointReach]
@@ -17,6 +21,9 @@ public actor MockEndpointProbe: EndpointProbing {
   /// measured without one.
   private let delay: [String: Duration]
   private let gate: Suspension?
+  /// The dial a delayed probe waits on. Left alone, one nobody turns: a
+  /// delayed probe then hangs until whoever asked gives up on it.
+  private let clock: any Clock<Duration>
   private var running = 0
 
   public init(
@@ -24,11 +31,13 @@ public actor MockEndpointProbe: EndpointProbing {
     fallback: EndpointReach = .answered(status: 200),
     delay: [String: Duration] = [:],
     gate: Suspension? = nil,
+    clock: any Clock<Duration> = ManualClock(),
   ) {
     self.answers = answers
     self.fallback = fallback
     self.delay = delay
     self.gate = gate
+    self.clock = clock
   }
 
   /// Changes what one host says from here on, so two calls can observe an
@@ -46,7 +55,7 @@ public actor MockEndpointProbe: EndpointProbing {
     await gate?.wait()
     let host = request.url?.host ?? ""
     if let wait = delay[host] {
-      try? await Task.sleep(for: min(wait, bound))
+      try? await clock.sleep(for: min(wait, bound))
     }
     return answers[host] ?? fallback
   }
