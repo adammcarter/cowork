@@ -9,7 +9,7 @@ import Darwin
 import Foundation
 
 public enum BinaryRuntime {
-  /// `stdio`, `connect` and `worker`: one session answered through the
+  /// `stdio` and `worker`: one session answered through the
   /// official MCP SDK at protocol 2026-07-28, the only revision it serves.
   static func session(_ options: BinaryOptions, worker: Bool) async throws {
     let hello = try options.hello()

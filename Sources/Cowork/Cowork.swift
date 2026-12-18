@@ -10,7 +10,7 @@ import Foundation
 struct Cowork {
   static func main() async {
     do {
-      var command = try BinaryCommand.parseAsRoot()
+      var command = try BinaryCommand.parseInvocation(Array(CommandLine.arguments.dropFirst()))
       if var asynchronous = command as? any AsyncParsableCommand {
         try await asynchronous.run()
       } else {

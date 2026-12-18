@@ -95,7 +95,7 @@ verdict = "exit_code"
         raise AssertionError('task never settled: ' + task)
 
     try:
-        parent = launch()
+        parent = launch(['stdio'])
         names = {t['name'] for t in request(parent, 'tools/list', {}, 2)['tools']}
         pid = int((temp / 'run/config.toml.pid').read_text())
         assert os.getsid(pid) == pid, 'daemon did not detach'
@@ -128,6 +128,14 @@ verdict = "exit_code"
         assert bad.returncode == 78 and b'COWORK_DISPATCH_ID' in bad.stderr, bad
         typo = subprocess.run(args + ['stdioo'], env=env, capture_output=True, timeout=5)
         assert typo.returncode == 64, typo
+        # A bare cowork is a person asking what it does: help on stdout, exit 0,
+        # and no session, so no daemon is started behind it.
+        bare = subprocess.run(args, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+        assert bare.returncode == 0 and b'stdio' in bare.stdout and b'connect' not in bare.stdout, bare
+        assert not (temp / 'run/config.toml.sock').exists(), 'a bare cowork started a daemon'
+        for argv in (['connect'], ['nonsense'], ['connect', '--config', str(config), '--records', str(records)]):
+            unknown = subprocess.run(args + argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+            assert unknown.returncode == 64 and ("unknown command '%s'" % argv[0]).encode() in unknown.stderr, unknown
         foreground = launch(['serve'])
         deadline = time.monotonic() + 5
         while not (temp / 'run/config.toml.sock').exists() and time.monotonic() < deadline:

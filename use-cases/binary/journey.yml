@@ -41,19 +41,19 @@ use_cases:
       behaviour: "9d4a8a26a39d3f1e9312c03043e9dbb6a3df0fca37d62a9197dd8aaa794d75ca"
   - id: older-protocols-are-refused-on-every-surface
     title: Every MCP surface of the real executable refuses a protocol revision older than 2026-07-28
-    description: "Actor: An MCP client that speaks only an older revision (2024-11-05, 2025-06-18 or 2025-11-25) and is pointed at `cowork stdio`, `cowork connect` or `cowork worker`."
+    description: "Actor: An MCP client that speaks only an older revision (2024-11-05, 2025-06-18 or 2025-11-25) and is pointed at `cowork stdio` or `cowork worker`."
     value_tier: core
     intent: Serve MCP 2026-07-28 only, on every surface, so a client that has not updated is told plainly which revision cowork speaks instead of getting a half-working session.
     scenarios:
       - id: golden
         given:
-          - The real executable on stdio, connect or worker, over an isolated configuration and records root.
+          - The real executable on stdio or worker, over an isolated configuration and records root.
         when: [A 2026-07-28 client lists the tools.]
         then:
-          - "It gets the tools for that surface: the parent tools on stdio and connect, tell_parent, ask_parent and finish on worker."
+          - "It gets the tools for that surface: the parent tools on stdio, tell_parent, ask_parent and finish on worker."
       - id: bad
         given:
-          - The real executable on stdio, connect or worker, over an isolated configuration and records root.
+          - The real executable on stdio or worker, over an isolated configuration and records root.
         when:
           - A client sends initialize offering 2024-11-05, 2025-06-18 or 2025-11-25, or a request whose _meta names 2025-06-18.
         then:

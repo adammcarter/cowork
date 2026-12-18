@@ -81,7 +81,7 @@ verdict = "exit_code"
             assert daemon.poll() is None, 'daemon exited before readiness'
             assert time.monotonic() < deadline, 'daemon readiness timeout'
             time.sleep(.01)
-        parent = launch()
+        parent = launch(['stdio'])
         request(parent, 'tools/list', {}, 1)
         pid = int((temp / 'run/config.toml.pid').read_text())
         task = request(parent, 'tools/call', dict(name='dispatch_start', arguments=dict(
@@ -101,7 +101,7 @@ verdict = "exit_code"
         daemon.wait(timeout=10)
         os.kill(worker, 0)
         successor = launch(['serve'])
-        next_client = launch()
+        next_client = launch(['stdio'])
         # No wait tool: read the status until the successor reports the ending.
         deadline, index = time.monotonic() + 15, 100
         while True:

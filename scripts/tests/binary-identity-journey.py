@@ -90,7 +90,7 @@ credential = "env:SURFACE2_TOKEN"
         raise AssertionError('task never settled '+name)
     def start_client():
         log=(temp/'server.log').open('ab')
-        p=subprocess.Popen([str(serving),'connect'],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,bufsize=0)
+        p=subprocess.Popen([str(serving),'stdio'],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,bufsize=0)
         processes.append((p,log))
         return p
     def start(p, **extra):

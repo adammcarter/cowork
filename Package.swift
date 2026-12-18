@@ -44,7 +44,7 @@ let package = Package(
       swiftSettings: strict,
     ),
 
-    /// The command verbs — connect, stdio, serve, worker, history and daemon —
+    /// The command verbs — stdio, serve, worker, history and daemon —
     /// and the composition that wires each one to the daemon, engine
     /// and tool capabilities it needs. The only target that may name them all.
     .target(
