@@ -38,6 +38,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "576bd403e8c72fcdb8b65eedf032bab63b8a2b467c7ecc8ec76ef2434ef073bf"
   - id: recovery-preserves-lost-and-unproven-evidence
     title: Recovery preserves lost outcomes and incomplete process evidence
     description: "Actor: A returning session."
@@ -72,6 +76,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2758150a37adad2e6f2daa37ea19d9ff8f8a931a52a9b536fd7f0083bd9b3f56"
   - id: recovery-keeps-named-record-refusals
     title: Recovery keeps named record refusals
     description: "Actor: A returning session."
@@ -106,6 +114,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2682c8d8927fdefd309ce07688b92dfb0b15fe7c91aa29f8f18c91fa3f10819b"
   - id: adopted-wait-uses-durable-completion
     title: Waiting after adoption uses the ordinary durable completion gate
     description: "Actor: A returning session."
@@ -140,6 +152,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5e1de46b4e05a8a5a9d64b5f740c9204b3e86af8a3d959190835395adbc47e14"
   - id: adopted-cancel-stays-with-the-daemon
     title: A session cancels adopted work through the existing daemon
     description: "Actor: A returning session."
@@ -174,3 +190,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d23970780413e42a7c984893bbdea7bc1f8c79302add98a0588e364fca45b7ac

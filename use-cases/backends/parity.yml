@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "29d00db09fc8c707aa769ee1fc3cba5e157232953127b9fb30324b652ea8a46d"
   - id: a-response-is-judged-in-one-fixed-order
     title: A response is judged in one order that stops at the first disqualifier, and a completion-shaped body inside an error status is never decoded
     description: "Actor: A caller whose provider is having a bad day."
@@ -80,6 +84,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "945403ae3683c0d630204819a52a038e65ae6acefc49052105ac6818de87072e"
   - id: a-tool-call-is-a-continuation-and-never-an-answer
     title: A message carrying a tool request fails on its SHAPE, even when it labels itself finish_reason stop
     description: "Actor: A caller whose provider decided the question needed a tool."
@@ -116,6 +124,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ce3bfb9148add2a11bea7d0dbb1d2e0678c27196d4976f518bf0a30092a12916
   - id: usage-is-reported-only-when-the-transport-said-so
     title: Usage is reported only when a validated transport reported an accepted count, and nothing is ever scavenged from a body cowork refused
     description: "Actor: An orchestrating agent choosing between backend routes."
@@ -155,6 +167,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0247a7367515d28a2428d1b21e0f6d715f6fb6033ecdf315d72fdb7601329e76"
   - id: whatever-arrived-survives-a-transport-fault
     title: A transport fault keeps what did arrive, and "no response" is claimed only when nothing did
     description: "Actor: A caller on a flaky link to a hosted provider."
@@ -189,6 +205,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: faaa147f58a37bd516d37dd87119a3df5159a18afa2b352f8825fd5dfd5fc339
   - id: a-late-response-is-retained-beneath-its-cancellation
     title: A cancellation claims only that cowork stopped waiting, and the response that lands afterwards is retained beneath the ending that already stood
     description: "Actor: An orchestrating agent that changed its mind mid-generation."
@@ -230,6 +250,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ffd8f0dadda59019e785638a3da55468f4e92604a7d95e8c018476bfb97be959
   - id: provider-dispatch
     title: Provider tasks outlive observation and proof bounds and settle with shared launch evidence
     description: "Actor: A session caller."
@@ -268,6 +292,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "9f3c986878d855d15e676148a500ffee84b2462a28d44637ddb2c29c4199d51c"
   - id: route-resolution
     title: One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider
     description: "Actor: A session caller."
@@ -306,3 +334,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5442c4d85d18cce11adbf9800ffda7a5c54c3272cfc6706b1de201fe409c382c"

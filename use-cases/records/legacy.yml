@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0e0bae5ee7c179d19db1423e622a0f1354a541af7b52e13f921eae492e1997e7"
   - id: legacy-history-is-unproven
     title: Legacy history is readable without supervision
     description: "Actor: Cowork and its successor."
@@ -78,3 +82,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: af936599be4708d2fd5155a53296c03d00ae827f3408febe1ef344d0e2533ad1

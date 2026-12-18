@@ -35,6 +35,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "09cea6a53c1ff4b38fb54a1e73559d03f5438a1f108c84baec5301b01790423f"
   - id: the-environment-travels-whole
     title: The environment travels whole, never a chosen subset
     description: "Actor: A session whose worker needs a key from its own shell."
@@ -62,6 +66,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "220ccd482915d7e1954a945755b9e40ac3f5133e3b44d09ddab80ae08b03a77d"
   - id: a-hello-written-before-a-field-existed-still-decodes
     title: A hello written before a field existed still decodes
     description: "Actor: A session from a build older than the daemon's."
@@ -86,6 +94,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "60b817a527131d3fb1e1147f37eca723835fa73d78e6ec49aec5c21176bb4d07"
   - id: a-first-line-that-is-not-a-hello-is-refused
     title: A first line that is not a hello is refused before anything else happens
     description: "Actor: The cowork daemon."
@@ -112,6 +124,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0b4bc9f1cdf59ff35e90ca2eba92a85120ef8b0c69d1e5a556528fe000976513"
   - id: the-build-is-the-digest-of-the-executables-bytes
     title: The build is the digest of the executable's own bytes, never a version string
     description: "Actor: Somebody who has just installed a fix."
@@ -136,6 +152,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1896626aefd66d82cc45ea4591ebf7108a52fe075c9692382672d06f054f40b2"
   - id: a-new-install-at-the-daemons-own-path-retires-it
     title: A new install at the daemon's own path retires it, over a real connection
     description: "Actor: Somebody who has just installed a newer cowork."
@@ -162,6 +182,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: febf40e4130c98f555102483ce0d8c9690feeb69b9ef5309da24e791a8f3212d
   - id: a-stray-build-somewhere-else-does-not-retire-it
     title: A stray build somewhere else does NOT retire the daemon
     description: "Actor: Every session using the installed cowork."
@@ -188,6 +212,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a420eb03debc73f7f20cffb9eed9096a56bbd38a37d9ecb2f6d2fad50763266e
   - id: the-records-root-is-stated-and-a-mismatch-is-refused
     title: The records root is stated, and a mismatch is refused by name
     description: "Actor: A session pointing at a different records root."
@@ -212,6 +240,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "773417f1c1b78d27d7caabd6b139fe20f91f8cd2337f46181e60ea3135a48142"
   - id: refusals-bound-client-supplied-strings
     title: Refusals bound client supplied strings
     description: "Actor: The cowork daemon."
@@ -246,3 +278,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "25b6df4696cbbdddb2d84c50c5d0e637350ca69649fa2454d7e76bebcd9a21c7"

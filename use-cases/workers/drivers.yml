@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4c6b921b89a69479bc2295d1f5ef7e9c5bc26506a40c00dbad754817da95f62d"
   - id: detached-refuses-resolved-credentials
     title: A row holding a credential detaches, and what is sealed is redacted
     description: "Actor: Dispatch caller."
@@ -72,3 +76,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2213adfcdec080a9f0b053a36bbb362112b7ffae68ac6d644b304108537801ee"

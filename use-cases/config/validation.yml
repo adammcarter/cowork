@@ -26,6 +26,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ce1a62476718f94094add89de0893aec30c6b220f6513fdf853c1ddef602ccdf
   - id: the-version-line-comes-first
     title: A file without a schema line, or with one that is not an integer, is refused for that alone
     description: "Actor: A person fixing a config file."
@@ -45,6 +49,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f0eed793ebd54062cc98b6b3b6ea7a73b31882f080f7f6d105676779ffb99e2d
   - id: a-version-nobody-knows-is-refused-by-number
     title: A file naming a version this build does not know is refused by number, and nothing else is said
     description: "Actor: A person fixing a config file."
@@ -69,6 +77,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ddb991dc569c8d6020f248705ff3bcd9ed911a6ada148db6e57bfcce3a97a293
   - id: unknown-tables-and-keys-are-refused-by-name
     title: A table the schema does not know, or a key a table does not know, is refused by its path
     description: "Actor: A person fixing a config file."
@@ -87,6 +99,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: aeec24c845bc02a2c56e54ae2b563d83bf664cbb548b7d38cc8d43438d6c2f58
   - id: a-required-key-that-is-absent-is-refused-by-path
     title: A required key that is missing is refused by its path, and a missing single table is a missing key not a missing table
     description: "Actor: A person fixing a config file."
@@ -105,6 +121,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d3d4aec4317e8397eae54d0bcff7263ca1c9c33d711fc1a44e6f3ca1ecbb38cb
   - id: a-value-of-the-wrong-type-says-what-was-wanted-and-found
     title: A value of the wrong type is refused with what was wanted and what was found
     description: "Actor: A person fixing a config file."
@@ -122,6 +142,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "97e1ce37335db6866dfef19dd65e785275d5996ee91e3e9a6506b1213dc9b7db"
   - id: a-spelling-outside-a-closed-set-is-refused-with-the-set
     title: A value outside a closed set is refused with the allowed spellings
     description: "Actor: A person fixing a config file."
@@ -144,6 +168,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f3263bbf4a3aabd133fb4ff6508cf4aca9646b4cc15dc21e52d54034dc2d8577
   - id: paths-urls-and-credentials-have-a-grammar
     title: A relative path is exactly dir/file; a URL is http or https with a host; a credential is env:UPPER_SNAKE
     description: "Actor: A person fixing a config file."
@@ -172,6 +200,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, redaction]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b1a2f43c189bf6da64ba6f919acf033ee836f4439b2cd4c7b5a9b49b3534d104
   - id: an-identifier-names-a-row-that-is-declared
     title: A list of ids names rows declared under the referenced keyed table
     description: "Actor: A person fixing a config file."
@@ -194,6 +226,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: fdd167837e05735f428064b8090407edd6d39fa44b03ab3cc0f13e3d9b470817
   - id: every-row-of-a-keyed-table-is-judged-under-its-own-name
     title: Each row of a keyed table is validated under its own id, and a row that is not a table is refused by name
     description: "Actor: A person fixing a config file."
@@ -212,6 +248,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "960cd4c34fee1858112239d0620358ed86067cdd0bd4fffaa988571d2ddfba16"
   - id: one-fault-earns-one-refusal-and-many-earn-them-all
     title: Breaking a conforming document one way earns exactly one refusal at that path; several faults are all reported once each
     description: "Actor: A person fixing a config file."
@@ -243,6 +283,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dbe56f4a108549a0aee4b9bc7bb3e78b57cc6b68a622efdcba5d35f881d65542
   - id: every-refusal-is-one-sentence-a-person-can-act-on
     title: Every refusal kind has a message naming its path and what to do
     description: "Actor: A person fixing a config file."
@@ -257,3 +301,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5dc57c7ffa4aec0e5df7a92258fbe46fbdc67ec482715ee9b847fd56ff4bec0c"

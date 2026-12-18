@@ -29,6 +29,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "63614a9e9ca1cf88e4eec290206c92c959e9738e278e3a29722b25ee01b3100c"
   - id: losing-the-race-is-success
     title: "Losing the race for the lock is success, not failure: somebody else is already serving"
     description: "Actor: Cowork, starting as the daemon for one configuration file."
@@ -53,6 +57,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "37e2198ad877e3edf6d665caf4fcd18826887257d28e4b98e5396d14393e12bc"
   - id: a-dead-daemons-lock-is-taken-over
     title: A lock left behind by a daemon that died is taken over, not respected
     description: "Actor: Cowork, starting as the daemon for one configuration file."
@@ -77,6 +85,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8ec6bfdb161262e4bde5fe71e543970a55b2ae616155267c7718a491f7f7c23f"
   - id: two-configurations-get-two-daemons
     title: Two different configuration files get two daemons, each with its own lock
     description: "Actor: Cowork, starting as the daemon for one configuration file."
@@ -101,6 +113,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "9344679595329debbc9b91adc761f1bbcb0878f678c8aca163c6608388ff0510"
   - id: a-records-root-has-one-serving-daemon
     title: Separate configurations cannot serve the same records root
     description: "Actor: Cowork daemon and its successor."
@@ -129,6 +145,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7220e128e702bed0a299266c6a8e54709683daa460dea1acf03fb196ef8d7497"
   - id: a-listener-failure-releases-the-daemon
     title: An unusable socket address is a reported startup failure
     description: "Actor: Cowork daemon and its successor."
@@ -161,6 +181,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "77cd89076965e9b9b2ede4996837fe8bac21fded4caea5cab760ec73782881d2"
   - id: unsafe-locks-are-refused-by-name
     title: Unsafe locks are refused by name
     description: "Actor: The cowork daemon."
@@ -195,3 +219,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "469cb76e8c077a616a2a7a77f136b8660224147348f300f8af863a62866eade3"

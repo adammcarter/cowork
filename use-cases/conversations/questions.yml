@@ -44,6 +44,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4e29c6de34dc48d03345c4ad76ccc5b0ab5bca08ade1b0b3726461b235099b7e"
   - id: journal-numbers-and-answers-are-durable
     title: Journal numbers and answers are durable
     description: "Actor: A worker or its caller."
@@ -78,6 +82,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "34892a22ad51799446d8616d5a18dcef0adf9ebf97895a31c4cdef809b42abb3"
   - id: questions-release-existing-and-new-waits
     title: Questions release existing and new waits
     description: "Actor: A worker or its caller."
@@ -110,3 +118,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a56b19bc2f1cf45edbd54e2fdc3ded2c08287b2212a0e74ab48c7fb1b60587e7

@@ -35,6 +35,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1ed37ee03f90ae1af61333a08467019f81c1b8a2df002cf55d268c3d43198dff"
   - id: a-commitment-discloses-nothing-about-its-value
     title: A commitment is keyed, and its encoding lets no two different name and value pairs collide
     description: "Actor: Anyone holding a record cowork wrote."
@@ -60,3 +64,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "22e29e6db1685fdf93a5cede4ecb934028ad864fb65b64fd4c265b337d2515b0"

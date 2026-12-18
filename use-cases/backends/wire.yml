@@ -36,3 +36,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "349575033664cc1e008430d9f364eeaa220f0ba74f1b7759c2efa71a4091df3f"

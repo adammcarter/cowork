@@ -42,6 +42,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c1ec8679c3c7766425b92a2202a01e577065770b0dd616f703458e477e9c236f
   - id: execution-is-bounded
     title: Processes and HTTP stop at time and output ceilings
     description: "Actor: An attached daemon client."
@@ -76,6 +80,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1e54c5350ef6ddd73230e6f413c3948ded8e6ed4b3739523a7016d6a4365df87"
   - id: recipes-are-required
     title: Missing recipes and unknown backends refuse before side effects
     description: "Actor: An attached daemon client."
@@ -108,3 +116,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5e8493c97af52fb981853ef9350cf5d44966af8ba5ec5dea88448656350a7251"

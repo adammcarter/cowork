@@ -35,6 +35,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "61a1cfc79fc9e660c39235a896a65906726026ba948b7354681a6129d38b5862"
   - id: a-path-too-long-is-refused-by-name
     title: A path too long for the kernel's limit is refused by name, never truncated
     description: "Actor: A session whose configuration lives somewhere deep."
@@ -63,6 +67,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5834342568239a7f5062868d7cbf8f8e8c9040ea972f4409b2718f93c0bff223"
   - id: a-dead-daemons-socket-is-cleared-before-binding
     title: A socket file left by a daemon that died is cleared before binding
     description: "Actor: The next cowork after a crash."
@@ -89,6 +97,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6d014b313cb028629a25868d62cd50ad9152172a663b73ec5c54faa61b650d04"
   - id: a-live-daemons-socket-is-never-removed
     title: A live daemon's socket is never removed by another daemon starting up
     description: "Actor: Every session already attached to the cowork that is serving."
@@ -116,6 +128,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1cd3ac133c881ecc2cbde29733d69475db77fcad23b7edb762b9309826caf83e"
   - id: daemon-files-discard-inherited-acls
     title: Daemon files discard inherited ACLs
     description: "Actor: The cowork daemon."
@@ -150,3 +166,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c22dba0df942d67db9907be0f5f44ff65cee038c6db82a89546ee8b80089492c

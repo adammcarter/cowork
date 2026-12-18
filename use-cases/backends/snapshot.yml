@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d8137a1e28046c7ac9c9e97cc5c92f540807c7e261cc2943a28933c2e05559ab
   - id: a-server-says-whether-its-snapshot-is-still-on-disk
     title: A running server says whether the file behind its snapshot still holds those bytes
     description: "Actor: Someone who has just edited their configuration file."
@@ -68,3 +72,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b7bc5af896793c119d92d01f8b9759f5489cc57763f902c23483eedd6fe0a29d

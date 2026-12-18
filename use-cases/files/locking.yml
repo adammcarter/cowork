@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f696a8180edaa423bb12dc201486743eeb9902597dc9aa527758f894fb0976ee
   - id: one-exclusive-attempt-never-blocks
     title: Claiming the lock answers at once, with nothing on success and the errno on failure
     description: "Actor: Cowork, deciding whether it is the daemon."
@@ -62,3 +66,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0d12e0b923d16575a2185d45d82a1fb8073c3b9e8edb87120333cc09192546a5"

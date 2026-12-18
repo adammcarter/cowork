@@ -37,6 +37,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e7df83b7d0b0685e909ad1f8b9b37984322b6d306abbf3d08222d83b90dd7fae
   - id: the-carrier-path-is-claimed-by-one-dispatch-and-never-shared
     title: Two dispatches on one row get two carriers, and neither can read or remove the other's
     description: "Actor: An orchestrator running several dispatches at once."
@@ -62,6 +66,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "11233996b29ffc397826d756e6771b7c5b962f084a570aa2313abc542f678a60"
   - id: cleanup-says-removed-already-absent-or-failed
     title: Settlement records what became of the carrier in one of three words, never an assumed removal
     description: "Actor: Somebody reading a dispatch back afterwards."
@@ -91,6 +99,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b25e855290c1a7c90ec798ffe18cac67d0332521ed2ea791e565b89c58d9baee
   - id: an-interactive-session-keeps-its-rules-until-the-session-settles
     title: A live session's carrier survives every turn and goes when the session settles
     description: "Actor: A caller holding a conversation with a worker under durable rules."
@@ -116,3 +128,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: fb6c6669b9cc40d60d5c1589bdfcd9f9e4570c2d892fb6966dccdf96dc6bcefe

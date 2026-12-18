@@ -44,6 +44,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "87719097c133762526ac52126169d51c4df5f9fc52095fd06cec01d4d001fc72"
   - id: output-pages-daemon-streams
     title: Output pages sealed and live daemon-owned streams
     description: "Actor: An attached MCP client."
@@ -91,6 +95,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2d7e1a9e12ea6bc1aa34dc287ceca851bcc445d35ef68ff4ad85f2ddcdea629e"
   - id: the-final-accounting-keeps-its-facts-apart
     title: Truncated, purged, never captured, lost to a crash and genuinely empty are five different answers
     description: "Actor: An agent deciding whether it has the whole answer."
@@ -128,3 +136,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bae67dbdba9c5dbde59521afa92b56bbbf9df6add6a41ad3f56efbf649287089

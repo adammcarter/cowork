@@ -27,6 +27,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "92fef3be7b0eb9f32369cb7492f01d1bc815be56db9229d1bbea984a4c2ccd80"
   - id: a-shape-fault-is-refused-before-any-loader-rule
     title: A shape fault is refused first; loader rules are judged only on a document that passed the shape
     description: "Actor: Cowork, at start-up."
@@ -43,6 +47,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b4adbea44fdb076d430947d1d8e19b577fe8501496af217ed2c0e2cd66112617
   - id: task-is-one-whole-argument-under-argv
     title: Under argv delivery, {task} must be one whole element of args; stdin delivery needs no {task}
     description: "Actor: Cowork, at start-up."
@@ -61,6 +69,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "59241fd4f0e4ba8a5a4355468b0276c13b07f29b26e0ff323a8a3e4a17730bfc"
   - id: a-list-that-carries-a-token-must-carry-it
     title: model_args, effort_args, workspace_args, resume_args, standing_args and mcp_args must carry their token, anywhere inside an element
     description: "Actor: Cowork, at start-up."
@@ -77,6 +89,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "74b6d831a6059da98b9c85fb721930e8df6858dcaaf806d4127f63e2a9208ae0"
   - id: a-key-that-needs-a-companion-says-so
     title: resume_args needs continuation_field; standing_args needs standing_file; mcp_file needs mcp_file_format
     description: "Actor: Cowork, at start-up."
@@ -91,6 +107,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3e96de3597ebdcbf301c613a79d60261a5cd3498994318705c810604fa61a14c"
   - id: servers-by-file-and-by-flag-cannot-both-be-set
     title: mcp_file and mcp_args cannot both be set on one row
     description: "Actor: Cowork, at start-up."
@@ -107,6 +127,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6e29206d71162efd35a5a7d192d8ee23e3f69c1522fc89e004297afa6164233d"
   - id: a-duration-must-be-positive
     title: timeout_seconds and every session bound must be greater than zero
     description: "Actor: Cowork, at start-up."
@@ -123,6 +147,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2f71bace9428081a1fc6f1cbc5dce3d542e2f1e5e9103eecb357ae4a586be25f"
   - id: a-protected-variable-cannot-be-set-in-an-env-table
     title: PATH, HOME, SHELL, TMPDIR, DYLD_* and LD_* may not be set in a row's or a server's env
     description: "Actor: Cowork, at start-up."
@@ -150,6 +178,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, credentials]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "98cbed7ecf8f14c6d1b93d4ecea3d6f5f49411f2bafd39aaf22c91b3695d120c"
   - id: every-loader-fault-is-reported-together
     title: A row with several loader faults reports them all in one list
     description: "Actor: Cowork, at start-up."
@@ -164,6 +196,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "87edaf040ad4c0c1c4ec7bd74964767f4f9be25b6b1b35fda0b0bd2550a7c0dd"
   - id: literal-secrets-in-environment-tables-are-refused
     title: Literal secrets in any CLI or MCP env table are refused by name
     description: "Actor: Cowork."
@@ -195,6 +231,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d062df57970d9e37b92cd8c84cf94b7a37da6e717b3d0b60b6dac4927a1f4226
   - id: a-standing-file-stays-beneath-the-workspace
     title: A standing_file template is a confined name, and the {workspace} anchor is not a location
     description: "Actor: Cowork."
@@ -228,6 +268,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8a84382e4d4b2dfcb0791b64d8241c18bbc5fa5d3baf27942ced61b3180e5f09"
   - id: retention-ceilings-cannot-be-negative
     title: Retention ceilings refuse negative integers by path
     description: "Actor: Cowork."
@@ -260,6 +304,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c4f23fdb814aa35d63fe5e7b96125cdb169ba30fae36273882c78c0eb2e86c53
   - id: retention-ttl-is-nonnegative
     title: Retention TTL loads and refuses negative values
     description: "Actor: Cowork and its successor."
@@ -294,6 +342,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e7ff3ca8759b27162e1fc00accf8133f8993769a4f4fc219577af27fdb3ca17d
   - id: a-configured-executable-is-frozen-absolute-or-refused
     title: The reader freezes an absolute launch pathname into the snapshot, or refuses the row by name
     description: "Actor: A user writing a backend row, and reading it back later."
@@ -333,6 +385,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c94fb78d1f59985bef452be26ab9d84c35b69d1d81434e81e2b5ec34622ba580
   - id: retention-is-admitted-before-a-worker-starts
     title: Live capture is committed root-wide before a worker exists, or the dispatch is refused
     description: "Actor: An operator running many dispatches on one machine."
@@ -366,6 +422,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "25031902b1c117c3135de045a7db4fc662b8a537997869d6bf35a755a9aed8f4"
   - id: every-cli-row-declares-its-approval-posture
     title: Every CLI row declares the approval posture its args implement
     description: "Actor: Whoever writes the configuration."
@@ -405,3 +465,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e2db0efe832c14fcb046af1025f97b5b2ed6a9aaac3047b5100dd34b2a92153d

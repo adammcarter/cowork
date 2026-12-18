@@ -37,6 +37,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b6fbbb478c2c5bf9749c2f91edf694e705de5fb07cbd222f43991002d1cc686d
   - id: retirement-is-watched-not-checked
     title: Retirement is watched on a clock, not checked at whatever moment happens to be convenient
     description: "Actor: A freshly installed cowork waiting for the one it replaced to go."
@@ -62,6 +66,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2ef352a8920fb6941de364979ae5f5ca6cb859138244804d020aca3743b1f69c"
   - id: a-stop-ends-every-worker-and-orphans-none
     title: A stop signal ends every worker the daemon holds and orphans none
     description: "Actor: An operator stopping the cowork serving this machine."
@@ -87,6 +95,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "206c9e2a639496cee71ed065cd18d53faa75cb056c85bf19485fb04528b61583"
   - id: every-ending-is-durable-before-any-signal
     title: Every ending is claimed and made durable before any worker is signalled
     description: "Actor: Anyone reading why a dispatch ended."
@@ -113,6 +125,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1d587e5b0dd25ef3f8d390e0a91d38fbfc4aacd0984a08f149e2f933140e6116"
   - id: a-stopped-daemon-leaves-nothing-running
     title: A clean stop leaves durable completion for every dispatch it owned
     description: "Actor: The next cowork to start, and anyone listing dispatches."
@@ -138,6 +154,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bd81b95162bca18b08ade62b84faa9487bf0b493483d3bb6d555bf0dad857b6b
   - id: a-daemon-that-died-is-reconciled-by-the-next
     title: A daemon that dies without draining is reconciled by the next one
     description: "Actor: The next cowork to start on a root a previous one abandoned."
@@ -162,6 +182,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: da3f3c1a8d70b376b49d4f30e51dd32b435343a987295908968e5deb094b0ed1
   - id: storage-faults-refuse-clean-departure
     title: Storage faults refuse clean departure
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -194,6 +218,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0cf542f721e5ea5bdd9fa3aa3f1dfd62e1e9b2395b59e858856df8ff13674266"
   - id: launches-are-reserved-before-spawning
     title: A launch belongs to the daemon before a process can exist
     description: "Actor: Cowork daemon and its successor."
@@ -234,6 +262,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a47d2784712bc85e9b0ef86db354da779961df3c4513e9f89eec13ba986b19b9
   - id: a-stop-owns-departure-until-every-signal-finishes
     title: Retirement joins an in-progress stop before declaring departure
     description: "Actor: Cowork daemon and its successor."
@@ -262,6 +294,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ca0b33d2fd71b85973e6fa329762bfd042da1d420ae860beb8e52fa6e4036baf
   - id: completion-waits-for-the-signal-path
     title: A dispatch completes only after the whole signal path is joined
     description: "Actor: Cowork and its successor."
@@ -293,6 +329,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7c0f85d60a6bde0a6c262415b2ee4ed2840248d2827594a705308767fca4a496"
   - id: death-after-stop-decisions-is-recovered
     title: Death after stop decisions is recovered
     description: "Actor: Cowork and its successor."
@@ -324,6 +364,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a0d589a7e95e079b3b2228b46c080bd9a328a8daf669a25c35e62acf7380a31a
   - id: death-during-a-stop-is-recovered
     title: Death during a stop is recovered
     description: "Actor: Cowork and its successor."
@@ -355,6 +399,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "037805cefedb41601bc3ef0f9d8ffaa4f26dde959f29cc28e61ddcb025139d72"
   - id: death-after-ending-before-sealing-is-recovered
     title: Death after ending before sealing is recovered
     description: "Actor: Cowork and its successor."
@@ -386,6 +434,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4d20113bd9a2d0cd496641237967dd4111d53fc93140231701a2a471c5b56d41"
   - id: death-after-sealing-before-cleanup-is-recovered
     title: Death after sealing before cleanup is recovered
     description: "Actor: Cowork and its successor."
@@ -417,6 +469,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "225474f192e8514f1f58449d6da939fd6f1cbd34bf42ff987aa6d3a8a66670a3"
   - id: death-after-a-successor-skips-custody-is-recovered
     title: Death after a successor skips custody is recovered
     description: "Actor: Cowork and its successor."
@@ -448,3 +504,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f54a9a42c5f00623554b1f825a3fc7f4e9989f9c7bf1269f390a0979e88b3bf0

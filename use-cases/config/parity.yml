@@ -36,6 +36,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: cd700b31323d15bb085f8d92bd74ef0795bbe6beb659d4a8a706a6bef190c004
   - id: legacy-translation
     title: Legacy input translates before strict v1 validation
     description: "Actor: A session caller."
@@ -70,6 +74,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: daac676ebe250b7d373aaf664525973ebfa074e7bfa30c0426761bd24bd61f0d
   - id: project-selection
     title: Project selections narrow discovery and admission
     description: "Actor: A session caller."
@@ -104,3 +112,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5fcaf9dcdfc86748070652d7a38bb25691264e9dfccc3e83693f91fd68350b8e"

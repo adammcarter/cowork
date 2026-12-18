@@ -43,6 +43,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "75774e9407b9746eba2e0cbb466ebea320e810f286117d52b4d0ffa4ce1b1bab"
   - id: each-surface-says-which-answer-it-serves
     title: status and output state which answer they are serving, and name the extractor that produced the answer
     description: "Actor: A caller reading a worker's answer from whichever tool it reached for."
@@ -82,6 +86,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d763778978269731790ac512cd0fa03ee6b784c3fd69652419bf007c97b66b98
   - id: every-reply-names-who-is-waiting-on-the-caller
     title: Every reply opens with the counts and ids of the workers waiting on the caller
     description: "Actor: An agent that never started a monitor."
@@ -116,6 +124,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: cc5e9ead7a44aa5f74285962c7eba17f58d3ed433c4203c0452f893542a54b2e
   - id: projects-retained-launch-evidence
     title: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
     description: |-
@@ -157,6 +169,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1c8d192897e93ce1e936658009db1ff1fa919c1f19170d33731e64f04b47a224"
   - id: status-reports-durable-and-conversation-facts
     title: Status reads record and conversation view without marking messages shown
     description: "Actor: An attached MCP client."
@@ -196,3 +212,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3dc25eda83864efacad6f9ec2d7fd88aeca65e23674658f8a3097fde1d97cc3f"

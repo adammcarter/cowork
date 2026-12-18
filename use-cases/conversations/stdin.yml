@@ -32,6 +32,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bada3c6b299f6735725a4cab938e41c90cbc0f686b3d2f1c139c0bb3d168464a
   - id: a-report-survives-the-harness-hanging-up
     title: A report survives the harness hanging up
     description: "Actor: A worker finishing its work while the harness around it shuts down."
@@ -70,3 +74,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "23207a0803e6f31e78d7b27b702642b49278e6db69177aab77d8adc66f7a3de7"

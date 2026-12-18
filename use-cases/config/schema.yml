@@ -29,6 +29,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ae09b3b8f1f6c7d57be018d8cbcef54ed7174220bd57fc82605efdb119d630ad
   - id: every-key-is-well-formed
     title: Every key of version one is lower snake case, declared once, with a meaning
     description: "Actor: A person or agent writing a config file."
@@ -59,6 +63,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "77fea1eddabba57dba17a9a9aa075e0808d23bd82bdc2b188cd54f4a12e0963d"
   - id: closed-sets-and-defaults-are-coherent
     title: An enumerated value set has at least two lower snake case spellings, and a default is one of them
     description: "Actor: A person or agent writing a config file."
@@ -88,6 +96,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4a95ee2a7588fef91044195ef45ee1dfecdce99339ddd2ac76a3313c62586b12"
   - id: a-reference-names-a-keyed-table-that-exists
     title: A key that names ids in another table names a keyed table that exists
     description: "Actor: A person or agent writing a config file."
@@ -108,6 +120,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c5fd03fb7d23ef245b1eae1ab8aff42ed012532c89b2bbc018dc5f20fd651bbc
   - id: the-never-built-keys-are-absent
     title: Keys the old tree accepted but never built are not in version one
     description: "Actor: A person or agent writing a config file."
@@ -124,6 +140,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b338fe4d92858d2368339745f4e97cd36da6f28d0f693d41b422f5ddc6ca242a
   - id: a-key-is-found-by-its-dotted-path-on-any-schema
     title: Any schema answers a key by dotted path, through subtables, dotted names included
     description: "Actor: Cowork, at start-up."
@@ -161,3 +181,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1336b4ac2dcc1c617f91ad5b1c836f8dde2c1baa6737db78c771c6070ebb063f"

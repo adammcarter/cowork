@@ -36,6 +36,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ae625b2d2372f7163c06289e329a1d7115a627e1c7d3ecda6aa918985ee2257c
   - id: retries-completed-cancellation
     title: Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
     description: |-
@@ -77,3 +81,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c2b77cfdda5f792d03bce9464b4b5378ae4536802907b1f6e5283dcce12264f4

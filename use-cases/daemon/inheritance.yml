@@ -37,6 +37,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bda7da74a15b2cc41a2c8f244227967a4f633079af3ccaac9a5f359625d5c578
   - id: retiring-before-anyone-connects-still-counts-the-adopted
     title: Retirement before admission still counts unfinished inherited work
     description: "Actor: Cowork, starting where a previous cowork stopped."
@@ -64,6 +68,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "877337e8885b82f84c5075eef3cc315a2100d846cdefd6a2149060951cb49004"
   - id: the-age-sweep-runs-once-at-startup
     title: The startup pass ages sealed transcripts and enforces their byte ceiling
     description: "Actor: Cowork, starting on a machine that has been off for a fortnight."
@@ -93,6 +101,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "01036b57ebe24abc92f5ba8bf6852276c8a69dad2e1e7f7e100f06fc9be170b4"
   - id: adopted-workers-are-observed-and-stopped
     title: Adopted workers share durable settlement and obey the chosen outcome
     description: "Actor: Cowork daemon and its successor."
@@ -126,6 +138,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f3e3492f35f8a2294f829832801ec476a57415d09526b139acb5df0f0af4096e
   - id: unreadable-records-do-not-hide-survivors
     title: Unreadable records are reported without hiding readable survivors
     description: "Actor: The cowork daemon."
@@ -158,6 +174,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "24770491dd51aa3a76f7371266d9b9d6879650768dd6bd4d74238075fce92b8c"
   - id: adopted-settlement-is-durable
     title: Adopted workers settle durably and seal predecessor output
     description: "Actor: The cowork daemon."
@@ -190,6 +210,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "613fd8972d4248d2ef4e758571bfc6ec359ebad1bfa44f2f6f05d64aeb5d1010"
   - id: skipped-claims-are-retried
     title: Skipped claims are retried while their records remain uncompleted
     description: "Actor: The cowork daemon."
@@ -225,6 +249,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6021f7cc6a2230c70d4585b039555d2ba2dd4594c097dc7c5071bcc1723d7f05"
   - id: process-birth-identity-gates-adoption
     title: Process birth identity protects adoption from PID reuse
     description: "Actor: The cowork daemon."
@@ -256,6 +284,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d6376514fcb7bb94fae62ae29a35adb395b4600f1b399aadbe3f6e674494d981
   - id: uncompleted-endings-are-reconciled
     title: Recovery owns and reconciles ended but uncompleted dispatches
     description: "Actor: Cowork and its successor."
@@ -287,6 +319,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b790178892618a5ca20736e92fd68cf602fcc730ca96a0453280cb6a39b20276
   - id: ended-claims-are-retried-after-owner-loss
     title: An ended dispatch skipped for a live claim remains a recovery candidate
     description: "Actor: Cowork and its successor."
@@ -318,6 +354,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0a9aa74f75effc1c91e9aa5881d3925d02049f616a2591cedaf8de71a74f3b8f"
   - id: the-age-sweep-preserves-uncompleted-and-claimed-dispatches
     title: The startup age sweep retains unfinished or still-owned dispatches
     description: "Actor: Cowork and its successor."
@@ -346,6 +386,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "63f1c90f3698c8a9199bdbd0f6d40112a26d824a6d324c536ae41778cd522f3b"
   - id: adoption-keeps-the-launch-deadline
     title: Adoption enforces the original absolute deadline
     description: "Actor: Cowork and its successor."
@@ -380,6 +424,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c06239c7b3b89afcc1dcb7bebbe40220b9f71c1043c05573d6cf623ea3784294
   - id: detached-transcripts-survive-owner-death
     title: Detached transcripts and completion survive daemon death
     description: "Actor: Cowork and its successor."
@@ -417,6 +465,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "90a736f1463febe93d693cb1149590d5c6ba903367aff85121b82210bc0267d0"
   - id: the-age-sweep-runs-before-the-quota
     title: The age rule runs first, so the quota only ever considers what age left behind
     description: "Actor: Cowork, running one sweep with two reasons to delete."
@@ -446,3 +498,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: fb516302f126d6ec20450971f1bf9285cef77a7fd0c8eb8a3d625af4c378c40b

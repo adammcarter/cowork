@@ -45,6 +45,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: af7f8e5ba4d133b15e934ce1d2af5791a872a84660aabb02fd02667e377c667b
   - id: a-reader-refused-row-is-not-attempted
     title: A row the configuration will not admit is not attempted, and runs nothing
     description: "Actor: A caller proving a backend the configuration rejects."
@@ -69,6 +73,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5d92743392f6cb048c5624d1c6f3fb06f5fdfc77424424c678a663945fe690de"
   - id: the-answered-backend-is-the-full-asked-name
     title: A proof answer echoes the caller's whole name, model suffix included
     description: "Actor: A caller proving one model of a model-bearing row."
@@ -93,6 +101,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f39530e9cf989221c99dc2d164cf6b7b06f01b0da601c5f37bf48739d4996522
   - id: a-failed-probe-is-never-a-permanent-verdict
     title: A failed proof is never cached as a standing verdict
     description: "Actor: A caller retrying after fixing what was wrong."
@@ -117,6 +129,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ce11e18d85e9cdef37003c41bf5fc207dae3353aac49b361216be9732e87df84
   - id: workspaces-are-cleaned
     title: Every proof attempt has a private workspace removed on every exit
     description: "Actor: An attached daemon client."
@@ -151,3 +167,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "09b48d62db1f94d1797a0e637f4ed0037f97bfacd3b34315d98f1cced7289826"

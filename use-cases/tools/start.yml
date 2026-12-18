@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8052b49baad973035719025e791e81db88f75d9b45609f337da0eb58f72b552a"
   - id: standing-prose-is-refused-empty-or-oversized
     title: Prose that instructs nothing, or overruns the bound, is refused by name before a worker exists
     description: "Actor: A caller who pasted the wrong thing."
@@ -75,6 +79,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "78b92b21218f4ecf189453fdd4e6ad24143004b564f8e6425f964c55ef26b1be"
   - id: start-preserves-launch-choices
     title: Start validates legacy choices and correlates one launch
     description: "Actor: An attached MCP client."
@@ -109,3 +117,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4d4ab3207814dbe64e8d28e0226234cf359614094ab44db9ddc8b425a3b0413e"

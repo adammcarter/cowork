@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress, version]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d130190908f1916fa3e9d50eff28b7f12b42a40c6bcd2c7ee2c2222fa8e74bee
   - id: a-file-that-will-not-load-leaves-the-last-good-standing
     title: A configuration that will not load leaves the last one that did standing
     description: "Actor: Someone editing their configuration while six sessions are attached."
@@ -66,6 +70,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e175ccf09f10af27ab7f34a2369405b580772404f39a0f7be4418baad676c0a1
   - id: the-session-is-told-the-file-would-not-load
     title: The session is told plainly that today's file would not load and what it is being served instead
     description: "Actor: Someone whose edit has not taken effect."
@@ -86,6 +94,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0d54d3cfd981dec3e11937cc9e2726eadcd372eeaa1a6b4f6c881dff663adf79"
   - id: configured-retention-trims-real-worker-output
     title: Configured retention trims a real workers captured output
     description: "Actor: Cowork."
@@ -119,6 +131,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "976de9dd0a13c97fcde28007431c82d06c0ac2e856ca73b8ec0eb69abee63940"
   - id: an-untrusted-file-is-a-configuration-refusal
     title: An untrusted file is a configuration refusal
     description: "Actor: The cowork daemon."
@@ -155,3 +171,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6919049b1a298e00b8d7dd9d3bf58534a40dcfbc89b55955a609aca210874cf5"

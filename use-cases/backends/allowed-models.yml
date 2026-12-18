@@ -32,6 +32,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7aac27917a32c53f9b710781cbd23650d36758395968e2951c68fcca62f0b75f"
   - id: catalogues-offer-only-admitted-models
     title: Catalogues offer only admitted models
     description: "Actor: A caller discovering models."
@@ -61,3 +65,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: aac4ce86e480473e4970730da54cb0fa265ffcb89db0815c742858cb16d7b360

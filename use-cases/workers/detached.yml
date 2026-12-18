@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "65935c7c01828e3d27d3280e8f34fc0cce1ebfc186a0fb271b6cf8aa2e326d7f"
   - id: seals-kernel-streams
     title: Kernel-written streams stay live until bounded redaction and retention at seal
     description: "Actor: Cowork and its successor."
@@ -80,3 +84,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "54bc51eafa33a9d57bc3a94de07c4f723a53dbd8d0a3fb6a8be66cf9b9c46047"

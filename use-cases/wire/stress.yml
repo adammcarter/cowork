@@ -32,6 +32,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "85f5390314122ae732423a093ac2f0e89ec7eda532ac76aa6c27b36c761c8c3b"
   - id: many-connections-at-once-never-interleave-a-message
     title: Many connections sending at once never interleave a single message
     description: "Actor: Every session on a busy machine."
@@ -56,6 +60,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c459b81e7ed838dda0fc5589b304495030b6b62fe7a696ed5c3dee132c43bf8c
   - id: hostile-bytes-in-a-hello-never-escape
     title: Hostile bytes in a hello never escape into a record or a log line
     description: "Actor: The cowork daemon."
@@ -82,6 +90,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c7c15832f53fb83903bbd02595fec8701065f867ac47c0f06d520454d8ced5fd
   - id: stalled-socket-consumers-bound-retained-bytes
     title: Stalled socket consumers bound retained bytes
     description: "Actor: A socket peer."
@@ -120,3 +132,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "700896a005c8f54bafb0e5b9cf27e9869915912185c95081b376a6e225d6b5df"

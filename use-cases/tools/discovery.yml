@@ -41,6 +41,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "33716eae9168beb963970d45452c7e45bdbabe6229ffeb1697ad1833e3ee00ef"
   - id: every-tool-carries-an-icon-or-none-does
     title: Every tool in tools/list carries an icon, and the icon says which family the tool belongs to
     description: "Actor: A person scanning a client's tool list."
@@ -83,6 +87,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e3ba19329414c2564886a4db9131717fe287964d8fe3d9f7402b7f7e75f8411e
   - id: write-registry-composes-sixteen-names
     title: Read and write registries compose the sixteen static names
     description: "Actor: An attached MCP client."
@@ -119,3 +127,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2f8238d9ac2b82750bcb14d62e783d0af204cf721674c115f8f795be60cbc7ff"

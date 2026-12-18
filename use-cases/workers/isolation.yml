@@ -41,6 +41,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "78bed06b5a8a071da3ca18abe7f93b71a40dfffa983d4f820ee62c102d9eb3b6"
   - id: isolation-refuses-untrusted-seeds
     title: Trusted regular owner-only seed is accepted
     description: "Actor: Dispatch caller."
@@ -74,3 +78,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "65a8d24b48c920b75f65a30d468aed8557511ec716f76689a571777af0a8c7f2"

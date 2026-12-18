@@ -44,6 +44,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1d0e456ad091368af5befd9402cd4aa4330c5b0116505caa8c192b9ff8cef5d6"
   - id: process-per-turn-resumes-the-handle
     title: Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
     description: "Actor: Dispatch caller."
@@ -84,6 +88,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3c7d74acd081aaafed2e681f629373e30782901674e8c61e14eca420ccbf1c14"
   - id: session-deadlines-bound-each-phase
     title: Injected clock enforces turn, input wait and total deadlines
     description: "Actor: Dispatch caller."
@@ -118,6 +126,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: abc09455dfa71796565316d10d4ae489acdc7797dae92cf1025167dc0c46fa09
   - id: journal-seals-the-turn
     title: Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
     description: "Actor: Dispatch caller."
@@ -158,6 +170,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "9088ac93b227d4ebab4ed007ab38e761f46415b92cc4f8aee124c159e4195f7c"
   - id: acp-exchanges-correlated-turns
     title: ACP v1 initializes, creates a session and exchanges correlated prompt responses
     description: "Actor: Dispatch caller."
@@ -199,6 +215,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5106e3eda6e862b9e828c23da2467505ce02dc5dc0ed9ea72ea86b415c864e30"
   - id: mcp-requires-a-worker-contract
     title: MCP worker selection refuses by name until a turn tool mapping is established
     description: "Actor: Dispatch caller."
@@ -233,3 +253,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "752723a505958c098dea6b1e9ef3cc86c120732f951693fb0ed848147d6486ef"

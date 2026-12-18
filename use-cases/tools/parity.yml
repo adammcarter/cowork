@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a82c37cf9d7ec04d26f10a4d945c9a7875ee324730bd6fedf6ed47196b07ae49
   - id: a-role-description-names-its-origin-and-digest
     title: A role tool says where its template came from and which bytes it is, and the settled record names the same two
     description: "Actor: An orchestrating model reading a tool list that may hold templates from a cloned repository."
@@ -68,6 +72,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5d4908117210fbcf7be0dd12fd28cd475789cd48b766ebe60ca3117717d9225f"
   - id: a-role-that-is-not-served-is-named-on-the-way-up
     title: A role that will not be served is named, with cowork's own word for why
     description: "Actor: A user who has just written a role and cannot find its tool."
@@ -101,6 +109,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4da51f9d7a499e1db11ddbc843f6a702b6df1e6613f9ee6d27390d5220040c79"
   - id: an-unfilled-optional-slot-renders-as-nothing
     title: An optional slot nobody filled renders as nothing, and the dispatch still runs
     description: "Actor: A caller who has nothing for one of a role's slots."
@@ -135,6 +147,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "071c6d529c7e874018f5eb08eaed9311db77fc068c558ed3ac49835718edcb27"
   - id: role-tools
     title: Configured roles are served as dynamic tools
     description: "Actor: A session caller."
@@ -173,3 +189,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dff6ed71d32cd6ae0e71a06fdb1cccb8868a64b17e8f12c8a00956ca49429ada

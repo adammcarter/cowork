@@ -33,6 +33,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ed0e7ef0e9056c3693a2e35073fdf2d2b9961b091d14b23666886472ee315edf
   - id: the-starting-terminal-takes-nothing-with-it
     title: Closing the starting terminal leaves the daemon and every worker it holds running
     description: "Actor: Cowork, serving every session on the machine."
@@ -58,6 +62,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "89afb94948cf7199ebd8739da00595ff754c13e445e98e77a9000484e70c3857"
   - id: it-leaves-the-directory-it-was-started-in
     title: The daemon leaves the directory it was started in, so a worktree can still be removed
     description: "Actor: Cowork, serving every session on the machine."
@@ -81,6 +89,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "35a037f735e81455be77b0eb0db6e0998c7a9b455c233162f7b1e3992ff8f626"
   - id: which-process-is-serving-is-written-down
     title: Which process is serving is written beside the configuration, where anything can read it
     description: "Actor: Anything that needs to address this daemon rather than every cowork on the machine."
@@ -111,3 +123,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e87ae4ed3bf09e098141c73d27b20ef81f444af6f4eba43dbc4e01b73866e083

@@ -21,6 +21,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "045df3cb826e17eecdec49364f4b7654c3692713fca1252fdf482babecd98af6"
   - id: a-choice-the-row-cannot-take-is-refused-by-name
     title: A model on a row without model_args, an effort without effort_args, or a follow-up without resume_args is refused by name
     description: "Actor: Cowork, about to launch a worker."
@@ -35,6 +39,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c61ccbb0a285967e7e0d356d5f7499dcb5509f1cd9c7f0fa6441c045630a75d1
   - id: the-task-is-exactly-one-argument
     title: The task occupies exactly one argument, the one {task} element, whatever it holds; {task} inside a word is left; an empty task is refused
     description: "Actor: Cowork, about to launch a worker."
@@ -59,6 +67,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1d818d24568416f01820ad2a99cdd807dcaecb1e599d7303df6076c9686049eb"
   - id: a-stdin-row-holds-the-task-for-the-launcher
     title: A row that takes its task on stdin keeps it out of argv and hands it to the launcher
     description: "Actor: Cowork, about to launch a worker."
@@ -73,6 +85,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "66ba367e042baaa1abcc9c0d0819a031141cf9c1614c79399c0bf7d88bdd593c"
   - id: a-workspace-goes-into-args-or-becomes-the-directory
     title: A granted workspace goes into workspace_args when the row has them, otherwise becomes the directory the process starts in
     description: "Actor: Cowork, about to launch a worker."
@@ -90,6 +106,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f5bbdc91bd51e9ce75a36a3987bd00cc7103c00783e0e3931b37a5dc6d198490
   - id: a-follow-up-uses-resume-args-in-place-of-args
     title: A follow-up emits continuation arguments last, after launch choices and MCP server arguments
     description: "Actor: Cowork, about to launch a worker."
@@ -108,6 +128,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "20e7836010564fe52e7e3b94412eaeca5f183907849645145b99008b35202b52"
   - id: a-standing-file-is-named-and-its-args-appended
     title: A standing file's path is filled from its template, its args appended, and the path handed to the launcher to write
     description: "Actor: Cowork, about to launch a worker."
@@ -128,6 +152,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "84d290d01e7e7a792540dee7db2da7d8df7a3dd9fdc64dce023109f264cb6ca5"
   - id: a-tilde-executable-is-home-and-nothing-else-is-expanded
     title: A leading ~ in the executable is the user's home; ~ elsewhere and $HOME are left alone
     description: "Actor: Cowork, about to launch a worker."
@@ -152,6 +180,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "57e347d481a52e3c02c9f6c37634f3c22c6d42906e6aaddeeca83f78b323b1e5"
   - id: standing-args-are-appended-only-when-a-standing-file-is-written
     title: standing_args are appended exactly when cowork writes the carrier they name, and never otherwise
     description: "Actor: Cowork, about to launch a worker."
@@ -175,3 +207,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "798995a03c57a5b287d0f66a31ffd8d7a5d93f258abbec92024499abb5bd06a1"

@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "892bc6b8c4cec9328327ff7d4f2308a21689963aae8d581894e9c03475e6c8e3"
   - id: standing-prose-cannot-forge-the-transcript-banner
     title: A caller's standing prose is never read back as the worker's own transcript
     description: "Actor: An agent reading back what the worker it dispatched actually said."
@@ -66,3 +70,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5bd30944a41d0b0a73fd610cca43272358aaf1979d3b3c9f4d104e9a2839f75e"

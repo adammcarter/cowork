@@ -37,3 +37,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, overlap]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8e0ea642b76842c692e4387effb90edebd1c6052afeb4f66931be44f9df4ee1a"

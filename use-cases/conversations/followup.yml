@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0e1d2db3214d394a177a33ccbc65cf5f2fd8986300d3ae57c2aa8e23995e1bce"
   - id: followup-inherits-launch-choices
     title: Followup inherits launch choices
     description: "Actor: A dispatch caller."
@@ -75,6 +79,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0204bce236fdf71c0e917ffaa491913995859e53b387bc2b925ed152bfbaaa35"
   - id: changed-backend-requires-exact-acknowledgement
     title: Changed backend requires exact acknowledgement
     description: "Actor: A dispatch caller."
@@ -114,6 +122,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a9c518155473c4c58e7ed90f83b8984ad9336bed02a9f173b5cc47f1e93acb84
   - id: historical-launch-facts-are-unproven
     title: Historical launch facts are unproven
     description: "Actor: A dispatch caller."
@@ -149,6 +161,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "12032ad15f9df35c7fca10fb89831c1f65f84ec2057780aa15f5928f15d66f03"
   - id: the-witness-is-the-handle-that-came-back
     title: The witness is the handle that came back
     description: "Actor: An orchestrating agent relying on the record to say what happened."
@@ -192,6 +208,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0526c17b058f610516d53b140e5cbe379eae61a9a4b17913616f15e9f9817b6e"
   - id: a-failed-resume-reads-as-no-success
     title: A failed resume reads as no success
     description: "Actor: A user whose earlier session the backend no longer honours."
@@ -231,6 +251,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2ace6a90719ea2510e97f67f1671d8cee368c78abd93b7db79ed67917e8f7b83"
   - id: the-fingerprint-covers-the-executables-content
     title: The fingerprint covers the executable's content
     description: "Actor: A user whose machine changed between two pieces of work."
@@ -269,6 +293,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "56ddeba73979551800d8cac0976f105fcf6258b6e6aadbdb306c887e63de0609"
   - id: a-credential-is-committed-to-and-never-stored
     title: A credential is committed to and never stored
     description: "Actor: A user whose key rotated between two pieces of work."
@@ -311,6 +339,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1410df464c0a6f4b5e079674d37f6dd11cc7a6442fe942de1fcff448d34395a9"
   - id: a-refusal-carries-the-field-by-field-diff
     title: A refusal carries the field-by-field diff
     description: "Actor: An orchestrating agent that must ask its user what to do."
@@ -349,6 +381,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "77d88d22666b14bd5f8ce5bf62e121918b87dee2e7b9f8d75781f14087a9b28d"
   - id: an-acknowledged-change-forfeits-the-witness
     title: An acknowledged change forfeits the witness
     description: "Actor: A user who approved one resume across a backend change."
@@ -391,3 +427,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2830cd6fdec3bfa614619ddc31a476fb73ff8caf02071d1deadb110b810e9e24"

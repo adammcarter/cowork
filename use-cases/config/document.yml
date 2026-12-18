@@ -27,6 +27,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ded41316632cd85ee0084effdb1b9c97f06d4863baef6c3f0658b3bea738a63c
   - id: text-that-is-not-a-file-is-refused-as-malformed
     title: Text that is not TOML, or holds a float, is refused as malformed, never read as empty
     description: "Actor: Cowork, reading its own config file."
@@ -45,6 +49,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "65b7a27377486869fd13760dbdde363ab15415447507140007563508e686c718"
   - id: any-bytes-are-a-document-or-a-refusal
     title: Corrupted, truncated or random bytes are a document or a refusal, never a crash or a hang
     description: "Actor: Cowork, reading its own config file."
@@ -73,6 +81,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "587018c974f3d1b989954e4103023ccf5764489a726261d085834e51774e01f2"
   - id: nesting-past-the-ceiling-is-refused-before-the-parser-runs
     title: Text nested deeper than sixty-four levels is refused by name in one pass, before the library sees it
     description: "Actor: Cowork, reading its own config file."
@@ -112,6 +124,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress, literal]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e9b07362ae32e9c347da60c4093b18d08eb943cf052b49a98e33232c0ed1e452
   - id: the-corpus-does-what-its-folders-say
     title: "Every file under Fixtures does what its folder says: valid loads, malformed is refused, invalid and semantic earn exactly the listed paths"
     description: "Actor: Cowork, reading its own config file."
@@ -129,3 +145,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "36d4459f8cabee215228b680208fd20bebd0d21b1196c604f80914d96c0b48a8"

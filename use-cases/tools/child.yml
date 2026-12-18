@@ -51,6 +51,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e0ebb7bde55d01ee62c0a7b9d9f9faa9390ad9196abef96d04c8c0a933eae947
   - id: child-finish-records-report
     title: Child finish declares outcome and deliverables without inventing process completion
     description: "Actor: An attached MCP client."
@@ -86,6 +90,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: cacee86c7c050c969cb599be6d395b07f7cce749156c04ccae54297afc605020
   - id: declaration-is-durable
     title: Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
     description: "Actor: A dispatch participant."
@@ -124,6 +132,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4e14ab4918847519e78a0ce0f71a27f3824c60c4767c92aca1597acf9dbacbf7"
   - id: tell-records-worker-message
     title: Tell parent records a message for the environment dispatch
     description: "Actor: An attached MCP client."
@@ -158,6 +170,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "41d6cdb4bf426e61e2bf0393864d119a544aca6895a751f7f22ab27c99fb108d"
   - id: waiting-question-heartbeats
     title: Waiting child questions publish a heartbeat every fifteen seconds on the injected clock
     description: "Actor: A dispatch participant."
@@ -197,3 +213,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1da6da9377efeb37152ed3d65f909790a2ef9e37458e7c05934e73c5dc79d870"

@@ -41,6 +41,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "79a3a8882762936ee431e63e192389512af7433d804fb426a687e95477db2288"
   - id: the-sessions-whole-environment-travels
     title: The session's whole environment travels, because its lineage and its credentials live in it
     description: "Actor: A Claude session attaching to the cowork serving this machine."
@@ -67,6 +71,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5ddf891339fc4106e7ec816dbc59e358abd371e94a10bb0df49c5f1999585e09"
   - id: retiring-is-answered-first
     title: Whether the daemon is retiring is answered before the session's build is even looked at
     description: "Actor: A Claude session attaching to a cowork that is on its way out."
@@ -86,6 +94,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d427d65dbb5c2d1f76acccf11db1b0fae90daf41dc3c317115bff92ccdebd04a
   - id: a-different-build-drains-this-daemon
     title: A session on a different build at the daemon's own path retires it; one from anywhere else is a stray and is refused
     description: "Actor: A freshly installed cowork attaching to the one it replaced."
@@ -112,6 +124,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2d3d18c52a9df74cf22902aa20460ab035e93636af5dcd023c92f22627d17539"
   - id: a-different-records-root-is-refused-by-name
     title: A session expecting a different records root is refused by name
     description: "Actor: A session pointed at a records root this daemon does not serve."
@@ -136,6 +152,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "19683ee1c876527a92fb6fed89ba818c0138fe9610e0ce816d446df5dcf82735"
   - id: a-refusal-is-said-in-plain-words
     title: Every refusal is said in plain words, because there is no session yet to say JSON-RPC to
     description: "Actor: A person reading why their session was not served."
@@ -161,6 +181,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "9766447db2f602948ec6f8387a7de619acc574176f7aa9022b81cd930d473da5"
   - id: departure-refuses-new-starts-by-name
     title: Existing sessions cannot extend a stopped or retiring daemon
     description: "Actor: Cowork daemon and its successor."
@@ -189,6 +213,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d814d4d29fec48266289ee1094842c55763494cf8fce3df8fb6cdb6489f5c132
   - id: a-successor-serves-while-the-old-workers-drain
     title: A new build serves immediately while the retiring build finishes workers
     description: "Actor: Cowork daemon and its successor."
@@ -230,6 +258,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8b0a17a2ff695e62b7b10d6a9529ec0be1038f09f532b77fe000372ae6d7a256"
   - id: a-different-configuration-is-refused-by-name
     title: A foreign configuration is refused by name
     description: "Actor: The cowork daemon."
@@ -262,3 +294,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7cbc36b41f4582ce0c1ac1f402c2304fb3d3856c4416898521ff44a0f5c52981"

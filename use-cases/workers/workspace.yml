@@ -39,6 +39,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8fd921939734b02d6cca568f0c2bcbed7fcfcb29c86649ae9ab8b6e34bebcf15"
   - id: provisioning-creates-private-workspaces
     title: Provisioning creates private workspaces
     description: "Actor: A dispatch caller."
@@ -75,6 +79,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "35f67cc27f2af79feec4b6aa82e38033af79713d870054490c099fb0adc4dc1b"
   - id: teardown-declarations-are-validated
     title: Teardown declarations are validated
     description: "Actor: A dispatch caller."
@@ -111,6 +119,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "84080451610ae098b764960a3de2c34e86464af504c9f2a12deee93b54a5d3da"
   - id: completion-obeys-teardown-policy
     title: Completion obeys teardown policy
     description: "Actor: A dispatch caller."
@@ -148,6 +160,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "892e6a2bcf7ca632e6c5fca27ea66d8c065341a8e0827244da1953b2b0f3fbdd"
   - id: teardown-after-a-run-waits-for-containment-and-says-so
     title: Teardown after a worker has run is refused while containment is anything but clean, and the refusal is stated not silent
     description: "Actor: An orchestrating agent whose dispatch has settled."
@@ -187,3 +203,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "856772924c4331f0b0e246af6731f3aff2c806928d998bc4e9e55e7d02dbc7d5"

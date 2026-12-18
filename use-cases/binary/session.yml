@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5588d6a5b08df7eec6f6923e0ac5a400c45c61bc5c897860a88e31ffc43539a5"
   - id: full-parent-registry
     title: Parent MCP serves all thirteen read and write tools; worker MCP serves only tell_parent, ask_parent, finish.
     description: |-
@@ -68,3 +72,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2755ba2327cedd7081e399d42dc43be517ff2dce038a3de73728183d54b2b0a3"

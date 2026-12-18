@@ -36,6 +36,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: beb22b6a37d6b94179a5f3c26da96500bf1ad0bc2c4db810496cf0146f1f5ce1
   - id: configured-output-is-extracted
     title: Configured output is extracted
     description: "Actor: A caller launching a worker."
@@ -79,6 +83,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f597be4d5616bcaff20df85470ee7a4090c226595fb08b7737230e7ec34ca70f
   - id: declared-results-judge-the-exit
     title: Declared results judge the exit
     description: "Actor: A caller launching a worker."
@@ -117,6 +125,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dcba33f1799df3d567cfed0060ad6263b9d1de5166a561425baf0ba4c6343afd
   - id: continuations-survive-output-truncation
     title: Continuations survive output truncation
     description: "Actor: A caller launching a worker."
@@ -155,6 +167,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f37b3bd599d1982a974a138cad6c74faa93d692351c24b272b9c1a68dbc6bb93
   - id: unwired-standing-is-refused
     title: Unwired standing is refused
     description: "Actor: A caller launching a worker."
@@ -193,6 +209,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "53d46db73fbd0166bf3722dc1aba3eec5e2b7a39cbde8524bd38c6bd2b75d38b"
   - id: the-task-round-trips-privately
     title: The task round trips privately
     description: "Actor: A caller launching a worker."
@@ -231,6 +251,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8df3f24b8e50cc6b6af12cb68da7de6a9d774a50fd47a15adcd548a9313ca433"
   - id: fallback-cwd-is-not-a-workspace-grant
     title: Fallback cwd is not a workspace grant
     description: "Actor: A caller launching a worker."
@@ -269,3 +293,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3082f25919d1f760f4e19a75c445a6070bbf735d00bef5544acf32dfb1476a6f"

@@ -17,6 +17,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bfb26c2d879dca0e32cf6aa34372122b9631ed70505ce73589be5aef494b00dc
   - id: raw-delivery-feeds-the-exact-bytes
     title: A stdin_raw row is fed the task's bytes exactly
     description: "Actor: Cowork, feeding a worker its task."
@@ -31,6 +35,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "73f60d4a1637b27fc58692f4cbe2f821828f82908266e27f1a086eef35639ace"
   - id: stream-json-delivery-feeds-one-user-message-per-line
     title: "A stdin_json_stream_user row is fed one line: a user message with the task as its content, newlines included, byte-stable"
     description: "Actor: Cowork, feeding a worker its task."
@@ -51,3 +59,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b68402975110169581fa640174011e5fb38a098be969f1232be7b53d45d9d0f0

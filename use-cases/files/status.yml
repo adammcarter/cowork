@@ -24,6 +24,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1d58d7c83aff354d8545143fef96ecf7a4d8faefc4857c186021d626a2736e60"
   - id: only-new-directories-are-created-and-they-are-private
     title: A missing directory is created private at 0700; one that already exists is left exactly as it was
     description: "Actor: Cowork, making room for something it is about to write."
@@ -51,6 +55,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "08492edaf181f9e4248616726365a85b40efb66c096ef768397cd1eedbe7174f"
   - id: an-extended-acl-is-detected-and-stripped
     title: An extended ACL is seen for what it is, including when empty or absent, and removed
     description: "Actor: Cowork, making a file private before it trusts it."
@@ -76,3 +84,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1a2b3a60213a9abd31db3038c342f64e96a2bfe3bf45ce7ecd3b440f2ca7c990"

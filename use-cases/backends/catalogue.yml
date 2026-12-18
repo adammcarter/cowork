@@ -43,6 +43,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "301cf556dc5ca26808df574fb9bcc8cecb5399c48c6cab4b390bea46bedeccf3"
   - id: provider-listing-uses-declared-endpoint
     title: Provider catalogue GET uses declared URL and credential
     description: "Actor: An attached daemon client."
@@ -75,6 +79,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "27ec5e6940c26ba92f91c0a933a2428423b1a2d6aa19a5d5a58be6bc13004bd7"
   - id: rpc-listing-requires-handshake
     title: JSON RPC listing follows an acknowledged initialize and preserves model metadata
     description: "Actor: An attached daemon client."
@@ -107,6 +115,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7ab3497b6d549cc26342c378699524443acaaae11e656dce0b51d96884503069"
   - id: structured-listing-refuses-ambiguity
     title: Structured catalogues refuse malformed and incomplete bodies
     description: "Actor: An attached daemon client."
@@ -137,3 +149,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "677a17d2b9e4812492e44b7414bc94e1a1f9401391d28e3ce405d33517c83156"

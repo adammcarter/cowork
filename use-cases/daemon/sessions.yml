@@ -31,6 +31,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "452cc3a7eff3a3bb2c4ecc7c8bceeee7533628131cea80f3224fd2fa7a2c5934"
   - id: a-hangup-leaves-the-workers-running
     title: A session that hangs up keeps its workers running
     description: "Actor: A Claude session reconnecting its MCP servers mid-flight."
@@ -53,6 +57,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: fd8cb7b04c8110e12a1e8256ce948fb2e4396bacf9f24ecd2870b08388727139
   - id: a-reconnecting-session-finds-its-own-work
     title: A session that reconnects is told the work of its own that is still running
     description: "Actor: A Claude session reconnecting after a hang-up."
@@ -78,6 +86,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "38163252d3c447bcdb8b9e142fee992954a00a582fd413092e8720fc09b00749"
   - id: many-sessions-are-served-at-once
     title: Many sessions are served at once, each keeping its own work
     description: "Actor: Every Claude session on the machine."
@@ -98,6 +110,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5cc8adb18c8d7382fa918feff576909287a50ff1500d2ba0a8d66c0539c154dd"
   - id: accepting-never-blocks-a-running-session
     title: Accepting a new connection never blocks a running session's work
     description: "Actor: Every Claude session on the machine."
@@ -124,6 +140,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7d969fd243a0f9336a98d8d715e4a6e228427847593ced5279653a63104a46d0"
   - id: disconnected-sessions-are-forgotten-after-the-last-dispatch
     title: Disconnected session environments are forgotten after their last dispatch
     description: "Actor: The cowork daemon."
@@ -153,3 +173,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8a4cc0ed5ef78990ddd4caaaeba8a46baa0fd03b2b4f552d305a8af4258ecb09"

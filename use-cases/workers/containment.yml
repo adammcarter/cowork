@@ -51,6 +51,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6d1427e50831efaf605ec5ed5a6b302b8e90aa90e334dc2d0848ad3458bceea6"
   - id: a-containment-verdict-never-rewrites-the-workers-outcome
     title: Containment is a settlement fact of its own — survivors hide nothing about the worker, and a path that ran no survey says unchecked
     description: "Actor: A caller deciding whether to trust a result, and separately whether to go hunting for a leak."
@@ -82,3 +86,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0c4f123e7fb88fbe6d5db645dbfa22caa8511055c40f88c02d5afd3183427148"

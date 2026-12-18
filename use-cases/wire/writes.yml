@@ -35,6 +35,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "94b0a5aa5d41d98802f73ddbbe660bf66851db59bbfd919c5adb51432ae998b1"
   - id: a-message-sent-mid-reply-lands-after-it
     title: A message sent while a large reply is in flight lands after it, never inside it
     description: "Actor: A session receiving a notification while a large reply is being written."
@@ -61,6 +65,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2ccfa3b353459b3a3a13960297b4de6cd85e089b5e47df8b865c516040f24d52"
   - id: a-partly-accepted-write-is-finished
     title: A write the socket only partly accepts is finished, not lost
     description: "Actor: Any sender on a busy connection."
@@ -87,6 +95,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2c469ec759e4fe35febdf55bf2bfb9c6b73945d585bd198a0d03cb3800584576"
   - id: each-sender-is-given-its-own-error
     title: Each sender is given its own error and never another's
     description: "Actor: Every task sending on one connection."
@@ -113,6 +125,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "42527d55033b3133713cc2c492a171cd619c4b8db6284f717e6f5d3fdca4db82"
   - id: waiting-for-room-never-blocks-the-pool
     title: Waiting for room never blocks the pool every session's work shares
     description: "Actor: Every session on the machine."
@@ -138,6 +154,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "9f118211ce77460f3fdd866816a519db391f03d160fdad6eae52882bf876ddb4"
   - id: a-blocked-session-write-has-a-deadline
     title: A blocked session write has a deadline
     description: "Actor: The cowork daemon."
@@ -172,6 +192,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1b9b354825ce1f6fcf748504a433762ac74d2314fd53851cd01235d6d182d659"
   - id: senders-encode-only-in-their-turn
     title: Senders encode only in their turn
     description: "Actor: A socket peer."
@@ -210,3 +234,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "172ba70ec43b8b63d7864150e157b5925b9f0df914b47915bea9c5d72d8f9df8"

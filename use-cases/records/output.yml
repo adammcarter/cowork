@@ -25,6 +25,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a3dc6c9b9dffae44d2f20c294f7111d49154a8c988def6681b64dcfa6142c529
   - id: output-goes-beside-a-record-and-nowhere-else
     title: Appending to a dispatch with no record is refused
     description: "Actor: Cowork, capturing a worker."
@@ -44,6 +48,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "52b729180c0e39b2d78a5e7516f258e3917ffd28205e066d9498b8de61cebdd1"
   - id: a-per-source-ceiling-keeps-the-newest-bytes
     title: A per-source ceiling keeps the newest bytes and counts the dropped, per stream
     description: "Actor: Cowork, capturing a worker."
@@ -68,6 +76,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1a84b93c7c099bee1012524fc1f97649fd1223a36cea4502cb194148ae7e6df8"
   - id: a-live-total-ceiling-trims-the-largest-live-stream-first
     title: A live total ceiling trims the largest live stream first and never a sealed one
     description: "Actor: Cowork, capturing a worker."
@@ -83,6 +95,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "589dcb1bf2302e8db7b28e6a0d8b7ae3a3589f6afca1eab4270e81a699ffe290"
   - id: sealing-is-once-and-closes-both-streams
     title: Sealing closes both streams; a second seal or any further write is refused; sealed files are read-only
     description: "Actor: Cowork, capturing a worker."
@@ -104,6 +120,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d7557c36ac7c92db644ef98b10f0368e9555aa63c3acaec49310fe9ecd3e3830
   - id: the-sweep-removes-the-oldest-sealed-output-to-the-ceiling
     title: Sealed bytes count only sealed output; the sweep removes the oldest sealed output until under the ceiling and says which
     description: "Actor: Cowork, capturing a worker."
@@ -132,6 +152,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "753705ae685a462410ae7b39e7bfbd34f6e4af6ef952b96e0589adf95c18c19c"
   - id: concurrent-appends-all-arrive
     title: Two hundred concurrent appends all arrive
     description: "Actor: Cowork, capturing a worker."
@@ -146,6 +170,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ce47dff6cec66bd1b3a76f641fdbf1ff76a13cdf67c959de8517105a83636eb8
   - id: a-corrupt-ledger-is-refused
     title: A corrupt output ledger is refused by name, not read as a fresh one
     description: "Actor: Cowork, capturing a worker."
@@ -164,6 +192,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "934f1f78cb6d66292d4d641c8dcd59c37d4de74d81558da1c280502b3aadd143"
   - id: live-trimming-respects-store-ownership
     title: Live trimming respects store ownership
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -198,6 +230,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "654ea5f6d51138600ca03ebc573b9b275d8124b097b988d8091d506a6b4ebfaf"
   - id: failed-sweeps-keep-their-accounting
     title: Failed sweeps keep their accounting
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -229,6 +265,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: eb86afb1aa5ebdd04c319e3fac996f68d2b1ef0d19fba914286249bf4f9ea426
   - id: fractional-seals-preserve-sweep-order
     title: Fractional seals preserve sweep order
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -251,6 +291,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5af725d558a8762624a798a0ddcd927cafefd3e5b63668fc80b7821824a88c6c"
   - id: negative-ceilings-are-refused-by-name
     title: Negative ceilings are refused by name
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -282,6 +326,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a3fe510520338b05415484cd67c2f22e278f5392cd5d4b29aefcbc47a4a1de1c
   - id: transcript-age-preserves-history-and-evidence
     title: Transcript aging retains history and unresolved evidence
     description: "Actor: Cowork and its successor."
@@ -320,6 +368,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5166469610feef9796166f1d944e5f02b054f381144e689dc4a1881c9c2da23b"
   - id: seals-attest-durable-streams
     title: Persist stream redaction counts and certify fsync before publishing a unique seal generation.
     description: "Actor: A caller."
@@ -356,6 +408,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "51721e3310ad9eb545fd5f32cb0ec8d6794ca5d36f95742fdf5bf6d11ec08932"
   - id: each-channel-states-how-it-ended
     title: A stream states end-of-file, a read fault, a forced cutoff or a lost owner in its own words
     description: "Actor: An agent deciding whether it has the whole answer."
@@ -389,6 +445,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "161f616307ce17db744d7f7f659774ec6108e8920b56a2d9892819209dc5cfe0"
   - id: a-swept-generation-answers-purged
     title: A quota- or age-removed transcript answers purged with generation_deleted, never an empty page
     description: "Actor: A caller who asked for output and got none."
@@ -425,6 +485,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "363d67aa47b6a97e5efcd78f8d87af5a7636a8d1f785139cf059e3ce109001a8"
   - id: an-untrusted-seal-time-changes-no-victim-order
     title: A planted far-future or epoch seal time makes nothing immortal and nothing the first victim
     description: "Actor: Cowork, choosing which generation goes."
@@ -450,6 +514,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a2586cedc826a2ed99e058b32ff6718d12c822fcb8882b7283823f0ef74f0c9a
   - id: a-held-pipe-is-a-cutoff-not-an-ending
     title: A channel cowork stopped listening to is a forced cutoff with an unknown suffix, per channel
     description: "Actor: A user whose agent leaves helpers running."
@@ -476,6 +544,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d97800c583ee15ea420187a4454ec90ac8c5320bcee1f82380b51deaf790c0da
   - id: a-continuation-into-purged-bytes-ends-honestly
     title: A cursor resumed into a removed generation reports purged, carries no bytes and is not an ordinary end of traversal
     description: "Actor: An agent paging back through a long transcript."
@@ -501,3 +573,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "99ec1660bf744830cc078c04324c6db9a28590728a2a30016315f5a518f7aec0"

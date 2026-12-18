@@ -39,6 +39,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7959168e3e1b45a313c82957ee4a43b6e6f73ec66831d99e0bfcef652b2a0a01"
   - id: status-preserves-durable-facts
     title: Remote status preserves durable facts and named read failures
     description: "Actor: A session connected to the records-owning daemon."
@@ -73,6 +77,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "99d75566ef59ed43b7720720fc45b2a800a12ecbd61dbc7687d0527ed3582a4a"
   - id: listing-preserves-exact-filters
     title: Remote lists preserve exact ledger filtering
     description: "Actor: A session connected to the records-owning daemon."
@@ -111,6 +119,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e1f6d556397d247c1ca84f94868a698a9a76dc51831ca6a953fdcc9ca8c691e3
   - id: tags-preserve-running-counts
     title: Remote tags count distinct labels on running records
     description: "Actor: A session connected to the records-owning daemon."
@@ -145,6 +157,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dfe85b5835c695ca5bcca996230379d8a9d5980f418f27661fcbd8832c49b674
   - id: pages-stay-with-their-snapshot
     title: Remote page offsets belong to an identified connection snapshot
     description: "Actor: A session connected to the records-owning daemon."
@@ -179,6 +195,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6f5b4c2e37bc51fe17427ba8bc96b50eacd6bfd9e47b659343ea015d2a9adcfd"
   - id: daemon-settlement-releases-remote-waits
     title: Daemon settlement releases remote waits after durable completion
     description: "Actor: A session connected to the records-owning daemon."
@@ -213,6 +233,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "47b28c0f57f936da81d52a84e951052b1d9e7b2e6557c11c029b0c9486c38d36"
   - id: session-reader-observes-durable-completion
     title: A separate session process can read the settled record
     description: "Actor: A session connected to the records-owning daemon."
@@ -251,6 +275,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dfc5f2ac0a8c7063bffc1cdbad6e8e0621453ae8c8c70efd9b8fa67da744c0fa
   - id: connections-share-one-dispatch-wait
     title: Waiters across connections all receive one settlement
     description: "Actor: A session connected to the records-owning daemon."
@@ -285,6 +313,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bc30a0bfb725c907b904492a29c1d74f88416f5ae20a6d1a69ee1af5d221b05f
   - id: disconnect-cancels-only-connection-waits
     title: A disconnect releases only that connection waits
     description: "Actor: A session connected to the records-owning daemon."
@@ -319,6 +351,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4c6c317f2138f516bfad1eb1afd35ec9e5157163a1b161b6d64b8293cd7d4730"
   - id: wait-bounds-survive-daemon-drain
     title: A wait bound still runs while the daemon drains
     description: "Actor: A session connected to the records-owning daemon."
@@ -353,6 +389,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "847f80c281dca0e5b61c54f1749adbfc838f253c2d1b5e9d9add8f46c73bc7a8"
   - id: malformed-asks-are-refused-without-disconnect
     title: Malformed registry asks are refused without losing the connection
     description: "Actor: A session connected to the records-owning daemon."
@@ -387,6 +427,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0a75f45c3b89236404150b79b4933eceb1785fe98f49ea6d48e2cf9ac49f4ec3"
   - id: echoed-diagnostics-are-bounded
     title: Echoed diagnostic input never exceeds the excerpt bound
     description: "Actor: A session connected to the records-owning daemon."
@@ -421,6 +465,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "14376dba005152f02f122c66eb2d9687a61eb2338dc64257c4730a4c42572669"
   - id: oversized-answers-are-named-refusals
     title: An answer exceeding the wire ceiling is refused explicitly
     description: "Actor: A session connected to the records-owning daemon."
@@ -455,3 +503,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "18de87ff4052c9361494178b0783bca441e73d1bfc6994d127d02c8a4ce734c1"

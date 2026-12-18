@@ -28,6 +28,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b22caae80dd6b4954e5ded7c384b163648e8e3b0e9a8d1d2d475c42aa60c867a
   - id: the-worker-gets-what-the-pure-pieces-built
     title: The spawner receives exactly the invocation's argv, the built environment, the shaped stdin and the workspace
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -54,6 +58,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "175beb87afda882fad62f921142a5e9558d7b16ad4d95e6d06947aa04875f057"
   - id: a-servers-file-is-written-before-launch-and-gone-at-settlement
     title: A file row's servers file is written owner-only into the provisioned workspace before spawn and removed once the dispatch settles
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -81,6 +89,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b34171eb0d84921f335b994790aac2a5b9524d2cac6f177312eb04587882867c
   - id: a-standing-file-is-written-before-launch
     title: The carrier is written under cowork's records at the path the invocation named, owner-only, before spawn
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -105,6 +117,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5d44ba92184d3802a8dd058cff4d049e7168fc0577f5350f9f9c867e7aaeb5a6"
   - id: output-reaches-the-store-as-it-arrives
     title: Everything the worker writes is appended to its stream while it runs, and the record stays running throughout
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -128,6 +144,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "81e394b5a9345b678f77f147254e799c97b10d2efa2a403879958b96d03bd0e4"
   - id: an-exit-settles-the-record-and-seals-the-output-in-that-order
     title: Exit 0 settles as succeeded, non-zero as failed with the status; output is sealed after the ending is written, never before
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -145,6 +165,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8b93ff0a38321d805d005fa8e707fa3668a89675ae27563f2991b8467062bde3"
   - id: a-timeout-stops-the-worker-and-says-so
     title: Past the row's timeout the worker is stopped and the record ends timed out, naming the bound
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -166,6 +190,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d0d981f7a25b0160797247f23d47804b150849ad7ac92bff29c0fbf38fb24c21
   - id: a-cancel-stops-the-worker-and-says-so
     title: Cancellation persists its cause, stops the worker and completes settlement
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -189,6 +217,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1563430da60c8360e53ce417106dea0da54da76bd1cec6d5adfe44809665917f"
   - id: a-launch-cannot-be-settled-twice
     title: A second exit, cancel or timeout after an ending is ignored and the first ending stands
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -203,6 +235,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d09c21f10745f81ad1c1e4976df4c7e826a6f24eaecd8283bacc198147b4fd02
   - id: a-worker-that-exits-before-reading-stdin-settles-cleanly
     title: A task the worker never took is not a success, and cowork is untouched by the broken pipe
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -241,6 +277,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c051f52e75ad2d26ddcffaed497ffd58e663420432afae65fca6ec1d78aa5545
   - id: many-launches-at-once-keep-their-records-apart
     title: Twenty launches at once each keep their own record, output and ending
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -257,6 +297,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7a1a8e730f8629109a09b60baa28293069fac4f9e6214e41bc4b0d1113a7269c"
   - id: credential-file-faults-refuse-the-launch
     title: A credential file fault refuses launch with its own name and never falls through to the shell
     description: "Actor: Cowork."
@@ -288,6 +332,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a8410e4660b08a1f8454f34bb81b64a54d565d824ba39a88ecdd52057715db81
   - id: settlement-failures-are-faults
     title: Settlement failures are faults
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -321,6 +369,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a42385638e64806c554416210d57ddbe43860ef9458924656ab88459d2bed950
   - id: late-waiters-wait-for-persistence
     title: Late waiters wait for persistence
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -345,6 +397,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3727c9d124c5e3d5148797ee38e40b771d98c209a7360ec2f4e3167ae14656f5"
   - id: stop-causes-precede-competing-exits
     title: Stop causes precede competing exits
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -371,6 +427,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8248238578f997a851fadc2910b6e82ba9b2b0c4585a19cb463a0b744d928f49"
   - id: a-standing-file-never-replaces-the-users-file
     title: A standing file never replaces a name that already exists
     description: "Actor: Cowork."
@@ -410,6 +470,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e9240f718aeab8bfe33e500a35b7a89e366519f31b6c638060a28258057a08f0
   - id: completion-follows-every-settlement-obligation
     title: Completion follows durable ending, output seal and launch-file cleanup
     description: "Actor: Cowork and its successor."
@@ -441,6 +505,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b03c26e4b41d36f61219221af65eed03792391c8e17fdad629f52c0f5757b99f
   - id: launch-file-cleanup-survives-its-writer
     title: Launch-file cleanup survives the writer and preserves replacement files
     description: "Actor: Cowork and its successor."
@@ -472,6 +540,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "51cfc08c9a59b39ebe915f8e2afcc70cf89ae2b12d6b905e98b850f60c67afb5"
   - id: tags-preserve-exact-spelling
     title: Tags preserve exact spelling
     description: "Actor: A dispatch caller."
@@ -504,6 +576,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e8b94bcef943a4c8b797019a4ebe8873329b1e88f684b4468218ef5d378a0255
   - id: attachment-uses-the-most-specific-choice
     title: Attachment uses the most specific choice
     description: "Actor: A dispatch caller."
@@ -538,6 +614,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "10c80d56106a93bcdd9015910186bbc0b3f2c736b037bab433fdf1e6cc308e38"
   - id: launch-facts-are-frozen
     title: Launch facts are frozen
     description: "Actor: A dispatch caller."
@@ -573,6 +653,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5c516a24a38fd6252a2802989b0c449e54ab500bd67467cda813152ae70077c7"
   - id: a-replaced-executable-is-refused-before-the-spawn
     title: A file that replaced the one the snapshot admitted is refused, rather than launched under the same name
     description: "Actor: Cowork itself, re-verifying what it is about to run."
@@ -612,6 +696,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "96a9c71ad5ae0592b2ff8cff45eced59f097a1dbd1bd379d667ac4ca8681f29b"
   - id: a-workspace-cannot-choose-which-program-runs
     title: A repository carrying a file named after an agent never becomes the worker
     description: "Actor: Anyone dispatching work into a repository they did not write."
@@ -651,6 +739,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c47f3442f6ef4c7d3973743157bcc1b42b61d8029c89cea479067e9542c73525
   - id: a-declaration-channel-is-read-under-a-bound-or-not-at-all
     title: A file declaration channel is opened as a small regular file with links never followed, or refused by name
     description: "Actor: A worker that is hostile, broken, or merely enormous."
@@ -688,6 +780,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e1ea822f65638b88b3dfc129a8cde27076ce5a566bc46206064a50538bce4126
   - id: a-bypass-row-is-refused-unless-the-dispatch-asks-for-it
     title: A row declared bypass refuses every dispatch that did not ask to bypass
     description: "Actor: An orchestrator dispatching onto a configured row."
@@ -722,6 +818,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d6897b33df75959a92fea02b62147a90f88395810c204cd3a38d85e7094f459a
   - id: the-denial-rule-precedes-every-workers-prose
     title: Cowork's denial rule reaches every worker, ahead of the caller's standing prose
     description: "Actor: An orchestrator who will not be watching the worker."
@@ -751,3 +851,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7ddf2e119228305c9fef5cff266a66d0023102656b232fd0b3084d0930eaf7f5"

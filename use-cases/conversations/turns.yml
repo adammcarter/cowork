@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0e05391dc03fb062ea491d9f933bff172548ce7eedb61df500f459863607a7ae"
   - id: finish-closes-only-the-expected-awaited-turn
     title: Finish closes only the expected awaited turn
     description: "Actor: A worker or its caller."
@@ -72,3 +76,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: da50545e1378b846f1cfa5b364eeda176f91a899748ecbe0f7c6d2c2ebf8e2ad

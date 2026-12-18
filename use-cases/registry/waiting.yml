@@ -37,6 +37,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "768258ad945ad16d1f5347de341dca159d7d6f641034d939a2497f593ce30062"
   - id: a-wait-returns-when-its-bound-passes-and-says-so
     title: A wait returns when its bound passes, and says that is why
     description: "Actor: A caller with somewhere else to be."
@@ -71,6 +75,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: cdb40f131832163a4f908a9a589b35f0cff71a42107b1b0efc1e609271cfb75a
   - id: a-dispatch-that-has-already-ended-answers-at-once
     title: A dispatch with durable completion answers immediately with its chosen ending
     description: "Actor: A caller coming back to work it started earlier."
@@ -95,6 +103,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d6d69bcafcb44f7019ea87de302e195d4f230d7024e19af3e76d39e8ce569fac
   - id: a-wait-on-an-id-nobody-minted-is-an-answer-not-a-hang
     title: A wait on an id nobody minted is an answer, not a hang
     description: "Actor: A caller that mistyped an id, or held one from a machine that has been wiped."
@@ -122,6 +134,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "69af4a822d4bbee524895b355e40b9571d5d4799216a2891d8894d2192829939"
   - id: many-waiters-on-one-dispatch-are-all-released-once-each
     title: Many waiters on one dispatch are all released, once each
     description: "Actor: Every caller watching the same piece of work."
@@ -157,6 +173,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "27d3a19ec7fb6a7b1722d207f657bca169287a2708acf9c5d6f309910a66fd42"
   - id: a-caller-that-waits-twice-is-told-what-changed
     title: A caller that waits twice is told what changed
     description: "Actor: A caller waiting again on work that outlasted its first wait."
@@ -182,6 +202,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a2b21733a7c8536614aeffef106fa4b0b2ac4818dd3e9ef32022338379e24b46
   - id: a-wait-is-released-when-the-worker-asks-its-caller-a-question
     title: A wait is released when the worker stops to ask its caller a question
     description: "Actor: A caller whose worker needs an answer from it."
@@ -228,6 +252,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6a88cc6a6840688acc1b7a8fc8c627a77cab361040d35e72ff8d1d1cada2f077"
   - id: a-waiters-own-cancellation-ends-its-wait-and-nothing-else
     title: A waiter's own cancellation ends its wait and nothing else
     description: "Actor: A caller that gave up, and everybody else watching the same work."
@@ -256,6 +284,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0d86a54c2042ba4f7cab68a82ef8d766d88bb99f854245a0a6338214885958ca"
   - id: waiting-costs-no-thread
     title: Waiting costs no thread
     description: "Actor: One cowork serving every session on the machine."
@@ -281,6 +313,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d499ab372540c82a8d67b73becf64c45532f76964dcc8177304cad45d524f743
   - id: settlement-faults-never-invent-endings
     title: Settlement faults survive Registry replacement without inventing completion
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -312,6 +348,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ff584498cc6b991207363022047be7f2837105cca3d603cd5b2df6bc3f8bdaee
   - id: unreadable-records-are-not-missing
     title: Unreadable records are not missing
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -343,6 +383,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "42ed765a44537d49a1b4754e11f37ec4f1fcbbdbaa09af897260251f768c2ebd"
   - id: questions-during-lookup-are-not-lost
     title: Questions during lookup are not lost
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -367,6 +411,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "023f447b4f1104077fb39ce1f20a158c0d84a2a06270be15f91f832725534569"
   - id: lookup-time-counts-toward-the-bound
     title: Lookup time counts toward the bound
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -391,6 +439,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: fc8462a376073b080aeb5c7b0d8be6613f5feeff0b74e411a8e41b9e7c5c07f5
   - id: cancellation-covers-suspended-lookups
     title: Cancellation covers suspended lookups
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -415,3 +467,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a062df059baff2e9c7c63416702836047b7cc9d9865d527ca4c8e30b27633327

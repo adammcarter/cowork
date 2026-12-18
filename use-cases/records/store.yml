@@ -19,6 +19,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a119d380c4aa95bb01a16ff0ec05df756f6747a135606feac41cabebdac43aec
   - id: an-unknown-id-reads-nil-and-every-change-to-it-is-refused
     title: An unknown id reads nil; ending, continuing or removing it is refused as not found
     description: "Actor: Cowork, keeping the truth about every dispatch."
@@ -35,6 +39,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4c5a4cb0e90a921f4d3d28ecbfb49ff61992c5b8e67e6ccfb25866c936ea88d3"
   - id: creating-twice-is-refused-and-the-first-stands
     title: Creating the same id twice is refused and the first record stands untouched
     description: "Actor: Cowork, keeping the truth about every dispatch."
@@ -53,6 +61,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6915b01a5759a64a5d4eb13d4ee59e9a2329eebd74e7fe8fe542920f51bebfd5"
   - id: an-ending-is-written-once
     title: An ending is written once; a second is refused and the first stands
     description: "Actor: Cowork, keeping the truth about every dispatch."
@@ -73,6 +85,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bcc6b70db4590de53c9e71bfcaec8f71c09d289ecfb14e3af4c70a5e591d4b26
   - id: a-continuation-lands-and-removal-needs-an-ending
     title: A continuation lands; removal requires completion and released custody
     description: "Actor: Cowork, keeping the truth about every dispatch."
@@ -103,6 +119,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "878631f06b5803eca4f57395e2c1a329571b8fbdb89ee2661ecffebb7ae6c834"
   - id: listing-is-oldest-first-with-session-and-running-filters
     title: Listing is oldest first; running and uncompleted are separate filters
     description: "Actor: Cowork, keeping the truth about every dispatch."
@@ -129,6 +149,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "28d58b6ec6928f6bdfb557d271c4289e5fd700afd4f9e3f4264f776c86a55644"
   - id: the-disk-is-never-half-written-and-never-over-read
     title: Writes are temp-then-rename with no temp file left; a stray directory is not a record; corrupt bytes are refused, not read as empty
     description: "Actor: Cowork, keeping the truth about every dispatch."
@@ -153,6 +177,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7a7cb297f258bed406ee6791903f4aac8c0aa230e88ff346441e8fa5475c0816"
   - id: many-writers-take-turns
     title: Fifty concurrent create, continue, end sequences all survive
     description: "Actor: Cowork, keeping the truth about every dispatch."
@@ -169,6 +197,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6e5b7f6678626fa0fdfda5b7f3010b22049516caddca5d7eea85b59b246db9ce"
   - id: record-updates-exclude-other-processes
     title: Record updates exclude other processes
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -211,6 +243,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f99d3d06e09ceba1e1902890f06f25a049424e78490664b66537b831129d4439
   - id: fractional-record-dates-round-trip
     title: Fractional record dates round trip
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -235,6 +271,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "06ec358051906a3a4e68f1666d144f66ce51844062da42de9d1de14f8377f07a"
   - id: completion-requires-an-ending-and-is-written-once
     title: Completion requires an ending and is written exactly once
     description: "Actor: Cowork and its successor."
@@ -273,6 +313,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d4fe203e1964c8a22342f627a296ccfc87a9076b00619f45b9ddfb2fb9b84973
   - id: removal-requires-released-custody
     title: Removal requires durable completion and a released ownership claim
     description: "Actor: Cowork and its successor."
@@ -304,6 +348,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a1feae674f6686142a328838abcbc63351e7b63dd9e55a78475271e7954fee79
   - id: atomic-writes-reject-redirected-parents
     title: Atomic writes reject redirected parents
     description: "Actor: The cowork daemon."
@@ -342,6 +390,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "9fb48e3e1046cd8c275b1d5e93ec69360f3cdf9470f682b5b3b5e0da0f92d74d"
   - id: untrusted-inventory-entries-are-refused
     title: Untrusted inventory entries are refused
     description: "Actor: The cowork daemon."
@@ -380,6 +432,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ce3e31dce43eaab70aac970e960168b177b8ebe4f5261ace9ad1d88eb427636d
   - id: a-held-record-lock-has-a-deadline
     title: A held record lock has a deadline
     description: "Actor: The cowork daemon."
@@ -414,3 +470,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e1584ada0ede1314cc673d2eef7da49769757f0ab9d503acd99d20047b7c2cdc

@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b020c3ed72af3e5b2e2695ef1306f1f1654a03d3dedfb80847c9d89fbd356c65
   - id: backends-report-the-declared-approval-posture
     title: backend_list says which approval posture each CLI row declared
     description: "Actor: An orchestrator choosing a backend."
@@ -58,3 +62,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2365d0accad0e64a25c635bfc69bad6264e5f5b331cd3dffba09a3aa97511271"

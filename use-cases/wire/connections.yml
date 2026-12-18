@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6b133cb43dcff78b600926c95c79aeee7238683da11edc9dbd52a5e7dea9aad9"
   - id: the-daemon-closes-the-connections-it-accepted
     title: The daemon closes the connections it accepted
     description: "Actor: The cowork daemon."
@@ -58,6 +62,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d1afcabeb1941ed77e931ddda306d6df2ad10304bc6152cda28f3ed2f109e175
   - id: a-handed-in-descriptor-is-not-closed
     title: A descriptor handed in by a caller is not closed by the transport
     description: "Actor: A caller managing its own descriptor."
@@ -82,6 +90,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ee49164cb853f728cbb45b0fb791a6bf2c22253048b5e9d4337e39ef0418cdb3
   - id: a-peer-that-vanishes-mid-write-is-one-senders-error
     title: A peer that vanishes mid-write is an error to that sender alone
     description: "Actor: Every other session the daemon is serving."
@@ -108,6 +120,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bf110a1d66a321a6c5bc7f6d79da2f7e5616bbd04359c775e431855bad3b8eed
   - id: many-connections-are-served-at-once
     title: Many connections are served at once
     description: "Actor: Every session on the machine."
@@ -134,6 +150,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dd1595248426feb4df8a915fb6d814a25c83ca287d5f6c821afd740bad596583
   - id: releasing-the-way-in-stops-new-arrivals
     title: Releasing the way in stops new arrivals without disturbing those attached
     description: "Actor: A retiring cowork and the sessions still attached to it."
@@ -160,6 +180,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "17f520ae57bc9d20efc2133bb7100bd48fecdccee1e94d2bd1d931b738ef8e3c"
   - id: a-let-go-channel-has-stopped-reading-before-its-number-is-freed
     title: A let-go channel has stopped reading before its descriptor number is freed
     description: "Actor: The cowork daemon."
@@ -201,6 +225,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, concurrent]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7f5cb94b5dee2a16525d382416edb068fafe90a5ea1b4a6ee785e254eeb6e5f0"
   - id: accept-failures-retry-or-report
     title: Accept resource failures retry and fatal failures are reported
     description: "Actor: The cowork daemon."
@@ -232,6 +260,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5eec7fe2a5d84d2561359025fdb1f38e656ad95a69fae30a81eb6d0b8217cb29"
   - id: a-connection-from-another-account-is-refused
     title: A connection from another account is refused
     description: "Actor: The cowork daemon."
@@ -266,6 +298,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7f2f99255a918d943f0cd15d6efe71635f7c11756567b4bc95b391129360b275"
   - id: an-unfinished-hello-has-a-deadline
     title: An unfinished hello has a deadline
     description: "Actor: The cowork daemon."
@@ -300,6 +336,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "56b4bc5c8fd46278ca6172cd5c77ec71cc8e6359c29d34933201d58760506361"
   - id: unadmitted-connections-have-a-limit
     title: Unadmitted connections have a limit
     description: "Actor: A socket peer."
@@ -338,3 +378,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3fd342c58de9b8f643a5c31ba539807620ed0a95220bfb03e7cc5f575ce13ed2"

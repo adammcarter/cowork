@@ -34,6 +34,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5fc32e8294629a9deb111ccd70fd4ca88983006d5c1a147ae1d8497ed56b5007"
   - id: safe-status-and-stop
     title: Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
     description: |-
@@ -68,3 +72,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "081091295dc9a86be0b2d9b84dc54aac1e5b821c331a3e30b3c8d948e8604964"

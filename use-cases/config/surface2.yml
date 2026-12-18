@@ -33,6 +33,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d71e119737ed4b65d98ff3d4a5c5e17edffa9984e1453938f2cbd04be42c10d4
   - id: global-role-trust
     title: Global role descriptors enforce configuration trust
     description: |-
@@ -68,3 +72,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c8fd553b9be998dc031e84781f9059d96cc3dc52eb97fef47b860d14954834ac

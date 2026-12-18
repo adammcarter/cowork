@@ -57,6 +57,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6e51e36bf7a13054caa994c9d64a3452a5093999c404a073ea4898d1b62192d1"
   - id: the-transcript-is-written-as-the-worker-writes-it
     title: The transcript is written as the worker writes it, under every output rule
     description: "Actor: Anyone watching a dispatch that is still running."
@@ -94,6 +98,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ebabcda89baf8e81210bddd2ebab8b28ddc70d0c7ce61954d9defc443f959560
   - id: a-real-backend-streams-its-transcript-live
     title: A real configured backend streams its transcript live and leaves its answer behind
     description: "Actor: Anyone watching a dispatch to a backend they actually configured."
@@ -133,3 +141,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e73e6a66ab14fec272aa9036782a77d79cb1ab20543ccf06b2c3020b034bc355

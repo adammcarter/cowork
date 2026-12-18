@@ -25,6 +25,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: abf79dd77ed3b87005bc8f169d729c019a9ff53afd8b6db446d51f60ec22829b
   - id: what-is-not-a-known-token-with-a-value-stays-as-written
     title: A token with no value, an unknown word in braces, a stray brace, or a spelling in the wrong case stays exactly as written
     description: "Actor: Cowork, preparing a launch."
@@ -41,6 +45,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: cef8471b4a34eee8c35de6b670bb9c3ade995eb705b89b4fc5f737d201bc7c0d
   - id: the-task-is-never-a-substitution
     title: "{task} is never filled by substitution, whatever a caller passes as its value"
     description: "Actor: Cowork, preparing a launch."
@@ -57,6 +65,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2f3af997812a8dcef30907a60c7e7b87f4b4d8c7ed60a09d9ce4899031b9b9b7"
   - id: a-value-is-inserted-verbatim-and-never-filled-again
     title: A value is inserted as it is, hostile text included, and a value containing a token is not filled again
     description: "Actor: Cowork, preparing a launch."
@@ -71,6 +83,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "9dcde9e24fa1a4924343b39f2a91f0ab04e609244314f580c17722bc57ec3f3b"
   - id: the-filling-rules-hold-for-random-templates
     title: After filling, no known token with a value remains; text without tokens is unchanged; filling twice equals once; every non-token character survives in order
     description: "Actor: Cowork, preparing a launch."
@@ -91,3 +107,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c66fe7ce9920e39f7b28c0ae5ebeebffdf636b20cb6e11a8dfab82ac07aff01c

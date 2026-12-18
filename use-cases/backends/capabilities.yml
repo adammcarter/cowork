@@ -42,6 +42,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "272ab6012ad1890dccc4cedda8c9eac6527d7d19c8e71dd85a14e77f655d85d9"
   - id: a-reader-refused-row-still-gets-its-row
     title: A snapshot the reader refused still enumerates its rows, with the reader's own reason
     description: "Actor: Someone editing a configuration file while a session is attached."
@@ -72,6 +76,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f8d11dde209ec43334c8c3423344e1b9a6e1440a7073645350909bd0c8b3d029
   - id: an-endpoint-row-carries-a-live-reachability-observation
     title: An endpoint row carries one fresh bounded probe and says when it was observed
     description: "Actor: A caller choosing between endpoint backends."
@@ -99,6 +107,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "42202ad94ecdffea19979c020c8f0daac2c6cacd114fa700b41c255bf4cc67ef"
   - id: an-unreachable-endpoint-names-the-stop-it-reached
     title: An endpoint that did not answer names which transport stop it reached
     description: "Actor: A caller whose endpoint is not answering."
@@ -128,6 +140,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "03c3fdeadd2765137a67257b9b5bdea0b465d5ffe80e2251aaa0977fdce567a7"
   - id: a-row-that-was-not-probed-says-why
     title: A row stopped before transport says so, and contacts nothing
     description: "Actor: A caller whose credential is not set."
@@ -156,6 +172,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c33eeb00c9551828e387ebb594f03f7acd0e7337f982e3e3c0de859a5829ce13
   - id: an-endpoint-row-discloses-only-observed-facts
     title: An endpoint row shows scheme, host and port, and nothing the endpoint wrote
     description: "Actor: Someone whose endpoint is not entirely friendly."
@@ -185,6 +205,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: fc3f10f030fecfb1c0c9e1b0144890112a5677c7cd8ab60df4c248132fc81a1a
   - id: a-probe-never-re-decides-admission
     title: A probe is an observation, and never re-decides what the configuration admitted
     description: "Actor: A caller listing twice across an endpoint going away."
@@ -205,6 +229,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "67346535ca368ef560a5848e2157e298841e796e912bad48deccaa9b355d7084"
   - id: a-listing-starts-nothing-and-records-nothing
     title: A listing starts no process and leaves the records root unchanged
     description: "Actor: A caller deciding where to send work."
@@ -230,6 +258,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5f29d20869671eee535a8c113b007c4a5560b7ee1e57b6e5b8be9873de524467"
   - id: every-row-string-is-rendered-and-bounded
     title: Every configured string in a row is escaped, framed and bounded
     description: "Actor: Someone reading a listing in a terminal."
@@ -260,3 +292,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "980dbc7a9c9110745cd8f3bd7820148e05c01f80b95b6e03f5a971933528845c"

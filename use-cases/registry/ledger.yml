@@ -40,6 +40,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2d10de701ad88dbadced044b5b63a063b6fab3a396fe29f663bfb0ebfcac4c7f"
   - id: status-refuses-unknown-or-invalid-ids
     title: Status distinguishes malformed, absent and unreadable dispatches
     description: "Actor: A caller reviewing dispatch history."
@@ -73,6 +77,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "86b9d1a5f9ae3ae1deac0745136a38da35bb3c8faec0aeab72c9aeb9a3c74b06"
   - id: listing-filters-exact-metadata
     title: Lists combine exact metadata predicates
     description: "Actor: A caller reviewing dispatch history."
@@ -114,6 +122,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2b02fef19a49c24f8143fec2c354069a2e24d3b348a3059a9262c294e8909fec"
   - id: session-views-survive-fresh-readers
     title: Session views derive from durable origin
     description: "Actor: A caller reviewing dispatch history."
@@ -150,6 +162,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "07548aae18841009cf0ee6726092e432eda3da5fd21c60045fba7455e6951beb"
   - id: summary-separates-outcome-from-completion
     title: Session summaries count outcomes and outstanding settlement
     description: "Actor: A caller reviewing dispatch history."
@@ -188,6 +204,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "34f4819ee30895cb6814050bcb867699b50314602fc30882279f42f76d45419e"
   - id: current-tags-count-each-running-dispatch-once
     title: Current tags count running dispatches in the requested scope
     description: "Actor: A caller reviewing dispatch history."
@@ -225,6 +245,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1f4b903f975c0cf666e0d19b18c20e09c0a779321facb6172aeb461808de7b98"
   - id: tags-survive-record-round-trips
     title: Ledger tags persist compatibly with earlier records
     description: "Actor: A caller reviewing dispatch history."
@@ -257,6 +281,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "57b7f836d4e31d3b9941b5e6b30517ee77e29d4ead228dd13e69caeeccd298e5"
   - id: inventory-preserves-record-failures
     title: An inventory retains readable neighbors and names damaged records
     description: "Actor: A caller reviewing dispatch history."
@@ -295,6 +323,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f1b47e89ed41437fbce8dfffe4b3319ed0dd3f1f90a117a3030b72a9d4c48a2b
   - id: root-failures-are-not-empty-ledgers
     title: Missing roots are empty and inaccessible roots are failures
     description: "Actor: A caller reviewing dispatch history."
@@ -331,6 +363,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "73b1180ec0e1ebe06ad7249b2da3ca9c8c19464a770ea14ec5b867214f9640ec"
   - id: pages-bound-and-traverse-a-snapshot
     title: Bounded pages traverse one stable ledger snapshot
     description: "Actor: A caller reviewing dispatch history."
@@ -368,6 +404,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d579e5716fb7a784819e9f43f68d590ba17cb74acdf7cb3652b59316dd8878ba
   - id: task-and-workspace-membership
     title: Canonical caseless task substring and exact nullable workspace filters preserve unknown membership.
     description: "Actor: A caller."
@@ -406,6 +446,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1ac04c76740e99262672a49d74dcc3a1a8473281135945555cdc6ee416dd0781"
   - id: keyset-pages-survive-connections
     title: Bound candidate decoding per page and authenticate transferable root-bound keyset continuations.
     description: "Actor: A caller."
@@ -444,6 +488,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ce9180b3ef8414613a92c9706d71f4ca03978ea028aaa896dc8f765184ed4144
   - id: provisioned-is-refused-as-a-stored-path-filter
     title: The reserved dispatch token is refused as a workspace filter rather than matching nothing
     description: "Actor: An orchestrating agent carrying a workspace value from dispatch into list."
@@ -476,3 +524,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ed1c9e0de787c1d2f2c2ce61b0f6ecf090ed00bf9d0d8b64dd032b2049317e98

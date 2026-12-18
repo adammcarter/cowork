@@ -32,6 +32,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "42d973ff6e23cc06a6857ebfc31d5dd1fa816a8f5b2e9789152fbd0ba1d97fcb"
   - id: arrivals-move-only-on-the-channel-that-spoke
     title: A channel's arrival count moves when that channel received bytes, and never when the other one did
     description: |-
@@ -70,6 +74,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ab308f6294563b36e95a5f93195933b8a575b78fb95717ed796d65d306a9d7d8
   - id: a-diagnostic-names-the-records-root-it-searched
     title: A token that will not resolve names the records root as well as the token
     description: "Actor: An agent running a monitor command it was given earlier."
@@ -107,6 +115,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge, golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "76b2fba048538d688f1d381e24e67ab598087b0f09fc61bfc48cfa6a9f096480"
   - id: the-ending-names-the-call-that-reads-the-output
     title: The ending names the call that reads the transcript, and the monitor names no shell command this build has not got
     description: "Actor: An agent reading the monitor's stdout as instruction."
@@ -141,6 +153,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7e171b4be6ac2798644b2cc77f71a70e1011cd125a74c455cbba8d5a840a99f1"
   - id: every-ending-reaches-the-caller
     title: Every ending is said out loud under every selection, and the exit status says whether the work succeeded
     description: |-
@@ -181,6 +197,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dd3a779c0e00fae7b8fac24e357cd1cce2cad7ff495ec20e4a0c0ffa52b36ef0
   - id: the-header-is-a-closed-set
     title: The header names the dispatch, the backend and the bound, and is a closed set so nothing else can creep in
     description: |-
@@ -215,6 +235,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c203d390316e9e797c791617a21a19c95154253c23c663a263a4d337703b809e
   - id: no-foreign-text-can-forge-a-line
     title: A worker's words, a backend name and an unresolvable identifier are all framed, so none can write a line of cowork's own
     description: |-
@@ -269,6 +293,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f782cd55966ff3be9d7b2fa121f47e1901bda64ef91b4df7abf49cd54d598016
   - id: observes-questions-and-messages
     title: Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
     description: |-
@@ -311,6 +339,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "770a37dc035d3101594b09f9415fac897cd40a2a1ab576632304b4b2439728f0"
   - id: progress-speaks-at-the-cadence-the-caller-asked-for
     title: How often the monitor speaks is the caller's to choose, and a minute is only the default
     description: "Actor: A program watching a dispatch — a panel, a status bar, a script."
@@ -345,6 +377,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0fd4b6b35c66c9b30cf273ebdc008d944ab1048ffd39a7a9fa670482c099eb01"
   - id: a-quiet-worker-is-not-a-store-fault
     title: A worker that has written nothing is normal and said so; a transcript cowork cannot read is cowork's own fault and said so
     description: |-
@@ -381,6 +417,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ab26ffa1d67bc53aaccab26a69a454158024954c5d29aa6d3e59cca59600daf4
   - id: a-selection-narrows-progress-to-the-classes-asked-for
     title: Asking for one class of progress gets that class and not the others
     description: "Actor: A program that wants one kind of fact."
@@ -416,6 +456,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f38e7b77ec8d985adc0b65f70583e625bf44eb3a34e71f4cea1ae9b996a793f7
   - id: validates-watch-options
     title: Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
     description: |-
@@ -451,6 +495,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "13a333baea8c9d6a4e67efa2dfdf976a085909d4b2b7e45c139e58257c4ba07a"
   - id: watches-durable-completion
     title: Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
     description: |-
@@ -485,3 +533,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ea890c6e837adb56a867c448f4424efc7000e8c0f1fa56f9b1a6ed3e4cb776ba
