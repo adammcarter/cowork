@@ -125,7 +125,7 @@ struct LaunchesAreReservedBeforeSpawningTests {
       #expect(await finishesFirst {
         _ = await handle.until { $0.cancelled }
       } before: {
-        _ = await departed.until { $0.hasGone }
+        await Self.departure(departed, leaving: handle)
       })
     }
     await rig.stop(task)
@@ -157,16 +157,29 @@ struct LaunchesAreReservedBeforeSpawningTests {
 }
 
 private extension LaunchesAreReservedBeforeSpawningTests {
+  /// Returns once the daemon has gone with the launch it reserved still
+  /// uncancelled. A departure after the cancel is no answer, so this then
+  /// waits on until it is cancelled; what is read is the state at the
+  /// departure, not which wake-up arrived first.
+  static func departure(_ departed: Departed, leaving handle: MockControlledLaunch) async {
+    _ = await departed.until { $0.hasGone }
+    guard await handle.cancelled else { return }
+    _ = await departed.until { _ in false }
+  }
+
   /// Retiring, the watch looks every second and parks again, so a day of laps
   /// and the park after it is where a departure would have been. Stopping, the
-  /// watch parks no more, so all there is to see is that it has not gone yet;
-  /// the order once the gate opens is the proof.
+  /// watch wakes once, joins the stop and parks no more, so all there is to see
+  /// is that it has not gone yet; the order once the gate opens is the proof.
   static func staysWhileTheLaunchIsHeld(
     _ stage: DaemonStage,
     departed: Departed,
     retiring: Bool,
   ) async -> Bool {
     guard retiring else {
+      // One lap of the watch, which wakes to find the stop under way and
+      // joins it rather than leaving on its own account.
+      await stage.clock.advance(by: .seconds(1), onceParked: 1)
       return await departed.hasGone == false
     }
     return await turnsQuietly(stage.clock, by: .seconds(1), laps: 24, parked: 1) {
