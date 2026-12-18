@@ -44,8 +44,17 @@ public actor Readiness: ProcessObserving {
     }
   }
 
+  /// What `waitingCount` is told to as it moves.
+  package static let waitingKey = "readiness.waiting"
+
   private let queue: Int32
-  private var parked: [UInt64: Parked] = [:]
+  private let watcher: (any CountWatching)?
+  private var parked: [UInt64: Parked] = [:] {
+    didSet {
+      watcher?.counted(Self.waitingKey, is: parked.count)
+    }
+  }
+
   private var nextWait: UInt64 = 0
 
   package var waitingCount: Int {
@@ -64,6 +73,16 @@ public actor Readiness: ProcessObserving {
   private var looping = false
 
   public init() {
+    self.init(watcher: nil)
+  }
+
+  /// One whose count of parked waits is told to `watcher` as it moves.
+  package init(watching watcher: any CountWatching) {
+    self.init(watcher: watcher)
+  }
+
+  private init(watcher: (any CountWatching)?) {
+    self.watcher = watcher
     queue = kqueue()
     _ = fcntl(queue, F_SETFD, FD_CLOEXEC)
   }

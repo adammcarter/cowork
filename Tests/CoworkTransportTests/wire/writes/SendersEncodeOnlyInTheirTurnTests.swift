@@ -2,18 +2,19 @@ import Testing
 import TestSupport
 @testable import CoworkTransport
 
-@Suite("wire.writes.senders-encode-only-in-their-turn")
+@Suite("wire.writes.senders-encode-only-in-their-turn", .timeLimit(.minutes(1)))
 struct SendersEncodeOnlyInTheirTurnTests {
   // @use-case:wire.writes.senders-encode-only-in-their-turn#unit-tests.waiting-senders-do-not-encode-frames
   @Test func `waiting senders do not encode frames`() async {
     let channel = MemoryChannel(room: .none)
-    let turns = WriteTurns()
+    let watcher = MockCountWatcher()
+    let turns = WriteTurns(watching: watcher)
     let wire = ConnectionWire(over: channel, through: turns, outboundBudget: 8)
     let encoded = Observed<Bool>()
     let first = Task { try? await wire.send([
       65,
     ]) }
-    #expect(await eventually { channel.waitedForRoom > 0 })
+    #expect(await channel.until { $0.waitedForRoom > 0 })
     let second = Task {
       try? await wire.send {
         await encoded.put(true)
@@ -22,7 +23,7 @@ struct SendersEncodeOnlyInTheirTurnTests {
         ]
       }
     }
-    #expect(await eventually { await turns.waitingCount == 1 })
+    #expect(await watcher.until(WriteTurns.waitingKey, is: 1))
     #expect(await encoded.value == nil)
     channel.makeRoom()
     await first.value
@@ -62,13 +63,14 @@ struct SendersEncodeOnlyInTheirTurnTests {
   // @use-case:wire.writes.senders-encode-only-in-their-turn#unit-tests.cancelled-parked-senders-leave-without-encoding
   @Test func `cancelled parked senders leave without encoding`() async {
     let channel = MemoryChannel(room: .none)
-    let turns = WriteTurns()
+    let watcher = MockCountWatcher()
+    let turns = WriteTurns(watching: watcher)
     let wire = ConnectionWire(over: channel, through: turns)
     let encoded = Observed<Bool>()
     let first = Task { try? await wire.send([
       65,
     ]) }
-    #expect(await eventually { channel.waitedForRoom > 0 })
+    #expect(await channel.until { $0.waitedForRoom > 0 })
     let second = Task {
       try? await wire.send {
         await encoded.put(true)
@@ -77,7 +79,7 @@ struct SendersEncodeOnlyInTheirTurnTests {
         ]
       }
     }
-    #expect(await eventually { await turns.waitingCount == 1 })
+    #expect(await watcher.until(WriteTurns.waitingKey, is: 1))
     second.cancel()
     await second.value
     #expect(await turns.waitingCount == 0)
@@ -94,13 +96,14 @@ struct SendersEncodeOnlyInTheirTurnTests {
   // @use-case:wire.writes.senders-encode-only-in-their-turn#unit-tests.a-hundred-parked-senders-retain-no-encoded-payloads
   @Test(.soak) func `a hundred parked senders retain no encoded payloads`() async {
     let channel = MemoryChannel(room: .none)
-    let turns = WriteTurns()
+    let watcher = MockCountWatcher()
+    let turns = WriteTurns(watching: watcher)
     let wire = ConnectionWire(over: channel, through: turns)
     let encoded = Observed<Bool>()
     let first = Task { try? await wire.send([
       65,
     ]) }
-    #expect(await eventually { channel.waitedForRoom > 0 })
+    #expect(await channel.until { $0.waitedForRoom > 0 })
     let parked = (0 ..< 100).map { _ in
       Task {
         try? await wire.send {
@@ -109,7 +112,7 @@ struct SendersEncodeOnlyInTheirTurnTests {
         }
       }
     }
-    #expect(await eventually { await turns.waitingCount == 100 })
+    #expect(await watcher.until(WriteTurns.waitingKey, is: 100))
     #expect(await encoded.value == nil)
     for task in parked {
       task.cancel()

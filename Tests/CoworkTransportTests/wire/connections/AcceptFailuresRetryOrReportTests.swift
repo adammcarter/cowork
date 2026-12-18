@@ -4,7 +4,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("wire.connections.accept-failures-retry-or-report")
+@Suite("wire.connections.accept-failures-retry-or-report", .timeLimit(.minutes(1)))
 struct AcceptFailuresRetryOrReportTests {
   // @use-case:wire.connections.accept-failures-retry-or-report#unit-tests.resource-failures-pause-then-accept-again
   @Test(arguments: [EMFILE, ENFILE, ENOMEM, ENOBUFS])
@@ -23,10 +23,11 @@ struct AcceptFailuresRetryOrReportTests {
         await received.put(true)
       }
     }
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
+    try #require(clock.sleeping == 1)
     #expect(await calls.count == 1, "no busy loop while resources are exhausted")
     clock.advance(by: .seconds(1))
-    #expect(await eventually { await received.value == true })
+    #expect(await received.until { $0.value == true })
     await listener.letGo()
     await reader.value
     #expect(await listener.refusal == nil)
@@ -64,7 +65,7 @@ struct AcceptFailuresRetryOrReportTests {
         await received.put(true)
       }
     }
-    #expect(await eventually { await received.value == true })
+    #expect(await received.until { $0.value == true })
     #expect(clock.sleeping == 0)
     await listener.letGo()
     await reader.value
@@ -79,7 +80,8 @@ struct AcceptFailuresRetryOrReportTests {
     let listener = UnixListener(clock: clock, accepting: MockScriptedAccept([.failed(EMFILE)]))
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     _ = await listener.connections()
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
+    try #require(clock.sleeping == 1)
     await listener.letGo()
     #expect(clock.sleeping == 0)
   }
