@@ -43,8 +43,13 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     #expect(answer["isError"] == false)
     let facts = try #require(answer["structuredContent"].object)
     let text = try #require(answer["content"].array?.last?["text"].string)
-    for key in facts.keys {
-      #expect(text.contains(key + ":"))
+    if tool == "dispatch_status" {
+      // One dispatch's report: its text is its structured content as JSON.
+      #expect(try JSONDecoder().decode(JSON.self, from: Data(text.utf8)) == .object(facts))
+    } else {
+      for key in facts.keys {
+        #expect(text.contains(key + ":"))
+      }
     }
     await rig.close()
   }
@@ -94,7 +99,7 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
 
     await rig.send(Self.call(id: id))
 
-    #expect(await eventually { Self.refusal(in: rig) == -32600 })
+    #expect(await rig.channel.until { _ in Self.refusal(in: rig) == -32600 })
     #expect(await rig.daemon.askNames.isEmpty)
     await rig.close()
   }
@@ -108,7 +113,7 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.daemon.holdStatus()
 
     await rig.send(Self.call(id: "same"))
-    #expect(await eventually { await rig.daemon.statusCount == 1 })
+    #expect(await rig.daemon.until { $0.statusCount == 1 })
     await rig.send(Self.call(id: "same"))
 
     #expect(await rig.response(id: "same")["error"]["code"] == -32600)
@@ -126,16 +131,16 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.daemon.holdStatus()
 
     await rig.send(Self.call(id: "held"))
-    #expect(await eventually { await rig.daemon.statusCount == 1 })
+    #expect(await rig.daemon.until { $0.statusCount == 1 })
     await rig.send([
       "jsonrpc": "2.0",
       "method": "notifications/cancelled",
       "params": ["requestId": "held"],
     ])
-    #expect(await eventually { await rig.daemon.cancelled == 1 })
+    #expect(await rig.daemon.until { $0.cancelled == 1 })
     await rig.send(Self.call(id: "held"))
 
-    #expect(await eventually { await rig.daemon.statusCount == 2 })
+    #expect(await rig.daemon.until { $0.statusCount == 2 })
     #expect(Self.refusal(in: rig) == nil)
     await rig.close()
   }
@@ -150,7 +155,7 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     for number in 0 ..< 1024 {
       await rig.send(Self.call(id: .integer(Int64(number))))
     }
-    #expect(await eventually { await rig.daemon.statusCount == 1024 })
+    #expect(await rig.daemon.until { $0.statusCount == 1024 })
     await rig.send(Self.call(id: "one-too-many"))
 
     #expect(await rig.response(id: "one-too-many")["error"]["code"] == -32600)
@@ -167,7 +172,7 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
 
     rig.channel.arrive(Self.refusedFrame(frame) + [10])
 
-    #expect(await eventually { Self.refusal(in: rig) == -32700 })
+    #expect(await rig.channel.until { _ in Self.refusal(in: rig) == -32700 })
     #expect(await rig.request("tools/list")["result"]["tools"].array?.count == 3)
     await rig.close()
   }

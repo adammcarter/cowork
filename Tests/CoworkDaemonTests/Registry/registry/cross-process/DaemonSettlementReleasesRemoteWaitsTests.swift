@@ -6,7 +6,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("registry.cross-process.daemon-settlement-releases-remote-waits")
+@Suite("registry.cross-process.daemon-settlement-releases-remote-waits", .timeLimit(.minutes(1)))
 struct DaemonSettlementReleasesRemoteWaitsTests {
   // @use-case:registry.cross-process.daemon-settlement-releases-remote-waits#unit-tests.launch-settles-parked-wait
   @Test func `launch settles parked wait`() async throws {
@@ -41,7 +41,7 @@ struct DaemonSettlementReleasesRemoteWaitsTests {
     let rig = DaemonRig(stage: stage, records: held)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let id = DaemonStage.id(1)
     try await held.create(WaitStage.record(id))
     await held.hold("read")
@@ -83,7 +83,7 @@ struct DaemonSettlementReleasesRemoteWaitsTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let id = DaemonStage.id(1)
     if variant > 0 {
       var record = WaitStage.record(id)

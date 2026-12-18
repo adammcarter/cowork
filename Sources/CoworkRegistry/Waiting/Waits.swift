@@ -13,6 +13,7 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
   private let records: any RecordStoring
   private let questions: any QuestionWatching
   private let clock: any Clock<Duration>
+  private let rereading: any Clock<Duration>
   private var parked: [UInt64: Parked] = [:]
   private var nextTicket: UInt64 = 0
   private var ranOut: [DispatchID: Int] = [:]
@@ -24,10 +25,12 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
     records: any RecordStoring,
     questions: any QuestionWatching = NoQuestions(),
     clock: any Clock<Duration> = ContinuousClock(),
+    rereading: any Clock<Duration> = ContinuousClock(),
   ) {
     self.records = records
     self.questions = questions
     self.clock = clock
+    self.rereading = rereading
   }
 
   public var parkedCount: Int {
@@ -129,11 +132,13 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
 
   /// One suspension per dispatch watches settlement by another owner. Local
   /// notifications still wake waiters immediately; disk remains the authority.
+  /// It re-reads every 25 ms of `rereading`, the real clock unless a test
+  /// turns one of its own.
   private func watch(_ id: DispatchID) {
     guard watching[id] == nil else { return }
-    watching[id] = Task {
+    watching[id] = Task { [rereading] in
       while !Task.isCancelled {
-        do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+        do { try await rereading.sleep(for: .milliseconds(25)) } catch { return }
         await refresh(id)
       }
     }

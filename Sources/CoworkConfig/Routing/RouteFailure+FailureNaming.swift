@@ -4,6 +4,7 @@ import CoworkFailures
 extension RouteFailure: FailureNaming {
   public var word: FailureWord {
     switch self {
+    case .unknown: .refused("backend.unknown")
     case .unavailable: .refused("backend.unavailable")
     case .malformed: .refused("backend.malformed")
     case .providerRequired: .refused("backend.provider_required")

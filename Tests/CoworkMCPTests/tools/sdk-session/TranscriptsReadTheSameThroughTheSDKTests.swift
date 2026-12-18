@@ -188,7 +188,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
       ],
     ])
 
-    #expect(await eventually { Self.acknowledgement(in: rig) != nil })
+    #expect(await rig.channel.until { _ in Self.acknowledgement(in: rig) != nil })
     #expect(Self.acknowledgement(in: rig)?["notifications"].object?.isEmpty == true)
     #expect(await rig.daemon.recordedAsks.isEmpty)
     await rig.close()
@@ -438,7 +438,7 @@ private extension TranscriptsReadTheSameThroughTheSDKTests {
 
   static func reads(of rig: ToolsRig) async -> [Read] {
     await rig.daemon.recordedAsks.compactMap { ask in
-      guard case let .output(_, id, stream, offset, limit) = ask else { return nil }
+      guard case let .output(_, id, stream, offset, limit, _) = ask else { return nil }
       return Read(id: id.value, stream: stream.rawValue, offset: offset, limit: limit)
     }
   }

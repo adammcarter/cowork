@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.status-preserves-durable-facts")
+@Suite("registry.cross-process.status-preserves-durable-facts", .timeLimit(.minutes(1)))
 struct StatusPreservesDurableFactsTests {
   // @use-case:registry.cross-process.status-preserves-durable-facts#unit-tests.durable-states
   @Test(arguments: [
@@ -19,7 +19,7 @@ struct StatusPreservesDurableFactsTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     var record = WaitStage.record(DaemonStage.id(state))
     if state > 0 {
       record.ending = Ending(state: state == 3 ? .lost : .succeeded, at: Date())
@@ -69,7 +69,7 @@ struct StatusPreservesDurableFactsTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let ready = await rig.attach()
-    #expect(await eventually { await ready.greeting != nil })
+    await ready.greeted()
     var record = WaitStage.record(DaemonStage.id(1))
     record.ending = Ending(state: .succeeded, at: Date())
     record.completion = Completion(at: Date(), processObserved: true)

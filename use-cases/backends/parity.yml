@@ -338,3 +338,38 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "5442c4d85d18cce11adbf9800ffda7a5c54c3272cfc6706b1de201fe409c382c"
+  - id: an-endpoint-answer-rides-its-ending
+    title: An endpoint dispatch keeps the model's answer on its ending, so the finished task and dispatch_status carry it
+    description: "Actor: A caller, such as Claude Code, that started a dispatch to a provider/model backend and was woken when its task finished."
+    value_tier: core
+    intent: Read the model's answer in the finished task itself, without a second call to dispatch_output and without decoding base64.
+    out_of_scope:
+      - "A raw CLI row (one whose output rule is raw, or that names none) keeps no answer on its ending: its transcript is the answer, and cowork knows formats, not products. A row that wants an extracted answer declares an extracting output rule in its configuration."
+    scenarios:
+      - id: golden
+        given:
+          - "An endpoint dispatch has been admitted and answered with HTTP 200, one plain assistant message and `finish_reason: stop`."
+        when: ["The dispatch settles, and the caller reads the finished task or dispatch_status."]
+        then:
+          - The ending carries the assistant message as its answer, redacted exactly as the transcript is and no larger than the response cowork accepted, so `answer` shows it and `answer-bytes` counts it, under the answer's own 32 KiB budget.
+          - The transcript still holds the same bytes; the answer is kept beside them, never in place of them.
+          - "`extractor` stays null and `served` stays `transcript`: no rule ran, the response's message simply is the answer."
+      - id: bad
+        given: [An endpoint dispatch has been admitted.]
+        when:
+          - The response is refused (a status other than 200, a tool request, a cut transfer), or the caller cancelled before it landed.
+        then:
+          - A refused or cut response puts no answer on the ending; `answer` is null and `answer-bound-by` is `unavailable`, exactly as today.
+          - A response landing after a cancellation is retained in the transcript beneath the cancelled ending and never becomes that ending's answer.
+      - id: edge
+        given: [An endpoint dispatch has been admitted and answered with HTTP 200.]
+        when:
+          - "The message is `finish_reason: length`, is longer than the answer budget, or echoes the dispatch's credential."
+        then:
+          - A `length` completion fails, and the half answer it carried is kept as the failed ending's answer, so the caller sees what came back.
+          - A long answer is cut to the answer's own budget and says so in `answer-truncated`; `answer-bytes` is the whole length.
+          - The answer is the redacted text the transcript holds, so a credential the model echoed is no more visible in the answer than in the transcript.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

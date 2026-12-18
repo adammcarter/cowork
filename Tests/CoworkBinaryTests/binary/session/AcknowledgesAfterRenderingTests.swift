@@ -10,7 +10,7 @@ import Testing
 import TestSupport
 @testable import CoworkCLI
 
-@Suite("binary.session.acknowledges-after-rendering")
+@Suite("binary.session.acknowledges-after-rendering", .timeLimit(.minutes(1)))
 struct AcknowledgesAfterRenderingTests {
   // @use-case:binary.session.acknowledges-after-rendering#unit-tests.rendering
   @Test func rendering() async throws {
@@ -46,16 +46,16 @@ private extension AcknowledgesAfterRenderingTests {
         ],
       ]
       try input.arrive(request.bytes() + [10])
-      #expect(await eventually { output.pushAttempts > 0 })
+      #expect(await output.until { $0.pushAttempts > 0 })
       #expect(await daemon.acknowledgements == 0)
       if fails {
         output.fail(with: .theFarEndHasGone)
       }
       output.makeRoom()
       if fails {
-        #expect(await eventually { output.releases > 0 })
+        #expect(await output.until { $0.releases > 0 })
       } else {
-        #expect(await eventually { await daemon.acknowledgements == 1 })
+        #expect(await daemon.until { $0.acknowledgements == 1 })
       }
       input.hangUp()
       await task.value

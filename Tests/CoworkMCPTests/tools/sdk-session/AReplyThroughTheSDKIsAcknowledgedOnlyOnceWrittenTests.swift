@@ -17,7 +17,7 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     let reply = await session.rig.call("status")
 
     #expect(reply["result"]["content"].array?.isEmpty == false)
-    #expect(await eventually { await session.daemon.acknowledgements == 1 })
+    #expect(await session.daemon.until { $0.acknowledgements == 1 })
     await session.rig.close()
     #expect(await session.daemon.shown == ["\(ToolsRig.id)#2"])
   }
@@ -30,11 +30,11 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
-    #expect(await eventually { session.rig.output.pushAttempts > 0 })
+    #expect(await session.rig.output.until { $0.pushAttempts > 0 })
     session.rig.output.fail(with: .theFarEndHasGone)
     session.rig.output.makeRoom()
 
-    #expect(await eventually { session.rig.output.releases > 0 })
+    #expect(await session.rig.output.until { $0.releases > 0 })
     await session.rig.close()
     #expect(await session.daemon.acknowledgements == 0)
   }
@@ -47,11 +47,11 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
-    #expect(await eventually { session.rig.output.waitedForRoom > 2 })
+    #expect(await session.rig.output.until { $0.waitedForRoom > 2 })
     #expect(await session.daemon.acknowledgements == 0)
     session.rig.output.makeRoom()
 
-    #expect(await eventually { await session.daemon.acknowledgements == 1 })
+    #expect(await session.daemon.until { $0.acknowledgements == 1 })
     #expect(session.rig.messages.contains { $0["id"] == 1 })
     await session.rig.close()
   }
@@ -64,7 +64,7 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
-    #expect(await eventually { session.rig.output.waitedForRoom > 2 })
+    #expect(await session.rig.output.until { $0.waitedForRoom > 2 })
     await session.rig.close()
 
     #expect(session.rig.messages.isEmpty)
@@ -100,9 +100,7 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     _ = await rig.request("tasks/get", params: ["taskId": .string(id)])
 
     #expect(finished)
-    #expect(await eventually {
-      await daemon.shown.contains("\(MockTaskDaemon.dispatch.value)#2")
-    })
+    #expect(await daemon.until { $0.shown.contains("\(MockTaskDaemon.dispatch.value)#2") })
     #expect(await daemon.shown.allSatisfy { $0 == "\(MockTaskDaemon.dispatch.value)#2" })
     await rig.close()
   }

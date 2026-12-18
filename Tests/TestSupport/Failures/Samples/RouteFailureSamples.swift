@@ -4,12 +4,13 @@ import CoworkFailures
 /// Every case of RouteFailure, built with a detail.
 public enum RouteFailureSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
-    case unavailable, malformed, providerRequired, providerNotFronted, modelRequired,
+    case unknown, unavailable, malformed, providerRequired, providerNotFronted, modelRequired,
          invalidSelection, modelNotAllowed
   }
 
   public static func kind(of failure: RouteFailure) -> Kind {
     switch failure {
+    case .unknown: .unknown
     case .unavailable: .unavailable
     case .malformed: .malformed
     case .providerRequired: .providerRequired
@@ -25,6 +26,7 @@ public enum RouteFailureSamples: FailureSampling {
     detail: String,
   ) -> RouteFailure {
     switch kind {
+    case .unknown: .unknown
     case .unavailable: .unavailable
     case .malformed: .malformed
     case .providerRequired: .providerRequired

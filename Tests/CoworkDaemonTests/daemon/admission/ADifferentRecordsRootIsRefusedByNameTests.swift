@@ -6,7 +6,7 @@ import TestSupport
 /// One cowork is one records root. A session expecting a different one is
 /// refused BY NAME rather than having its work quietly filed somewhere it will
 /// never look for it.
-@Suite("daemon.admission.a-different-records-root-is-refused-by-name")
+@Suite("daemon.admission.a-different-records-root-is-refused-by-name", .timeLimit(.minutes(1)))
 struct ADifferentRecordsRootIsRefusedByNameTests {
   // @use-case:daemon.admission.a-different-records-root-is-refused-by-name#unit-tests.a-session-expecting-another-root-is-refused-and-both-roots-are-named
   @Test(arguments: ["/somewhere/else", "/records/", "", "/RECORDS"])
@@ -16,7 +16,7 @@ struct ADifferentRecordsRootIsRefusedByNameTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(recordsPath: expecting))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     guard case let .refused(message, status) = await session.greeting else {
       Issue.record("\(expecting) is not \(DaemonStage.recordsPath) and must be refused")
@@ -56,7 +56,7 @@ struct ADifferentRecordsRootIsRefusedByNameTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(recordsPath: DaemonStage.recordsPath))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting == .serving(notes: [], resuming: []))
     await stage.stop(running)

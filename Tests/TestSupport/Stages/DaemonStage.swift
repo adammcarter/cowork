@@ -65,6 +65,9 @@ public struct DaemonStage: Sendable {
     ceilings: OutputCeilings = .none,
     /// Where task notes are kept. Left alone, in memory.
     taskNotes: (any TaskNoteStoring)? = nil,
+    /// A made-up process table standing in for the kernel when the daemon
+    /// adopts, watches and signals a worker it inherited. Left alone, the kernel.
+    processes: MockProcessTable? = nil,
   ) throws {
     root = try TemporaryRoot()
     configurationPath = configurationAt
@@ -82,14 +85,10 @@ public struct DaemonStage: Sendable {
     output = MemoryOutputStore(records: memory, ceilings: ceilings)
     self.taskNotes = taskNotes ?? MemoryTaskNoteStore()
     spawner = MockSpawner(fallback: script)
-    launchers = MockJournalledLaunchers(
-      making: LauncherFactory(
-        records: records,
-        output: output,
-        spawner: spawner,
-        coworkExecutable: Self.ownPath,
-        identifying: MockStatedProcessIdentity(nil),
-      ),
+    launchers = Self.launchers(
+      records: records,
+      output: output,
+      spawner: spawner,
       journal: journal,
     )
     daemon = Daemon(
@@ -108,6 +107,9 @@ public struct DaemonStage: Sendable {
       output: output,
       taskNotes: self.taskNotes,
       naming: naming,
+      identifying: processes ?? SystemProcessIdentity(),
+      observing: processes ?? Readiness.shared,
+      signalling: processes ?? SystemProcessSignals(),
       clock: clocking ?? clock,
       wall: wall ?? clock,
       keeping: keeping,
@@ -221,5 +223,23 @@ public struct DaemonStage: Sendable {
   public static func id(_ number: Int) -> DispatchID {
     var random = SeededGenerator(seed: UInt64(number))
     return DispatchID(minting: &random, at: UInt64(number))
+  }
+
+  private static func launchers(
+    records: MockJournalledRecords,
+    output: MemoryOutputStore,
+    spawner: MockSpawner,
+    journal: DaemonJournal,
+  ) -> MockJournalledLaunchers {
+    MockJournalledLaunchers(
+      making: LauncherFactory(
+        records: records,
+        output: output,
+        spawner: spawner,
+        coworkExecutable: ownPath,
+        identifying: MockStatedProcessIdentity(nil),
+      ),
+      journal: journal,
+    )
   }
 }

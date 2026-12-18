@@ -5,16 +5,35 @@ import CoworkRegistry
 import CoworkTools
 import CoworkTransport
 
-public actor MemoryToolDaemon: DaemonCalling {
-  public private(set) var hellos: [SessionHello] = []
-  public private(set) var askNames: [String] = []
+public actor MemoryToolDaemon: DaemonCalling, Changing {
+  public nonisolated let changes = Tally()
+  public private(set) var hellos: [SessionHello] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var askNames: [String] = [] {
+    didSet { changes.add("changed") }
+  }
+
   public private(set) var filters: [LedgerFilter] = []
   public private(set) var offsets: [Int?] = []
-  public private(set) var closes = 0
-  public private(set) var cancelled = 0
-  public private(set) var recordedAsks: [SessionAsk] = []
+  public private(set) var closes = 0 {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var cancelled = 0 {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var recordedAsks: [SessionAsk] = [] {
+    didSet { changes.add("changed") }
+  }
+
   /// How many status asks arrived, held ones included.
-  public private(set) var statusCount = 0
+  public private(set) var statusCount = 0 {
+    didSet { changes.add("changed") }
+  }
+
   private var result: RegistryResult?
   private var holding = false
 

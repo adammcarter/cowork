@@ -14,6 +14,10 @@ public struct EndpointOutcome: Sendable, Equatable {
   /// refused: a refused body is evidence about a failure rather than the
   /// answer this dispatch produced.
   public let answer: Data
+  /// The assistant message cowork judged, redacted, which the ending keeps as
+  /// its answer. Nil for a response cowork refused or never got to judge: the
+  /// bytes of a cut transfer are the transcript, never the model's answer.
+  public let message: String?
   /// Cowork's own note, and beneath it the bytes the note is about.
   public let refusal: Data
   /// The one line the ending carries; nil where nothing disqualified the
@@ -27,6 +31,7 @@ public struct EndpointOutcome: Sendable, Equatable {
   public init(
     succeeded: Bool,
     answer: Data = Data(),
+    message: String? = nil,
     refusal: Data = Data(),
     reason: String? = nil,
     notes: [String] = [],
@@ -34,6 +39,7 @@ public struct EndpointOutcome: Sendable, Equatable {
   ) {
     self.succeeded = succeeded
     self.answer = answer
+    self.message = message
     self.refusal = refusal
     self.reason = reason
     self.notes = notes

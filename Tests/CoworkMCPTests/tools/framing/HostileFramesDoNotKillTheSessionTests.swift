@@ -7,7 +7,7 @@ import CoworkTransport
 import Testing
 import TestSupport
 
-@Suite("tools.framing.hostile-frames-do-not-kill-the-session")
+@Suite("tools.framing.hostile-frames-do-not-kill-the-session", .timeLimit(.minutes(1)))
 struct HostileFramesDoNotKillTheSessionTests {
   // @use-case:tools.framing.hostile-frames-do-not-kill-the-session#unit-tests.bad-frame-then-good
   @Test(arguments: [
@@ -19,7 +19,7 @@ struct HostileFramesDoNotKillTheSessionTests {
   func `bad frame then good`(frame: String, code: Int) async {
     let rig = ToolsRig()
     rig.channel.arrive(Array((frame + "\n").utf8))
-    #expect(await eventually { !rig.messages.isEmpty })
+    #expect(await rig.channel.until { _ in !rig.messages.isEmpty })
     #expect(rig.messages[0]["error"]["code"] == .integer(Int64(code)))
     #expect(await rig.request("server/discover")["result"].object != nil)
     await rig.close()

@@ -2,12 +2,12 @@ import CoworkRecords
 import Foundation
 
 extension Run {
-  func followResults() {
+  func followResults(clock: any Clock<Duration>) {
     guard let source = driver as? any SessionResultReading, source.pollsResults else { return }
     resultFollower = Task { [weak self] in
       while !Task.isCancelled {
         await self?.pollResult()
-        do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+        do { try await clock.sleep(for: .milliseconds(25)) } catch { return }
       }
     }
   }

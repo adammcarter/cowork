@@ -5,7 +5,8 @@ import Foundation
 /// One session's connection, scripted: what it says it is, what it asks for,
 /// and when it hangs up. Everything the daemon says back is kept, because the
 /// greeting IS the daemon's answer and there is nothing else to read.
-public actor MemorySession: SessionConnection {
+public actor MemorySession: SessionConnection, Changing {
+  public nonisolated let changes = Tally()
   /// How the connection opens.
   public enum Opening: Sendable {
     /// Says who it is, at once.
@@ -17,17 +18,42 @@ public actor MemorySession: SessionConnection {
     case stalls
   }
 
-  public private(set) var greetings: [Greeting] = []
-  public private(set) var closes = 0
-  public private(set) var answers: [SessionAnswer] = []
+  public private(set) var greetings: [Greeting] = [] {
+    didSet { changes.add("changed") }
+  }
 
+  public private(set) var closes = 0 {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var answers: [SessionAnswer] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  /// The daemon's answer to `request`, once it has given one; nil if the
+  /// waiting test is cancelled first.
   public func answer(for request: String) async -> SessionAnswer? {
-    _ = await eventually { await self.answers.contains { $0.request == request } }
+    await until { $0.answers.contains { $0.request == request } }
     return answers.first { $0.request == request }
   }
 
   public func reply(_ answer: SessionAnswer) {
     answers.append(answer)
+  }
+
+  /// Returns once the daemon has greeted this connection `count` times.
+  public func greeted(_ count: Int = 1) async {
+    await until { $0.greetings.count >= count }
+  }
+
+  /// Returns once the daemon has closed this connection `count` times.
+  public func closed(_ count: Int = 1) async {
+    await until { $0.closes >= count }
+  }
+
+  /// Returns once the daemon has answered `count` asks on this connection.
+  public func answered(_ count: Int) async {
+    await until { $0.answers.count >= count }
   }
 
   private let opening: Opening

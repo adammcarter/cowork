@@ -7,24 +7,26 @@ import TestSupport
 /// workers nobody owns. The next one to take the lock knows nothing else is
 /// serving this root, so all of it is its to finish — however many died in
 /// between, the first clean departure settles the lot.
-@Suite("daemon.departure.a-daemon-that-died-is-reconciled-by-the-next")
+@Suite("daemon.departure.a-daemon-that-died-is-reconciled-by-the-next", .timeLimit(.minutes(1)))
 struct ADaemonThatDiedIsReconciledByTheNextTests {
   // @use-case:daemon.departure.a-daemon-that-died-is-reconciled-by-the-next#unit-tests.the-next-daemon-takes-on-what-the-last-one-left-and-settles-it-on-the-way-out
   @Test func `the next daemon takes on what the last one left and settles it on the way out`()
     async throws
   {
     let root = MemoryRecordStore()
+    let processes = MockProcessTable()
     let died = try DaemonStage(over: root)
-    let inherited = try await InheritedWorkers(
+    _ = try await MockInheritedWorkers(
       (1 ... 2).map { died.leftRunning($0, session: "s_gone") },
       records: died.records,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
     // No daemon ran them out: this is exactly what a death leaves behind.
 
-    let next = try DaemonStage(over: root)
+    let next = try DaemonStage(over: root, processes: processes)
     let running = next.start()
-    #expect(await eventually { await next.daemon.attachments.liveCount == 2 })
+    await next.journal.reached("accept")
+    #expect(await next.daemon.attachments.liveCount == 2)
     #expect(await next.daemon.attachments.live(for: "s_gone").count == 2)
 
     #expect(await next.stop(running) == .stopped)
@@ -40,16 +42,18 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
     async throws
   {
     let root = MemoryRecordStore()
+    let processes = MockProcessTable()
     let died = try DaemonStage(over: root)
-    let inherited = try await InheritedWorkers(
+    _ = try await MockInheritedWorkers(
       (1 ... 3).map { died.leftRunning($0, session: "s_gone") },
       records: died.records,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
 
-    let last = try DaemonStage(over: root)
+    let last = try DaemonStage(over: root, processes: processes)
     let running = last.start()
-    #expect(await eventually { await last.daemon.attachments.liveCount == 3 })
+    await last.journal.reached("accept")
+    #expect(await last.daemon.attachments.liveCount == 3)
 
     #expect(await last.stop(running) == .stopped)
 
@@ -65,17 +69,18 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
     async throws
   {
     let root = MemoryRecordStore()
+    let processes = MockProcessTable()
     let died = try DaemonStage(over: root)
-    let inherited = try await InheritedWorkers(
+    _ = try await MockInheritedWorkers(
       [died.leftRunning(9, session: "s_gone")],
       records: died.records,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
 
-    let next = try DaemonStage(over: root)
+    let next = try DaemonStage(over: root, processes: processes)
     let running = next.start()
     let session = await next.attach(next.hello(session: "s_new"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(next.request(1), row: "c"))
     #expect(await eventually { await next.daemon.attachments.liveCount == 2 })
 

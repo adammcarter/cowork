@@ -11,24 +11,26 @@ import Foundation
 /// A daemon that launches one dispatch and keeps task notes the way the real
 /// one does, with every fact the test needs turned by hand: what the note
 /// reckons, whether a cancel is refused, whether the daemon is there at all.
-public actor MockTaskDaemon: DaemonCalling {
-  public static var dispatch: DispatchID {
-    var generator = SeededGenerator(seed: 7)
-    return DispatchID(minting: &generator, at: 7)
+public actor MockTaskDaemon: DaemonCalling, Changing {
+  public nonisolated let changes = Tally()
+  public private(set) var record: Record {
+    didSet { changes.add("changed") }
   }
 
-  /// The dispatch a resume of `dispatch` launches.
-  public static var followUp: DispatchID {
-    var generator = SeededGenerator(seed: 8)
-    return DispatchID(minting: &generator, at: 8)
-  }
-
-  public private(set) var record: Record
   /// Every launch asked for, a start's or a resume's, in the order it came.
-  public private(set) var launched: [LaunchRequest] = []
-  public private(set) var notes: [String: TaskNote] = [:]
+  public private(set) var launched: [LaunchRequest] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var notes: [String: TaskNote] = [:] {
+    didSet { changes.add("changed") }
+  }
+
   /// Every ask's name, in the order it came.
-  public private(set) var asks: [String] = []
+  public private(set) var asks: [String] = [] {
+    didSet { changes.add("changed") }
+  }
+
   /// What the next read of each task reckons it as, while it reads working.
   private var reckoning: TaskProgress = .working
   /// What a plain wait on the dispatch answers, for the same thing reckoned.
@@ -37,9 +39,15 @@ public actor MockTaskDaemon: DaemonCalling {
   /// not a conversation.
   private var messages: Int?
   /// The dispatch id each ask about a dispatch named, in the order it came.
-  public private(set) var addressed: [String] = []
+  public private(set) var addressed: [String] = [] {
+    didSet { changes.add("changed") }
+  }
+
   /// Each acknowledgement as `<dispatch id>#<count>`, in the order it came.
-  public private(set) var shown: [String] = []
+  public private(set) var shown: [String] = [] {
+    didSet { changes.add("changed") }
+  }
+
   private var refusingLaunch = false
   private var refusingConversation = false
   private var refusingCancel = false
@@ -59,7 +67,9 @@ public actor MockTaskDaemon: DaemonCalling {
   /// Whether a note asked for is held unwritten until released.
   private var holdingNotes = false
   /// The note asks held so far, each waiting to be written.
-  private var heldNotes: [CheckedContinuation<Void, Never>] = []
+  private var heldNotes: [CheckedContinuation<Void, Never>] = [] {
+    didSet { changes.add("changed") }
+  }
 
   public init() {
     record = Record(
@@ -370,30 +380,20 @@ public actor MockTaskDaemon: DaemonCalling {
       return .failed(TaskNoteFailure.alreadyEnded(note).said)
     }
   }
-
-  /// A page of the dispatch's output, or a listing of it when the filter
-  /// names it or nothing.
-  private func read(_ ask: SessionAsk) -> RegistryResult {
-    if case let .list(_, filter, _, _, _) = ask {
-      let matching = filter.id.map { $0 == record.id } ?? true
-      return .listed(
-        token: "",
-        records: matching ? [record] : [],
-        nextOffset: nil,
-        refusals: [],
-      )
-    }
-    return .output(OutputPage(
-      bytes: Data("said".utf8),
-      offset: 0,
-      nextOffset: nil,
-      droppedBytes: 0,
-      sealed: true,
-    ))
-  }
 }
 
 public extension MockTaskDaemon {
+  static var dispatch: DispatchID {
+    var generator = SeededGenerator(seed: 7)
+    return DispatchID(minting: &generator, at: 7)
+  }
+
+  /// The dispatch a resume of `dispatch` launches.
+  static var followUp: DispatchID {
+    var generator = SeededGenerator(seed: 8)
+    return DispatchID(minting: &generator, at: 8)
+  }
+
   /// Every note asked for from now on is held, unwritten and unanswered,
   /// until `releaseNotes`: a write the daemon is slow to make.
   func holdNotes() {
@@ -417,11 +417,32 @@ public extension MockTaskDaemon {
 }
 
 private extension MockTaskDaemon {
+  /// A page of the dispatch's output, or a listing of it when the filter
+  /// names it or nothing.
+  func read(_ ask: SessionAsk) -> RegistryResult {
+    if case let .list(_, filter, _, _, _) = ask {
+      let matching = filter.id.map { $0 == record.id } ?? true
+      return .listed(
+        token: "",
+        records: matching ? [record] : [],
+        nextOffset: nil,
+        refusals: [],
+      )
+    }
+    return .output(OutputPage(
+      bytes: Data("said".utf8),
+      offset: 0,
+      nextOffset: nil,
+      droppedBytes: 0,
+      sealed: true,
+    ))
+  }
+
   /// The dispatch an ask names, whichever way it spells it.
   static func addressed(by ask: SessionAsk) -> String? {
     switch ask {
     case let .status(_, id), let .wait(_, id, _): id
-    case let .output(_, id, _, _, _), let .cancelCorrelated(_, id), let .conversation(_, id, _),
+    case let .output(_, id, _, _, _, _), let .cancelCorrelated(_, id), let .conversation(_, id, _),
          let .conversationStatus(_, id): id.value
     case let .followUp(_, predecessor, _): predecessor.value
     case let .list(_, filter, _, _, _): filter.id?.value

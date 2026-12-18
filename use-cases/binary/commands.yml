@@ -31,10 +31,17 @@ use_cases:
           - Ask for help or the version, `cowork help <verb>`, or pass an unknown option.
         then:
           - Help and version are handled by ArgumentParser and exit 0; an unknown option stays ArgumentParser's own usage error, exit 64.
+      - id: outside-the-executable
+        given: ["A test, or any code other than the cowork executable, running a verb."]
+        when:
+          - It runs stdio, worker, serve, daemon, status or stop, or asks where an unnamed records root is.
+        then:
+          - The verb is refused with exit 70 before it resolves a path, opens a socket or starts a daemon; no unnamed path resolves to the user's ~/.cowork, and nothing is written to the roots it named.
+          - Only the executable's own entry point reaches a daemon or the home's records.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge]
+        covers: [golden, bad, edge, outside-the-executable]
     approved:
       by: Adam Carter
       "on": "2026-12-18"

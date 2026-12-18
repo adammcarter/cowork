@@ -5,14 +5,20 @@ import CoworkTransport
 import CoworkWorkers
 import Foundation
 
-public actor MockControlledLaunchers: LauncherMaking, Launching {
+public actor MockControlledLaunchers: LauncherMaking, Launching, Changing {
+  public nonisolated let changes = Tally()
   private let returnGate: Suspension
   public nonisolated let launchGate: Suspension
   private let records: any RecordStoring
   private let cancellation: Suspension
   private let refuses: Bool
-  public private(set) var requests: [LaunchRequest] = []
-  public private(set) var handles: [MockControlledLaunch] = []
+  public private(set) var requests: [LaunchRequest] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var handles: [MockControlledLaunch] = [] {
+    didSet { changes.add("changed") }
+  }
 
   public init(
     records: any RecordStoring,

@@ -75,10 +75,12 @@ struct EveryParentToolAcceptsATaskIDTests {
     let launch: JSON = "launch"
 
     rig.send(tool == Self.role ? role : tool, id: launch, arguments: arguments)
-    #expect(await eventually { await daemon.isHoldingANote })
-    let wentOutUnnoted = await eventually(within: .milliseconds(500)) {
-      rig.messages.contains { $0["id"] == launch }
-    }
+    #expect(await daemon.until { $0.isHoldingANote })
+    // A ping sent now is read, answered and written after the launch was
+    // admitted: a task id that went out without its note would be on the wire
+    // by the time the ping's answer is.
+    _ = await rig.request("ping")
+    let wentOutUnnoted = rig.messages.contains { $0["id"] == launch }
     if !wentOutUnnoted {
       await daemon.releaseNotes()
     }

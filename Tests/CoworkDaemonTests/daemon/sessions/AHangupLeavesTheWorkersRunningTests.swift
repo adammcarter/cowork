@@ -10,14 +10,14 @@ import TestSupport
 /// stopped being true the moment the daemon landed: the process is still
 /// running, still holding the pipes, and a reconnect is a hang-up followed by a
 /// new connection from the same place.
-@Suite("daemon.sessions.a-hangup-leaves-the-workers-running")
+@Suite("daemon.sessions.a-hangup-leaves-the-workers-running", .timeLimit(.minutes(1)))
 struct AHangupLeavesTheWorkersRunningTests {
   // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.hanging-up-stops-nothing-and-the-record-still-reads-running
   @Test func `hanging up stops nothing and the record still reads running`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(session: "s_one"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
@@ -38,7 +38,7 @@ struct AHangupLeavesTheWorkersRunningTests {
     let stage = try DaemonStage()
     let (running, departed) = stage.startWatched()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
@@ -61,7 +61,7 @@ struct AHangupLeavesTheWorkersRunningTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     await session.hangUp()
     await session.hangUp()

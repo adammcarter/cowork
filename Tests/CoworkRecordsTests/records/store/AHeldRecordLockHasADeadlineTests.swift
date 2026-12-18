@@ -3,7 +3,7 @@ import Testing
 import TestSupport
 @testable import CoworkRecords
 
-@Suite("records.store.a-held-record-lock-has-a-deadline")
+@Suite("records.store.a-held-record-lock-has-a-deadline", .timeLimit(.minutes(1)))
 struct AHeldRecordLockHasADeadlineTests {
   // @use-case:records.store.a-held-record-lock-has-a-deadline#unit-tests.a-daemon-stop-surfaces-the-record-lock-timeout
   @Test func `a daemon stop surfaces the record lock timeout`() async throws {
@@ -14,13 +14,13 @@ struct AHeldRecordLockHasADeadlineTests {
     let rig = DaemonRig(stage: stage, records: records, launchers: launches)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    #expect(await session.until { $0.greeting != nil })
     let id = DaemonStage.id(1)
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await launches.handles.count == 1 })
+    #expect(await launches.until { $0.handles.count == 1 })
     let held = try await FileDispatchExclusion(root: root.url).take(id)
     await rig.signals.deliverStop()
-    #expect(await eventually { stage.clock.sleeping >= 2 })
+    await stage.clock.parked(atLeast: 2)
     stage.clock.advance(by: .seconds(5))
     let departure = await task.value
     held.release()
@@ -53,7 +53,7 @@ struct AHeldRecordLockHasADeadlineTests {
         won.release()
       } catch { await result.put(error) }
     }
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
     clock.advance(by: .seconds(5))
     await waiting.value
     #expect(await result.value != nil)
@@ -80,7 +80,7 @@ struct AHeldRecordLockHasADeadlineTests {
     let clock = ManualClock()
     let exclusion: any DispatchExcluding = FileDispatchExclusion(root: root.url, clock: clock)
     let waiting = Task { try await exclusion.take(id) }
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
     held.release()
     clock.advance(by: .milliseconds(2))
     let won = try await waiting.value

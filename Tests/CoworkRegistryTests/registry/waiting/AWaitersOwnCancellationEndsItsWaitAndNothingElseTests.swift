@@ -9,7 +9,10 @@ import TestSupport
 /// a wait touches nothing, but a slot held for a reader that will never read it.
 /// Giving up gives the waiter back and does nothing else at all: no ending is
 /// invented, no worker is signalled, and nobody else waiting is disturbed.
-@Suite("registry.waiting.a-waiters-own-cancellation-ends-its-wait-and-nothing-else")
+@Suite(
+  "registry.waiting.a-waiters-own-cancellation-ends-its-wait-and-nothing-else",
+  .timeLimit(.minutes(1)),
+)
 struct AWaitersOwnCancellationEndsItsWaitAndNothingElseTests {
   // @use-case:registry.waiting.a-waiters-own-cancellation-ends-its-wait-and-nothing-else#unit-tests.cancelling-one-waiter-releases-that-one-and-leaves-the-others-parked
   @Test func `cancelling one waiter releases that one and leaves the others parked`() async {
@@ -17,11 +20,11 @@ struct AWaitersOwnCancellationEndsItsWaitAndNothingElseTests {
     let id = await stage.started()
     async let staying = stage.waits.wait(for: id, bound: .seconds(3600))
     let leaving = Task { await stage.waits.wait(for: id, bound: .seconds(3600)) }
-    #expect(await eventually { await stage.waits.parkedCount == 2 })
+    await stage.clock.parked(atLeast: 2)
 
     leaving.cancel()
     #expect(await leaving.value == .gaveUp)
-    #expect(await eventually { await stage.waits.parkedCount == 1 }, "the other stays parked")
+    #expect(await stage.waits.parkedCount == 1, "the other stays parked")
 
     await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
     guard case .ended = await staying else {
@@ -37,7 +40,7 @@ struct AWaitersOwnCancellationEndsItsWaitAndNothingElseTests {
     let stage = WaitStage()
     let id = await stage.started()
     let leaving = Task { await stage.waits.wait(for: id, bound: .seconds(3600)) }
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     leaving.cancel()
     #expect(await leaving.value == .gaveUp)
@@ -73,7 +76,7 @@ struct AWaitersOwnCancellationEndsItsWaitAndNothingElseTests {
     let stage = WaitStage()
     let id = await stage.started()
     let leaving = Task { await stage.waits.wait(for: id, bound: .seconds(3600)) }
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     leaving.cancel()
     leaving.cancel()
@@ -88,7 +91,7 @@ struct AWaitersOwnCancellationEndsItsWaitAndNothingElseTests {
     let stage = WaitStage()
     let id = await stage.started()
     let leaving = Task { await stage.waits.wait(for: id, bound: .seconds(3600)) }
-    #expect(await eventually { await stage.waits.parkedCount == 1 })
+    await stage.clock.parked(atLeast: 1)
 
     leaving.cancel()
     if case .ended = await leaving.value {

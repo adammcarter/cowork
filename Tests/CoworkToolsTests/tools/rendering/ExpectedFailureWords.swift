@@ -34,6 +34,7 @@ enum ExpectedFailureWords {
       "malformed": fault("credential_source", text: true),
     ],
     "RouteFailure": [
+      "unknown": refused("backend.unknown"),
       "unavailable": refused("backend.unavailable"),
       "malformed": refused("backend.malformed"),
       "providerRequired": refused("backend.provider_required"),

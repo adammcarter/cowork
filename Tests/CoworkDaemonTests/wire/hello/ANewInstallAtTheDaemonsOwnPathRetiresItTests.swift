@@ -67,15 +67,17 @@ struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
   @Test func `a new install while workers are running still retires, and says what is left`()
     async throws
   {
-    let serving = try Serving()
-    let inherited = try await InheritedWorkers(
+    let processes = MockProcessTable()
+    let serving = try Serving(processes: processes)
+    _ = try await MockInheritedWorkers(
       (1 ... 2).map { serving.stage.leftRunning($0) },
       records: serving.stage.records,
+      processes: processes,
     )
-    defer { Task { await inherited.stop() } }
     let running = serving.stage.start()
-    #expect(await eventually { await serving.stage.daemon.attachments.liveCount == 2 })
+    // Adoption is finished before the socket is listened on.
     let caller = try await Caller.waitingFor(serving.address)
+    #expect(await serving.stage.daemon.attachments.liveCount == 2)
     try serving.install("the new cowork")
 
     try await caller.say(StatedHello.line(serving.stating()))
@@ -98,7 +100,7 @@ private extension ANewInstallAtTheDaemonsOwnPathRetiresItTests {
     let stage: DaemonStage
     let binary: String
 
-    init() throws {
+    init(processes: MockProcessTable? = nil) throws {
       root = try TemporaryRoot()
       address = try SocketAddress(forConfigurationAt: root.configuration)
       binary = root.url.appending(path: "cowork").path(percentEncoded: false)
@@ -108,6 +110,7 @@ private extension ANewInstallAtTheDaemonsOwnPathRetiresItTests {
         accepting: SocketAcceptor(at: address, over: UnixListener()),
         build: ExecutableDigest().build(of: binary),
         executablePath: binary,
+        processes: processes,
       )
     }
 

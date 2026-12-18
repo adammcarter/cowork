@@ -2,12 +2,22 @@ import CoworkRecords
 import Foundation
 
 /// A store with held operations and named disk faults, over the shared memory fakes.
-public actor MockHeldStorage: RecordStoring, OutputStoring {
+public actor MockHeldStorage: RecordStoring, OutputStoring, Changing {
+  public nonisolated let changes = Tally()
   public let records = MemoryRecordStore()
   public let output: MemoryOutputStore
-  public private(set) var isHolding = false
-  public private(set) var endingCalls = 0
-  public private(set) var sealCalls = 0
+  public private(set) var isHolding = false {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var endingCalls = 0 {
+    didSet { changes.add("changed") }
+  }
+
+  public private(set) var sealCalls = 0 {
+    didSet { changes.add("changed") }
+  }
+
   private var held: CheckedContinuation<Void, Never>?
   private var holdNext: String?
   private var failedEnding = false

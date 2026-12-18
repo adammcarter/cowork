@@ -7,7 +7,7 @@ import TestSupport
 /// snapshot that is not what the file says is a fact it is entitled to, and the
 /// silent version of this is somebody editing a file and wondering why nothing
 /// changed.
-@Suite("daemon.configuration.the-session-is-told-the-file-would-not-load")
+@Suite("daemon.configuration.the-session-is-told-the-file-would-not-load", .timeLimit(.minutes(1)))
 struct TheSessionIsToldTheFileWouldNotLoadTests {
   // @use-case:daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-note-names-the-file-what-is-wrong-and-what-is-being-served-instead
   @Test func `the note names the file, what is wrong, and what is being served instead`()
@@ -19,7 +19,7 @@ struct TheSessionIsToldTheFileWouldNotLoadTests {
     )
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     guard case let .serving(notes, _) = await session.greeting else {
       Issue.record("a broken file is a note, not a refusal")
@@ -42,7 +42,7 @@ struct TheSessionIsToldTheFileWouldNotLoadTests {
     )
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
@@ -58,7 +58,7 @@ struct TheSessionIsToldTheFileWouldNotLoadTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting == .serving(notes: [], resuming: []))
     await stage.stop(running)

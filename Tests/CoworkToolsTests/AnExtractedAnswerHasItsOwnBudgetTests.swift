@@ -6,16 +6,17 @@ import TestSupport
 @testable import CoworkTools
 
 /// The extracted answer is a worker's own words, of no fixed length, and it
-/// reaches the same two surfaces the task does: one record read on purpose, and
-/// a page of many rows. It went out whole and unrendered on both for a while,
-/// so a single long answer could spend a page's entire ceiling and a caller
-/// reading a list paid for every worker's prose at once.
-struct AnExtractedAnswerIsHeldToTheSameBudgetAsTheTaskTests {
-  @Test func `a long answer is cut to the head budget when one record is read`() {
+/// reaches two surfaces: one record read on purpose, where it is what the caller
+/// came for and has a budget of its own sized for real answers, and a page of
+/// many rows, where it is held to the task preview so one long answer cannot
+/// spend the whole page.
+struct AnExtractedAnswerHasItsOwnBudgetTests {
+  @Test func `a long answer is cut to its own budget when one record is read`() {
     let fields = StatusAnswer.fields(Self.record(answer: Self.long))
 
     let bytes = Self.display(fields).utf8.count
-    #expect(bytes <= StatusProjection.taskHeadBytes + Self.framing)
+    #expect(bytes <= StatusProjection.answerBytes)
+    #expect(bytes > StatusProjection.taskHeadBytes)
     #expect(fields["answer-truncated"] == .bool(true))
     #expect(fields["answer-bytes"] == .integer(Int64(Self.long.utf8.count)))
   }
@@ -42,24 +43,29 @@ struct AnExtractedAnswerIsHeldToTheSameBudgetAsTheTaskTests {
   @Test func `a record with no answer reports the key as null`() {
     let fields = StatusAnswer.fields(Self.record(answer: nil))
 
-    #expect(fields["answer-display"] == .null)
+    #expect(fields["answer"] == .null)
     #expect(fields["answer-bound-by"] == "unavailable")
   }
 
-  @Test(arguments: ["\u{1B}]0;title\u{7}", "line\nbreak", "\u{202E}drawkcab"])
+  @Test(arguments: ["\u{1B}]0;title\u{7}", "line\r\nbreak", "\u{202E}drawkcab"])
   func `a hostile answer is escaped like every other worker string`(answer: String) {
     let display = Self.display(StatusAnswer.fields(Self.record(answer: answer)))
 
-    #expect(!display.contains("\u{1B}"))
-    #expect(!display.contains("\u{202E}"))
-    #expect(!display.dropFirst().dropLast().contains("\n"))
+    #expect(!display.unicodeScalars.contains { [0x1B, 0x07, 0x0D, 0x202E].contains($0.value) })
+  }
+
+  /// A line break or a tab is layout, not an attack, inside a JSON string.
+  @Test func `line breaks and tabs in an answer travel as themselves`() {
+    let display = Self.display(StatusAnswer.fields(Self.record(answer: "one\n\ttwo")))
+
+    #expect(display == "one\n\ttwo")
   }
 }
 
-private extension AnExtractedAnswerIsHeldToTheSameBudgetAsTheTaskTests {
+private extension AnExtractedAnswerHasItsOwnBudgetTests {
   /// Quotes and any escaping the renderer adds around the content itself.
   static let framing = 64
-  static let long = String(repeating: "answer ", count: 4096)
+  static let long = String(repeating: "answer ", count: 8192)
 
   static func record(answer: String?) -> Record {
     var record = ToolsRig.record
@@ -71,7 +77,7 @@ private extension AnExtractedAnswerIsHeldToTheSameBudgetAsTheTaskTests {
   /// A rendered field is `.display`, the renderer's own case, not a plain
   /// string: it has already been escaped for a terminal on its way out.
   static func display(_ fields: [String: JSON]) -> String {
-    switch fields["answer-display"] {
+    switch fields["answer"] {
     case let .display(text): text
     case let .string(text): text
     default: ""

@@ -84,7 +84,7 @@ public struct ServedSessionRig: Sendable {
     }
   }
 
-  /// Sends a request and waits for its answer, or `.null` when none came.
+  /// Sends a request and waits for its answer.
   public func request(
     _ method: String,
     params: [String: JSON] = [:],
@@ -103,7 +103,7 @@ public struct ServedSessionRig: Sendable {
     return meta
   }
 
-  /// Calls `tool` and waits for its answer, or `.null` when none came.
+  /// Calls `tool` and waits for its answer.
   public func call(
     _ tool: String,
     arguments: JSON = [:],
@@ -113,8 +113,10 @@ public struct ServedSessionRig: Sendable {
     return await response(id: id)
   }
 
+  /// The answer to `id`, once the session has written it. A test cancelled
+  /// first, as by its time limit, gets `.null`.
   public func response(id: JSON) async -> JSON {
-    _ = await eventually {
+    await output.until { _ in
       messages.contains { $0["id"] == id && $0["method"] == nil }
     }
     return messages.first { $0["id"] == id && $0["method"] == nil } ?? .null
@@ -126,8 +128,8 @@ public struct ServedSessionRig: Sendable {
   /// The watch reads the note, then sleeps a lap on `clock`. If the read it
   /// last made did not settle the note, this waits until the watch and the
   /// diagnostics beside it (`sleepers` in all) are parked, turns the clock
-  /// one lap, and waits for the read that lap buys. No wait here is paced by
-  /// the wall clock; only the SDK's own hand-off of the answer is polled.
+  /// one lap, and waits for the read that lap buys, then for the session to
+  /// write the task's change on a listen stream. Nothing here is timed.
   public func settled(
     task id: String,
     clock: ManualClock,
@@ -140,11 +142,49 @@ public struct ServedSessionRig: Sendable {
       await clock.advance(by: .seconds(2), onceParked: sleepers)
       await daemon.asked("readTask", times: reads + 1)
     }
-    _ = await eventually(within: .seconds(10)) {
-      await request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
-        != "working"
+    return await task(id) { $0["status"] != "working" }
+  }
+
+  /// Opens a `subscriptions/listen` stream on task `id` and returns once the
+  /// session has acknowledged it: every change to the task from then on is
+  /// written to that stream.
+  public func listen(task id: String) async {
+    let stream = JSON.string("listen-\(id)")
+    send("subscriptions/listen", id: stream, params: [
+      "notifications": ["taskIds": [.string(id)]],
+    ])
+    await output.until { _ in
+      messages.contains {
+        $0["method"] == "notifications/subscriptions/acknowledged"
+          || ($0["id"] == stream && $0["method"] == nil)
+      }
     }
-    return await request("tasks/get", params: ["taskId": .string(id)])["result"]
+  }
+
+  /// What `tasks/get` answers for task `id` once `condition` holds of it. It
+  /// asks now, and again each time the session writes a change to the task on
+  /// a listen stream, opening one first; nothing here is timed.
+  public func task(
+    _ id: String,
+    once condition: (JSON) -> Bool,
+  ) async -> JSON {
+    await listen(task: id)
+    while !Task.isCancelled {
+      let seen = changes(of: id)
+      let answer = await request("tasks/get", params: ["taskId": .string(id)])["result"]
+      if condition(answer) {
+        return answer
+      }
+      await output.until { _ in changes(of: id) > seen }
+    }
+    return .null
+  }
+
+  /// How many changes to task `id` the session has written on listen streams.
+  private func changes(of id: String) -> Int {
+    messages.count {
+      $0["method"] == "notifications/tasks" && $0["params"]["taskId"] == .string(id)
+    }
   }
 
   /// The caller hangs up; returns once the session has ended.

@@ -8,7 +8,10 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.departure.a-stop-owns-departure-until-every-signal-finishes")
+@Suite(
+  "daemon.departure.a-stop-owns-departure-until-every-signal-finishes",
+  .timeLimit(.minutes(1)),
+)
 struct AStopOwnsDepartureUntilEverySignalFinishesTests {
   // @use-case:daemon.departure.a-stop-owns-departure-until-every-signal-finishes#unit-tests.retirement-joins-the-stop-while-its-first-signal-is-suspended
   @Test func `retirement joins the stop while its first signal is suspended`() async throws {
@@ -18,7 +21,7 @@ struct AStopOwnsDepartureUntilEverySignalFinishesTests {
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, departed) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for number in 1 ... 2 {
       await session.ask(.start(stage.request(number), row: "c"))
     }

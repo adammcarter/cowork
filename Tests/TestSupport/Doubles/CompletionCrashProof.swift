@@ -89,7 +89,7 @@ public struct CompletionCrashProof: Sendable {
 private extension CompletionCrashProof {
   func reachCut(_ predecessor: DaemonRig) async throws {
     let session = await predecessor.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let request = stage.request(1, workspace: stage.root.url.path)
     await session.ask(.start(LaunchRequest(
       id: request.id,
@@ -123,14 +123,17 @@ private extension CompletionCrashProof {
 
   func greet(_ rig: DaemonRig) async {
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
   }
 
   func assertRecovered(
     _ successor: DaemonRig, ending: Ending, waits: Waits, waiting: Task<Waited, Never>,
   ) async throws {
+    // A stopping cut leaves a TERM-ignoring worker; the successor's grace
+    // before KILL is the rig's manual clock, turned while the real one is watched.
     #expect(await eventually {
-      await (try? records.read(id))?.completion != nil
+      stage.clock.advance(by: .seconds(1))
+      return await (try? records.read(id))?.completion != nil
     })
     for process in await launches.processes {
       #expect(SystemProcessIdentity().startTime(of: process.pid) == nil)

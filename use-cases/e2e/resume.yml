@@ -1,0 +1,63 @@
+prefix: e2e.resume
+use_cases:
+  - id: a-finished-dispatch-resumes-with-its-conversation
+    title: A finished dispatch can be resumed and the worker still knows what it was told before
+    description: "Actor: a person in Claude Code following up on work that has already ended. Row 5.e. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: Continue a worker's conversation instead of starting again, on a backend that can resume.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A dispatch on a resumable backend that ended after being told a word to remember.
+        when: [Claude calls dispatch_resume on it, asking for the word.]
+        then:
+          - A new dispatch starts as a background task and Claude is woken when it ends.
+          - Its answer holds the word from the first turn.
+          - The new dispatch names the one it continued.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py resume"
+            - Check the second answer and the new record.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: a-role-tool-launches-its-role
+    title: A role tool starts a worker with its role's task and standing, and wakes Claude like any launch
+    description: "Actor: a person in Claude Code using a configured role. Row 5.e. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by row 5.l's final sweep before the switch."
+    value_tier: core
+    intent: Let a configured role be used as one tool call, with the same wake and answer as dispatch_start.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A role configured in the installation under test.
+        when: [Claude calls the role's tool with its arguments.]
+        then:
+          - The tool is listed under the role's name.
+          - The worker starts as a background task with the role's rendered task and standing.
+          - Claude is woken when it ends, with the answer.
+      - id: bad
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+        when: [Claude calls the role's tool without an argument the role needs.]
+        then: [It is refused at once with the role's reason, and no worker starts.]
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden, bad]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py roles"
+            - Check the tool list, the launch record and the refusal.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

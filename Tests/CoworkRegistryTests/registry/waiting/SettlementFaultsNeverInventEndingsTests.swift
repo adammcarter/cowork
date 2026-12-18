@@ -5,7 +5,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("registry.waiting.settlement-faults-never-invent-endings")
+@Suite("registry.waiting.settlement-faults-never-invent-endings", .timeLimit(.minutes(1)))
 struct SettlementFaultsNeverInventEndingsTests {
   // @use-case:registry.waiting.settlement-faults-never-invent-endings#unit-tests.a-waiter-during-sealing-receives-a-seal-fault-rather-than-an-early-ending
   @Test func `a waiter during sealing receives a seal fault rather than an early ending`(
@@ -15,7 +15,8 @@ struct SettlementFaultsNeverInventEndingsTests {
     try await store.create(WaitStage.record(id))
     await store.hold("seal")
     await store.fail(seal: true)
-    let waits = Waits(records: store)
+    let rereads = ManualClock()
+    let waits = Waits(records: store, clock: ManualClock(), rereading: rereads)
     let settler = Settler(
       id: id,
       records: store,
@@ -24,11 +25,29 @@ struct SettlementFaultsNeverInventEndingsTests {
       watching: waits,
     )
     let settling = Task { await settler.settle(Ending(state: .succeeded, at: Date())) }
-    #expect(await eventually { await store.isHolding })
+    #expect(await store.until { $0.isHolding })
     let answer = Observed<Waited>()
     let waiting = Task { await answer.put(waits.wait(for: id, bound: .seconds(5))) }
-    try await Task.sleep(for: .milliseconds(30))
-    #expect(await answer.value == nil, "a recorded ending is not yet a completed seal")
+    // The watch starts only once the wait's own read has left it parked, and
+    // each lap re-reads before it sleeps again: a sleeper on the dial means
+    // the read before it is done. A read that released the waiter starts no
+    // watch, so the answer is raced against that sleep rather than waited out.
+    _ = await finishesFirst {
+      await answer.until { $0.value != nil }
+    } before: {
+      await rereads.parked(atLeast: 1)
+    }
+    #expect(
+      await waits.parkedCount == 1,
+      "the wait's own read finds a recorded ending, which is not yet a completed seal",
+    )
+    rereads.advance(by: .milliseconds(25))
+    _ = await finishesFirst {
+      await answer.until { $0.value != nil }
+    } before: {
+      await rereads.parked(atLeast: 1)
+    }
+    #expect(await waits.parkedCount == 1, "nor does the watch's next read of the ledger")
     await store.release()
     await settling.value
     await waiting.value
@@ -44,9 +63,10 @@ struct SettlementFaultsNeverInventEndingsTests {
     let store = MemoryRecordStore()
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
-    let waits = Waits(records: store)
+    let clock = ManualClock()
+    let waits = Waits(records: store, clock: clock)
     let pending = Task { await waits.wait(for: id, bound: .seconds(5)) }
-    #expect(await eventually { await waits.parkedCount == 1 })
+    await clock.parked(atLeast: 1)
     let unwritten = Ending(state: .succeeded, at: Date())
     await waits.settled(id, with: unwritten)
     let result = await pending.value

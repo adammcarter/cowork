@@ -8,7 +8,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.admission.departure-refuses-new-starts-by-name")
+@Suite("daemon.admission.departure-refuses-new-starts-by-name", .timeLimit(.minutes(1)))
 struct DepartureRefusesNewStartsByNameTests {
   // @use-case:daemon.admission.departure-refuses-new-starts-by-name#unit-tests.an-existing-session-receives-a-named-departure-refusal
   @Test(arguments: [false, true])
@@ -19,7 +19,7 @@ struct DepartureRefusesNewStartsByNameTests {
     let rig = DaemonRig(stage: stage, launchers: launches)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await launches.handles.count == 1 })
     if retiring {

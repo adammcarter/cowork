@@ -8,7 +8,7 @@ import TestSupport
 /// about it may be assumed. It becomes no session: no configuration is read for
 /// it and nothing is launched. Nothing is said back either — there is nobody on
 /// the other end of a connection like that to say it to.
-@Suite("wire.hello.a-first-line-that-is-not-a-hello-is-refused")
+@Suite("wire.hello.a-first-line-that-is-not-a-hello-is-refused", .timeLimit(.minutes(1)))
 struct AFirstLineThatIsNotAHelloIsRefusedTests {
   // @use-case:wire.hello.a-first-line-that-is-not-a-hello-is-refused#unit-tests.an-ask-as-the-first-line-is-refused-before-anything-else-happens
   @Test func `an ask as the first line is refused before anything else happens`() async throws {
@@ -81,7 +81,7 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
   {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     await stage.acceptor.hand(MemorySession(.hangsUp))
     try await Task.sleep(for: .milliseconds(50))

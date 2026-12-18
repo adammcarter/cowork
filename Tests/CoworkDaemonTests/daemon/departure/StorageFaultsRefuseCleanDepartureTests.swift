@@ -7,7 +7,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("daemon.departure.storage-faults-refuse-clean-departure")
+@Suite("daemon.departure.storage-faults-refuse-clean-departure", .timeLimit(.minutes(1)))
 struct StorageFaultsRefuseCleanDepartureTests {
   // @use-case:daemon.departure.storage-faults-refuse-clean-departure#unit-tests.a-partial-drain-joins-persisted-workers-and-names-all-failed-endings
   @Test(arguments: [[2], [1, 3]])
@@ -21,7 +21,7 @@ struct StorageFaultsRefuseCleanDepartureTests {
     let rig = DaemonRig(stage: stage, records: store, launchers: launches)
     let (task, departed) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
@@ -78,7 +78,7 @@ struct StorageFaultsRefuseCleanDepartureTests {
     let daemon = make(stage, store)
     let running = Task { await daemon.run() }
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await store.sealCalls == 1 })
     try await Task.sleep(for: .milliseconds(30))

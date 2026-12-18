@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.load.concurrent-journal-claims-have-one-winner")
+@Suite("conversations.load.concurrent-journal-claims-have-one-winner", .timeLimit(.minutes(1)))
 struct ConcurrentJournalClaimsHaveOneWinnerTests {
   // @use-case:conversations.load.concurrent-journal-claims-have-one-winner#unit-tests.one-answer-wins
   @Test func `one answer wins`() async throws {
@@ -68,7 +68,7 @@ struct ConcurrentJournalClaimsHaveOneWinnerTests {
           for turn in 1 ... 10 {
             _ = try await service.perform(.awaitTurn(turn), for: id)
             _ = try await service.perform(.reply(expected: turn, text: "\(turn)"), for: id)
-            #expect(await eventually { await input.frames.count == turn })
+            #expect(await input.until { $0.frames.count == turn })
           }
           _ = try await service.perform(.awaitTurn(11), for: id)
           _ = try await service.perform(.finish(expected: 11), for: id)

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Changed
+
+- **A dispatch's answer is `answer`, first in its report.** `dispatch_status`,
+  `dispatch_list` rows and every finished task carry the extracted answer as
+  `answer` (was `answer-display`): escaped as before, but without the bidi
+  isolates, which a model only repeated, and with its line feeds and tabs kept.
+  Read on purpose it has its own 32 KiB budget rather than the task's
+  280-character head, and a cut answer names the `dispatch_output` call that
+  reads the end of the transcript in `answer-rest`. One dispatch's report has the
+  structured content as JSON for its text, and once the dispatch has ended,
+  a `resource_link` to its transcript and `isError` true when the worker
+  failed, was cancelled, timed out, was blocked, orphaned or lost. A finished
+  task's status message is cleared.
+
 ### Removed
 
 - **`dispatch_wait` is gone; the task carries the wait.** A launch, a reply, a

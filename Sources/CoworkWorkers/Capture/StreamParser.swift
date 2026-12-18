@@ -12,6 +12,7 @@ struct StreamParser: StreamParsing {
   private(set) var boundaries = 0
   private let field: String?
   private var itemTurn = StreamItemTurn()
+  private var stepTurn = StreamStepTurn()
   private var denied = StreamDenials()
   private var pending = Data()
   private var abandoning = false
@@ -78,6 +79,13 @@ struct StreamParser: StreamParsing {
       if answer == nil {
         note("stream.result.absent")
       }
+    } else if mode == .streamJSONSteps {
+      // @use-case:workers.parity.a-step-stream-answers-with-its-final-step-text#code
+      answer = stepTurn.answer
+      if answer == nil {
+        note("stream.result.absent")
+      }
+      // @use-case:end workers.parity.a-step-stream-answers-with-its-final-step-text#code
     }
   }
 
@@ -86,6 +94,7 @@ struct StreamParser: StreamParsing {
     guard pending.count + bytes.count <= Self.frameBound else {
       pending.removeAll(keepingCapacity: true)
       abandoning = true
+      stepTurn.skip()
       note("stream.frame.oversized")
       return
     }
@@ -102,6 +111,9 @@ struct StreamParser: StreamParsing {
       itemTurn = StreamItemTurn()
     }
     denied.consume(object)
+    if mode == .streamJSONSteps {
+      stepTurn.consume(object)
+    }
     rememberContinuation(object)
     if let sessionProtocol, StreamTurnBoundary.matches(object, protocolName: sessionProtocol) {
       boundaries += 1

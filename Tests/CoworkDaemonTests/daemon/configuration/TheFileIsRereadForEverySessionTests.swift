@@ -11,7 +11,7 @@ import TestSupport
 /// because a session's server was frozen at whatever the configuration was when
 /// that session started. One daemon means one place to fix, and a file read
 /// afresh for every session that attaches.
-@Suite("daemon.configuration.the-file-is-reread-for-every-session")
+@Suite("daemon.configuration.the-file-is-reread-for-every-session", .timeLimit(.minutes(1)))
 struct TheFileIsRereadForEverySessionTests {
   // @use-case:daemon.configuration.the-file-is-reread-for-every-session#unit-tests.real-file-edits-reach-new-launch-args-and-fingerprints-without-a-restart
   @Test func `real file edits reach new launch args and fingerprints without a restart`(
@@ -30,7 +30,7 @@ struct TheFileIsRereadForEverySessionTests {
         session: "s_\(number)", at: root.url.path, recordsPath: recordsRoot.path,
       ))
       await stage.acceptor.hand(session)
-      #expect(await eventually { await session.greeting != nil })
+      await session.greeted()
       sessions.append(session)
       await session.ask(.start(
         stage.request(number, task: "prompt", workspace: root.url.path),
@@ -121,9 +121,9 @@ struct TheFileIsRereadForEverySessionTests {
     )
     let running = stage.start()
     let first = await stage.attach(stage.hello(session: "s_one"))
-    #expect(await eventually { await first.greeting != nil })
+    await first.greeted()
     let second = await stage.attach(stage.hello(session: "s_other"))
-    #expect(await eventually { await second.greeting != nil })
+    await second.greeted()
 
     let made = await stage.launchers.made.map { Set($0.0.clis.keys) }
     #expect(made == [["before"], ["after"]])
@@ -136,12 +136,12 @@ struct TheFileIsRereadForEverySessionTests {
   @Test func `the file is read once at startup and once per attaching session`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
     #expect(await stage.configuration.reads == 1, "established, once")
 
     for number in 1 ... 3 {
       let session = await stage.attach(stage.hello(session: "s_\(number)"))
-      #expect(await eventually { await session.greeting != nil })
+      await session.greeted()
     }
 
     #expect(await stage.configuration.reads == 4)
@@ -154,7 +154,7 @@ struct TheFileIsRereadForEverySessionTests {
   @Test func `twenty sessions attaching at once are twenty reads and twenty served`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     var sessions: [MemorySession] = []
     for number in 1 ... 20 {
@@ -164,7 +164,7 @@ struct TheFileIsRereadForEverySessionTests {
     // Every one of them served — a count of reads is not a count of sessions,
     // and waiting on the reads alone would be waiting on the wrong thing.
     for session in sessions {
-      #expect(await eventually { await session.greeting != nil })
+      await session.greeted()
       #expect(await session.greeting == .serving(notes: [], resuming: []))
     }
     #expect(await stage.configuration.reads == 21)

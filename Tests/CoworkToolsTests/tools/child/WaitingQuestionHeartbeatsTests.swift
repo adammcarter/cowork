@@ -6,7 +6,7 @@ import Testing
 import TestSupport
 @testable import CoworkTools
 
-@Suite("tools.child.waiting-question-heartbeats")
+@Suite("tools.child.waiting-question-heartbeats", .timeLimit(.minutes(1)))
 struct WaitingQuestionHeartbeatsTests {
   // @use-case:tools.child.waiting-question-heartbeats#unit-tests.injected-clock-publishes-heartbeat
   @Test(arguments: ["Help", String(repeating: "雪", count: 21845) + "a"])
@@ -19,14 +19,14 @@ struct WaitingQuestionHeartbeatsTests {
       ReadArguments(["question": .string(question)], schema: AskSchema.value),
       context: context,
     ) }
-    #expect(await eventually { clock.sleeping > 0 })
+    await clock.parked(atLeast: 1)
     clock.advance(by: .seconds(14))
-    #expect(await eventually { clock.sleeping > 0 })
+    await clock.parked(atLeast: 1)
     #expect(try await rig.stage.records.read(ToolsRig.record.id)?.conversation?.messages
       .isEmpty == true)
     clock.advance(by: .seconds(1))
-    #expect(await eventually {
-      await (try? rig.stage.records.read(ToolsRig.record.id))?.conversation?.messages
+    #expect(await rig.stage.records.records.until {
+      $0.read(ToolsRig.record.id)?.conversation?.messages
         .contains(where: { $0.text.contains("waiting") }) == true
     })
     let journal = try #require(try await rig.stage.records.read(ToolsRig.record.id)?.conversation)
