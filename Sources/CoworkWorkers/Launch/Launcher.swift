@@ -210,23 +210,32 @@ private extension Launcher {
     request: LaunchRequest,
     settler: Settler,
   ) async -> any LaunchHandle {
+    let capture = WorkerCapture(
+      mode: row.output,
+      verdict: row.verdict,
+      field: row.continuationField,
+      secrets: plan.resolvedSecrets,
+      sessionProtocol: request.conversation != nil ? row.session?.protocolName : nil,
+      requiresDeclaration: request.conversation != nil
+        &&
+        (plan.journal != nil || row.session?.protocolName == .acp || row.session?
+          .driver == "acp"),
+    )
+    // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#kernel-streams-judged-at-settlement
+    // A kernel-written stream never reaches the run's capture, so judging it
+    // there would judge silence. The settler reads it back instead.
+    let kernelWritten = plan.spec.kernelStreams != nil
+    if kernelWritten {
+      await settler.judgeKeptStream(using: KeptStreamJudge(capture: capture))
+    }
+    // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#kernel-streams-judged-at-settlement
     let run = Run(
       id: request.id,
       handle: handle,
       settler: settler,
       output: output,
       records: records,
-      capture: WorkerCapture(
-        mode: row.output,
-        verdict: row.verdict,
-        field: row.continuationField,
-        secrets: plan.resolvedSecrets,
-        sessionProtocol: request.conversation != nil ? row.session?.protocolName : nil,
-        requiresDeclaration: request.conversation != nil
-          &&
-          (plan.journal != nil || row.session?.protocolName == .acp || row.session?
-            .driver == "acp"),
-      ),
+      capture: kernelWritten ? WorkerCapture(secrets: plan.resolvedSecrets) : capture,
       notes: plan.carrierNotes,
       driver: sessionDriver(row, request: request, plan: plan),
       session: request.conversation != nil ? row.session : nil,

@@ -45,7 +45,11 @@ actor AdoptedLaunch: LaunchHandle {
     id = record.id
     self.pid = pid
     settlement = Settlements.recording(
-      record.id, records: records, output: output, sealSecrets: sealSecrets,
+      record.id,
+      records: records,
+      output: output,
+      sealSecrets: sealSecrets,
+      keptStream: KeptStreamJudge(record: record, secrets: sealSecrets),
     )
     self.observing = observing
     self.identifying = identifying
