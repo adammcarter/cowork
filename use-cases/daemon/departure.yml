@@ -101,8 +101,8 @@ use_cases:
         procedure:
           steps:
             - Build the cowork product (swift build --product cowork).
-            - "Run: python3 scripts/tests/daemon-journey.py escalation"
-            - "Check it exits 0 and prints 'escalation: green'. A real worker that ignores TERM is cancelled, and another is left live under a real cowork stop; each outlives TERM for most of the two-second grace and is KILLed soon after it, and the stopped one's record holds its ending. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+            - "Run: python3 scripts/tests/daemon-journey.py stop"
+            - "Check it exits 0 and prints 'stop: green'. A real worker that ignores TERM is live under a real cowork stop; it outlives TERM for most of the two-second grace, is KILLed soon after it, the daemon departs, and the worker's record holds its ending. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
         resources:
           - kind: glob
             pattern: Sources/**/*.swift
@@ -204,7 +204,7 @@ use_cases:
           steps:
             - Build the cowork product (swift build --product cowork).
             - "Run: python3 scripts/tests/daemon-journey.py crash"
-            - "Check it exits 0 and prints 'crash: green'. Two real daemons are SIGKILLed in turn over one records root holding a long and a short worker; the third reconciles the short one's ending, and its clean stop ends the long one and leaves every record completed. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+            - "Check it exits 0 and prints 'crash: green'. Three real daemons are SIGKILLed in turn over one records root holding a long and a short worker; the fourth reconciles the short one's ending, and its clean stop ends the long one and leaves every record completed. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
         resources:
           - kind: glob
             pattern: Sources/**/*.swift

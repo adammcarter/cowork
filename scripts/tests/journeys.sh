@@ -32,7 +32,8 @@ journeys=(
   # The same crash and takeover again, twice, each over a records root of its own.
   "detached-crash-again|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
   "detached-crash-third|detached-journey.py crash|daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
-  "daemon-escalation|daemon-journey.py escalation|daemon.departure.a-stop-ends-every-worker-and-orphans-none real-daemon"
+  "daemon-escalation|daemon-journey.py escalation|"
+  "daemon-stop|daemon-journey.py stop|daemon.departure.a-stop-ends-every-worker-and-orphans-none real-daemon"
   "daemon-escalation-adopted|daemon-journey.py escalation-adopted|daemon.inheritance.adopted-workers-are-observed-and-stopped real-daemon,daemon.inheritance.detached-transcripts-survive-owner-death real-daemon"
   "daemon-retention|daemon-journey.py retention|daemon.configuration.configured-retention-trims-real-worker-output real-daemon,daemon.retention.the-age-sweep-runs-at-every-seal real-daemon,daemon.inheritance.the-age-sweep-runs-once-at-startup real-daemon"
   "daemon-config|daemon-journey.py config|daemon.configuration.the-file-is-reread-for-every-session real-daemon,daemon.configuration.a-file-that-will-not-load-leaves-the-last-good-standing real-daemon,daemon.configuration.the-session-is-told-the-file-would-not-load real-daemon"

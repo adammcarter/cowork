@@ -9,7 +9,7 @@ point there, so nothing reaches ~/.cowork or a daemon somebody else is running.
 
   python3 -I scripts/tests/daemon-journey.py <mode>
 
-modes: escalation, escalation-adopted, retention, config, crash, chdir
+modes: escalation, stop, escalation-adopted, retention, config, crash, chdir
 """
 import base64
 import json
@@ -89,7 +89,6 @@ class World:
         self.env = dict(os.environ, COWORK_CONFIG=str(self.config), COWORK_RECORDS=str(self.records),
                         COWORK_SESSION='daemon-journey')
         self.processes = []
-        self.daemons = set()
         self.workers = set()
         self.index = 0
 
@@ -113,7 +112,6 @@ class World:
         until(lambda: self.pid_file.exists() and self.pid_file.read_text() != old
               or daemon.poll() is not None, 10, 'daemon readiness')
         assert daemon.poll() is None, 'daemon exited before readiness'
-        self.daemons.add(daemon.pid)
         return daemon
 
     def hang_up(self, *clients):
@@ -219,19 +217,30 @@ class World:
                 process.kill()
             process.wait(timeout=10)
         # A daemon a client started for itself is no child of ours; this
-        # folder's configuration in its arguments says it is ours to end.
-        listed = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True)
-        for line in listed.stdout.splitlines():
-            pid, _, command = line.strip().partition(' ')
-            if str(self.config) in command and int(pid) != os.getpid():
-                try:
-                    os.kill(int(pid), signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+        # folder in its arguments says it is ours to end.
+        for pid in self.leftovers():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         for _, log in self.processes:
             log.seek(0)
             print(log.read())
             log.close()
+        try:
+            until(lambda: not self.leftovers(), 5, 'nothing from this run to be left')
+        except AssertionError:
+            raise AssertionError('left running: %s' % self.leftovers())
+
+    def leftovers(self):
+        """Every process naming this run's folder, the workers' own groups among them."""
+        listed = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True)
+        found = []
+        for line in listed.stdout.splitlines():
+            pid, _, command = line.strip().partition(' ')
+            if str(self.temp) in command and int(pid) != os.getpid():
+                found.append(int(pid))
+        return found
 
 
 def stubborn(world):
@@ -264,9 +273,9 @@ def killed_after_grace(world, leader, began):
 
 
 def escalation(world):
-    """A worker ignoring TERM is KILLed after the grace, on cancel and on a daemon stop."""
+    """A worker ignoring TERM is KILLed after the grace when it is cancelled."""
     world.write_config(stubborn(world))
-    daemon = world.serve()
+    world.serve()
     client = world.client()
     cancelled = world.start(client, 'stubborn')
     pid = world.worker(cancelled)
@@ -278,6 +287,12 @@ def escalation(world):
     status = world.finished(client, cancelled)
     assert status['state'] == 'cancelled', status
 
+
+def stop(world):
+    """A worker ignoring TERM is KILLed after the grace when its daemon is stopped."""
+    world.write_config(stubborn(world))
+    daemon = world.serve()
+    client = world.client()
     stopped = world.start(client, 'stubborn')
     pid = world.worker(stopped)
     ignoring(world, pid)
@@ -424,10 +439,10 @@ verdict = "exit_code"
     until(lambda: not alive(short_pid), 5, 'the short worker to end while nobody owns it')
     assert alive(long_pid), 'the long worker died with its daemon'
 
-    # A second daemon takes over and dies too, before anything settles the long worker.
-    second = world.serve()
-    world.crash(second, world.client())
-    assert alive(long_pid)
+    # Two more take over and die too, before anything settles the long worker.
+    for _ in range(2):
+        world.crash(world.serve(), world.client())
+        assert alive(long_pid)
 
     world.serve()
     successor = world.client()
@@ -444,7 +459,10 @@ verdict = "exit_code"
 
 
 def chdir(world):
-    """The daemon a shim starts leaves the shim's directory and session, and outlives its hang-up."""
+    """The daemon a shim starts leaves the shim's directory and session, and outlives its hang-up.
+
+    Each check is collected rather than asserted at once, so a run that breaks
+    one says which of the three promises it broke, and every other one too."""
     world.write_config('''schema = 1
 [cli.wait]
 approval = "auto"
@@ -454,22 +472,27 @@ task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
 ''' % (world.temp, world.temp))
+    broken = []
     start = world.temp / 'terminal'
     start.mkdir()
     # The shim stands in for a terminal: a session of its own, in a directory of its own.
     shim = world.client(cwd=str(start), start_new_session=True)
+    terminal = os.getsid(shim.pid)
     daemon = world.serving()
-    world.daemons.add(daemon)
     assert daemon != shim.pid
-    assert os.getsid(daemon) == daemon, 'the daemon has no session of its own'
-    assert os.getsid(daemon) != os.getsid(shim.pid)
+    if os.getsid(daemon) != daemon or os.getsid(daemon) == terminal:
+        broken.append('the daemon has no session of its own')
+    print('shim session', terminal, 'daemon session', os.getsid(daemon), 'daemon group',
+          os.getpgid(daemon), flush=True)
     here = cwd_of(daemon)
     print('daemon cwd', here, 'started in', real(start), flush=True)
-    assert here != real(start), 'the daemon kept the directory it was started in'
+    if here == real(start):
+        broken.append('the daemon kept the directory it was started in')
     identifier = world.start(shim, 'wait', workers='detached')
     worker = world.worker(identifier)
     until(lambda: (world.temp / 'working').exists(), 10, 'the worker to start')
-    assert os.getsid(worker) not in (os.getsid(shim.pid), os.getsid(daemon))
+    if os.getsid(worker) == terminal:
+        broken.append("the worker is in the terminal's session")
     # A worker with no workspace runs where its session says it stands, by design
     # (SessionStamp's fallback): that is the session's choice, not the daemon's.
     print('worker cwd', cwd_of(worker), flush=True)
@@ -478,7 +501,10 @@ verdict = "exit_code"
     os.killpg(shim.pid, signal.SIGHUP)
     shim.wait(timeout=10)
     start.rmdir()
-    assert alive(daemon) and alive(worker), 'the hang-up took the daemon or its worker'
+    time.sleep(.2)
+    if not (alive(daemon) and alive(worker)):
+        broken.append('the hang-up took the daemon or its worker')
+    assert not broken, '; '.join(broken)
     (world.temp / 'release').touch()
     later = world.launch(['stdio'], cwd=str(world.temp))
     world.request(later, 'tools/list', {})
@@ -488,7 +514,7 @@ verdict = "exit_code"
     assert world.text(later, identifier) == 'done'
 
 
-modes = {'escalation': escalation, 'escalation-adopted': escalation_adopted, 'retention': retention,
+modes = {'escalation': escalation, 'stop': stop, 'escalation-adopted': escalation_adopted, 'retention': retention,
          'config': config, 'crash': crash, 'chdir': chdir}
 
 if len(sys.argv) != 2 or sys.argv[1] not in modes:

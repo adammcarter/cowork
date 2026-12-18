@@ -139,3 +139,13 @@ verdict = "exit_code"
             log.seek(0)
             print(log.read())
             log.close()
+        # Nothing naming this run's folder may outlive it.
+        deadline = time.monotonic() + 5
+        while True:
+            listed = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True)
+            left = [line for line in listed.stdout.splitlines()
+                    if str(temp) in line and int(line.split()[0]) != os.getpid()]
+            if not left:
+                break
+            assert time.monotonic() < deadline, 'left running: %s' % left
+            time.sleep(.05)
