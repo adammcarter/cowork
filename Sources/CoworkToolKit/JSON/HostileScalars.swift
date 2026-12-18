@@ -27,6 +27,22 @@ public enum HostileScalars {
     }
   }
 
+  /// The two layout scalars a field read inside a JSON string keeps as
+  /// itself: a line feed and a tab. JSON encodes them as `\n` and `\t`, so
+  /// they cannot end the string, start a line of the document or move a
+  /// cursor, and a model reading an answer reads its real lines. A carriage
+  /// return is not layout here: a terminal uses it to overwrite a line, so it
+  /// stays a token like every other control.
+  public static let layout: Set<Unicode.Scalar> = ["\n", "\t"]
+
+  /// Whether this scalar may not travel as itself where `keepingLayout` lets
+  /// a line feed and a tab through. Still injective: a backslash is a token, so
+  /// a caller cannot spell a real line feed's rendering.
+  public static func requiresEscape(_ scalar: Unicode.Scalar, keepingLayout: Bool) -> Bool {
+    guard keepingLayout, layout.contains(scalar) else { return requiresEscape(scalar) }
+    return false
+  }
+
   /// The canonical token: `\\` for a backslash, otherwise `\u{HEX}` — uppercase,
   /// no leading zeroes, no alternate spelling anywhere in the package.
   public static func token(_ scalar: Unicode.Scalar) -> String {
@@ -37,8 +53,8 @@ public enum HostileScalars {
   /// What ONE scalar costs on the wire once rendered — a whole token, or its own
   /// UTF-8 bytes. Measured rather than rendered, so a budget walk builds no
   /// string it will throw away.
-  public static func width(of scalar: Unicode.Scalar) -> Int {
-    if requiresEscape(scalar) {
+  public static func width(of scalar: Unicode.Scalar, keepingLayout: Bool = false) -> Int {
+    if requiresEscape(scalar, keepingLayout: keepingLayout) {
       return token(scalar).utf8.count
     }
     return switch scalar.value {
@@ -53,8 +69,8 @@ public enum HostileScalars {
   /// the number a grapheme walk has to look at BEFORE it appends anything,
   /// because one grapheme can carry ten thousand combining marks and is
   /// therefore not a bounded unit.
-  public static func width(of character: Character) -> Int {
-    character.unicodeScalars.reduce(0) { $0 + width(of: $1) }
+  public static func width(of character: Character, keepingLayout: Bool = false) -> Int {
+    character.unicodeScalars.reduce(0) { $0 + width(of: $1, keepingLayout: keepingLayout) }
   }
 
   /// The whole text rendered, with no bound and no bidi frame.
