@@ -19,7 +19,7 @@ use_cases:
         when:
           - "The client sends what cowork refuses: an unknown tool, arguments that are not an object, an undeclared or missing argument, an id longer than 256 bytes or not a string or integer, a second request under a pending id, a 1025th pending request, a frame over 4 MiB or nested deeper than 64."
         then:
-          - Each is refused with the JSON-RPC code or the tool error that names it (-32602 for an unknown tool or arguments that are not an object; a tool error naming an undeclared or missing argument), and nothing reaches the daemon, except that an id spelled as a task id is read through that task's note (tools.sdk-session.every-parent-tool-accepts-a-task-id).
+          - Each is refused with the JSON-RPC code or the tool error that names it (-32602 for an unknown tool or arguments that are not an object; a tool error naming an undeclared or missing argument), and nothing reaches the daemon, except that an id spelled as a task id is read through that task's note (tools.sdk-session.every-parent-tool-accepts-a-task-id), and an id that is neither a dispatch id nor a task id is refused with which id cowork wants (tools.sdk-session.every-answer-names-the-id-cowork-wants).
           - After a refused frame the session keeps answering.
           - A cancelled request frees its id, and ending the session closes its one daemon client.
       - id: edge
@@ -223,7 +223,7 @@ use_cases:
           - The answer is a task, working, polled every ten seconds, that never expires.
           - The daemon keeps a note of the task.
           - The task stays working until the worker asks its caller something, waits for a reply, or ends.
-          - The task then completes with what dispatch_status answers for that dispatch plus the wait's own account, without the next hint.
+          - The task then completes with what dispatch_status answers for that dispatch plus the wait's own account and the dispatch id as dispatch-id (tools.sdk-session.every-answer-names-the-id-cowork-wants), without the next hint.
           - A role tool's launch carries its role's task, standing and provenance exactly as its plain call does.
       - id: bad
         given: [A session served through the SDK.]
@@ -324,7 +324,7 @@ use_cases:
           - "The daemon keeps a note of the task: a reply watch on the dispatch replied to, or a resume watch on the new follow-up dispatch, never its predecessor."
           - A reply's task starts just past the question answered or the turn replied to, as the delivery left them, and stays working until the worker asks again, waits for another reply, or ends.
           - A resume's task starts at the follow-up's beginning, and stays working until the new turn waits for a reply or the follow-up ends.
-          - The task then completes with what dispatch_status answers for that dispatch plus the wait's own account, without the next hint.
+          - The task then completes with what dispatch_status answers for that dispatch plus the wait's own account and the dispatch id as dispatch-id (tools.sdk-session.every-answer-names-the-id-cowork-wants), without the next hint.
       - id: bad
         given: [A session served through the SDK.]
         when:
@@ -519,3 +519,38 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, failed, not-ended, hostile, long-answer]
+  - id: every-answer-names-the-id-cowork-wants
+    title: A caller holding the wrong id is told which id cowork wants, and every task answer names its dispatch id
+    description: "Actor: A model in a 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`. Its host gives each background task an id of its own (nine lowercase letters and digits in Claude Code) beside the task id cowork answered with, and models were seen passing the host's own id to cowork's tools."
+    value_tier: critical
+    intent: Let a model that passed the wrong id recover on its very next call, and let every task answer say plainly which dispatch it is about, so the model learns the id cowork wants without guessing.
+    out_of_scope:
+      - "Mapping a host's own background-task id to a dispatch: the host never sends it to cowork, so cowork cannot know it."
+      - "The status message of a working task: Claude Code does not show it to the model, and it carries the dispatch's latest event (tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line)."
+    scenarios:
+      - id: golden
+        given: ["A session served through the SDK, with a client that runs tasks."]
+        when:
+          - A launch, reply, resume or role task completes, or a client reads a task from its note through tasks/get.
+        then:
+          - The task's result carries the dispatch id it watched in a field named dispatch-id, beside id, in its structured content and in the text that mirrors it.
+          - Each tool's id argument says the id is a dispatch id (d_ and 26 letters and digits) or the task id cowork answered a launch with, and that a host's own id for its background task is neither.
+      - id: host-handle
+        given: [A session served through the SDK.]
+        when:
+          - The client calls a tool that takes an id with one that is neither a dispatch id nor a task id, such as the nine-character id a host gives its own background task.
+        then:
+          - "It is refused with the same word as before for an id that is not a dispatch id, and the refusal then says which id cowork wants: a dispatch id, d_ and 26 letters and digits, as in the dispatch-id field of a cowork answer, or the task id cowork answered a launch with."
+          - The refusal says a host's own id for its background task is neither, and that dispatch_list with scope session lists this session's dispatch ids.
+          - It does not repeat what the caller sent, and the daemon is asked nothing.
+      - id: edge
+        given: ["A session served through the SDK, with a client that runs tasks."]
+        when:
+          - A task ends as a refusal, with no dispatch to name, or a tool answers about many dispatches, as dispatch_list does.
+        then:
+          - The refusal is answered exactly as before, with no dispatch-id field.
+          - dispatch_list's rows are unchanged.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, host-handle, edge]

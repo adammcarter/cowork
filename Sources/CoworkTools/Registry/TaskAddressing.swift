@@ -5,7 +5,22 @@ import CoworkToolKit
 /// Where an SDK session accepts a task id for a dispatch id: every tool whose
 /// schema has an `id` argument.
 enum TaskAddressing {
-  static let note = "A task id is accepted too, and stands for the dispatch its task watches."
+  static let note = "That is \(DispatchID.prefix) and \(DispatchID.bodyLength) letters and digits, "
+    + "the dispatch-id of a cowork answer. The task id cowork answered a launch with is accepted "
+    + "too, and stands for the dispatch its task watches; a host's own id for its background task "
+    + "is neither."
+
+  // @use-case:tools.sdk-session.every-answer-names-the-id-cowork-wants#wanted
+  /// What a refusal of an id in neither grammar says after the tool's own
+  /// word, so a caller holding its host's own handle can call again at once.
+  static let wanted = [
+    "id takes a dispatch id, \(DispatchID.prefix) and \(DispatchID.bodyLength) letters and "
+      + "digits, as in the dispatch-id field of a cowork answer, or the task id cowork answered "
+      + "a launch with.",
+    "A host's own id for its background task is neither, and cowork never sees it; "
+      + "dispatch_list with scope session lists this session's dispatch ids.",
+  ]
+  // @use-case:end tools.sdk-session.every-answer-names-the-id-cowork-wants#wanted
 
   /// The handlers, each that takes an `id` wrapped to accept a task id.
   static func accepting(
@@ -22,18 +37,21 @@ enum TaskAddressing {
   }
 
   /// The arguments with a task id read as its dispatch id. Arguments the tool
-  /// would refuse, and an id that is not a task id, pass through untouched,
-  /// so the tool refuses them exactly as before and the daemon is asked
+  /// would refuse, and a dispatch id, pass through untouched, so the tool
+  /// answers them exactly as before. An id that is neither is refused with the
+  /// tool's own word and which id cowork wants, and the daemon is asked
   /// nothing. An unknown task is refused in the daemon's closed words.
   static func resolve(
     _ arguments: JSON,
     schema: JSON,
     resolver: any TaskResolving,
   ) async -> TaskAddressedArguments {
-    guard (try? ReadArguments(arguments, schema: schema)) != nil,
+    guard let read = try? ReadArguments(arguments, schema: schema),
           var fields = arguments.object,
-          let spelling = fields["id"]?.string,
-          let task = TaskID(spelling) else { return .arguments(arguments) }
+          let spelling = fields["id"]?.string else { return .arguments(arguments) }
+    guard let task = TaskID(spelling) else {
+      return refusal(ofNeither: read).map(TaskAddressedArguments.refused) ?? .arguments(arguments)
+    }
     switch await resolver.dispatch(watchedBy: task) {
     case let .dispatch(id):
       fields["id"] = .string(id.value)
@@ -44,6 +62,22 @@ enum TaskAddressing {
       return .refused(ToolResult(failure: "fault", message: "Daemon call failed or was cancelled"))
     }
   }
+
+  // @use-case:tools.sdk-session.every-answer-names-the-id-cowork-wants#neither
+  /// The tool's own refusal of an id that is neither a dispatch id nor a task
+  /// id, followed by which id cowork wants; nil when the tool takes the id.
+  private static func refusal(ofNeither read: ReadArguments) -> ToolResult? {
+    do {
+      _ = try read.identifier()
+      return nil
+    } catch let failure as ToolFailure {
+      return ToolResult(failure: failure.kind, lines: [failure.message] + wanted)
+    } catch {
+      return nil
+    }
+  }
+
+  // @use-case:end tools.sdk-session.every-answer-names-the-id-cowork-wants#neither
 
   /// The schema with its `id` argument saying a task id is accepted.
   static func schema(_ schema: JSON) -> JSON {

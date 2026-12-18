@@ -4,8 +4,8 @@ package struct ToolFailure: Error {
     self.message = message
   }
 
-  var kind = "refused"
-  let message: String
+  package var kind = "refused"
+  package let message: String
   package var result: ToolResult {
     ToolResult(failure: kind, message: message)
   }
