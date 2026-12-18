@@ -18,6 +18,7 @@ public func workspaceCleanup(
   spawner: any ProcessSpawning,
   secrets: Set<String> = [],
   deadline: Duration = .seconds(60),
+  clock: any Clock<Duration> = ContinuousClock(),
 ) -> any WorkspaceCleaning {
   WorkspaceCleanup(
     records: records,
@@ -25,5 +26,6 @@ public func workspaceCleanup(
     spawner: spawner,
     secrets: secrets,
     deadline: deadline,
+    clock: clock,
   )
 }

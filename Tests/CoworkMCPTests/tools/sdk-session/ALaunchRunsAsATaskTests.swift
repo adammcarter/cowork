@@ -37,7 +37,8 @@ struct ALaunchRunsAsATaskTests {
     #expect(task["pollIntervalMs"] == 10000)
     #expect(task.object?.keys.contains("ttlMs") == true)
     #expect(task["ttlMs"] == .null)
-    #expect(await eventually { await daemon.count("noteTask") == 1 })
+    await daemon.asked("noteTask", times: 1)
+    #expect(await daemon.count("noteTask") == 1)
     await rig.close()
   }
 
@@ -65,13 +66,14 @@ struct ALaunchRunsAsATaskTests {
   func `the task completes with what a wait answers, without its follow-ups`(
     outcome: TaskResult,
   ) async throws {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
     await daemon.reckon(outcome)
-    let rig = Self.session(daemon)
+    let rig = Self.session(daemon, clock: clock)
 
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     let id = try #require(Self.task(created)["taskId"].string)
-    let finished = await Self.settled(rig, task: id)
+    let finished = await rig.settled(task: id, clock: clock, daemon: daemon)
     let status = await rig.call(
       "dispatch_status",
       arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
@@ -94,15 +96,16 @@ struct ALaunchRunsAsATaskTests {
   // @use-case:tools.sdk-session.a-launch-runs-as-a-task#unit-tests.watches-until-something-happens
   @Test
   func `the task works until the dispatch comes to something`() async throws {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
-    let rig = Self.session(daemon)
+    let rig = Self.session(daemon, clock: clock)
 
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     let id = try #require(Self.task(created)["taskId"].string)
-    #expect(await eventually { await daemon.count("readTask") >= 1 })
+    await daemon.asked("readTask", times: 1)
     let working = await rig.request("tasks/get", params: ["taskId": .string(id)])
     await daemon.reckon(.askedItsCaller(number: 1, text: "Which way?"))
-    let finished = await Self.settled(rig, task: id)
+    let finished = await rig.settled(task: id, clock: clock, daemon: daemon)
 
     #expect(working["result"]["status"] == "working")
     #expect(finished["result"]["structuredContent"]["wait"]["reason"] == "asked_its_caller")
@@ -110,6 +113,28 @@ struct ALaunchRunsAsATaskTests {
   }
 
   // @use-case:end tools.sdk-session.a-launch-runs-as-a-task#unit-tests.watches-until-something-happens
+
+  // @use-case:tools.sdk-session.a-launch-runs-as-a-task#unit-tests.reads-the-note-every-two-seconds
+  @Test
+  func `the watch reads the note again two seconds after its last read, not sooner`() async throws {
+    let clock = ManualClock()
+    let daemon = MockTaskDaemon()
+    let rig = Self.session(daemon, clock: clock)
+
+    let created = await rig.call("dispatch_start", arguments: Self.launch)
+    _ = try #require(Self.task(created)["taskId"].string)
+    await daemon.asked("readTask", times: 1)
+    await clock.advance(by: .milliseconds(1999), onceParked: 2)
+    let early = clock.sleeping
+    clock.advance(by: .milliseconds(1))
+    await daemon.asked("readTask", times: 2)
+
+    #expect(early == 2)
+    #expect(await daemon.count("readTask") == 2)
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.a-launch-runs-as-a-task#unit-tests.reads-the-note-every-two-seconds
 
   // @use-case:tools.sdk-session.a-launch-runs-as-a-task#unit-tests.worker-tools-stay-plain
   @Test
@@ -144,7 +169,7 @@ struct ALaunchRunsAsATaskTests {
     let id = try #require(Self.task(reply)["taskId"].string)
 
     #expect(Self.task(reply)["status"] == "working")
-    #expect(await eventually { await daemon.notes[id] != nil })
+    await daemon.asked("noteTask", times: 1)
     #expect(await daemon.notes[id]?.watch == .launch)
     let launch = try #require(await daemon.launched.first)
     #expect(launch.role?.name == role)
@@ -201,13 +226,18 @@ private extension ALaunchRunsAsATaskTests {
     .awaitingInput(turn: 3),
   ]
 
-  static func session(_ daemon: MockTaskDaemon, declaringTasks: Bool = true) -> ServedSessionRig {
+  static func session(
+    _ daemon: MockTaskDaemon,
+    declaringTasks: Bool = true,
+    clock: ManualClock = ManualClock(),
+  ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock),
       declaringTasks: declaringTasks,
+      clock: clock,
     )
   }
 
@@ -216,6 +246,7 @@ private extension ALaunchRunsAsATaskTests {
   static func roleSession(
     _ daemon: MockTaskDaemon,
     declaringTasks: Bool = true,
+    clock: ManualClock = ManualClock(),
   ) throws -> (ServedSessionRig, String) {
     let role = try RoleTemplate.parse("""
     name = "review"
@@ -230,9 +261,10 @@ private extension ALaunchRunsAsATaskTests {
     let rig = ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session)
-        + roleTools([role], daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock)
+        + roleTools([role], daemon: daemon, session: session, clock: clock),
       declaringTasks: declaringTasks,
+      clock: clock,
     )
     return (rig, role.toolName)
   }
@@ -244,16 +276,6 @@ private extension ALaunchRunsAsATaskTests {
       return result["task"]
     }
     return result["taskId"] == .null ? .null : result
-  }
-
-  /// Polls the task until it reads anything but working.
-  static func settled(_ rig: ServedSessionRig, task id: String) async -> JSON {
-    _ = await eventually(within: .seconds(10)) {
-      await rig.request("tasks/get", params: [
-        "taskId": .string(id),
-      ])["result"]["status"] != "working"
-    }
-    return await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]
   }
 
   /// A status answer as a task's completion carries it: no follow-up, and

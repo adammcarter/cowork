@@ -9,7 +9,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.stdin.a-report-survives-the-harness-hanging-up")
+@Suite("conversations.stdin.a-report-survives-the-harness-hanging-up", .timeLimit(.minutes(1)))
 struct AReportSurvivesTheHarnessHangingUpTests {
   // @use-case:conversations.stdin.a-report-survives-the-harness-hanging-up#unit-tests.a-report-posted-before-the-hang-up-still-lands
   @Test func `a report posted before the hang up still lands`() async throws {

@@ -51,18 +51,15 @@ struct ALaunchTaskSurvivesARestartTests {
   @Test
   func `a daemon lost while watching completes the task as an error and stops nothing`(
   ) async throws {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
-    let rig = Self.session(daemon)
+    let rig = Self.session(daemon, clock: clock)
 
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     let id = try #require(created["result"]["taskId"].string)
-    #expect(await eventually { await daemon.count("readTask") >= 1 })
+    await daemon.asked("readTask", times: 1)
     await daemon.leave()
-    _ = await eventually(within: .seconds(10)) {
-      await rig.request("tasks/get", params: [
-        "taskId": .string(id),
-      ])["result"]["status"] != "working"
-    }
+    _ = await rig.settled(task: id, clock: clock, daemon: daemon)
     let read = await rig.request("tasks/get", params: ["taskId": .string(id)])
 
     #expect(read["result"]["status"] == "completed")
@@ -82,7 +79,7 @@ struct ALaunchTaskSurvivesARestartTests {
 
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     _ = try #require(created["result"]["taskId"].string)
-    #expect(await eventually { await daemon.count("readTask") >= 1 })
+    await daemon.asked("readTask", times: 1)
     await rig.close()
 
     #expect(await daemon.count("cancelCorrelated") == 0)
@@ -126,13 +123,17 @@ private extension ALaunchTaskSurvivesARestartTests {
     )
   }
 
-  static func session(_ daemon: MockTaskDaemon) -> ServedSessionRig {
+  static func session(
+    _ daemon: MockTaskDaemon,
+    clock: ManualClock = ManualClock(),
+  ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock),
       declaringTasks: true,
+      clock: clock,
     )
   }
 }

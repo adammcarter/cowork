@@ -110,7 +110,8 @@ struct EveryParentToolAcceptsATaskIDTests {
     let id = try #require(task["taskId"].string)
 
     #expect(id != Self.taskID)
-    #expect(await eventually { await daemon.notes[id] != nil })
+    await daemon.asked("noteTask", times: 1)
+    #expect(await daemon.notes[id] != nil)
     await rig.close()
   }
 
@@ -297,7 +298,10 @@ private extension EveryParentToolAcceptsATaskIDTests {
 
   /// A session serving one role tool beside the read and write tools, and
   /// that role tool's name.
-  static func sessionServingARole(_ daemon: MockTaskDaemon) throws -> (ServedSessionRig, String) {
+  static func sessionServingARole(
+    _ daemon: MockTaskDaemon,
+    clock: ManualClock = ManualClock(),
+  ) throws -> (ServedSessionRig, String) {
     let role = try RoleTemplate.parse("""
     name = "review"
     description = "Review code"
@@ -311,20 +315,25 @@ private extension EveryParentToolAcceptsATaskIDTests {
     let rig = ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session)
-        + roleTools([role], daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock)
+        + roleTools([role], daemon: daemon, session: session, clock: clock),
       declaringTasks: true,
+      clock: clock,
     )
     return (rig, role.toolName)
   }
 
-  static func session(_ daemon: MockTaskDaemon) -> ServedSessionRig {
+  static func session(
+    _ daemon: MockTaskDaemon,
+    clock: ManualClock = ManualClock(),
+  ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock),
       declaringTasks: true,
+      clock: clock,
     )
   }
 }

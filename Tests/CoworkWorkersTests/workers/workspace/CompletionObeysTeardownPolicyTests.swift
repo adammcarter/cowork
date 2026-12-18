@@ -11,7 +11,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("workers.workspace.completion-obeys-teardown-policy")
+@Suite("workers.workspace.completion-obeys-teardown-policy", .timeLimit(.minutes(1)))
 struct CompletionObeysTeardownPolicyTests {
   // @use-case:workers.workspace.completion-obeys-teardown-policy#unit-tests.cleanup-precedes-completion
   @Test func `cleanup precedes completion`() async throws {
@@ -77,19 +77,27 @@ struct CompletionObeysTeardownPolicyTests {
   @Test func `timed out hook still reclaims`() async throws {
     let stage = LaunchChoicesStage()
     let record = try await stage.predecessor(tornDown: true)
-    let spawner = MockSpawner(fallback: .init(lingers: .seconds(10)))
+    let clock = ManualClock()
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(120)), clock: clock)
     let cleanup = workspaceCleanup(
       records: stage.records,
       workspaces: stage.workspaces,
       spawner: spawner,
-      deadline: .milliseconds(5),
+      deadline: .seconds(60),
+      clock: clock,
     )
-    let notes = try await cleanup.clean(
+    let ending = try #require(record.ending)
+
+    async let cleaned = cleanup.clean(
       record.id,
-      ending: #require(record.ending),
+      ending: ending,
       processObserved: true,
       containment: .clean,
     )
+    // The hook's own linger and the deadline are the two sleepers.
+    await clock.advance(by: .seconds(60), onceParked: 2)
+    let notes = try await cleaned
+
     #expect(notes.contains("teardown hook timed out"))
     #expect(await stage.workspaces.reclaimed.count == 1)
   }

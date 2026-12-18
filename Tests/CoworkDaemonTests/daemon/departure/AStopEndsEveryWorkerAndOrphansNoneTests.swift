@@ -12,7 +12,11 @@ import TestSupport
 ///
 /// Proved on the real signal and on the hand-delivered one alike. The real case
 /// really sends this process a stop, with the disposition put back afterwards.
-@Suite("daemon.departure.a-stop-ends-every-worker-and-orphans-none", .serialized)
+@Suite(
+  "daemon.departure.a-stop-ends-every-worker-and-orphans-none",
+  .serialized,
+  .timeLimit(.minutes(1)),
+)
 struct AStopEndsEveryWorkerAndOrphansNoneTests {
   enum Adopter: CaseIterable, CustomTestStringConvertible {
     case real

@@ -216,10 +216,16 @@ use_cases:
         given: [A session served through the SDK for a worker.]
         when: [The worker calls its own tools.]
         then: ["They stay plain calls answered at once, never tasks."]
+      - id: watch-lap
+        given: ["A launch's task is working, its dispatch not yet come to anything."]
+        when: [The watch has read the task's note.]
+        then:
+          - It reads the note again two seconds later, never sooner.
+          - Each read that finds nothing new leaves the task working.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge]
+        covers: [golden, bad, edge, watch-lap]
   - id: a-launch-task-survives-a-restart
     title: A launch's task can be read from a new session and outlives a lost daemon without stopping anything
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."

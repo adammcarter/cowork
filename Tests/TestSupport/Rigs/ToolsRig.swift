@@ -10,6 +10,7 @@ public struct ToolsRig: Sendable {
   public let daemon = MemoryToolDaemon()
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
+  private let finished = Tally()
 
   /// A parent session served through the official SDK, which serves
   /// 2026-07-28 only: every request carries the protocol version and client
@@ -23,7 +24,10 @@ public struct ToolsRig: Sendable {
       handlers: custom,
       diagnostics: MemoryDiagnosticLines(),
     )
-    running = Task { await server.run() }
+    running = Task { [finished] in
+      await server.run()
+      finished.add("ended")
+    }
   }
 
   /// What a 2026-07-28 client puts in every request's `_meta`.
@@ -125,6 +129,9 @@ public struct ToolsRig: Sendable {
 
   public func close() async {
     channel.hangUp()
-    await running.value
+    await finished.reach("ended", 1)
+    if Task.isCancelled {
+      running.cancel()
+    }
   }
 }

@@ -53,6 +53,8 @@ public actor MockTaskDaemon: DaemonCalling {
   private var awaiting: Int?
   /// What the session's roles ask answers, once staged.
   private var roles: RoleSnapshot?
+  /// Every ask's name, counted where a test can wait on it.
+  private nonisolated let tally = Tally()
   /// Whether a note asked for is held unwritten until released.
   private var holdingNotes = false
   /// The note asks held so far, each waiting to be written.
@@ -150,12 +152,22 @@ public actor MockTaskDaemon: DaemonCalling {
     asks.count { $0 == name }
   }
 
+  /// Returns once `name` has been asked `times` times, or once this task is
+  /// cancelled.
+  public nonisolated func asked(
+    _ name: String,
+    times: Int,
+  ) async {
+    await tally.reach(name, times)
+  }
+
   public func attach(_: SessionHello) -> Greeting {
     .serving(notes: [], resuming: [])
   }
 
   public func call(_ ask: SessionAsk) async throws -> RegistryResult {
     asks.append(Self.name(ask))
+    tally.add(Self.name(ask))
     guard !gone else { throw WireFault.theFarEndHasGone }
     if let named = Self.addressed(by: ask) {
       addressed.append(named)

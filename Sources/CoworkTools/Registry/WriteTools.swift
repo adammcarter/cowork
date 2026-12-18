@@ -1,7 +1,13 @@
 import CoworkToolKit
 
-public func writeTools(daemon: any DaemonCalling, session: String) -> [any ToolHandling] {
-  let context = WriteContext(daemon: daemon, session: session)
+/// `clock` paces each launch's watch: production passes none and keeps the
+/// real one.
+public func writeTools(
+  daemon: any DaemonCalling,
+  session: String,
+  clock: any Clock<Duration> = ContinuousClock(),
+) -> [any ToolHandling] {
+  let context = WriteContext(daemon: daemon, session: session, clock: clock)
   return [
     StartHandler(context: context),
     ResumeHandler(context: context),

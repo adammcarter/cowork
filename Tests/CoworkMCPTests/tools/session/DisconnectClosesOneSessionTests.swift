@@ -9,7 +9,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("tools.session.disconnect-closes-one-session")
+@Suite("tools.session.disconnect-closes-one-session", .timeLimit(.minutes(1)))
 struct DisconnectClosesOneSessionTests {
   // @use-case:tools.session.disconnect-closes-one-session#unit-tests.eof-cancels-only-own-pair
   @Test func `eof cancels only own pair`() async {

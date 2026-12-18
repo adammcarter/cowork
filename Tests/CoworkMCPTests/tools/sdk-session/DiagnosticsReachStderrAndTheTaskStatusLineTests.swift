@@ -31,14 +31,15 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
   // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.one-line-per-event
   @Test
   func `a watched dispatch's events are each one line on stderr, said once`() async throws {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
-    let rig = Self.session(daemon)
+    let rig = Self.session(daemon, clock: clock)
 
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     let id = try #require(Self.task(created)["taskId"].string)
-    #expect(await eventually { await rig.diagnostics.count("worker.spawned") == 1 })
+    await rig.diagnostics.said("worker.spawned")
     await daemon.reckon(.ended(Ending(state: .succeeded, at: Date(timeIntervalSince1970: 3000))))
-    _ = await Self.settled(rig, task: id)
+    _ = await rig.settled(task: id, clock: clock, daemon: daemon)
 
     let lines = await rig.diagnostics.lines
     #expect(await rig.diagnostics.count("worker.spawned") == 1)
@@ -82,9 +83,9 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
     await daemon.stageRoles(snapshot)
     let rig = Self.session(daemon, refusing: snapshot.warnings)
 
-    #expect(await eventually { await rig.diagnostics.count("role.refused") == 2 })
+    await rig.diagnostics.said("role.refused", times: 2)
     _ = await rig.call("dispatch_start", arguments: Self.launch)
-    #expect(await eventually { await rig.diagnostics.count("worker.spawned") == 1 })
+    await rig.diagnostics.said("worker.spawned")
 
     let refusals = await rig.diagnostics.lines
       .filter { $0.hasPrefix("cowork: warning role.refused ") }
@@ -114,9 +115,9 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
     await daemon.stageRoles(snapshot)
     let rig = Self.session(daemon, refusing: snapshot.warnings)
 
-    #expect(await eventually { await rig.diagnostics.count("role.refused") == 1 })
+    await rig.diagnostics.said("role.refused")
     _ = await rig.call("dispatch_start", arguments: Self.launch)
-    #expect(await eventually { await rig.diagnostics.count("worker.spawned") == 1 })
+    await rig.diagnostics.said("worker.spawned")
     #expect(await rig.diagnostics.count("role.refused") == 1)
 
     let refusal = try #require(await rig.diagnostics.lines.first { $0.contains(" role.refused ") })
@@ -179,14 +180,16 @@ private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
   static func session(
     _ daemon: MockTaskDaemon,
     refusing refused: [String]? = nil,
+    clock: ManualClock = ManualClock(),
   ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock),
       declaringTasks: true,
       refusedRoles: refused,
+      clock: clock,
     )
   }
 
@@ -196,14 +199,6 @@ private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
       return result["task"]
     }
     return result["taskId"] == .null ? .null : result
-  }
-
-  static func settled(_ rig: ServedSessionRig, task id: String) async -> JSON {
-    _ = await eventually(within: .seconds(10)) {
-      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
-        != "working"
-    }
-    return await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]
   }
 
   struct Run {

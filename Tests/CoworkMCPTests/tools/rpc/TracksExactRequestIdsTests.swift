@@ -7,7 +7,7 @@ import CoworkTransport
 import Testing
 import TestSupport
 
-@Suite("tools.rpc.tracks-exact-request-ids")
+@Suite("tools.rpc.tracks-exact-request-ids", .timeLimit(.minutes(1)))
 struct TracksExactRequestIdsTests {
   // @use-case:tools.rpc.tracks-exact-request-ids#unit-tests.integer-and-string-ids-are-distinct
   @Test func `integer and string ids are distinct`() async {

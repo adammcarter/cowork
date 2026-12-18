@@ -50,9 +50,9 @@ public actor MemorySession: SessionConnection {
     case .hangsUp:
       throw .hungUpBeforeSayingWhoItWas
     case .stalls:
-      // Long enough never to arrive inside a test, and cancellable, so the
-      // daemon's serving task ends cleanly when the test is over.
-      try? await Task.sleep(for: .seconds(600))
+      // Never arrives on its own, and ends when cancelled, so the daemon's
+      // serving task ends cleanly when the test is over.
+      await Tally.untilCancelled()
       throw .hungUpBeforeSayingWhoItWas
     }
   }

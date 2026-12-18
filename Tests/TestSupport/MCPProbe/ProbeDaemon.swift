@@ -17,6 +17,8 @@ actor ProbeDaemon: DaemonCalling {
   private let roles: String?
   /// How many times the session's dispatches were listed.
   private(set) var listings = 0
+  /// Every wait for the first listing, resumed when it comes.
+  private var awaitingListing: [CheckedContinuation<Void, Never>] = []
 
   init(journal: String? = nil, roles: String? = nil) {
     self.journal = journal
@@ -56,12 +58,39 @@ actor ProbeDaemon: DaemonCalling {
       return .sessionRoles(RoleFiles().read(directory: roles, project: true))
     case .list where roles != nil:
       listings += 1
+      releaseListingWaits()
       return .listed(token: "probe", records: [watched], nextOffset: nil, refusals: [])
     default: return .malformed("Only status and child calls are scripted in this probe")
     }
   }
 
   func close() {}
+
+  /// Returns once the session's dispatches have been listed, or once this
+  /// task is cancelled.
+  func listed() async {
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { waiter in
+        if listings > 0 || Task.isCancelled {
+          waiter.resume()
+        } else {
+          awaitingListing.append(waiter)
+        }
+      }
+    } onCancel: {
+      Task {
+        await self.releaseListingWaits()
+      }
+    }
+  }
+
+  private func releaseListingWaits() {
+    let waiting = awaitingListing
+    awaitingListing = []
+    for waiter in waiting {
+      waiter.resume()
+    }
+  }
 
   /// The one dispatch the probe's diagnostics watch: running at first, then
   /// out of time with a settlement that faulted.

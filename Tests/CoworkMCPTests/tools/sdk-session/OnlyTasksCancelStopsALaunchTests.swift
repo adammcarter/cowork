@@ -126,13 +126,17 @@ private extension OnlyTasksCancelStopsALaunchTests {
     "backend": "backend", "task": "Watch me", "intent": "Watch me", "workspace": .null,
   ]
 
-  static func session(_ daemon: MockTaskDaemon) -> ServedSessionRig {
+  static func session(
+    _ daemon: MockTaskDaemon,
+    clock: ManualClock = ManualClock(),
+  ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock),
       declaringTasks: true,
+      clock: clock,
     )
   }
 
@@ -140,7 +144,7 @@ private extension OnlyTasksCancelStopsALaunchTests {
   static func launched(_ rig: ServedSessionRig, _ daemon: MockTaskDaemon) async throws -> String {
     let created = await rig.call("dispatch_start", arguments: launch)
     let id = try #require(created["result"]["taskId"].string)
-    #expect(await eventually { await daemon.count("readTask") >= 1 })
+    await daemon.asked("readTask", times: 1)
     return id
   }
 }

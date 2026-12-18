@@ -23,7 +23,7 @@ struct AReplyOrResumeRunsAsATaskTests {
     #expect(task["status"] == "working")
     #expect(task["pollIntervalMs"] == 10000)
     #expect(task["ttlMs"] == .null)
-    #expect(await eventually { await daemon.notes[id] != nil })
+    await daemon.asked("noteTask", times: 1)
     #expect(await daemon.notes[id]?.watch == .reply)
     #expect(await daemon.notes[id]?.dispatch == MockTaskDaemon.dispatch)
     let asks = await daemon.asks
@@ -46,7 +46,7 @@ struct AReplyOrResumeRunsAsATaskTests {
     let id = try #require(Self.task(reply)["taskId"].string)
 
     #expect(Self.task(reply)["status"] == "working")
-    #expect(await eventually { await daemon.notes[id] != nil })
+    await daemon.asked("noteTask", times: 1)
     #expect(await daemon.notes[id]?.watch == .resume)
     #expect(await daemon.notes[id]?.dispatch == MockTaskDaemon.followUp)
     #expect(await daemon.launched.count == 1)
@@ -61,13 +61,14 @@ struct AReplyOrResumeRunsAsATaskTests {
     tool: String,
     arguments: JSON,
   ) async throws {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
     await daemon.reckon(.awaitingInput(turn: 2))
-    let rig = Self.session(daemon)
+    let rig = Self.session(daemon, clock: clock)
 
     let created = await rig.call(tool, arguments: arguments)
     let id = try #require(Self.task(created)["taskId"].string)
-    let finished = await Self.settled(rig, task: id)
+    let finished = await rig.settled(task: id, clock: clock, daemon: daemon)
     let status = await rig.call(
       "dispatch_status",
       arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
@@ -92,13 +93,14 @@ struct AReplyOrResumeRunsAsATaskTests {
     call: (String, JSON),
     gap: MockTaskDaemon.Gap,
   ) async throws {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
     await daemon.inTheGap(gap)
-    let rig = Self.session(daemon)
+    let rig = Self.session(daemon, clock: clock)
 
     let created = await rig.call(call.0, arguments: call.1)
     let id = try #require(Self.task(created)["taskId"].string)
-    let finished = await Self.settled(rig, task: id)
+    let finished = await rig.settled(task: id, clock: clock, daemon: daemon)
 
     #expect(finished["status"] == "completed")
     #expect(finished["result"]["structuredContent"]["wait"]["reason"] == Self.reason(gap))
@@ -242,13 +244,18 @@ private extension AReplyOrResumeRunsAsATaskTests {
     }
   }
 
-  static func session(_ daemon: MockTaskDaemon, declaringTasks: Bool = true) -> ServedSessionRig {
+  static func session(
+    _ daemon: MockTaskDaemon,
+    declaringTasks: Bool = true,
+    clock: ManualClock = ManualClock(),
+  ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock),
       declaringTasks: declaringTasks,
+      clock: clock,
     )
   }
 
@@ -261,7 +268,7 @@ private extension AReplyOrResumeRunsAsATaskTests {
   ) async throws -> String {
     let created = await rig.call(tool, arguments: arguments)
     let id = try #require(task(created)["taskId"].string)
-    #expect(await eventually { await daemon.count("readTask") >= 1 })
+    await daemon.asked("readTask", times: 1)
     return id
   }
 
@@ -272,16 +279,6 @@ private extension AReplyOrResumeRunsAsATaskTests {
       return result["task"]
     }
     return result["taskId"] == .null ? .null : result
-  }
-
-  /// Polls the task until it reads anything but working.
-  static func settled(_ rig: ServedSessionRig, task id: String) async -> JSON {
-    _ = await eventually(within: .seconds(10)) {
-      await rig.request("tasks/get", params: [
-        "taskId": .string(id),
-      ])["result"]["status"] != "working"
-    }
-    return await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]
   }
 
   /// A status answer as a task's completion carries it: no follow-up, and

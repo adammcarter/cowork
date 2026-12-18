@@ -64,11 +64,14 @@ struct RoleHandler: TaskAdmitting {
   }
 }
 
+/// `clock` paces each role launch's watch: production passes none and keeps
+/// the real one.
 public func roleTools(
   _ roles: [RoleTemplate],
   daemon: any DaemonCalling,
   session: String,
+  clock: any Clock<Duration> = ContinuousClock(),
 ) -> [any ToolHandling] {
-  let context = WriteContext(daemon: daemon, session: session)
+  let context = WriteContext(daemon: daemon, session: session, clock: clock)
   return roles.map { RoleHandler(role: $0, context: context) }
 }

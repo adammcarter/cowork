@@ -41,10 +41,9 @@ public actor MemoryToolDaemon: DaemonCalling {
       askNames.append("status")
       statusCount += 1
       if holding {
-        do { try await Task.sleep(for: .seconds(600)) } catch {
-          cancelled += 1
-          throw error
-        }
+        await Tally.untilCancelled()
+        cancelled += 1
+        throw CancellationError()
       }
       return result ?? .status(ToolsRig.record)
     case let .list(_, filter, _, offset, _):

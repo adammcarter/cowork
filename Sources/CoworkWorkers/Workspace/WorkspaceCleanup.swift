@@ -7,6 +7,7 @@ struct WorkspaceCleanup: WorkspaceCleaning {
   let spawner: any ProcessSpawning
   var secrets: Set<String> = []
   var deadline: Duration = .seconds(60)
+  var clock: any Clock<Duration> = ContinuousClock()
 
   func clean(
     _ id: DispatchID,
@@ -79,8 +80,8 @@ struct WorkspaceCleanup: WorkspaceCleaning {
           }
           return ["teardown hook ended without exit evidence"]
         }
-        group.addTask {
-          do { try await Task.sleep(for: deadline) } catch { return [] }
+        group.addTask { [clock] in
+          do { try await clock.sleep(for: deadline) } catch { return [] }
           return ["teardown hook timed out"]
         }
         let notes = await group.next() ?? []

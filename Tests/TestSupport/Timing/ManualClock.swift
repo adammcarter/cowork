@@ -37,6 +37,8 @@ public final class ManualClock: Clock, WallClock, Sendable {
   }
 
   private let dial: Mutex<Dial>
+  /// How many sleepers are parked, kept where a test can wait on it.
+  private let parked = Tally()
 
   public init(now: Date = Date(timeIntervalSince1970: 1_700_000_000)) {
     dial = Mutex(Dial(date: now))
@@ -81,6 +83,7 @@ public final class ManualClock: Clock, WallClock, Sendable {
             until: deadline.turned,
             waiter: waiter,
           ))
+          parked.set("parked", to: dial.sleepers.count)
           return false
         }
         if immediate {
@@ -95,10 +98,28 @@ public final class ManualClock: Clock, WallClock, Sendable {
       let waiter = self.dial.withLock { dial -> CheckedContinuation<Void, any Error>? in
         guard let index = dial.sleepers.firstIndex(where: { $0.ticket == ticket })
         else { return nil }
-        return dial.sleepers.remove(at: index).waiter
+        let removed = dial.sleepers.remove(at: index).waiter
+        parked.set("parked", to: dial.sleepers.count)
+        return removed
       }
       waiter?.resume(throwing: CancellationError())
     }
+  }
+
+  /// Returns once at least `count` are waiting on the dial, or once this
+  /// task is cancelled. Turning the dial before then would wake nobody.
+  public func parked(atLeast count: Int) async {
+    await parked.reach("parked", count)
+  }
+
+  /// Waits until `count` are parked, then moves the dial by `duration`: one
+  /// lap of every loop that sleeps on this clock.
+  public func advance(
+    by duration: Swift.Duration,
+    onceParked count: Int,
+  ) async {
+    await parked(atLeast: count)
+    advance(by: duration)
   }
 
   /// Moves the dial, waking everything whose wait has been paid.
@@ -108,6 +129,7 @@ public final class ManualClock: Clock, WallClock, Sendable {
       dial.date = dial.date.addingTimeInterval(duration.inSeconds)
       let due = dial.sleepers.filter { $0.until <= dial.turned }
       dial.sleepers = dial.sleepers.filter { $0.until > dial.turned }
+      parked.set("parked", to: dial.sleepers.count)
       return due.map(\.waiter)
     }
     for waiter in woken {

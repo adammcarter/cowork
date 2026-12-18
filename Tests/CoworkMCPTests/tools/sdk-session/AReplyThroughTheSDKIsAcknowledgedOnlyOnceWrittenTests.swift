@@ -77,25 +77,25 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
   @Test
   func `a task's answer read through tasks get is acknowledged with its id and count`(
   ) async throws {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
     await daemon.converse(messages: 2)
     await daemon.reckon(.awaitingInput(turn: 1))
     let session = ToolsRig.hello.origin.session
     let rig = ServedSessionRig(
       daemon: daemon,
-      handlers: writeTools(daemon: daemon, session: session),
+      handlers: writeTools(daemon: daemon, session: session, clock: clock),
       acknowledgingRenderedMessages: true,
       declaringTasks: true,
+      clock: clock,
     )
 
     let created = await rig.call("dispatch_start", arguments: [
       "backend": "backend", "task": "Talk", "intent": "Talk", "workspace": .null,
     ])
     let id = try #require(created["result"]["taskId"].string)
-    let finished = await eventually {
-      await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
-        == "completed"
-    }
+    let finished = await rig.settled(task: id, clock: clock, daemon: daemon)["status"]
+      == "completed"
 
     _ = await rig.request("tasks/get", params: ["taskId": .string(id)])
 

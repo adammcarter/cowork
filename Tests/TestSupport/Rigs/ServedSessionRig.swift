@@ -17,6 +17,7 @@ public struct ServedSessionRig: Sendable {
   public let diagnostics = MemoryDiagnosticLines()
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
+  private let finished = Tally()
 
   public init(
     daemon: any DaemonCalling,
@@ -26,6 +27,7 @@ public struct ServedSessionRig: Sendable {
     acknowledgingRenderedMessages: Bool = false,
     declaringTasks: Bool = false,
     refusedRoles: [String]? = nil,
+    clock: any Clock<Duration> = ContinuousClock(),
   ) {
     isDeclaringTasks = declaringTasks
     self.output = output
@@ -37,11 +39,13 @@ public struct ServedSessionRig: Sendable {
       handlers: handlers,
       acknowledgingRenderedMessages: acknowledgingRenderedMessages,
       namingWaitingWorkers: namingWaitingWorkers,
+      clock: clock,
       diagnostics: diagnostics,
       refusedRoles: refusedRoles,
     )
-    running = Task {
+    running = Task { [finished] in
       await server.run()
+      finished.add("ended")
     }
   }
 
@@ -116,9 +120,39 @@ public struct ServedSessionRig: Sendable {
     return messages.first { $0["id"] == id && $0["method"] == nil } ?? .null
   }
 
+  /// What `tasks/get` answers for `id` once its watch has made the read
+  /// that settles it.
+  ///
+  /// The watch reads the note, then sleeps a lap on `clock`. If the read it
+  /// last made did not settle the note, this waits until the watch and the
+  /// diagnostics beside it (`sleepers` in all) are parked, turns the clock
+  /// one lap, and waits for the read that lap buys. No wait here is paced by
+  /// the wall clock; only the SDK's own hand-off of the answer is polled.
+  public func settled(
+    task id: String,
+    clock: ManualClock,
+    daemon: MockTaskDaemon,
+    sleepers: Int = 2,
+  ) async -> JSON {
+    await daemon.asked("readTask", times: 1)
+    if await daemon.notes[id]?.progress.isTerminal != true {
+      let reads = await daemon.count("readTask")
+      await clock.advance(by: .seconds(2), onceParked: sleepers)
+      await daemon.asked("readTask", times: reads + 1)
+    }
+    _ = await eventually(within: .seconds(10)) {
+      await request("tasks/get", params: ["taskId": .string(id)])["result"]["status"]
+        != "working"
+    }
+    return await request("tasks/get", params: ["taskId": .string(id)])["result"]
+  }
+
   /// The caller hangs up; returns once the session has ended.
   public func close() async {
     input.hangUp()
-    await running.value
+    await finished.reach("ended", 1)
+    if Task.isCancelled {
+      running.cancel()
+    }
   }
 }

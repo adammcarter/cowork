@@ -10,7 +10,10 @@ import TestSupport
 /// Containment is a fact of its own: it is persisted with the completion, it is
 /// reported beside the state rather than inside it, and a path that ran no
 /// survey admits `unchecked` instead of borrowing `clean`.
-@Suite("workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome")
+@Suite(
+  "workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome",
+  .timeLimit(.minutes(1)),
+)
 struct AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
   // @use-case:workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome#unit-tests.a-success-beside-a-survivor-is-neither-softened-nor-hidden
   @Test func `a success beside a survivor is neither softened nor hidden`() async throws {
@@ -176,6 +179,7 @@ private extension AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
   /// What a launch's task completes with once its dispatch ended as `ending`
   /// and its completion surveyed `completion`.
   static func taskAnswer(ending: Ending, completion: Completion) async throws -> JSON {
+    let clock = ManualClock()
     let daemon = MockTaskDaemon()
     await daemon.reckon(.ended(ending))
     await daemon.complete(completion)
@@ -183,8 +187,9 @@ private extension AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
     let rig = ServedSessionRig(
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session),
+        + writeTools(daemon: daemon, session: session, clock: clock),
       declaringTasks: true,
+      clock: clock,
     )
 
     let created = await rig.call("dispatch_start", arguments: [
@@ -193,11 +198,7 @@ private extension AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
     let task = try #require(
       created["result"]["task"]["taskId"].string ?? created["result"]["taskId"].string,
     )
-    _ = await eventually(within: .seconds(10)) {
-      await rig.request("tasks/get", params: ["taskId": .string(task)])["result"]["status"]
-        != "working"
-    }
-    let finished = await rig.request("tasks/get", params: ["taskId": .string(task)])["result"]
+    let finished = await rig.settled(task: task, clock: clock, daemon: daemon)
     await rig.close()
     return finished["result"]["structuredContent"]
   }

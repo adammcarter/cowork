@@ -11,6 +11,7 @@ public struct WorkerRig: Sendable {
   public let hangUp = HangUp()
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
+  private let finished = Tally()
 
   public init(
     clock: any Clock<Duration> = ContinuousClock(),
@@ -32,7 +33,10 @@ public struct WorkerRig: Sendable {
       hangUp: hangUp,
       clock: clock,
     )
-    running = Task { await server.run() }
+    running = Task { [finished] in
+      await server.run()
+      finished.add("ended")
+    }
   }
 
   public var messages: [JSON] {
@@ -93,8 +97,13 @@ public struct WorkerRig: Sendable {
     channel.hangUp()
   }
 
-  /// Waits for the session to end on its own.
+  /// Waits for the session to end on its own. A test cancelled meanwhile, as
+  /// by its time limit, stops waiting at once and cancels the session, which
+  /// may still be draining: the wait never outlives the test.
   public func ended() async {
-    await running.value
+    await finished.reach("ended", 1)
+    if Task.isCancelled {
+      running.cancel()
+    }
   }
 }

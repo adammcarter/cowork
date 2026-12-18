@@ -7,7 +7,7 @@ import CoworkTransport
 import Testing
 import TestSupport
 
-@Suite("tools.rpc.cancellation-releases-only-the-call")
+@Suite("tools.rpc.cancellation-releases-only-the-call", .timeLimit(.minutes(1)))
 struct CancellationReleasesOnlyTheCallTests {
   // @use-case:tools.rpc.cancellation-releases-only-the-call#unit-tests.cancels-wait-only
   @Test func `cancels the held call only`() async {

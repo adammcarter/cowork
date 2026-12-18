@@ -6,7 +6,7 @@ import TestSupport
 /// Accepting is the one place where one session's slowness could become
 /// everybody's. A connection that never finishes saying who it is must hold up
 /// nobody: every session is answered on a task of its own.
-@Suite("daemon.sessions.accepting-never-blocks-a-running-session")
+@Suite("daemon.sessions.accepting-never-blocks-a-running-session", .timeLimit(.minutes(1)))
 struct AcceptingNeverBlocksARunningSessionTests {
   // @use-case:daemon.sessions.accepting-never-blocks-a-running-session#unit-tests.a-connection-that-never-says-who-it-is-holds-up-nobody
   @Test func `a connection that never says who it is holds up nobody`() async throws {
