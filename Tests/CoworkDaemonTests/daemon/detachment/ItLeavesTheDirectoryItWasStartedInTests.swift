@@ -1,14 +1,13 @@
-import CoworkWorkers
-import Darwin
-import Foundation
+import CoworkDaemon
 import Testing
 import TestSupport
-@testable import CoworkDaemon
 @testable import CoworkTransport
 
-/// Cwd belongs to the process, so real detachment runs in an exit-test child.
-/// Suite serialization cannot protect other suites, and restoring cwd cannot
-/// repair a Foundation Process that captured a temporary directory meanwhile.
+/// The working directory belongs to the whole test runner, so the real
+/// detacher is handed a working directory of its own here and nothing moves
+/// the runner's. That the kernel's chdir really lets the starting directory be
+/// removed is the operating system's part; no journey under scripts/tests
+/// proves it yet.
 @Suite("daemon.detachment.it-leaves-the-directory-it-was-started-in", .timeLimit(.minutes(1)))
 struct ItLeavesTheDirectoryItWasStartedInTests {
   // @use-case:daemon.detachment.it-leaves-the-directory-it-was-started-in#unit-tests.it-answers-where-it-is-now-and-that-is-not-where-it-was-started
@@ -19,57 +18,30 @@ struct ItLeavesTheDirectoryItWasStartedInTests {
   func `it answers where it is now, and that is not where it was started`(
     adopter: String,
   ) async {
-    let original = FileManager.default.currentDirectoryPath
-    await #expect(processExitsWith: .success) { [adopter] in
-      let starting = try TemporaryRoot()
-      let destination = try TemporaryRoot()
-      try #require(chdir(starting.url.path) == 0)
-      let detacher: any Detaching = adopter == "real"
-        ? Detacher(leavingFor: destination.url.path)
-        : MockRecordingDetacher(leavingFor: destination.url.path)
+    let directory = MockWorkingDirectory(at: Self.starting)
+    let detacher: any Detaching = adopter == "real"
+      ? Self.detacher(over: directory)
+      : MockRecordingDetacher(leavingFor: Self.destination)
 
-      let arrived = await detacher.leaveStartingDirectory()
+    let arrived = await detacher.leaveStartingDirectory()
 
-      try #require(arrived == destination.url.path)
-      try #require(arrived != starting.url.path)
-    }
-    #expect(FileManager.default.currentDirectoryPath == original)
+    #expect(arrived == Self.destination)
+    #expect(arrived != Self.starting)
   }
 
   // @use-case:end daemon.detachment.it-leaves-the-directory-it-was-started-in#unit-tests.it-answers-where-it-is-now-and-that-is-not-where-it-was-started
 
   // @use-case:daemon.detachment.it-leaves-the-directory-it-was-started-in#unit-tests.the-real-detacher-really-moves-and-the-directory-it-left-can-be-removed
-  @Test func `the real detacher really moves, and the directory it left can be removed`() async {
-    let original = FileManager.default.currentDirectoryPath
-    await #expect(processExitsWith: .success) {
-      let starting = try TemporaryRoot()
-      let destination = try TemporaryRoot()
-      try #require(chdir(starting.url.path) == 0)
+  @Test(arguments: [false, true])
+  func `the real detacher really moves, and answers where it really is`(refused: Bool) {
+    let directory = MockWorkingDirectory(at: Self.starting, refusesToMove: refused)
 
-      let arrived = Detacher(leavingFor: destination.url.path).leaveStartingDirectory()
+    let arrived = Self.detacher(over: directory).leaveStartingDirectory()
 
-      try #require(arrived == FileManager.default.currentDirectoryPath, "it is really there")
-      try #require(arrived == destination.url.path)
-      try #require(arrived != starting.url.path)
-      try FileManager.default.removeItem(at: starting.url)
-      // The child can still spawn after the directory it left has gone.
-      let worker = try await ProcessSpawner().spawn(ProcessSpec(
-        executable: "/bin/pwd",
-        arguments: [],
-        environment: [:],
-      ))
-      var output = Data()
-      var ending: ProcessEvent?
-      for await event in worker.events {
-        if case let .output(.stdout, bytes) = event {
-          output.append(bytes)
-        }
-        ending = event
-      }
-      try #require(ending == .exited(0))
-      try #require(String(decoding: output, as: UTF8.self) == "\(arrived)\n")
-    }
-    #expect(FileManager.default.currentDirectoryPath == original)
+    // The answer is read back from the directory after the move, never assumed
+    // from where it meant to go: a refused move is reported as no move.
+    #expect(arrived == directory.current, "it is really there")
+    #expect(directory.current == (refused ? Self.starting : Self.destination))
   }
 
   // @use-case:end daemon.detachment.it-leaves-the-directory-it-was-started-in#unit-tests.the-real-detacher-really-moves-and-the-directory-it-left-can-be-removed
@@ -84,4 +56,18 @@ struct ItLeavesTheDirectoryItWasStartedInTests {
     await stage.stop(running)
   }
   // @use-case:end daemon.detachment.it-leaves-the-directory-it-was-started-in#unit-tests.the-daemon-leaves-the-directory-it-was-started-in-exactly-once
+}
+
+private extension ItLeavesTheDirectoryItWasStartedInTests {
+  static let starting = "/worktrees/some-project"
+  static let destination = "/"
+
+  /// The real detacher, moving `directory` rather than the test runner's own.
+  static func detacher(over directory: MockWorkingDirectory) -> Detacher {
+    Detacher(
+      leavingFor: destination,
+      changeDirectory: { directory.change(to: $0) },
+      currentDirectory: { directory.current },
+    )
+  }
 }

@@ -110,7 +110,7 @@ extension Daemon {
     let making = launchers ?? LauncherFactory(
       records: records,
       output: output,
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       coworkExecutable: executablePath,
       workerRouting: ["COWORK_CONFIG": configurationPath, "COWORK_RECORDS": recordsPath],
       identifying: identifying,

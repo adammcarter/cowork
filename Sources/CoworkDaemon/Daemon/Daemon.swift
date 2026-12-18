@@ -57,6 +57,9 @@ public struct Daemon: Sendable {
   var output: any OutputStoring
   private let suppliedOutput: Bool
   let launchers: (any LauncherMaking)?
+  /// What starts a worker's program when no launchers were handed in: the
+  /// kernel, unless a test hands in a spawner of its own.
+  let spawner: any ProcessSpawning
   let credentialFile: any CredentialSource
   /// Default sealed-transcript TTL when the configuration omits it.
   let keeping: Duration
@@ -92,6 +95,7 @@ public struct Daemon: Sendable {
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
     observingHeld: any HeldObserving = UnobservedHolding(),
+    spawner: any ProcessSpawning = ProcessSpawner(),
   ) {
     attachments = Attachments(clock: clock, observing: observingHeld)
     let conversationService = conversations(records: records)
@@ -118,6 +122,7 @@ public struct Daemon: Sendable {
     suppliedOutput = output != nil
     self.output = output ?? FileOutputStore(root: URL(filePath: recordsPath))
     self.launchers = launchers
+    self.spawner = spawner
     self.credentialFile = credentialFile
     self.backends = backends
     self.backendPrograms = backendPrograms

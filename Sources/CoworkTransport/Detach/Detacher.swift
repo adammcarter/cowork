@@ -9,9 +9,34 @@ public struct Detacher: Detaching {
   /// Where the daemon goes when it leaves the directory it was started in.
   /// The root, because it is the one directory nobody will remove under it.
   private let destination: String
+  /// Moves this process's working directory; `chdir` unless a test hands in
+  /// a directory of its own, since the real one belongs to the whole process.
+  private let changeDirectory: @Sendable (String) -> Void
+  /// Where this process's working directory is now; `getcwd` unless a test
+  /// hands in a directory of its own.
+  private let currentDirectory: @Sendable () -> String?
 
   public init(leavingFor destination: String = "/") {
+    self.init(
+      leavingFor: destination,
+      changeDirectory: { _ = chdir($0) },
+      currentDirectory: {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        return buffer.withUnsafeMutableBufferPointer { out in
+          getcwd(out.baseAddress, out.count).flatMap { String(validatingCString: $0) }
+        }
+      },
+    )
+  }
+
+  init(
+    leavingFor destination: String,
+    changeDirectory: @escaping @Sendable (String) -> Void,
+    currentDirectory: @escaping @Sendable () -> String?,
+  ) {
     self.destination = destination
+    self.changeDirectory = changeDirectory
+    self.currentDirectory = currentDirectory
   }
 
   public func takeOwnSession() throws(DetachRefusal) -> Int32 {
@@ -28,11 +53,8 @@ public struct Detacher: Detaching {
   }
 
   public func leaveStartingDirectory() -> String {
-    _ = chdir(destination)
-    var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-    return buffer.withUnsafeMutableBufferPointer { out in
-      getcwd(out.baseAddress, out.count).flatMap { String(validatingCString: $0) }
-    } ?? destination
+    changeDirectory(destination)
+    return currentDirectory() ?? destination
   }
 
   public func recordServingProcess(at path: String) throws(DetachRefusal) -> Int32 {

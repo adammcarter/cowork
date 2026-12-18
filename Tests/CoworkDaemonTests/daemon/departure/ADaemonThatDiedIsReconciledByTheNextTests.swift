@@ -82,7 +82,8 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
     let session = await next.attach(next.hello(session: "s_new"))
     await session.greeted()
     await session.ask(.start(next.request(1), row: "c"))
-    #expect(await eventually { await next.daemon.attachments.liveCount == 2 })
+    try #require(await next.spawned(1))
+    #expect(await next.daemon.attachments.liveCount == 2)
 
     #expect(await next.stop(running) == .stopped)
 
