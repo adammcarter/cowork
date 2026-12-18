@@ -149,7 +149,8 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.no-subscriptions
   @Test
-  func `resources are advertised without subscriptions, and a subscribe is refused`() async {
+  func `resources advertise list changes but no subscriptions, and a subscribe is refused`(
+  ) async {
     let rig = ToolsRig()
 
     let discovered = await rig.request("server/discover")
@@ -158,7 +159,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
     let resources = discovered["result"]["capabilities"]["resources"]
     #expect(resources.object != nil)
     #expect(resources["subscribe"] != true)
-    #expect(resources["listChanged"] != true)
+    #expect(resources["listChanged"] == true)
     #expect(subscribed["error"]["code"] == -32601)
     await rig.close()
   }
@@ -167,7 +168,8 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-nothing
   @Test
-  func `a subscription stream naming a transcript is acknowledged with nothing honoured`() async {
+  func `a subscription stream naming a transcript is acknowledged honouring list changes only`(
+  ) async {
     let rig = ToolsRig()
 
     await rig.send([
@@ -184,7 +186,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
     ])
 
     #expect(await rig.channel.until { _ in Self.acknowledgement(in: rig) != nil })
-    #expect(Self.acknowledgement(in: rig)?["notifications"].object?.isEmpty == true)
+    #expect(Self.acknowledgement(in: rig)?["notifications"] == ["resourcesListChanged": true])
     #expect(await rig.daemon.recordedAsks.isEmpty)
     await rig.close()
   }
