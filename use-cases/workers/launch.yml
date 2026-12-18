@@ -696,8 +696,8 @@ use_cases:
           - A dispatch to that row is launched.
           - Load a real configuration naming a planted executable, replace that file with different bytes, and launch on the fake spawner.
         then:
-          - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
-          - "The spawner is never asked to start anything: the impostor did not run, rather than running and being objected to. Against a real process, python3 scripts/tests/process-journey.py replaced loads a configuration naming a script, launches it once, renames different bytes over it, and checks dispatch_start is refused naming the path, the record ends failed with executable_replaced and that path, and a marker the impostor would write is never written."
+          - The dispatch ends failed with the reason executable_replaced, its word alone, and the path it names is kept beside it in the record's detail; it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - "The spawner is never asked to start anything: the impostor did not run, rather than running and being objected to. Against a real process, python3 scripts/tests/process-journey.py replaced loads a configuration naming a script, launches it once, renames different bytes over it, and checks dispatch_start is refused saying executable_replaced without the path, the record ends failed with the reason executable_replaced and that path in its detail, and a marker the impostor would write is never written."
       - id: golden
         given:
           - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
@@ -715,7 +715,7 @@ use_cases:
           - A dispatch to that row is launched.
           - Delete the admitted file outright, and launch a row whose path held nothing when the snapshot looked.
         then:
-          - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - The dispatch ends failed with the reason executable_replaced, its word alone, and the path it names is kept beside it in the record's detail; it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
           - A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer, exactly as before.
     validation:
       - id: unit-tests

@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -71,25 +72,28 @@ extension Daemon {
   /// or under the last one that loaded, said plainly.
   private func attend(_ hello: SessionHello, on connection: any SessionConnection) async {
     var notes = await attachments.inheritanceRefusals
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#connection-note-worded
     if let refusal = await accepting.connectionRefusal {
-      notes.append(refusal.description)
+      await failures.report(refusal)
+      notes.append("cowork: refused connections — " + refusal.said.spoken)
     }
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#connection-note-worded
     var source: any ConfigurationDescribing
     switch await lastGood.reread() {
     case let .loaded(fresh):
       source = fresh
     case let .keptLastGood(held, because: reason):
       guard let held else {
-        await connection.say(.refused(message: "cowork: \(reason)", status: 78))
+        await connection.say(.refused(reason, status: 78))
         await connection.close()
         return
       }
       source = held
-      /// SAID, on this connection, by name. A session running under a snapshot
-      /// that is not what the file says is a fact it is entitled to, and the
-      /// silent version of this is somebody editing a file and wondering why
-      /// nothing changed.
-      notes.append("cowork: \(reason) — serving the last configuration that loaded.")
+      // SAID, on this connection, by its word. A session running under a
+      // snapshot that is not what the file says is a fact it is entitled to,
+      // and the silent version of this is somebody editing a file and
+      // wondering why nothing changed.
+      notes.append(Self.servingLastGood(because: reason))
     }
 
     guard let selected = await sessionConfiguration(source, hello: hello, on: connection)
@@ -125,6 +129,16 @@ extension Daemon {
     await serveRequests(connection, hello: hello, launcher: launcher, source: source, roles: roles)
     await attachments.detach(session)
     await connection.close()
+  }
+
+  /// The note a session attaching under the last good configuration is given:
+  /// the word, and what it is being served. Which file, and what is wrong with
+  /// it, went to the daemon's own stderr when the read failed.
+  private static func servingLastGood(because reason: ConfigurationFault) -> String {
+    // @use-case:daemon.configuration.the-session-is-told-the-file-would-not-load#note-says-the-word
+    "cowork: \(reason.word.text) — today's file would not load; "
+      + "serving the last configuration that loaded."
+    // @use-case:end daemon.configuration.the-session-is-told-the-file-would-not-load#note-says-the-word
   }
 
   /// **A DIFFERENT BUILD MEANS THIS DAEMON IS THE OLD ONE** — but only one
@@ -181,7 +195,7 @@ extension Daemon {
     guard await attachments.retireIfAlone(
       because: "it was started for a session that closed before it was used",
     ) else {
-      return .unavailable("retire.in_use: another session is attached")
+      return await say(DaemonRefusal.retireInUse)
     }
     await lease.surrender(accepting)
     return .retired

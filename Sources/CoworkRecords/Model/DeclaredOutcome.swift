@@ -31,6 +31,7 @@ public struct DeclaredOutcome: Codable, Equatable, Sendable {
       at: ending.at,
       exitStatus: ending.exitStatus,
       reason: facts + (ending.reason.map { "; " + $0 } ?? ""),
+      detail: ending.detail,
     )
   }
 }

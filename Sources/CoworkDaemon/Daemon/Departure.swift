@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkTransport
 
 /// How a daemon went. Only one of these is a failure.
@@ -15,3 +16,14 @@ public enum Departure: Equatable, Sendable {
   /// Startup or durable shutdown was refused. This is what to print and exit with.
   case refused(message: String, status: Int32)
 }
+
+// @use-case:binary.daemon.safe-status-and-stop#departure-line
+public extension Departure {
+  /// Refused for `failure`, said as its line: the word, the id it is about,
+  /// and its detail escaped, the way every failure reaches the daemon's log.
+  static func refused(_ failure: any FailureNaming, status: Int32) -> Departure {
+    .refused(message: FailureLine.of(failure), status: status)
+  }
+}
+
+// @use-case:end binary.daemon.safe-status-and-stop#departure-line

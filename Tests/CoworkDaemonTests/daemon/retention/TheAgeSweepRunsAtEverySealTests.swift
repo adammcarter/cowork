@@ -131,6 +131,7 @@ private extension TheAgeSweepRunsAtEverySealTests {
         credentialFile: CredentialFile(besides: root.configuration),
         clock: stage.clock,
         wall: stage.clock,
+        failures: MemoryFailureReporter(),
         spawner: MockPrintingSpawner(),
       )
     }

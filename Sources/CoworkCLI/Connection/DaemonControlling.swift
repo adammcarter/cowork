@@ -1,3 +1,6 @@
+import CoworkFailures
+import CoworkTransport
+
 public protocol DaemonControlling: Sendable {
   func process(at configuration: String) async throws -> Int32?
   func signal(_ process: Int32) async throws
@@ -10,6 +13,19 @@ public func daemonStatus(
 ) async throws -> String {
   guard let pid = try await control.process(at: socket) else { return "cowork: not running" }
   return "cowork: running (pid \(pid))"
+}
+
+/// What `cowork status` prints for the daemon serving `configuration`.
+public func daemonStatusLines(
+  using control: any DaemonControlling,
+  configuration: String,
+) async throws -> [String] {
+  // @use-case:binary.daemon.safe-status-and-stop#status-names-the-daemon-log
+  try await [
+    daemonStatus(using: control, socket: configuration),
+    "cowork: log " + HostileScalars.escaping(DaemonPaths(configuration: configuration).log),
+  ]
+  // @use-case:end binary.daemon.safe-status-and-stop#status-names-the-daemon-log
 }
 
 public func stopDaemon(
@@ -26,5 +42,5 @@ public func stopDaemon(
     }
     try await clock.sleep(for: delay)
   }
-  throw BinaryFailure(message: "cowork: daemon did not stop within 30 seconds", status: 69)
+  throw BinaryFailure(DaemonControlFailure.stopTimedOut, status: 69)
 }

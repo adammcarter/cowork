@@ -102,7 +102,8 @@ struct ResumeUsesFollowUpTests {
       "intent": "Continue work",
     ])
     #expect(result.value["isError"] == true)
-    #expect(result.value["content"][0]["text"].string?.contains("predecessorRunning") == true)
+    #expect(result.value["content"][0]["text"].string?
+      .contains("conversation.predecessor_running") == true)
     #expect(try await rig.stage.records.read(ToolsRig.record.id)?.ending == nil)
     await rig.close()
   }

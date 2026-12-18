@@ -79,8 +79,10 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - Hostile argument, method and daemon diagnostic never echo unbounded data
-        then: [Every echoed string is capped at 256 UTF-8 bytes with visible truncation]
+          - A hostile argument, a hostile method and a hostile daemon diagnostic are each answered.
+        then:
+          - A hostile argument or method is echoed capped at 256 UTF-8 bytes with visible truncation.
+          - "A hostile daemon diagnostic is not echoed at all: the client is told the failure's word, and the diagnostic stays in the daemon's log."
       - id: edge
         given: [One stdio pair and one daemon connection.]
         when:
@@ -236,3 +238,53 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: b7d6ba06d7e2c2038520c15082f7b80c6df20611fb32bcfe0efeb65abf138ca0
+  - id: no-failure-detail-reaches-the-client
+    title: "No failure's detail reaches the client: every failure is answered as its fixed word and a safe id"
+    description: "Actor: an agent calling cowork's tools over MCP. A failure's detail is its system text, paths, Swift type names and worker output."
+    value_tier: critical
+    intent: Keep what a failure knows out of everything the client is sent, so a refusal can be branched on by its word and can leak nothing.
+    out_of_scope:
+      - What a person reads on the command line, where detail is allowed and escaped.
+      - The sentences argument checks say about the caller's own arguments.
+      - "Words that are not dotted lowercase: every word a client already receives is kept as it is."
+      - "How the sources are written: scripts/tests/failure-words.sh in the gate holds that no edge module describes an error and that every FailureNaming type is catalogued."
+    scenarios:
+      - id: every-case-has-its-word
+        given: ["Every failure type in Sources, and one sample of every case of each."]
+        when: [Each sample is asked for its word.]
+        then:
+          - Each says the one fixed word listed for it, and a word a client already received before this change is unchanged.
+          - A failure that only passes another along says the inner failure's word; one that adds which stage failed says its own.
+          - A failure type or a case with no sample fails the build or the walk; none is skipped.
+          - "A word has one owning type where two places mean the same failure: a worker started or called without its own dispatch id says worker.identity_missing from SessionFailure alone, on the command line and from every worker tool, its detail on stderr."
+      - id: the-answer-is-the-word
+        given: [A session attached to a daemon that fails in each way in turn.]
+        when: ["A tool call, a resource read or a task cancel meets each failure."]
+        then:
+          - The answer is an error whose text is refused or fault, then the word, then the id of the dispatch or task when the failure is about one.
+          - "Nothing else is in it: no structured content and no sentence built from the failure. The one exception is the backend-changed refusal, which carries its typed diff and fingerprints (conversations.followup.a-refusal-carries-the-field-by-field-diff)."
+      - id: hostile-detail-never-arrives
+        given:
+          - Every sample carries a detail holding a path, a Swift type name, system error text, worker output, an escape sequence and a newline.
+        when:
+          - "Each sample is walked through every way an answer leaves: tool results, resource errors, task results and task status messages."
+        then:
+          - No byte of the detail is in anything sent to the client.
+          - An error that has no word is answered as failure.unworded, never by its description.
+          - A session's greeting names a record the daemon refused to adopt, and connections it refused, by word and id only; their text goes to the daemon's own stderr.
+      - id: stored-text-is-not-served
+        given:
+          - A dispatch whose launch was refused and one whose settlement faulted after this change, each for a reason holding a path.
+        when: ["The client reads the status, the list, the output page and the task's answer."]
+        then:
+          - The launch refusal's reason and the settlement fault read as words, and the text is in none of them.
+          - A record written before this change still reads, and is served as it was stored.
+          - A replaced executable reads executable_replaced alike on dispatch_start, a launch asked for as a task, dispatch_status and the stored reason; the record keeps the path alone beside it as its detail.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers:
+          - every-case-has-its-word
+          - the-answer-is-the-word
+          - hostile-detail-never-arrives
+          - stored-text-is-not-served

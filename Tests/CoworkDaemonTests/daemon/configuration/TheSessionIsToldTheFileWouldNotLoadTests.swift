@@ -9,8 +9,8 @@ import TestSupport
 /// changed.
 @Suite("daemon.configuration.the-session-is-told-the-file-would-not-load", .timeLimit(.minutes(1)))
 struct TheSessionIsToldTheFileWouldNotLoadTests {
-  // @use-case:daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-note-names-the-file-what-is-wrong-and-what-is-being-served-instead
-  @Test func `the note names the file, what is wrong, and what is being served instead`()
+  // @use-case:daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-note-says-the-word-and-what-is-served-never-the-file
+  @Test func `the note says the file would not load and what is served, never which file`()
     async throws
   {
     let stage = try DaemonStage(
@@ -26,13 +26,34 @@ struct TheSessionIsToldTheFileWouldNotLoadTests {
       return
     }
     #expect(notes.count == 1)
-    #expect(notes[0].contains(stage.configurationPath))
-    #expect(notes[0].contains("`cli.c.exec` is not a key cowork knows."))
+    #expect(notes[0].contains("configuration.unloadable"))
     #expect(notes[0].contains("serving the last configuration that loaded"))
+    #expect(!notes[0].contains(stage.configurationPath))
+    #expect(!notes[0].contains("cli.c.exec"))
     await stage.stop(running)
   }
 
-  // @use-case:end daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-note-names-the-file-what-is-wrong-and-what-is-being-served-instead
+  // @use-case:end daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-note-says-the-word-and-what-is-served-never-the-file
+
+  // @use-case:daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-file-and-what-is-wrong-go-to-the-daemons-stderr
+  @Test func `the file and what is wrong with it go to the daemon's own stderr`() async throws {
+    let stage = try DaemonStage(
+      configuration: [.loads(MockScriptedConfiguration.oneRow())],
+      afterwards: .willNotLoad("line 3: `cli.c.exec` is not a key cowork knows."),
+    )
+    let running = stage.start()
+    let session = await stage.attach(stage.hello())
+    await session.greeted()
+
+    let lines = await stage.failures.lines
+    #expect(lines.contains {
+      $0.hasPrefix("cowork: error configuration.unloadable ")
+        && $0.contains(stage.configurationPath) && $0.contains("cli.c.exec")
+    })
+    await stage.stop(running)
+  }
+
+  // @use-case:end daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-file-and-what-is-wrong-go-to-the-daemons-stderr
 
   // @use-case:daemon.configuration.the-session-is-told-the-file-would-not-load#unit-tests.the-session-is-still-served-and-its-work-still-starts
   @Test func `the session is still served, and its work still starts`() async throws {

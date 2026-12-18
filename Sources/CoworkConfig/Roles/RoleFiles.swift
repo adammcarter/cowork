@@ -29,9 +29,11 @@ public struct RoleFiles: RoleReading {
       } catch {
         // The entry already names the file; a failure that carries its whole
         // path would put the user's directories into a diagnostic.
+        // @use-case:tools.rendering.no-failure-detail-reaches-the-client#role-refusal-worded
         let reason = (error as? RoleFailure)?.rawValue
           ?? (error as? FileAccessFailure)?.reason
-          ?? "\(error)"
+          ?? RoleFailure.unreadable.rawValue
+        // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#role-refusal-worded
         warnings.append("role.file_refused: \(entry): \(reason)")
       }
     }

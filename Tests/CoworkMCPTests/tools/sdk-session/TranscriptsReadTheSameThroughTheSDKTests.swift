@@ -1,6 +1,9 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
 import CoworkToolKit
+import CoworkTools
 import Foundation
 import Testing
 import TestSupport
@@ -64,7 +67,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   @Test
   func `a listing the daemon cannot answer is refused as a fault`() async {
     let rig = ToolsRig()
-    await rig.daemon.setResult(.malformed("daemon fault"))
+    await rig.daemon.setResult(.failed(SessionFailure.unexpectedAnswer.said))
 
     let reply = await rig.request("resources/list")
 
@@ -129,7 +132,10 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-missing
   @Test(arguments: zip(
-    [RegistryResult.refused(.notFound(ToolsRig.record.id)), .malformed("daemon fault")],
+    [
+      RegistryResult.failed(LedgerFailure.notFound(ToolsRig.record.id).said),
+      .tags([], refusals: []),
+    ],
     Self.missing,
   ))
   func `a missing or unreadable transcript is refused with its code and words`(

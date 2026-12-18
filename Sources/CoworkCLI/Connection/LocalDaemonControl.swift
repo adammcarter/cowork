@@ -10,10 +10,10 @@ actor LocalDaemonControl: DaemonControlling {
     var pid: Int32 = 0
     var size = socklen_t(MemoryLayout<Int32>.size)
     guard getsockopt(descriptor, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 1 else {
-      throw BinaryFailure(message: "cowork: cannot identify daemon socket peer", status: 74)
+      throw BinaryFailure(DaemonControlFailure.peerUnidentified, status: 74)
     }
     guard let info = inspect(pid), info.pbi_uid == geteuid() else {
-      throw BinaryFailure(message: "cowork: cannot verify daemon identity", status: 74)
+      throw BinaryFailure(DaemonControlFailure.identityUnverified, status: 74)
     }
     identities[pid] = ProcessStartTime(
       seconds: info.pbi_start_tvsec,
@@ -25,7 +25,7 @@ actor LocalDaemonControl: DaemonControlling {
   func signal(_ process: Int32) throws {
     guard alive(process) else { return }
     guard kill(process, SIGTERM) == 0 || errno == ESRCH else {
-      throw BinaryFailure(message: "cowork: cannot signal daemon: errno \(errno)", status: 74)
+      throw BinaryFailure(DaemonControlFailure.signalFailed(errno), status: 74)
     }
   }
 

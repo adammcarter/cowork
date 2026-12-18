@@ -36,7 +36,12 @@ struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
   @Test func `each overlapping session close waits for the underlying release`() async throws {
     let channel = HeldRelease()
     let watcher = MockCountWatcher()
-    let session = SocketSession(over: channel, clock: ManualClock(), watching: watcher)
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      watching: watcher,
+      failures: MemoryFailureReporter(),
+    )
     let first = Task { await session.close() }
     try #require(await channel.until { $0.started })
     let returned = Observed<Bool>()

@@ -90,7 +90,10 @@ struct DeclaredResultsJudgeTheExitTests {
     do {
       _ = try await unsupported.launch()
       Issue.record("stop_reason was accepted")
-    } catch { #expect(String(describing: error).contains("stop_reason")) }
+    } catch {
+      #expect(error == .choice(.plan(.verdictRuleUnsupported)))
+      #expect(error.word.text.contains("stop_reason"))
+    }
     #expect(await unsupported.records.list().isEmpty)
     #expect(await unsupported.spawner.specs.isEmpty)
   }

@@ -16,7 +16,7 @@ extension ToolSession {
     do {
       read = try await daemon.call(.readTask(request: UUID().uuidString, task: id))
     } catch {
-      return await .unreachable(watched(TaskAnswer.unreachable))
+      return await .unreachable(watched(TaskAnswer.unreachable(id)))
     }
     guard case let .taskNote(note) = read else {
       return await .ended(watched(WriteResult.refusal(read)), since: Self.noNote)
@@ -24,14 +24,14 @@ extension ToolSession {
     switch note.progress {
     case .working: return .working(since: note.createdAt)
     case .cancelled: return .cancelled(since: note.createdAt)
-    case .completed, .failed:
+    case .completed:
       do {
         guard let answer = try await TaskAnswer.answer(note, daemon: daemon) else {
           return .working(since: note.createdAt)
         }
         return await .ended(watched(answer), since: note.createdAt)
       } catch {
-        return await .unreachable(watched(TaskAnswer.unreachable))
+        return await .unreachable(watched(TaskAnswer.unreachable(id)))
       }
     }
   }

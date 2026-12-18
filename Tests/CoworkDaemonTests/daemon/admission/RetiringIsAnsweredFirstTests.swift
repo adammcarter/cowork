@@ -51,7 +51,7 @@ struct RetiringIsAnsweredFirstTests {
     try #require(await session.until { $0.greetings.count == 2 })
 
     #expect(await session.greeting == .refused(
-      message: "cowork is retiring: a newer cowork is installed",
+      message: "cowork launch refused: daemon.retiring",
       status: 75,
     ))
     #expect(await stage.daemon.attachments.liveCount == 0)

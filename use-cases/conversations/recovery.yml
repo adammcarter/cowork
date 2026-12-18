@@ -18,8 +18,8 @@ use_cases:
         given: [A record store and conversation service.]
         when:
           - A conversation operation is requested.
-          - A restarted service refuses turn reply and finish with driverLost.
-        then: [A restarted service refuses turn reply and finish with driverLost.]
+          - A restarted service refuses turn reply and finish with conversation.driver_lost.
+        then: [A restarted service refuses turn reply and finish with conversation.driver_lost.]
       - id: edge
         given: [A record store and conversation service.]
         when:

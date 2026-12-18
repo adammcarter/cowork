@@ -14,7 +14,7 @@ public struct ServedSessionRig: Sendable {
   /// Claude Code does and `claude -p` does not.
   public let isDeclaringTasks: Bool
   /// What the SDK session said on stderr.
-  public let diagnostics = MemoryDiagnosticLines()
+  public let diagnostics: MemoryDiagnosticLines
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
   private let finished = Tally()
@@ -28,7 +28,9 @@ public struct ServedSessionRig: Sendable {
     declaringTasks: Bool = false,
     refusedRoles: [String]? = nil,
     clock: any Clock<Duration> = ManualClock(),
+    diagnostics: MemoryDiagnosticLines = MemoryDiagnosticLines(),
   ) {
+    self.diagnostics = diagnostics
     isDeclaringTasks = declaringTasks
     self.output = output
     let server = sdkToolServer(

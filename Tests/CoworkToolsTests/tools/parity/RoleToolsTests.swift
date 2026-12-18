@@ -27,7 +27,7 @@ struct RoleToolsTests {
       Issue.record("binary did not ask its attached daemon for roles")
       return
     }
-    await daemon.setResult(.malformed("not a role snapshot"))
+    await daemon.setResult(.failed(SessionFailure.unexpectedAnswer.said))
     await #expect(throws: BinaryFailure.self) { try await BinaryRoles.read(from: daemon) }
   }
 

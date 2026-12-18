@@ -24,19 +24,19 @@ struct ProviderLauncher: Launching {
   ) async throws(LaunchRefusal) -> any LaunchHandle {
     guard let provider = configuration.providers[row],
           let model = request.invocation.model
-    else { throw .invalidChoice("backend.model_required") }
+    else { throw .choice(.route(.modelRequired)) }
     guard request.toolServers.isEmpty, request.conversation == nil,
           request.invocation.resume == nil,
           request.invocation.effort == nil,
           request.teardown == nil
-    else { throw .invalidChoice("provider.unsupported_launch_choice") }
+    else { throw .choice(.provider(.unsupportedLaunchChoice)) }
     // A workspace is the directory a worker is STARTED IN, and a model
     // dispatch starts none — so a caller-granted path is refused exactly as
     // `provisioned` is, and before anything exists to clean up. Narrowing this
     // to `provisioned` alone would admit a directory a model can do nothing
     // with and then have to describe it.
     guard request.provisionWorkspace != true, request.invocation.workspace == nil
-    else { throw .invalidChoice("provider.workspace_refused") }
+    else { throw .choice(.provider(.workspaceRefused)) }
     let settlement = Settlements.recording(request.id, records: records, output: output)
     do {
       try await records.create(request.admittedRecord(
@@ -45,7 +45,7 @@ struct ProviderLauncher: Launching {
         fingerprints: providerFingerprinter(),
         endpoint: true,
       ))
-    } catch { throw .invalidChoice("provider.record_create_failed") }
+    } catch { throw .choice(.provider(.recordCreateFailed)) }
     do { try await output.create(request.id) } catch {
       await settlement.settle(
         Ending(state: .failed, at: Date(), reason: "provider.output_create_failed"),
@@ -54,7 +54,7 @@ struct ProviderLauncher: Launching {
         containment: .unchecked,
         notes: [],
       )
-      throw .invalidChoice("provider.output_create_failed")
+      throw .choice(.provider(.outputCreateFailed))
     }
     let work = run(request, provider: provider, model: model, settlement: settlement)
     return ProviderLaunch(

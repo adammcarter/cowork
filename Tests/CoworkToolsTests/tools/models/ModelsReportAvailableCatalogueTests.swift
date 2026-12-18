@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkDaemon
 import CoworkRecords
 import CoworkTools
@@ -11,7 +12,7 @@ struct ModelsReportAvailableCatalogueTests {
   // @use-case:tools.models.models-report-available-catalogue#unit-tests.asks-daemon
   @Test func `asks daemon`() async throws {
     let daemon = MemoryToolDaemon()
-    await daemon.setResult(.unavailable("backend.models_unavailable"))
+    await daemon.setResult(.failed(BackendFailure.modelsUnavailable.said))
     let tool = try #require(writeTools(daemon: daemon, session: "s")
       .first { $0.name == "backend_models" })
     let result = await tool.call(arguments: ["backend": "cli"])
@@ -29,11 +30,11 @@ struct ModelsReportAvailableCatalogueTests {
   @Test func `real unavailable is explicit`() async throws {
     let rig = try await WriteToolsRig.open()
     let result = try await rig.client.call(.backendModels(request: "models", backend: "c"))
-    guard case let .unavailable(message) = result else { Issue.record("invented models")
+    guard case let .failed(said) = result else { Issue.record("invented models")
       await rig.close()
       return
     }
-    #expect(message.contains("models_unavailable"))
+    #expect(said.word == .fault("backend.models_unavailable"))
     await rig.close()
   }
   // @use-case:end tools.models.models-report-available-catalogue#unit-tests.real-unavailable-is-explicit

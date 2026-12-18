@@ -214,8 +214,12 @@ private extension AWaitReturnsWhenTheDispatchEndsTests {
       try await inner.plan(file, for: id)
     }
 
-    func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
-      try await inner.fault(id, because: message)
+    func fault(
+      _ id: DispatchID,
+      because word: String,
+      detail: String?,
+    ) async throws(RecordStoreFailure) {
+      try await inner.fault(id, because: word, detail: detail)
     }
 
     func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure) {

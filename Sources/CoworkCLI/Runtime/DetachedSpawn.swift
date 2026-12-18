@@ -52,7 +52,7 @@ struct DetachedSpawn {
 
   private func checked(_ code: Int32) throws {
     guard code == 0 else {
-      throw BinaryFailure(message: "cowork: spawn errno \(code)", status: 74)
+      throw BinaryFailure(DaemonStartFailure.spawnFailed(code), status: 74)
     }
   }
 }

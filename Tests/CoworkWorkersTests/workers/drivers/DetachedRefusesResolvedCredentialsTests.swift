@@ -61,7 +61,7 @@ struct DetachedRefusesResolvedCredentialsTests {
     row.session = Session(protocolName: .streamJSON, args: [])
     row.attachment = .detached
     let stage = LaunchStage(row: row)
-    await #expect(throws: LaunchRefusal.invalidChoice("detachedConversation")) {
+    await #expect(throws: LaunchRefusal.choice(.request(.detachedConversation))) {
       try await stage.launch(LaunchRequest(
         id: stage.id,
         intent: "detached",

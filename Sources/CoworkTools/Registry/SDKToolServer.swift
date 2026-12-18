@@ -37,10 +37,16 @@ public func sdkToolServer(
       namingWaitingWorkers: namingWaitingWorkers,
       resolvingTasks: TaskNoteResolver(daemon: daemon),
       rolesReported: refusedRoles != nil,
+      failures: SessionFailureLines(lines: diagnostics),
     ),
     handlers: TaskAddressing.accepting(
-      handlers ?? readTools(daemon: daemon, session: hello.origin.session),
+      handlers ?? readTools(
+        daemon: daemon,
+        session: hello.origin.session,
+        failures: SessionFailureLines(lines: diagnostics),
+      ),
       resolver: TaskNoteResolver(daemon: daemon),
+      failures: SessionFailureLines(lines: diagnostics),
     ),
     hangUp: hangUp,
     clock: clock,

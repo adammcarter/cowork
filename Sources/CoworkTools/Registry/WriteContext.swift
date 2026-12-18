@@ -1,16 +1,18 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkToolKit
 import CoworkTransport
 import Foundation
 
-struct WriteContext: Sendable {
+struct WriteContext: FailureRefusing {
   let clock: any Clock<Duration>
   let daemon: any DaemonCalling
   let session: String
   let worker: String?
   /// Told when the client that would read this call's answer has gone.
   let hangUp: (any HangUpNoticing)?
+  let failures: any FailureReporting
   let outputCursors = OutputCursors()
   let questions = ChildQuestions()
   init(
@@ -19,8 +21,10 @@ struct WriteContext: Sendable {
     worker: String? = nil,
     clock: any Clock<Duration> = ContinuousClock(),
     hangUp: (any HangUpNoticing)? = nil,
+    failures: any FailureReporting = SessionFailureLines(),
   ) {
     self.hangUp = hangUp
+    self.failures = failures
     self.clock = clock
     self.daemon = daemon
     self.session = session
@@ -34,11 +38,11 @@ struct WriteContext: Sendable {
   ) async
     -> ToolResult
   {
-    do { return try await operation(ReadArguments(arguments, schema: schema))
-    } catch let failure as ToolFailure { return failure.result } catch { return ToolResult(
-      failure: "fault",
-      message: "Daemon call failed or was cancelled",
-    ) }
+    do {
+      return try await operation(ReadArguments(arguments, schema: schema))
+    } catch {
+      return await refuse(error)
+    }
   }
 
   func ask(_ make: (String) -> SessionAsk) async throws -> RegistryResult {
@@ -49,7 +53,7 @@ struct WriteContext: Sendable {
   func childID() throws -> DispatchID {
     guard let worker,
           let id = DispatchID(worker)
-    else { throw ToolFailure(message: "worker.identity_missing: COWORK_DISPATCH_ID") }
+    else { throw SessionFailure.workerIdentityMissing }
     return id
   }
 
@@ -59,7 +63,7 @@ struct WriteContext: Sendable {
   ) async throws -> ConversationJournal {
     let result = try await ask { .conversation(request: $0, id: id, command: command) }
     guard case let .conversation(journal) = result
-    else { throw WriteResult.failure(result) }
+    else { throw DaemonAnswered(result: result) }
     return journal
   }
 }

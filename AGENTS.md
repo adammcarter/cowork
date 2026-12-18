@@ -62,7 +62,7 @@ Cowork is the executable entry point; CoworkCLI owns the verbs and composes
 CoworkTools with the daemon and engine capabilities those verbs need.
 
 CoworkTransport owns byte channels, framing, sockets, readiness and process
-identity. It depends only on CoworkFiles. CoworkDaemon owns configuration
+identity. It depends only on CoworkFailures and CoworkFiles. CoworkDaemon owns configuration
 reloads, attachment, admission, dispatch service and shutdown. Its Protocol
 folder keeps SessionAsk and RegistryResult as single enums; Launch, Registry,
 Backends and Output group wire-owned payloads, validation and diagnostics.
@@ -88,7 +88,10 @@ daemon attachment, transcript resources, diagnostics and result rendering.
 Each tool keeps its schema, handler and answer together. There is no Shared
 folder.
 
-CoworkFiles owns shared file operations. CoworkConfig loads typed configuration;
+CoworkFailures is the floor: every module depends on it and it depends on
+nothing. A failure there says a fixed word and the id it is about; its detail
+goes to stderr or the daemon log, never to a client. CoworkFiles owns shared
+file operations. CoworkConfig loads typed configuration;
 V1Loader and its section extensions sit together under Loading/Versions.
 CoworkRecords owns durable records and output. CoworkWorkers runs one dispatch;
 CoworkRegistry holds many and is fed by Workers' settlement path. CoworkBackends

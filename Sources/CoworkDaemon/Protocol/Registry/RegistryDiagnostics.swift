@@ -3,26 +3,14 @@ import CoworkRegistry
 import CoworkTransport
 import CoworkWorkers
 
-/// Bound error diagnostics at the wire boundary. Persisted Record fields and
+/// Bound a wait's failure detail at the wire boundary. The daemon says a wait
+/// that failed as its word before it is sent; this keeps the bound for any
+/// answer that carries the failure itself. Persisted Record fields and
 /// persisted wait outcomes remain exact data; they are never excerpts.
 enum RegistryDiagnostics {
   static func bound(_ result: RegistryResult) -> RegistryResult {
-    switch result {
-    case let .conversationRefused(.storage(failure)):
-      .conversationRefused(.storage(bound(failure)))
-    case let .refused(.storage(failure)):
-      .refused(.storage(bound(failure)))
-    case let .waited(waited):
-      .waited(bound(waited))
-    case let .listed(token, records, next, refusals):
-      .listed(token: token, records: records, nextOffset: next, refusals: refusals.map(bound))
-    case let .tags(tags, refusals):
-      .tags(tags, refusals: refusals.map(bound))
-    case let .unavailable(message): .unavailable(ClientExcerpt.of(message))
-    case let .malformed(message):
-      .malformed(ClientExcerpt.of(message))
-    default: result
-    }
+    guard case let .waited(waited) = result else { return result }
+    return .waited(bound(waited))
   }
 
   private static func bound(_ failure: RecordStoreFailure) -> RecordStoreFailure {

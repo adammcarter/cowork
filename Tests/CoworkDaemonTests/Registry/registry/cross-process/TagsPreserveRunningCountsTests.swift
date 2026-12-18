@@ -45,7 +45,7 @@ struct TagsPreserveRunningCountsTests {
           "é",
         ]).map { Array($0.utf8) })
       #expect(tags.allSatisfy { $0.workers == count })
-      #expect(refusals == [damage])
+      #expect(refusals == [damage.said])
     } else {
       Issue.record("Missing running tag counts")
     }
@@ -122,15 +122,15 @@ struct TagsPreserveRunningCountsTests {
     await session.ask(.tags(request: "r", filter: LedgerFilter()))
     let result = await session.answer(for: "r")?.result
     if inaccessible {
-      if case let .refused(.storage(actual)) = result {
-        #expect(actual == failure)
+      if case let .failed(said) = result {
+        #expect(said == LedgerFailure.storage(failure).said)
       } else {
         Issue.record("Root refusal became an empty success")
       }
     } else {
       if case let .tags(records, refusals) = result {
         #expect(records.isEmpty)
-        #expect(refusals == [failure])
+        #expect(refusals == [failure.said])
       } else {
         Issue.record("Unknown membership was dropped")
       }

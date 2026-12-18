@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -42,9 +43,12 @@ struct ConversationCommandsCrossTheDaemonSurfaceTests {
     let id = WaitStage.mint()
     await session.ask(.conversation(request: "unknown", id: id, command: .ask("question")))
     let answer = await session.answer(for: "unknown")
-    if case .conversationRefused(.unknown)? = answer?.result {} else {
-      Issue.record("missing named conversation refusal")
+    let said: SaidFailure? = if case let .failed(said)? = answer?.result {
+      said
+    } else {
+      nil
     }
+    #expect(said?.word == ConversationFailure.unknown.word, "missing named conversation refusal")
     await session.hangUp()
     await rig.stop(task)
   }

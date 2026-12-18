@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
@@ -6,7 +7,7 @@ enum ListAnswer {
   static func fields(
     records: [Record],
     cursor: String?,
-    refusals: [RecordStoreFailure],
+    refusals: [SaidFailure],
     filter: LedgerFilter,
   ) -> JSON {
     var fields: [String: JSON] =
@@ -33,44 +34,23 @@ enum ListAnswer {
     return .object(fields)
   }
 
-  /// A damaged candidate as a tagged entry: a fixed code a caller can branch on,
-  /// the identifier when there is one, and a BOUNDED rendering of the underlying
-  /// words when the words are the system's.
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#list-refusal-without-detail
+  /// A damaged candidate as a tagged entry: the record store's word as a code
+  /// a caller can branch on, and the identifier when there is one.
   ///
-  /// A record whose stored state is a two-megabyte invalid value produces a
-  /// two-megabyte decoder description, and a raw one under a page budget is how
-  /// a page becomes an error that hides every dispatch behind it. The detail is
-  /// present as well as bounded: a code with nothing beside it says a record is
-  /// damaged and nothing at all about which damage.
-  static func refusal(_ failure: RecordStoreFailure) -> JSON {
-    var fields: [String: JSON] = ["code": .string(code(failure))]
-    switch failure {
-    case let .alreadyExists(id), let .notFound(id), let .alreadyEnded(id),
-         let .alreadyCompleted(id), let .stillRunning(id), let .uncompleted(id),
-         let .custodyHeld(id):
-      fields["id"] = .string(id.value)
-    case let .unreadable(id, message), let .unwritable(id, message):
-      if let id {
-        fields["id"] = .string(id.value)
-      }
-      fields["detail"] = RenderedField(message, within: StatusAnswer.shortFieldBytes).display
+  /// The underlying words are the system's: a decoder's description of a
+  /// damaged record, which can quote the record's bytes and run to megabytes.
+  /// They stay with the daemon; the code and the id say which record and what
+  /// kind of damage, and that is all a page carries.
+  static func refusal(_ failure: SaidFailure) -> JSON {
+    var fields: [String: JSON] = ["code": .string(failure.word.text)]
+    if let id = failure.id {
+      fields["id"] = .string(id)
     }
     return .object(fields)
   }
 
-  private static func code(_ failure: RecordStoreFailure) -> String {
-    switch failure {
-    case .alreadyExists: "alreadyExists"
-    case .notFound: "notFound"
-    case .alreadyEnded: "alreadyEnded"
-    case .alreadyCompleted: "alreadyCompleted"
-    case .stillRunning: "stillRunning"
-    case .uncompleted: "uncompleted"
-    case .custodyHeld: "custodyHeld"
-    case .unreadable: "unreadable"
-    case .unwritable: "unwritable"
-    }
-  }
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#list-refusal-without-detail
 }
 
 extension ReadContext {
@@ -82,7 +62,7 @@ extension ReadContext {
       .list(request: $0, filter: filter, token: key ?? "keyset:", offset: nil, limit: size)
     }
     guard case let .listed(token, records, offset, refusals) = result
-    else { return RegistryFailure.result(result) }
+    else { return WriteResult.refusal(result) }
     let next = offset == nil ? nil : token
     return ToolResult(fields: ListAnswer.fields(
       records: records,

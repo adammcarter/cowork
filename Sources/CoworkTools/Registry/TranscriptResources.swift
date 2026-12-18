@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkMCP
 import CoworkRecords
 import CoworkRegistry
@@ -6,7 +7,7 @@ import CoworkToolKit
 import CoworkTransport
 import Foundation
 
-actor TranscriptResources: ResourceServing {
+actor TranscriptResources: ResourceServing, FailureRefusing {
   nonisolated var templates: JSON {
     let described = "Retained stdout or stderr; read the header before the payload."
     return ["resourceTemplates": [[
@@ -22,16 +23,19 @@ actor TranscriptResources: ResourceServing {
   /// Reads a task id in an address as its dispatch; nil where only a
   /// dispatch id names a transcript.
   let tasks: (any TaskResolving)?
+  let failures: any FailureReporting
   let cursors = ReadCursors()
 
   init(
     daemon: any DaemonCalling,
     session: String,
     tasks: (any TaskResolving)? = nil,
+    failures: any FailureReporting = SessionFailureLines(),
   ) {
     self.daemon = daemon
     self.session = session
     self.tasks = tasks
+    self.failures = failures
   }
 
   func list(cursor value: JSON?) async throws(ResourceRefusal) -> JSON {
@@ -96,13 +100,15 @@ actor TranscriptResources: ResourceServing {
         limit: 65536,
       ))
     } catch {
-      throw Self.transcriptUnavailable
+      throw await unavailable(error)
     }
     switch result {
     case let .output(page):
       return ["contents": .array(Self.contents(page, uri: uri, address: address))]
-    case .refused(.notFound):
+    case let .failed(said) where said.word == LedgerFailure.notFound(address.id).word:
       throw ResourceRefusal(code: -32002, message: "No such transcript")
+    case let .failed(said):
+      throw Self.unavailable(said)
     default:
       throw Self.transcriptUnavailable
     }
@@ -121,9 +127,13 @@ actor TranscriptResources: ResourceServing {
     switch await tasks.dispatch(watchedBy: task) {
     case let .dispatch(id):
       return TranscriptAddress(id: id, stream: parts.stream)
-    case .refused(.unavailable("task.unknown")):
+    case let .refused(.failed(said)) where said.word == DaemonRefusal.taskUnknown.word:
       throw ResourceRefusal(code: -32002, message: "task.unknown")
-    case .refused, .unreachable:
+    case let .refused(.failed(said)):
+      throw Self.unavailable(said)
+    case let .unreachable(error):
+      throw await unavailable(error)
+    case .refused:
       throw Self.transcriptUnavailable
     }
   }
@@ -142,6 +152,22 @@ actor TranscriptResources: ResourceServing {
     code: -32603,
     message: "Transcript inventory unavailable",
   )
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#resource-word
+  /// A transcript the daemon would not give, refused by the word it said.
+  private static func unavailable(_ said: SaidFailure) -> ResourceRefusal {
+    ResourceRefusal(code: -32603, message: said.spoken)
+  }
+
+  /// A transcript the daemon could not be asked for, refused by the word of
+  /// what went wrong; anything it knows besides is written down.
+  private func unavailable(_ error: any Error) async -> ResourceRefusal {
+    let failure = naming(error)
+    await writeDown(failure)
+    return ResourceRefusal(code: -32603, message: failure.said.spoken)
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#resource-word
 
   private static let transcriptUnavailable = ResourceRefusal(
     code: -32603,

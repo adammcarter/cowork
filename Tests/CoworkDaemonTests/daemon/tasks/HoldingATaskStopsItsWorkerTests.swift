@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import Foundation
@@ -127,7 +128,7 @@ private extension HoldingATaskStopsItsWorkerTests {
   }
 
   static func refusal(_ result: RegistryResult) -> String? {
-    guard case let .unavailable(word) = result else { return nil }
-    return word
+    guard case let .failed(said) = result else { return nil }
+    return said.word.text
   }
 }

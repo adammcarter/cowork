@@ -1,5 +1,6 @@
 import CoworkConfig
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTools
@@ -53,6 +54,10 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
   private var disowned = false
   private var settlingOnCancel = false
   private var gone = false
+  /// What the kernel says as the wire breaks, once the daemon has gone.
+  private var breaking: WireFault = .theFarEndHasGone
+  /// What the daemon greets the session with.
+  private var greeting: Greeting = .serving(notes: [], resuming: [])
   /// What the worker does between the delivery and the note, if anything.
   private var gap: Gap?
   /// The question the worker has asked and nobody answered yet.
@@ -116,6 +121,18 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
     gone = true
   }
 
+  /// The wire breaks under the daemon, the kernel saying `reason` as it
+  /// refuses every ask from now on.
+  public func leave(saying reason: String) {
+    breaking = .theKernelRefused(reason)
+    gone = true
+  }
+
+  /// The daemon will not take the session, and greets it with `refusal`.
+  public func refuseSession(_ refusal: Greeting) {
+    greeting = refusal
+  }
+
   /// The dispatch comes to `result`: the next read of a working note says so.
   public func reckon(_ result: TaskResult) {
     switch result {
@@ -172,13 +189,13 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
   }
 
   public func attach(_: SessionHello) -> Greeting {
-    .serving(notes: [], resuming: [])
+    greeting
   }
 
   public func call(_ ask: SessionAsk) async throws -> RegistryResult {
     asks.append(Self.name(ask))
     tally.add(Self.name(ask))
-    guard !gone else { throw WireFault.theFarEndHasGone }
+    guard !gone else { throw breaking }
     if let named = Self.addressed(by: ask) {
       addressed.append(named)
     }
@@ -227,11 +244,11 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
       ))
     case .cancelCorrelated:
       guard !refusingCancel, !disowned else {
-        return .unavailable("cancel.not_owned: no live dispatch owned by this session")
+        return .failed(DaemonRefusal.cancelNotOwned.said)
       }
       return cancelled()
     default:
-      return .malformed("not staged")
+      return .failed(DaemonRefusal.requestMalformed("not staged").said)
     }
   }
 
@@ -240,7 +257,7 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
     case let .noteTask(_, task, dispatch, watch, start):
       return noted(task, dispatch: dispatch, watch: watch, from: start)
     case let .readTask(_, task):
-      guard var note = notes[task] else { return .unavailable("task.unknown") }
+      guard var note = notes[task] else { return .failed(DaemonRefusal.taskUnknown.said) }
       if !note.progress.isTerminal, let progress = reckoned(note) {
         note.progress = progress
         notes[task] = note
@@ -249,9 +266,9 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
     case let .endTask(_, task, progress):
       return settle(task, as: progress)
     case let .stopTask(_, task):
-      guard notes[task] != nil else { return .unavailable("task.unknown") }
+      guard notes[task] != nil else { return .failed(DaemonRefusal.taskUnknown.said) }
       guard !refusingCancel else {
-        return .unavailable("cancel.not_live: no live worker for this task")
+        return .failed(DaemonRefusal.cancelNotLive.said)
       }
       return cancelled()
     default:
@@ -267,7 +284,7 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
     watch: TaskWatch,
     from anchored: WatchStart?,
   ) -> RegistryResult {
-    guard let id = TaskID(task) else { return .unavailable("task.malformed_id") }
+    guard let id = TaskID(task) else { return .failed(DaemonRefusal.taskMalformedID.said) }
     landGap()
     let reckoned = switch watch {
     case .launch, .wait: WatchStart()
@@ -314,7 +331,7 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
   /// A start or a resume, launched: a start is the one dispatch, a resume
   /// its follow-up.
   private func launch(_ ask: SessionAsk) -> RegistryResult {
-    guard !refusingLaunch else { return .unavailable("launchRefused") }
+    guard !refusingLaunch else { return .failed(DaemonRefusal.launchRefused.said) }
     switch ask {
     case let .startCorrelated(_, launch, _):
       launched.append(launch)
@@ -323,13 +340,13 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
       launched.append(launch)
       return .followedUp(Self.followUp)
     default:
-      return .malformed("not a launch")
+      return .failed(DaemonRefusal.requestMalformed("not a launch").said)
     }
   }
 
   /// A reply or an answer, delivered: the turn moves on after a reply.
   private func conversed(_ command: ConversationCommand) -> RegistryResult {
-    guard !refusingConversation else { return .conversationRefused(.notAsking) }
+    guard !refusingConversation else { return .failed(ConversationFailure.notAsking.said) }
     var journal = ConversationJournal()
     journal.turn = 1
     journal.phase = .running
@@ -340,7 +357,7 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
   }
 
   private func conversation() -> RegistryResult {
-    guard let messages else { return .conversationRefused(.notConversation) }
+    guard let messages else { return .failed(ConversationFailure.notConversation.said) }
     var journal = ConversationJournal()
     journal.turn = 1
     journal.phase = .awaiting
@@ -370,13 +387,13 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
   }
 
   private func settle(_ task: String, as progress: TaskProgress) -> RegistryResult {
-    guard let note = notes[task] else { return .unavailable("task.unknown") }
+    guard let note = notes[task] else { return .failed(DaemonRefusal.taskUnknown.said) }
     do {
       let settled = try note.settled(as: progress)
       notes[task] = settled
       return .taskNote(settled)
     } catch {
-      return .unavailable("task.already_ended")
+      return .failed(TaskNoteFailure.alreadyEnded(note).said)
     }
   }
 }

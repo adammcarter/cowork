@@ -47,7 +47,7 @@ use_cases:
       "on": "2026-12-18"
       behaviour: "272ab6012ad1890dccc4cedda8c9eac6527d7d19c8e71dd85a14e77f655d85d9"
   - id: a-reader-refused-row-still-gets-its-row
-    title: A snapshot the reader refused still enumerates its rows, with the reader's own reason
+    title: A snapshot the reader refused still enumerates its rows, and names the reader's refusal by its word
     description: "Actor: Someone editing a configuration file while a session is attached."
     value_tier: critical
     intent: Find out that the rows being listed are not what the file on disk now says.
@@ -66,10 +66,10 @@ use_cases:
           - A daemon serving a snapshot that loaded, and a file on disk the reader now refuses.
         when:
           - A caller lists backends while the file will not load.
-          - Break the file, then list; the rows still come back and the reader's refusal is quoted.
+          - Break the file, then list; the rows still come back and the reader's refusal is named by its word.
         then:
           - Every row of the snapshot in force is enumerated, and nothing is silently dropped because the file stopped loading.
-          - The reader's reason is carried word for word, and no competing reason is computed here.
+          - The reader's refusal is carried as its word, configuration.unloadable, and no competing reason is computed here; the reader's own sentence is written to the daemon's stderr.
           - No row is described by a filesystem word on account of the reader's refusal — the preflight it states is still its own.
           - The rows keep the revision of the snapshot that authorised them, because a file that will not load has replaced nothing.
     validation:

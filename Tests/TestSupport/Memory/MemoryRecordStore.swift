@@ -78,6 +78,7 @@ public actor MemoryRecordStore: RecordStoring, LedgerReading, Changing {
     guard record.completion == nil else { throw .alreadyCompleted(id) }
     record.completion = completion
     record.settlementFault = nil
+    record.settlementFaultDetail = nil
     records[id] = record
   }
 
@@ -88,10 +89,15 @@ public actor MemoryRecordStore: RecordStoring, LedgerReading, Changing {
     records[id] = record
   }
 
-  public func fault(_ id: DispatchID, because message: String) throws(RecordStoreFailure) {
+  public func fault(
+    _ id: DispatchID,
+    because word: String,
+    detail: String?,
+  ) throws(RecordStoreFailure) {
     guard var record = records[id] else { throw .notFound(id) }
     guard record.completion == nil else { throw .alreadyCompleted(id) }
-    record.settlementFault = message
+    record.settlementFault = word
+    record.settlementFaultDetail = detail
     records[id] = record
   }
 

@@ -1,6 +1,8 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkMCP
 import CoworkRecords
+import CoworkRegistry
 import CoworkTransport
 import Foundation
 import Testing
@@ -58,7 +60,7 @@ struct ServesTranscriptResourcesTests {
     #expect(contents[1]["_meta"]["cowork.dev/part"] == "payload")
     #expect(await rig
       .request("resources/read", params: ["uri": "file:///secret"])["error"]["code"] == -32602)
-    await rig.daemon.setResult(.refused(.notFound(ToolsRig.record.id)))
+    await rig.daemon.setResult(.failed(LedgerFailure.notFound(ToolsRig.record.id).said))
     #expect(await rig
       .request("resources/read", params: ["uri": .string(uri)])["error"]["code"] == -32002)
     await rig.close()

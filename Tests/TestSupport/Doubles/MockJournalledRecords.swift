@@ -32,6 +32,12 @@ public actor MockJournalledRecords: RecordStoring {
     await records.read(id)
   }
 
+  public func inventory() async throws(RecordStoreFailure) -> RecordInventory {
+    // Through the protocol, so the memory store's own inventory answers: called
+    // on the actor by name from async code, the extension's default would.
+    try await (records as any RecordStoring).inventory()
+  }
+
   public func recordTeardown(
     _ id: DispatchID,
     stdout: Data,
@@ -61,8 +67,12 @@ public actor MockJournalledRecords: RecordStoring {
     try await records.plan(file, for: id)
   }
 
-  public func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
-    try await records.fault(id, because: message)
+  public func fault(
+    _ id: DispatchID,
+    because word: String,
+    detail: String?,
+  ) async throws(RecordStoreFailure) {
+    try await records.fault(id, because: word, detail: detail)
   }
 
   public func continueWith(

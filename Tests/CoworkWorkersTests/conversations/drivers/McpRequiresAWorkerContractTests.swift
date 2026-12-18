@@ -14,7 +14,8 @@ struct McpRequiresAWorkerContractTests {
   func `selection refuses by name without spawning`(_ driver: String?) async throws {
     var row = LaunchStage.minimalRow()
     row.session = Session(protocolName: .mcp, args: [], driver: driver)
-    #expect(sessionWarnings(row).contains { $0.contains("unsupported_driver: mcp") })
+    #expect(sessionWarnings(row)
+      .contains { $0.word.text == "interactive.unsupported_driver" && $0.driver == "mcp" })
     let spawner = MockSpawner()
     let rig = SessionDriverRig(row: row, spawner: spawner)
     do {
@@ -47,7 +48,8 @@ struct McpRequiresAWorkerContractTests {
         Issue.record("Protocol metadata refused")
         return
       }
-      #expect(sessionWarnings(row).contains { $0.contains("unsupported_driver: mcp") })
+      #expect(sessionWarnings(row)
+        .contains { $0.word.text == "interactive.unsupported_driver" && $0.driver == "mcp" })
       return
     }
     guard case let .refused(faults) = V1Loader().load(doc) else {

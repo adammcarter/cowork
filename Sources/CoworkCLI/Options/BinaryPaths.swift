@@ -40,16 +40,13 @@ public struct BinaryPaths: Sendable, Equatable {
 
   public static func requireWritableRecords(_ path: String) throws {
     do { try LegacyRecordRoot(root: URL(filePath: path)).requireNative() } catch {
-      throw BinaryFailure(
-        message: "cowork: \(error)",
-        status: 74,
-      )
+      throw BinaryFailure(error, status: 74)
     }
   }
 
   private static func absolute(_ path: String, directory: String) throws -> String {
     guard !path.isEmpty, !path.utf8.contains(0) else {
-      throw BinaryFailure(message: "cowork: empty or invalid path", status: 78)
+      throw BinaryFailure(CommandLineRefusal.pathInvalid, status: 78)
     }
     // @use-case:binary.paths.a-path-is-spelled-the-same-before-and-after-it-exists#lexical
     // By the words alone. `standardizedFileURL` also drops a leading /private,

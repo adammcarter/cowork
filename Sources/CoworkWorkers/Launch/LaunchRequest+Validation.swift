@@ -25,14 +25,14 @@ public extension LaunchRequest {
   func validateTags() throws(LaunchRefusal) {
     var seen: [String] = []
     for tag in tags ?? [] {
-      guard tag.utf8.count <= 80 else { throw .invalidChoice("tagTooLong") }
+      guard tag.utf8.count <= 80 else { throw .choice(.request(.tagTooLong)) }
       guard !tag.contains("\u{0}"),
             !tag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       else {
-        throw .invalidChoice("blankTag")
+        throw .choice(.request(.blankTag))
       }
       guard !seen.contains(where: { $0.utf8.elementsEqual(tag.utf8) }) else {
-        throw .invalidChoice("duplicateTag")
+        throw .choice(.request(.duplicateTag))
       }
       seen.append(tag)
     }
@@ -50,7 +50,7 @@ public extension LaunchRequest {
     let explicitlyDetached = attachment(in: configuration, row: row) == .detached
       && provenance(in: configuration, row: row) == .explicit
     if explicitlyDetached, conversation != nil {
-      throw .invalidChoice("detachedConversation")
+      throw .choice(.request(.detachedConversation))
     }
     try approvalPosture(in: configuration, row: row)
     try teardown?.validate(provisioned: provisionWorkspace == true || inheritedWorkspace != nil)
@@ -69,11 +69,11 @@ public extension LaunchRequest {
     case (.bypass, .bypass), (.auto, nil), (.allowList, nil):
       return
     case (.bypass, _):
-      throw .invalidChoice("approval.bypass_not_requested")
+      throw .choice(.request(.bypassNotRequested))
     case (_, .bypass):
       // A row cannot provide what it did not declare, and accepting the request
       // would let the caller believe it had.
-      throw .invalidChoice("approval.bypass_not_declared: row declares \(declared.rawValue)")
+      throw .choice(.request(.bypassNotDeclared(declared)))
     default:
       return
     }
