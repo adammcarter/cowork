@@ -127,6 +127,27 @@ struct ADetachedWorkerEndsWithItsAnswerTests {
 
   // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-keeps-its-continuation
 
+  // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-publishes-its-denials
+  @Test func `a stopped detached worker publishes the denials its stream reported`(
+  ) async throws {
+    let stage = LaunchStage(row: row(), script: lingering(), clock: ManualClock())
+
+    let handle = try await stage.launch()
+    let started = #"{"type":"thread.started","thread_id":"thread-1"}"# + "\n"
+    try await keep(started + declined, for: stage)
+    await handle.cancel()
+    let ending = try await handle.settled()
+
+    let record = await stage.records.read(stage.id)
+    let denied = record?.conversation?.messages.filter { $0.kind == .denied } ?? []
+    #expect(ending.state == .cancelled)
+    #expect(denied.count == 1)
+    #expect(denied.first?.tool == "echo hello")
+    #expect(record?.continuation == "thread-1")
+  }
+
+  // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-publishes-its-denials
+
   // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.the-answer-is-redacted-and-the-transcript-untouched
   @Test func `the answer and the sealed transcript are redacted as an attached pipe redacts them`(
   ) async throws {

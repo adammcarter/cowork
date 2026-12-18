@@ -135,7 +135,14 @@ use_cases:
         when: [It exits 0.]
         then:
           - The denial becomes one conversation message of kind denied, naming the tool and the reason, written before the ending, as an attached worker's denial is.
+      - id: stopped-denied
+        given:
+          - A detached worker whose kept stdout already reports a command the backend declined by policy, and has named its thread.
+        when: [It is stopped before it ends.]
+        then:
+          - "The kept stream is read before the stop writes the ending, as an attached pipe had already been read: the denial becomes one conversation message of kind denied and the continuation is kept."
+          - The record then reads cancelled, and an ended record still refuses any message after it.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, declared-error, stopped, bounded, denied]
+        covers: [golden, bad, edge, declared-error, stopped, bounded, denied, stopped-denied]
