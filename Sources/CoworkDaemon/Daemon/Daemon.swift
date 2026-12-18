@@ -48,6 +48,8 @@ public struct Daemon: Sendable {
   let wall: any WallClock
   let lastGood: LastGood
   let records: any RecordStoring
+  /// What each host task watches, kept beside the records.
+  let taskNotes: any TaskNoteStoring
   var output: any OutputStoring
   private let suppliedOutput: Bool
   let launchers: (any LauncherMaking)?
@@ -74,6 +76,7 @@ public struct Daemon: Sendable {
     launchers: (any LauncherMaking)? = nil,
     credentialFile: any CredentialSource,
     output: (any OutputStoring)? = nil,
+    taskNotes: (any TaskNoteStoring)? = nil,
     backends: (any BackendServing)? = nil,
     naming: any BuildNaming = ExecutableDigest(),
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
@@ -83,7 +86,7 @@ public struct Daemon: Sendable {
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
   ) {
-    attachments = Attachments()
+    attachments = Attachments(clock: clock)
     let conversationService = conversations(records: records)
     self.conversationService = conversationService
     waits = Waits(records: records, questions: conversationService, clock: clock)
@@ -103,6 +106,7 @@ public struct Daemon: Sendable {
     self.wall = wall
     lastGood = LastGood(reading: configuration)
     self.records = records
+    self.taskNotes = taskNotes ?? FileTaskNoteStore(root: URL(filePath: recordsPath))
     suppliedOutput = output != nil
     self.output = output ?? FileOutputStore(root: URL(filePath: recordsPath))
     self.launchers = launchers

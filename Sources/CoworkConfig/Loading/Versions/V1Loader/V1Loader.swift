@@ -38,13 +38,17 @@ public struct V1Loader: ConfigurationLoading {
       retention.keys.sorted().map { ("retention.\($0)", retention[$0]?.integer) },
       minimum: 0,
     )
+    let general = document["general"]?.table ?? [:]
+    let sessionLabels = Self.sessionLabels(in: general, refusing: &refusals)
     guard refusals.isEmpty else { return .refused(refusals) }
 
-    let general = document["general"]?.table ?? [:]
     return .loaded(Configuration(
       schemaVersion: document["schema"]?.integer ?? 1,
-      general: General(attachment: general["workers"]?.table?["attachment"]?.string
-        .flatMap(Attachment.init(rawValue:)) ?? .detached),
+      general: General(
+        attachment: general["workers"]?.table?["attachment"]?.string
+          .flatMap(Attachment.init(rawValue:)) ?? .detached,
+        sessionLabels: sessionLabels,
+      ),
       providers: rows(in: document, "provider").mapValues { Self.provider(from: $0) },
       clis: clis,
       servers: servers,

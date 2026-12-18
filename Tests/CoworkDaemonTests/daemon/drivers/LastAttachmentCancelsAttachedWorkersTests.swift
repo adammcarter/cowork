@@ -82,6 +82,33 @@ struct LastAttachmentCancelsAttachedWorkersTests {
 
   // @use-case:end daemon.drivers.last-attachment-cancels-attached-workers#unit-tests.pending-launch-cannot-escape-by-reconnecting
 
+  // @use-case:daemon.drivers.last-attachment-cancels-attached-workers#unit-tests.a-labelled-final-hangup-cancels-once-the-grace-runs-out
+  @Test func `a labelled final hangup cancels once the grace runs out`() async throws {
+    let clock = ManualClock()
+    let attachments = Attachments(clock: clock)
+    let stage = LaunchStage(script: .init(lingers: .seconds(60)))
+    let handle = try await stage.launch()
+    let hello = try DaemonStage().hello(session: nil, lineage: "conversation-1")
+    await attachments.attach(hello)
+    await attachments.take(HeldDispatch(
+      id: stage.id,
+      session: "conversation-1",
+      handle: handle,
+      attached: true,
+    ))
+
+    await attachments.detach("conversation-1")
+    #expect(await eventually { clock.sleeping == 1 })
+    #expect(await stage.records.read(stage.id)?.ending == nil, "still running in the grace")
+
+    clock.advance(by: .seconds(30))
+    #expect(await eventually { await stage.records.read(stage.id)?.ending != nil })
+    #expect(await stage.records.read(stage.id)?.ending?.reason == "session detached")
+    await handle.cancel()
+  }
+
+  // @use-case:end daemon.drivers.last-attachment-cancels-attached-workers#unit-tests.a-labelled-final-hangup-cancels-once-the-grace-runs-out
+
   // @use-case:daemon.drivers.last-attachment-cancels-attached-workers#unit-tests.independent-hangups
   @Test(.soak) func `independent hangups`() async throws {
     try await withThrowingTaskGroup(of: Void.self) { group in

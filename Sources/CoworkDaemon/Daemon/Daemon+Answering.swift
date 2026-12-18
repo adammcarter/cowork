@@ -31,6 +31,8 @@ extension Daemon {
         await answerToolAsk(ask, from: hello, source: source, launcher: launcher, on: connection)
       case .start, .cancel, .declare, .conversation, .conversationStatus, .showed, .followUp:
         await answer(ask, from: hello, source: source, through: launcher, on: connection)
+      case .noteTask, .readTask, .endTask:
+        await answerTaskAsk(ask, from: hello, on: connection)
       }
     }
     await pending.close()
@@ -47,7 +49,7 @@ extension Daemon {
     switch ask {
     case .sessionRoles, .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels,
          .backendProve,
-         .status, .list, .tags, .wait:
+         .status, .list, .tags, .wait, .noteTask, .readTask, .endTask:
       break
     case .declare, .conversation, .conversationStatus, .showed, .followUp:
       await answerConversation(ask, from: hello, source: source, through: launcher, on: connection)

@@ -36,27 +36,42 @@ use_cases:
       "on": "2026-12-18"
       behaviour: "452cc3a7eff3a3bb2c4ecc7c8bceeee7533628131cea80f3224fd2fa7a2c5934"
   - id: a-hangup-leaves-the-workers-running
-    title: A session that hangs up keeps its workers running
+    title: A hang-up keeps detached workers running; attached ones stop as on exit, after a 30-second grace for a labelled session
     description: "Actor: A Claude session reconnecting its MCP servers mid-flight."
     value_tier: critical
-    intent: Not lose an hour of a worker's work because a pipe was replaced.
+    intent: Not lose an hour of a worker's work because a pipe was replaced, and not leave an attached worker running for a session that is gone.
     scenarios:
       - id: bad
-        given: [A daemon serving a session with a worker running.]
+        given: [A daemon serving a session with a detached worker running.]
         when:
           - The session hangs up.
           - Start a worker; observe its reservation and join launchComplete before hanging up and inspecting the process handle and record.
         then:
-          - The worker is not stopped and its record still reads running.
+          - The detached worker is not stopped and its record still reads running.
           - The work stays live work of the daemon and still holds a retiring daemon.
+      - id: golden
+        given: ["A session filed under a configured label, holding an attached worker."]
+        when: [Its last connection hangs up and the same label attaches again within 30 seconds.]
+        then:
+          - The attached worker keeps running and the returning session is told it is still live.
+          - A later hang-up gets a whole 30-second grace of its own.
+      - id: expiry
+        given: ["A session filed under a configured label, holding an attached worker."]
+        when:
+          - Its last connection hangs up and 30 seconds pass with no connection under that label.
+        then: ["The attached worker is stopped as on exit, its record reading session detached."]
       - id: edge
-        given: [A daemon serving a session with a worker running.]
-        when: [The session hangs up., Hang up with nothing running; hang up twice.]
-        then: ["Hanging up with nothing running, or twice, changes nothing."]
+        given: [A daemon serving a session.]
+        when:
+          - Hang up with nothing running; hang up twice; hang up a labelled session holding only detached work; hang up a session that is not labelled.
+        then:
+          - Hanging up with nothing running, or twice, changes nothing.
+          - Only detached work held starts no grace.
+          - A session not filed under a configured label stops its attached workers at once, exactly as before.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [bad, edge]
+        covers: [bad, golden, expiry, edge]
     approved:
       by: Adam Carter
       "on": "2026-12-18"

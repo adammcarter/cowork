@@ -24,6 +24,8 @@ public struct DaemonStage: Sendable {
   /// The records the daemon writes to, journalled. Read through this.
   public let records: MockJournalledRecords
   public let output: MemoryOutputStore
+  /// What each host task watches.
+  public let taskNotes: any TaskNoteStoring
   public let spawner: MockSpawner
   public let launchers: MockJournalledLaunchers
   /// Where the configuration and the daemon's own files live for this test.
@@ -59,6 +61,8 @@ public struct DaemonStage: Sendable {
     /// The retention this stage's output store keeps to. Left alone it keeps
     /// everything, which is what a configuration saying nothing means.
     ceilings: OutputCeilings = .none,
+    /// Where task notes are kept. Left alone, in memory.
+    taskNotes: (any TaskNoteStoring)? = nil,
   ) throws {
     root = try TemporaryRoot()
     configurationPath = configurationAt
@@ -74,6 +78,7 @@ public struct DaemonStage: Sendable {
     )
     records = MockJournalledRecords(records: memory, journal: journal)
     output = MemoryOutputStore(records: memory, ceilings: ceilings)
+    self.taskNotes = taskNotes ?? MemoryTaskNoteStore()
     spawner = MockSpawner(fallback: script)
     launchers = MockJournalledLaunchers(
       making: LauncherFactory(
@@ -99,6 +104,7 @@ public struct DaemonStage: Sendable {
       launchers: launchers,
       credentialFile: CredentialFile(besides: configurationPath),
       output: output,
+      taskNotes: self.taskNotes,
       naming: naming,
       clock: clocking ?? clock,
       wall: wall ?? clock,
@@ -123,6 +129,7 @@ public struct DaemonStage: Sendable {
     build: String = DaemonStage.build,
     naming: any BuildNaming = ExecutableDigest(),
     executablePath: String? = DaemonStage.ownPath,
+    lineage: String? = nil,
   ) -> SessionHello {
     var stated = environment
     stated[SessionHello.lineageVariable] = session
@@ -134,6 +141,7 @@ public struct DaemonStage: Sendable {
       configurationPath: configurationPath,
       build: build,
       executablePath: executablePath,
+      lineage: lineage,
     )
   }
 
