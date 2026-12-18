@@ -15,23 +15,23 @@ struct AStopTellsItsSessionsItIsLeavingTests {
 
     await stage.stop(running)
 
-    #expect(await session.notices == [LeavingNotice(reason: "cowork was stopped")])
+    #expect(await session.notices == ["cowork was stopped"])
     #expect(await session.heard == ["greeting", "notice", "close"])
   }
 
   // @use-case:end daemon.departure.a-stop-tells-its-sessions-it-is-leaving#unit-tests.told-before-the-close
 
-  // @use-case:daemon.departure.a-stop-tells-its-sessions-it-is-leaving#unit-tests.shaped-as-a-notification
-  @Test func `the notice is a notification with its reason in its params`() throws {
-    let line = try String(decoding: WireCoder().encode(LeavingNotice(reason: "why")), as: UTF8.self)
+  // @use-case:daemon.departure.a-stop-tells-its-sessions-it-is-leaving#unit-tests.said-in-the-wire-s-own-shape
+  @Test func `the notice is one of this wire's greetings, never an answer or JSON-RPC`() throws {
+    let said = try WireCoder().encode(Greeting.leaving(reason: "why"))
+    let line = String(decoding: said, as: UTF8.self)
 
-    #expect(line.contains(#""method":"notifications/cowork/leaving""#))
-    #expect(line.contains(#""params":{"reason":"why"}"#))
-    #expect(!line.contains(#""id""#))
-    #expect(try WireCoder().decode(LeavingNotice.self, from: line) == LeavingNotice(reason: "why"))
+    #expect(try WireCoder().decode(Greeting.self, from: line) == .leaving(reason: "why"))
+    #expect((try? WireCoder().decode(SessionAnswer.self, from: line)) == nil)
+    #expect(!line.contains("jsonrpc"))
   }
 
-  // @use-case:end daemon.departure.a-stop-tells-its-sessions-it-is-leaving#unit-tests.shaped-as-a-notification
+  // @use-case:end daemon.departure.a-stop-tells-its-sessions-it-is-leaving#unit-tests.said-in-the-wire-s-own-shape
 
   // @use-case:daemon.departure.a-stop-tells-its-sessions-it-is-leaving#unit-tests.a-retiring-daemon-says-nothing
   @Test func `a daemon that retires sends no notice`() async throws {
@@ -56,7 +56,7 @@ struct AStopTellsItsSessionsItIsLeavingTests {
     let session = try MemorySession(saying: DaemonStage().hello())
     let connection = ManagedConnection(session)
 
-    await connection.leaving(Self.notice)
+    await connection.leaving(because: Self.reason)
     #expect(await session.notices.isEmpty)
     await connection.say(.serving(notes: [], resuming: []))
 
@@ -70,7 +70,7 @@ struct AStopTellsItsSessionsItIsLeavingTests {
     let session = try MemorySession(saying: DaemonStage().hello())
     let connection = ManagedConnection(session)
 
-    await connection.leaving(Self.notice)
+    await connection.leaving(because: Self.reason)
     await connection.say(.refused(message: "no", status: 78))
 
     #expect(await session.heard == ["greeting"])
@@ -79,5 +79,5 @@ struct AStopTellsItsSessionsItIsLeavingTests {
 }
 
 private extension AStopTellsItsSessionsItIsLeavingTests {
-  static let notice = LeavingNotice(reason: "cowork was stopped")
+  static let reason = "cowork was stopped"
 }

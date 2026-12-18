@@ -36,6 +36,8 @@ public enum DaemonRefusal: FailureNaming, Equatable {
   case retiring(String)
   /// Another session already holds this dispatch.
   case alreadyHeld(DispatchID)
+  /// Asked to retire if alone, with another session still attached.
+  case retireInUse
 
   public var word: FailureWord {
     switch self {
@@ -54,6 +56,7 @@ public enum DaemonRefusal: FailureNaming, Equatable {
     case .stopping: .fault("daemon.stopping")
     case .retiring: .fault("daemon.retiring")
     case .alreadyHeld: .refused("dispatch.already_held")
+    case .retireInUse: .refused("retire.in_use")
     }
   }
 

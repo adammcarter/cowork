@@ -169,12 +169,18 @@ public actor Attachments {
   }
 
   /// What a session said about itself when it attached, kept as it was said.
-  public func attach(_ hello: SessionHello) {
+  /// A retiring daemon attaches nobody: false, and nothing is kept. Decided
+  /// here, in the same actor as `retireIfAlone`, so a session cannot attach
+  /// between that decision and the retirement it makes.
+  @discardableResult
+  public func attach(_ hello: SessionHello) -> Bool {
+    guard retiring == nil else { return false }
     stated[hello.origin.session] = hello
     connections[hello.origin.session, default: 0] += 1
     // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#a-returning-label-ends-the-grace
     graces.removeValue(forKey: hello.origin.session)?.cancel()
     // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#a-returning-label-ends-the-grace
+    return true
   }
 
   public func detach(_ session: String) async {
@@ -239,6 +245,18 @@ public actor Attachments {
     guard retiring == nil else { return }
     retiring = reason
   }
+
+  // @use-case:daemon.departure.a-daemon-asked-to-retire-retires-only-when-alone#one-decision
+  /// Retires when the asker's is the one connection attached, in one actor
+  /// turn with every attach. False, and nothing changes, when any other is.
+  public func retireIfAlone(because reason: String) -> Bool {
+    guard retiring == nil else { return true }
+    guard connections.values.reduce(0, +) <= 1 else { return false }
+    retiring = reason
+    return true
+  }
+
+  // @use-case:end daemon.departure.a-daemon-asked-to-retire-retires-only-when-alone#one-decision
 
   /// Retired, and nothing left to finish.
   public var mayLeave: Bool {

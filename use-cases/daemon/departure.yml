@@ -518,7 +518,7 @@ use_cases:
         given: [A daemon serving a session.]
         when: [The daemon is stopped.]
         then:
-          - "Before its connections close, the session is sent one notice, shaped as a notification: method notifications/cowork/leaving with the reason in its params."
+          - "Before its connections close, the session is sent one notice in this wire's own shape: a leaving greeting with the reason, said after the serving greeting, never an answer to a request and never a JSON-RPC message."
       - id: bad
         given: [A daemon serving a session.]
         when: ["The daemon retires for a new build, or is never stopped."]
@@ -528,6 +528,30 @@ use_cases:
         given: [A connection the daemon has not yet greeted when the stop begins.]
         when: [The daemon greets it as served after the stop began.]
         then: [The notice follows its greeting and never takes the greeting's place.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-daemon-asked-to-retire-retires-only-when-alone
+    title: A daemon asked to retire if alone retires only when no other session is attached
+    description: "Actor: The cowork daemon, asked over its socket by a session that started it and closed before using it."
+    value_tier: critical
+    intent: A daemon nobody needs does not outlive the session that started it, and one somebody does is never taken from them.
+    scenarios:
+      - id: golden
+        given: [A daemon whose only attached connection is the asking session.]
+        when: [The session asks it to retire if alone.]
+        then:
+          - It answers that it is retiring, lets the way in go as a new install's retirement does, and leaves once what it holds has ended.
+      - id: bad
+        given: [A daemon with another session attached.]
+        when: [A session asks it to retire if alone.]
+        then: ["It refuses by name, retire.in_use, and goes on serving as before."]
+      - id: edge
+        given: ["A session let in at the door before the daemon retired, and not yet attached."]
+        when: [The daemon retires before that session attaches.]
+        then:
+          - "The session is told the daemon is retiring and is not attached: the retirement and every attach are decided in one place, so neither slips past the other."
     validation:
       - id: unit-tests
         type: { kind: unit }

@@ -47,6 +47,7 @@ extension ExpectedFailureWords {
       "stopping": fault("daemon.stopping"),
       "retiring": fault("daemon.retiring", text: true),
       "alreadyHeld": refused("dispatch.already_held"),
+      "retireInUse": refused("retire.in_use"),
     ],
     "SessionFailure": [
       "taskCancelled": refused("task.cancelled"),

@@ -10,8 +10,6 @@ public actor MockBinaryConnection: BinaryConnecting, Changing {
     didSet { changes.add("changed") }
   }
 
-  /// How many times the daemon this connection started was stopped again.
-  public private(set) var stoppedStarts = 0
   private var absences: Int
   private let exitStatus: Int32?
   private var greetings: [Greeting]
@@ -62,9 +60,5 @@ public actor MockBinaryConnection: BinaryConnecting, Changing {
 
   public func startupStatus() -> Int32? {
     exitStatus
-  }
-
-  public func stopStarted() {
-    stoppedStarts += 1
   }
 }

@@ -27,4 +27,6 @@ public enum RegistryResult: Codable, Sendable {
   /// The one refusal that carries data: a follow-up's backend moved since its
   /// predecessor ran, field by field, so the caller can acknowledge it.
   case backendChanged(BackendTransition, [BackendDifference])
+  /// The daemon asked to retire if alone has begun retiring.
+  case retired
 }

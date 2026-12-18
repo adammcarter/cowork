@@ -64,4 +64,8 @@ public enum SessionAsk: Sendable, Codable {
   /// host that reconnected under a new label still holds it. Every other
   /// cancel still asks whether this session owns the work.
   case stopTask(request: String, task: String)
+  /// Retire, unless a session other than the asker is attached. Asked by a
+  /// session that started this daemon and closed before it used it, so that
+  /// a daemon nobody needs does not outlive it, and one somebody does is kept.
+  case retireIfAlone(request: String)
 }

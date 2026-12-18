@@ -10,7 +10,7 @@ public enum DaemonRefusalSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
     case cancelNotOwned, cancelNotLive, taskMalformedID, taskNoSuchDispatch, taskUnknown,
          taskUnreadable, launchRefused, cursorInvalid, answerTooLarge, backendUnavailable,
-         invalidSelection, requestMalformed, stopping, retiring, alreadyHeld
+         invalidSelection, requestMalformed, stopping, retiring, alreadyHeld, retireInUse
   }
 
   /// One case built with a detail.
@@ -35,6 +35,7 @@ public enum DaemonRefusalSamples: FailureSampling {
       case .stopping: .stopping
       case .retiring: .retiring(detail)
       case .alreadyHeld: .alreadyHeld(SampleSubjects.dispatch)
+      case .retireInUse: .retireInUse
       }
     }
   }
@@ -69,6 +70,7 @@ private extension DaemonRefusal {
     case .stopping: .stopping
     case .retiring: .retiring
     case .alreadyHeld: .alreadyHeld
+    case .retireInUse: .retireInUse
     }
   }
 }

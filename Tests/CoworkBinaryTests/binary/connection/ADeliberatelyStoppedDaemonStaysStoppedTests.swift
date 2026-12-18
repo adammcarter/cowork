@@ -1,6 +1,9 @@
 import CoworkDaemon
+import CoworkRecords
 import CoworkTools
 import CoworkTransport
+import Darwin
+import Foundation
 import Testing
 import TestSupport
 @testable import CoworkCLI
@@ -46,6 +49,63 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
 
   // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.the-next-call-connects
 
+  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-task-poll-is-the-next-call
+  @Test func `a host's poll of a live task after a stop brings a daemon back`() async throws {
+    let next = MockBinaryDaemon()
+    let first = MockBinaryDaemon()
+    let connector = MockDaemonConnector([next])
+    let daemon = await follow(first, through: connector)
+    let watching = await daemon.watcher()
+    await first.leave()
+    await watching?.value
+
+    _ = try await daemon.call(.readTask(request: "poll", task: "task-1"))
+
+    #expect(await connector.connects == 1)
+    #expect(await next.asks == 1)
+    await daemon.close()
+  }
+
+  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-task-poll-is-the-next-call
+
+  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.the-next-daemon-adopts-what-the-stop-left
+  @Test func `a detached worker a stop left running ends with its answer under the next daemon`(
+  ) async throws {
+    let stage = try DaemonStage()
+    let processes = MockProcessTable()
+    let pid = processes.start(birth: Self.birth)
+    try await stage.records.create(Self.detached(stage, pid: pid))
+    try await stage.output.append(Data(Self.turn.utf8), to: .stdout, of: DaemonStage.id(1))
+    let stopped = DaemonRig(stage: stage, processes: processes)
+    let (first, _) = stopped.start()
+    let told = await stopped.attach()
+    await told.greeted()
+    await processes.observing(atLeast: 1)
+
+    await stopped.stop(first)
+
+    #expect(await told.notices == ["cowork was stopped"])
+    #expect(processes.isAlive(pid))
+    #expect(!processes.wasDelivered(SIGTERM, to: pid))
+    #expect(try await stage.records.read(DaemonStage.id(1))?.ending == nil)
+
+    let next = DaemonRig(stage: stage, processes: processes)
+    let (second, _) = next.start()
+    let polled = await next.attach()
+    await polled.greeted()
+    await processes.observing(atLeast: 2)
+    processes.exit(pid, code: 0)
+
+    #expect(await stage.completed(1))
+    let ending = try #require(try await stage.records.read(DaemonStage.id(1))?.ending)
+    #expect(ending.state == .succeeded)
+    #expect(ending.answer == "391")
+    await polled.hangUp()
+    await next.stop(second)
+  }
+
+  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.the-next-daemon-adopts-what-the-stop-left
+
   // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-silent-end-is-followed-at-once
   @Test func `a link that ends with no word from its daemon is followed at once`() async {
     let first = MockBinaryDaemon()
@@ -64,9 +124,9 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
 
   // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-silent-end-is-followed-at-once
 
-  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-stops-what-it-started
-  @Test func `a connect given up after it started a daemon stops that daemon`() async {
-    let host = MockBinaryConnection(absences: Int.max, holdingStart: true)
+  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-asks-what-it-started-to-retire
+  @Test func `a connect given up after it started a daemon asks that daemon to retire`() async {
+    let host = MockBinaryConnection(absences: 1, holdingStart: true)
     let connector = SessionConnector(host: host, delay: .zero)
     let connecting = Task { try await connector.connect(ToolsRig.hello) }
     #expect(await host.until { $0.starts == 1 })
@@ -75,10 +135,28 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
     await host.releaseStart()
 
     await #expect(throws: CancellationError.self) { try await connecting.value }
-    #expect(await host.stoppedStarts == 1)
+    #expect(await host.daemon.retireAsks == 1)
+    #expect(await host.daemon.closes == 1)
   }
 
-  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-stops-what-it-started
+  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-given-up-connect-asks-what-it-started-to-retire
+
+  // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-daemon-that-already-ended-is-not-asked
+  @Test func `a daemon that already ended is not asked to retire`() async {
+    let host = MockBinaryConnection(absences: 1, exitStatus: 1, holdingStart: true)
+    let connector = SessionConnector(host: host, delay: .zero)
+    let connecting = Task { try await connector.connect(ToolsRig.hello) }
+    #expect(await host.until { $0.starts == 1 })
+
+    connecting.cancel()
+    await host.releaseStart()
+
+    await #expect(throws: CancellationError.self) { try await connecting.value }
+    #expect(await host.daemon.retireAsks == 0)
+    #expect(await host.daemon.hellos.isEmpty)
+  }
+
+  // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-daemon-that-already-ended-is-not-asked
 
   // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-connect-given-up-first-starts-nothing
   @Test func `a connect given up before it starts anything starts nothing`() async {
@@ -91,7 +169,7 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
 
     await #expect(throws: CancellationError.self) { try await connecting.value }
     #expect(await host.starts == 0)
-    #expect(await host.stoppedStarts == 0)
+    #expect(await host.daemon.retireAsks == 0)
   }
 
   // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#unit-tests.a-connect-given-up-first-starts-nothing
@@ -101,7 +179,7 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
     let channel = MemoryChannel()
     let client = try await attached(over: channel)
 
-    try channel.arrive(WireCoder().encode(LeavingNotice(reason: "cowork was stopped")) + [10])
+    try channel.arrive(WireCoder().encode(Greeting.leaving(reason: "cowork was stopped")) + [10])
     channel.hangUp()
 
     #expect(await client.ended() == .leftOnPurpose)
@@ -145,6 +223,31 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
 
 private extension ADeliberatelyStoppedDaemonStaysStoppedTests {
   static let ask = SessionAsk.status(request: "r", id: "d_status")
+  static let birth = ProcessStartTime(seconds: 100, microseconds: 1)
+
+  /// A codex turn that ends with its answer.
+  static var turn: String {
+    [
+      #"{"type":"thread.started","thread_id":"thread-1"}"#,
+      #"{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"391"}}"#,
+      #"{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}"#,
+    ].joined(separator: "\n") + "\n"
+  }
+
+  /// A worker its caller asked to run detached, left running by a daemon.
+  static func detached(_ stage: DaemonStage, pid: Int32) -> Record {
+    var record = stage.leftRunning(1)
+    record.pid = pid
+    record.processStartTime = birth
+    record.outputRule = "stream_json_result"
+    record.verdictRule = "exit_code"
+    record.launchFacts = LaunchFacts(
+      backendFingerprint: "cw-fp-test",
+      workers: "detached",
+      attachmentProvenance: .explicit,
+    )
+    return record
+  }
 
   func follow(
     _ first: MockBinaryDaemon,

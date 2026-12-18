@@ -19,6 +19,11 @@ public enum Greeting: Equatable, Sendable, Codable {
   case retiring(reason: String)
   /// Not served, and why. A session prints this and stops.
   case refused(message: String, status: Int32)
+  /// Stopped on purpose. Said to a session already served, after its greeting
+  /// and before its connection closes, so the session can tell the end that
+  /// follows from a crash: it brings a daemon back only when it is next asked
+  /// for something.
+  case leaving(reason: String)
 
   /// One sentence a person can act on. There is no session yet to say anything
   /// structured to, so this is what a refusal IS rather than a rendering of it.
@@ -35,13 +40,15 @@ public enum Greeting: Equatable, Sendable, Codable {
       return "cowork is retiring and taking no new sessions: \(reason)."
     case let .refused(message, _):
       return message
+    case let .leaving(reason):
+      return "cowork is leaving on purpose: \(reason)."
     }
   }
 
   /// What a shell should exit with, and nothing when the session is served.
   public var exitStatus: Int32? {
     switch self {
-    case .serving, .retiring: nil
+    case .serving, .retiring, .leaving: nil
     case let .refused(_, status): status
     }
   }
