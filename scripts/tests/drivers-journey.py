@@ -268,6 +268,14 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
         assert methods == ['initialize', 'session/new', 'session/prompt', None, 'session/prompt', None], methods
         assert received[0]['params']['protocolVersion'] == 1, received[0]
         assert received[1]['params']['cwd'] == str(temp), received[1]
+        # session/new hands the agent the talk-back server alone, in ACP's
+        # stdio shape: this cowork in worker mode, naming this dispatch.
+        servers = received[1]['params']['mcpServers']
+        assert [(server['name'], server['command'], server['args']) for server in servers] == [
+            ('worker', str(binary), ['worker'])], servers
+        variables = {pair['name']: pair['value'] for pair in servers[0]['env']}
+        assert variables['COWORK_DISPATCH_ID'] == identifier, variables
+        assert variables['COWORK_CONFIG'] == str(config) and variables['COWORK_RECORDS'] == str(records), variables
         prompts = [message for message in received if message.get('method') == 'session/prompt']
         # Each prompt is the next request id, in the session the worker named.
         assert [prompt['id'] for prompt in prompts] == [2, 3], prompts

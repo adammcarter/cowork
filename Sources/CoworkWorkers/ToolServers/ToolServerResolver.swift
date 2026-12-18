@@ -3,10 +3,12 @@ import Foundation
 
 /// The one resolver.
 ///
-/// A dispatch naming no servers gets nothing, not even the built-in one: a
-/// worker that was not asked to use tools is not handed any. Naming any server
-/// on a capable row adds the built-in `worker` server first, so a child can
-/// always reach its parent.
+/// Every worker whose carrier can hold a server is handed the built-in
+/// `worker` server first, whether or not its dispatch named one: it serves
+/// only ask_parent, tell_parent and finish, for the one dispatch its
+/// environment names, so a child can always reach its parent and nothing else.
+/// A row with no carrier, and a file row whose workspace cowork did not make,
+/// are handed nothing rather than refused, until they are asked for a server.
 public struct ToolServerResolver: ToolServerResolving {
   private let filler: any TokenFilling
   private let builtInEnvironment: [String: String]
@@ -28,13 +30,22 @@ public struct ToolServerResolver: ToolServerResolving {
     for row: any CLIDescribing,
     declared: [String: any ToolServerDescribing],
     values: TokenValues,
-    workspaceProvisioned: Bool,
+    carrier: ToolServerCarrier,
   ) throws(ToolServerRefusal) -> ToolServerHandover {
-    guard !requests.isEmpty else { return .none }
-    guard row.supportsToolServers else { throw .rowTakesNoServers }
-    if let file = row.mcpFile, !workspaceProvisioned {
-      throw .fileNeedsAProvisionedWorkspace(file: file)
+    // @use-case:workers.tool-servers.every-worker-gets-the-talk-back-server#carriers
+    if case let .row(workspaceProvisioned) = carrier {
+      guard row.supportsToolServers else {
+        guard requests.isEmpty else { throw .rowTakesNoServers }
+        return .none
+      }
+      // A file written into a workspace the caller chose would be cowork
+      // writing into the caller's own tree.
+      if let file = row.mcpFile, !workspaceProvisioned {
+        guard requests.isEmpty else { throw .fileNeedsAProvisionedWorkspace(file: file) }
+        return .none
+      }
     }
+    // @use-case:end workers.tool-servers.every-worker-gets-the-talk-back-server#carriers
 
     var servers = [ResolvedToolServer(
       name: ResolvedToolServer.builtInName,
@@ -59,6 +70,9 @@ public struct ToolServerResolver: ToolServerResolving {
       ))
     }
 
+    if carrier == .sessionHandshake {
+      return ToolServerHandover(servers: servers, arguments: [])
+    }
     if let file = row.mcpFile, let format = row.mcpFileFormat {
       return ToolServerHandover(
         servers: servers,

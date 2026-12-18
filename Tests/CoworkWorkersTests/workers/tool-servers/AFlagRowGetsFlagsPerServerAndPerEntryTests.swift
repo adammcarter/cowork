@@ -74,12 +74,9 @@ struct AFlagRowGetsFlagsPerServerAndPerEntryTests {
     let settings = options.enumerated().compactMap { index, argument in
       index > 0 && options[index - 1] == "-c" ? argument : nil
     }
-    let servers = names.isEmpty ? [] : ["worker"] + names
+    let servers = ["worker"] + names
     #expect(settings.filter { $0.contains(".required=") }
       == servers.map { "mcp_servers.\($0).required=true" })
-    if names.isEmpty {
-      #expect(!options.contains { $0.hasPrefix("mcp_servers.") })
-    }
   }
   // @use-case:end workers.tool-servers.a-flag-row-gets-flags-per-server-and-per-entry#unit-tests.the-shipped-codex-template-requires-selected-servers-on-fresh-and-resumed-launches
 }

@@ -3,26 +3,6 @@
 # server first, overrides applied except protected names.
 prefix: workers.tool-servers
 use_cases:
-  - id: naming-nothing-hands-over-nothing
-    title: A dispatch naming no servers hands over nothing, not even the built-in one, and needs no workspace
-    description: "Actor: A dispatch naming tool servers."
-    value_tier: core
-    intent: Let the worker reach the servers it was given, and nothing it was not.
-    scenarios:
-      - id: golden
-        given: ["Declared servers, a row, and a dispatch naming some."]
-        when:
-          - The servers are resolved.
-          - Resolve an empty list on a flag row and on a file row without a workspace.
-        then: ["The handover is none: no servers, no arguments, no file."]
-    validation:
-      - id: unit-tests
-        type: { kind: unit }
-        covers: [golden]
-    approved:
-      by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: f077dfad9df2b3c2ffb970812dba543890ebefd9baab71ea98c45705ec572644
   - id: the-built-in-worker-server-comes-first
     title: Naming any server on a capable row adds the built-in worker server first, as this cowork in worker mode
     description: "Actor: A dispatch naming tool servers."
@@ -135,9 +115,9 @@ use_cases:
         when:
           - The servers are resolved.
           - Load the shipped Codex template and launch fresh and resumed dispatches naming zero, one or several servers.
-          - "Inspect the spawned argv: every selected server and the built-in worker is required=true, before any resume arguments; no server is handed over when none is selected."
+          - "Inspect the spawned argv: the built-in worker and every selected server is required=true, before any resume arguments; naming none hands over the built-in worker alone."
         then:
-          - The shipped Codex handoff makes selected servers required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools.
+          - The shipped Codex handoff makes the built-in worker and every selected server required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -185,3 +165,68 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: e72e8572e6fea9720448fefa78edc724faa3a826fe78fe9a353928053e57d9d3
+  - id: every-worker-gets-the-talk-back-server
+    title: A dispatch naming no servers still gets the built-in worker server, and nothing else, on every row that can carry one
+    description: "Actor: A dispatch, naming tool servers or not. The built-in server is this cowork in worker mode: it serves only ask_parent, tell_parent and finish, for the one dispatch its environment names. A row with no carrier (no mcp_args, mcp_server_args or mcp_file) cannot be handed a server and gets nothing, as a model endpoint gets nothing; a file row whose workspace is the caller's own gets nothing rather than a file written into the caller's tree."
+    value_tier: core
+    intent: Give every worker a way to talk back to whoever sent it, and nothing that can start or reach other work.
+    scenarios:
+      - id: golden
+        given: ["Declared servers, and a dispatch naming none of them."]
+        when: [Resolve an empty list on the claude flag shape and on the codex -c shape.]
+        then:
+          - "The handover is the built-in worker server alone: its flags once, no declared server, worker required=true on codex."
+      - id: file
+        given: ["Declared servers, and a dispatch naming none of them."]
+        when: [Resolve an empty list on a JSON and a TOML file row with a provisioned workspace.]
+        then: [The file holds the built-in worker server alone.]
+      - id: edge
+        given: ["Declared servers, and a dispatch naming none of them."]
+        when:
+          - Resolve an empty list on a row with no carrier, and on a file row without a provisioned workspace.
+        then:
+          - "The handover is none, and nothing is refused: no arguments, no file written into a workspace cowork did not make."
+      - id: routes
+        given: ["A flag row, and a dispatch naming no servers."]
+        when:
+          - Launch it fresh, resumed, as a journal (cowork-session-v1) conversation, and to the second turn of a resume-per-turn session.
+        then:
+          - Every spawned argv carries the built-in worker server, whose environment names this dispatch.
+          - The record's tool servers stay the empty list the caller named.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, file, edge, routes]
+  - id: an-acp-session-is-handed-the-talk-back-server
+    title: An ACP session's session/new carries the built-in worker server, in ACP's stdio shape
+    description: "Actor: An interactive dispatch on an ACP row. An ACP row's own arguments carry no servers; the session handshake does, and every ACP agent must accept a stdio server there."
+    value_tier: core
+    intent: Give an ACP worker the same way to talk back as any other worker, and nothing else.
+    scenarios:
+      - id: golden
+        given: ["An ACP row with no mcp_* keys, and a dispatch naming no servers."]
+        when: [The session starts.]
+        then:
+          - "session/new's mcpServers holds exactly one entry: name worker, this cowork's path, args [worker], and env as name/value pairs naming this dispatch in COWORK_DISPATCH_ID."
+      - id: bad
+        given: ["An ACP row, and a dispatch naming a declared server."]
+        when: [The session is asked for.]
+        then:
+          - "It is refused by name before anything starts, as before: an ACP session carries the built-in server only."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py acp"
+            - "Check it exits 0 and prints 'drivers acp: green': session/new carried the worker server alone, naming the built cowork in worker mode and this dispatch."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: scripts/tests/drivers-journey.py

@@ -25,7 +25,7 @@ extension Launcher {
         for: row,
         declared: configuration.servers,
         values: values,
-        workspaceProvisioned: request.workspaceProvisioned,
+        carrier: carrier(row, request),
       )
     } catch { throw .toolServers(error) }
     let invocation: Invocation
@@ -48,13 +48,27 @@ extension Launcher {
     } catch { throw .environment(error) }
 
     let extraArguments = try await serverArguments(servers, request)
-    return try await materialize(
+    var plan = try await materialize(
       invocation,
       environment,
       row: row,
       extraArguments: extraArguments,
       request: request,
     )
+    plan.toolServers = servers.servers
+    return plan
+  }
+
+  /// An ACP session is handed its servers in `session/new`; every other
+  /// launch by the row's own flags or file.
+  func carrier(_ row: any CLIDescribing, _ request: LaunchRequest) -> ToolServerCarrier {
+    request.conversation != nil && speaksACP(row)
+      ? .sessionHandshake
+      : .row(workspaceProvisioned: request.workspaceProvisioned)
+  }
+
+  func speaksACP(_ row: any CLIDescribing) -> Bool {
+    row.session?.protocolName == .acp || row.session?.driver == "acp"
   }
 
   /// The row's executable is a PATHNAME, before anything is provisioned or
