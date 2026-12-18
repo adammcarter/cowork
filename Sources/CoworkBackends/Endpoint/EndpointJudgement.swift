@@ -84,11 +84,13 @@ enum EndpointJudgement {
     let finish = completion.finish.map { "endpoint.finish=\($0)" }
     let succeeded = completion.finish == nil || completion
       .finish == EndpointCompletion.stopWord(for: kind)
+    // Failed or not, the words the provider actually said are kept: a
+    // truncated generation still carries the half answer it produced.
+    let message = redaction.text(completion.text)
     return EndpointOutcome(
       succeeded: succeeded,
-      // Failed or not, the words the provider actually said are kept: a
-      // truncated generation still carries the half answer it produced.
-      answer: Data(redaction.text(completion.text).utf8),
+      answer: Data(message.utf8),
+      message: message.isEmpty ? nil : message,
       reason: succeeded ? nil : finish,
       notes: leading + [finish].compactMap(\.self) + completion.usage.notes,
       usage: completion.usage,

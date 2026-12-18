@@ -123,9 +123,15 @@ struct ProviderLauncher: Launching {
       return
     }
     let retained = !outcome.answer.isEmpty || !outcome.refusal.isEmpty
+    // @use-case:backends.parity.an-endpoint-answer-rides-its-ending#answer
+    // The judged message rides the ending, so a caller reading the record —
+    // a finished task included — has the answer without reading the
+    // transcript. Under an ending already claimed this ending is discarded,
+    // so a late response never becomes a cancelled dispatch's answer.
     let ending = outcome.succeeded
-      ? Ending(state: .succeeded, at: Date())
-      : Ending(state: .failed, at: Date(), reason: outcome.reason)
+      ? Ending(state: .succeeded, at: Date(), answer: outcome.message)
+      : Ending(state: .failed, at: Date(), reason: outcome.reason, answer: outcome.message)
+    // @use-case:end backends.parity.an-endpoint-answer-rides-its-ending#answer
     await settlement.settle(
       ending,
       processObserved: false,

@@ -27,6 +27,7 @@ public actor EndpointStage {
   public let holding: Suspension
   private let kind: ProviderKind
   private let configuration: Configuration
+  private let credentials: EnvironmentCredentials
 
   /// `status` of nil is the connection nobody answered: the station throws the
   /// transport's own "no answer" rather than returning a reply with a made-up
@@ -37,6 +38,7 @@ public actor EndpointStage {
     fault: Int? = nil,
     kind: ProviderKind = .openAICompatible,
     held: Bool = false,
+    secret: String? = nil,
     id: DispatchID = DaemonStage.id(9001),
   ) {
     let records = MemoryRecordStore()
@@ -46,7 +48,12 @@ public actor EndpointStage {
     self.kind = kind
     self.holding = holding
     output = MemoryOutputStore(records: records)
-    configuration = BackendFixtures.provider()
+    // A secret names a credential the row sends, so a suite can see what
+    // the provider echoing it back comes to.
+    configuration = BackendFixtures.provider(
+      credential: secret.flatMap { _ in CredentialReference(reference: "env:STAGE_TOKEN") },
+    )
+    credentials = EnvironmentCredentials(secret.map { ["STAGE_TOKEN": $0] } ?? [:])
     http = MockCatalogueHTTP { _ in
       await holding.wait()
       // A receive that has been torn down produces nothing, exactly as the
@@ -119,7 +126,7 @@ public actor EndpointStage {
   }
 
   private func relay() -> any ProviderRelaying {
-    providerRelay(http: http, credentials: EnvironmentCredentials([:]))
+    providerRelay(http: http, credentials: credentials)
   }
 
   private func launcher() -> any Launching {
