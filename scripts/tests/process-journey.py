@@ -6,8 +6,9 @@ operating system can show, driven through the real cowork binary and its daemon.
   twenty        twenty dispatches started together each run as their own child,
                 all alive at once, and each record names that child's pid
   argv-env      the worker receives the configured argv item for item, and an
-                environment built from nothing plus the declared items, on both
-                the attached and the detached spawn paths
+                environment built from nothing plus the declared items (and
+                only what sh measurably adds of its own), on both the attached
+                and the detached spawn paths
   group-exit    a worker that exits leaving a grandchild that ignores TERM and
                 holds the output pipes settles within the drain bound, and the
                 grandchild is ended with it
@@ -17,9 +18,10 @@ operating system can show, driven through the real cowork binary and its daemon.
                 leaving mid-run changes nothing for the others
   stdin         a task several times the pipe buffer, to a worker that exits
                 without reading it, settles failed as task_not_taken without a
-                hang, and a sibling that reads its task succeeds
+                hang, and a sibling that reads its task gets every byte of it
   replaced      an executable replaced after the configuration loaded is refused
-                as executable_replaced and the impostor never runs
+                as executable_replaced, the impostor never runs, and another row
+                still launches afterwards
   planted       a row naming its program by a bare or relative name is refused
                 at load, so a program planted in the workspace never runs, even
                 with the daemon started from inside that workspace
@@ -366,13 +368,14 @@ def waiters(journey):
 
 
 def stdin(journey):
+    received = journey.temp / 'received'
     journey.configure(row('deaf', '/bin/sh', ['-c', 'exit 0']),
-                      row('reader', '/bin/sh', ['-c', 'wc -c']))
+                      row('reader', '/bin/sh', ['-c', 'cat >"$1"', 'reader', str(received)]))
     journey.serve()
     client = Client(journey, 'stdin')
     # The largest task a dispatch takes is 64 KiB, the most a macOS pipe ever
     # holds; the denial rule cowork puts in front of it makes it more than that.
-    task = 'x' * 65536
+    task = ''.join(chr(97 + (n * 7919) % 26) for n in range(65536))
     deaf = client.start('deaf', task=task)
     reader = client.start('reader', task=task)
     deaf_status = client.settled(deaf, seconds=10)
@@ -380,7 +383,10 @@ def stdin(journey):
     assert deaf_status['state'] == 'failed', brief(deaf_status)
     assert deaf_status.get('reason') == 'task_not_taken', brief(deaf_status)
     assert reader_status['state'] == 'succeeded', brief(reader_status)
-    assert int(client.stdout(reader)) >= len(task), client.stdout(reader)
+    # Every byte, in order: the task is what follows cowork's denial rule.
+    got = received.read_bytes()
+    assert got.endswith(task.encode()), (len(got), got[-40:])
+    assert got.startswith(b'If a permission or approval is denied') and got[:-len(task)].endswith(b'\n\n'), got[:80]
     assert journey.daemon.poll() is None, 'the daemon went down'
 
 
@@ -390,7 +396,8 @@ def replaced(journey):
     marker = journey.temp / 'impostor-ran'
     program.write_text('#!/bin/sh\ncat >/dev/null\necho reviewed\n')
     program.chmod(0o755)
-    journey.configure(row('agent', str(program), []))
+    journey.configure(row('agent', str(program), []),
+                      row('other', '/bin/sh', ['-c', 'cat >/dev/null; echo still']))
     journey.serve()
     client = Client(journey, 'replaced')
     first = client.start('agent')
@@ -415,6 +422,11 @@ def replaced(journey):
     assert record['ending']['state'] == 'failed', record['ending']
     assert record['ending']['reason'] == 'executable_replaced: ' + str(program), record['ending']
     assert 'pid' not in record or not record['pid'], record.get('pid')
+    # One refused row ends its own dispatch and nothing else.
+    after = client.start('other')
+    status = client.settled(after)
+    assert status['state'] == 'succeeded', brief(status)
+    assert client.stdout(after) == b'still\n'
     assert not marker.exists(), 'the replaced executable ran'
     assert journey.daemon.poll() is None
 

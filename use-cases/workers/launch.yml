@@ -707,7 +707,7 @@ use_cases:
           - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
         when:
           - A dispatch to that row is launched.
-          - Launch the same row with nothing changed at all, and again after a refusal.
+          - Launch the same row with nothing changed at all, and again after a refusal; in the journey, launch another row after the refusal.
         then:
           - The executable the snapshot admitted still launches and still settles, and the launcher is still usable after a refusal — one bad row ends its own dispatch and nothing else.
       - id: edge

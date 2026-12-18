@@ -8,7 +8,7 @@ prefix: wire.readiness
 use_cases:
   - id: one-loop-serves-every-descriptor
     title: One readiness loop serves every descriptor
-    description: "Actor: The cowork daemon. A real child's exit waited on through this loop is proven against the OS by python3 scripts/tests/process-journey.py waiters (and scripts/tests/detached-journey.py), in the watched scenario. The binary never parks two waits on one pid: each detached worker has one exit waiter, and the wire offers no blocking wait (tasks/result is refused at protocol 2026-07-28), so that several process-exit waiters share one EVFILT_PROC registration, and that cancelling one leaves the others parked, is proven only by the unit tests on the overlap scenario."
+    description: "Actor: The cowork daemon. A real child's exit waited on through this loop is proven against the OS by python3 scripts/tests/process-journey.py waiters (and scripts/tests/detached-journey.py), in the watched scenario. The binary never parks two waits on one pid: each detached worker has one exit waiter, and the wire offers no blocking wait (tasks/result is refused at protocol 2026-07-28). The unit tests on the overlap scenario share readable and writable registrations; no automated test proves that several process-exit waiters share one EVFILT_PROC registration, or that cancelling one leaves the others parked."
     value_tier: critical
     intent: Hold any number of idle connections without spending a thread on each.
     scenarios:
@@ -38,7 +38,7 @@ use_cases:
           - The worker exits while the sessions read its status, and one watching session hangs up before it exits.
         then:
           - Every session, and one that connects afterwards, reads the same ending, the worker's own exit status 3, and the record says the exit was observed from the kernel.
-          - The session that left changes nothing for the worker or for the others.
+          - "A watching session that hangs up mid-run, one that did not start the worker and so has nothing of its own to stop, leaves the worker running and the others' reading of its ending unchanged. This is not a cancelled exit waiter: the sessions read the status, they do not wait on the kernel."
     validation:
       - id: unit-tests
         type: { kind: unit }

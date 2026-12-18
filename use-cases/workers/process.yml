@@ -16,7 +16,7 @@ use_cases:
           - Hostile arguments, an environment, stdin and a directory.
         then:
           - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
-          - "A real child receives exactly that: python3 scripts/tests/process-journey.py argv-env runs /usr/bin/printf and /usr/bin/env as workers, on the attached and the detached spawn paths, and compares what they print item for item. argv arrives exactly as configured, empty and newline items included; the environment is PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, and nothing from the daemon's environment."
+          - "A real child receives exactly that argv and environment: python3 scripts/tests/process-journey.py argv-env, on the attached and the detached spawn paths. /usr/bin/printf as the worker prints its argv item for item, the configured items (an empty one and a newline included) followed by the task as the last item. /bin/sh, reading its stdin and then exec-ing /usr/bin/env, prints an environment of exactly PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, plus only PWD and SHLVL, which the journey measures sh adding of its own; nothing of the daemon's environment arrives. Stdin and the working directory are not in this journey."
       - id: edge
         given: [A spec with a program to run.]
         when:
@@ -24,7 +24,7 @@ use_cases:
           - An empty argument; a newline in an argument; an empty variable.
         then:
           - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
-          - "A real child receives exactly that: python3 scripts/tests/process-journey.py argv-env runs /usr/bin/printf and /usr/bin/env as workers, on the attached and the detached spawn paths, and compares what they print item for item. argv arrives exactly as configured, empty and newline items included; the environment is PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, and nothing from the daemon's environment."
+          - "A real child receives exactly that argv and environment: python3 scripts/tests/process-journey.py argv-env, on the attached and the detached spawn paths. /usr/bin/printf as the worker prints its argv item for item, the configured items (an empty one and a newline included) followed by the task as the last item. /bin/sh, reading its stdin and then exec-ing /usr/bin/env, prints an environment of exactly PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, plus only PWD and SHLVL, which the journey measures sh adding of its own; nothing of the daemon's environment arrives. Stdin and the working directory are not in this journey."
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -82,7 +82,7 @@ use_cases:
         then:
           - A reader of stdin does not hang on none; the megabyte arrives entire.
           - The stdin writer is nonblocking and is closed before either natural or stopped settlement, even while a descendant holds stdin open.
-          - A real worker receiving its task is proven end to end by python3 scripts/tests/e2e/run.py launch; a real worker counting a 64 KiB task on stdin receives every byte, and one that never reads it does not hold the run, in python3 scripts/tests/process-journey.py stdin.
+          - A real worker receiving its task is proven end to end by python3 scripts/tests/e2e/run.py launch; in python3 scripts/tests/process-journey.py stdin a real worker writes its stdin to a file, which holds the denial rule, a blank line and then every byte of a 64 KiB task in order, and one that never reads its task does not hold the run.
     validation:
       - id: unit-tests
         type: { kind: unit }
