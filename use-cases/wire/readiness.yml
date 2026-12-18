@@ -8,7 +8,7 @@ prefix: wire.readiness
 use_cases:
   - id: one-loop-serves-every-descriptor
     title: One readiness loop serves every descriptor
-    description: "Actor: The cowork daemon. A real child's exit waited on through this loop is proven against the OS by python3 scripts/tests/process-journey.py waiters (and scripts/tests/detached-journey.py), in the watched scenario. The binary never parks two waits on one pid: each detached worker has one exit waiter, and the wire offers no blocking wait (tasks/result is refused at protocol 2026-07-28). The unit tests on the overlap scenario park several readable waits on one descriptor; no automated test proves that several process-exit waiters share one EVFILT_PROC registration, or that cancelling one leaves the others parked."
+    description: "Actor: The cowork daemon. A real child's exit waited on through this loop is proven against the OS by python3 scripts/tests/process-journey.py waiters (and scripts/tests/detached-journey.py), in the watched scenario. The binary never parks two waits on one pid: each detached worker has one exit waiter, and the wire offers no blocking wait (tasks/result is refused at protocol 2026-07-28). So the shared exits scenario is proven by the unit tests alone, with the kernel's process-exit watch replaced by a fake (MockProcessExits) through Readiness's ProcessExitWatching seam; the real EVFILT_PROC delivery stays the journey's."
     value_tier: critical
     intent: Hold any number of idle connections without spending a thread on each.
     scenarios:
@@ -32,6 +32,14 @@ use_cases:
           - Park multiple waits on the same descriptor and filter, then deliver one event; cancel or forget one subscriber while another remains. Close and reuse the descriptor number while a stale wait is parked.
         then:
           - One event resumes all current subscribers of the same registration, independent cancellation leaves the others parked, and reused descriptor numbers never wake a stale registration.
+      - id: exits
+        given: [Several waits on the exit of one process.]
+        when:
+          - The waits are parked on one pid, one is cancelled while the others wait, another joins late, and the process exits; separately, every wait leaves and a new one is asked for.
+        then:
+          - The pid is watched once however many wait on it, and every wait still parked hears the same exit status.
+          - A cancelled wait ends as abandoned and leaves the others waiting on the same watch, which a late wait joins.
+          - "The watch is let go when its last wait leaves: a new wait asks for a new watch, and an exit reported under the old one wakes nobody."
       - id: watched
         given: ["A detached worker, started by one client session and watched by several others."]
         when:
@@ -42,7 +50,7 @@ use_cases:
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, edge, overlap]
+        covers: [golden, edge, overlap, exits]
       - id: real-process
         type: { kind: e2e }
         covers: [watched]
