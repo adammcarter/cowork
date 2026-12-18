@@ -18,7 +18,8 @@ struct RetirementWaitsForTheLastWorkerTests {
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     await session.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    try #require(await stage.spawned(2))
+    #expect(await stage.daemon.attachments.liveCount == 2)
     for number in 1 ... 2 {
       await stage.daemon.attachments.launchComplete(DaemonStage.id(number))
     }
@@ -28,7 +29,7 @@ struct RetirementWaitsForTheLastWorkerTests {
     #expect(await departed.hasGone == false, "two live")
 
     await stage.finish(0)
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.completed(1))
     #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
     #expect(await departed.hasGone == false, "one still live")
 
@@ -46,10 +47,10 @@ struct RetirementWaitsForTheLastWorkerTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawned(1))
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await stage.finish(0)
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 0 })
+    try #require(await stage.completed(1))
 
     await stage.daemon.attachments.retire(because: "nothing left")
     #expect(await turning(stage.clock, until: { await departed.hasGone }))
