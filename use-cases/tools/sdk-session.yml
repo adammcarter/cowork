@@ -78,7 +78,7 @@ use_cases:
         then:
           - It lists three tools, tell_parent, ask_parent and finish, and tell_parent answers with what it sent and the bound.
           - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
-          - Every session launches its workers' built-in tool server as plain `cowork worker`, which answers through the SDK; no flag, and nothing a session states, chooses another server, and `stdio --sdk`, `connect --sdk` and `worker --sdk` are refused as unknown options.
+          - Every session launches its workers' built-in tool server as plain `cowork worker`, which answers through the SDK; no flag, and nothing a session states, chooses another server, and `stdio --sdk` and `worker --sdk` are refused as unknown options.
       - id: bad
         given: [A worker served through the SDK.]
         when:

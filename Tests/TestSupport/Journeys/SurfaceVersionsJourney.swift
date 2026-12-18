@@ -1,8 +1,8 @@
 import CoworkTransport
 import Foundation
 
-/// Runs the real executable on one MCP surface, `stdio`, `connect` or
-/// `worker`, and offers it protocol revisions older than 2026-07-28.
+/// Runs the real executable on one MCP surface, `stdio` or `worker`, and
+/// offers it protocol revisions older than 2026-07-28.
 public enum SurfaceVersionsJourney {
   /// The script's whole output, prefixed `FAILED: ` when it did not exit 0.
   public static func run(_ surface: String) async throws -> String {

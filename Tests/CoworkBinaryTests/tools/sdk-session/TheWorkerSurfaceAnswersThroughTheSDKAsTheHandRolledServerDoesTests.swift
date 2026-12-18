@@ -36,7 +36,7 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.identity-is-the-environment-s
 
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.no-flag-selects-a-server
-  @Test(arguments: [["stdio", "--sdk"], ["connect", "--sdk"], ["worker", "--sdk"]])
+  @Test(arguments: [["stdio", "--sdk"], ["worker", "--sdk"]])
   func `no verb takes a flag that chooses which server answers`(arguments: [String]) {
     #expect(throws: (any Error).self) {
       try BinaryCommand.parseAsRoot(arguments)

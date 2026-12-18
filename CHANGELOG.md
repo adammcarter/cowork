@@ -12,6 +12,11 @@
 - **`cowork monitor` is gone**, with the `monitor`, `monitor-bound` and
   `monitor-session` shell commands answers used to carry. `cowork monitor` now
   fails as an unknown command (exit 64). Read output with `dispatch_output`.
+- **`cowork connect` is gone, and a bare `cowork` no longer starts a session.**
+  `cowork stdio` is the one verb an MCP host launches; register it with the
+  `stdio` argument. A bare `cowork` prints its help and exits 0, and
+  `cowork connect`, like any unknown verb, fails with exit 64 and
+  `unknown command 'connect'` followed by the verbs there are.
 
 ## 0.4.0 — 2026-09-21
 

@@ -242,7 +242,6 @@ not just to the terminal that ran this setup.
 
 | Command | What it does |
 |---|---|
-| `cowork connect` | Attach to the shared daemon, starting it if absent (default) |
 | `cowork stdio` | Serve MCP on stdin and stdout — what an MCP host launches |
 | `cowork serve` | Run the daemon in the foreground, where you can read its refusals |
 | `cowork daemon --detach` | Start the daemon in the background |

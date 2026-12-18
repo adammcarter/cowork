@@ -110,16 +110,16 @@ Cowork reaches your agent as an MCP server over stdio. Every host registers
 one its own way, but they all need the same two facts:
 
 - **command:** `~/.cowork/bin/cowork`
-- **arguments:** none
+- **arguments:** `stdio` (a bare `cowork` only prints its help)
 
 Register it however your host does. Some examples:
 
 ```bash
 # Claude Code
-claude mcp add cowork ~/.cowork/bin/cowork
+claude mcp add cowork -- ~/.cowork/bin/cowork stdio
 
 # A host that reads a JSON config file wants an entry like:
-#   "cowork": { "command": "/Users/you/.cowork/bin/cowork" }
+#   "cowork": { "command": "/Users/you/.cowork/bin/cowork", "args": ["stdio"] }
 # Use the absolute path; ~ is not expanded in most of these files.
 ```
 

@@ -1,35 +1,36 @@
 prefix: binary.commands
 use_cases:
   - id: declared-command-inventory
-    title: ArgumentParser declares connect, stdio, serve, worker, history and daemon/stop/status controls; unknown commands fail with 64.
+    title: ArgumentParser declares stdio, serve, worker, history and daemon/stop/status; a bare cowork prints help, unknown commands fail with 64.
     description: |-
-      declared command inventory. ArgumentParser declares connect, stdio, serve, worker, history and daemon/stop/status controls; unknown commands fail with 64.
+      declared command inventory. ArgumentParser declares stdio, serve, worker, history and daemon/stop/status controls; `cowork stdio` is the only verb a host launches, a bare `cowork` prints help and exits 0, and unknown commands, connect among them, fail with 64.
 
       Actor: A caller of the cowork executable.
     value_tier: critical
-    intent: ArgumentParser declares connect, stdio, serve, worker, history and daemon/stop/status controls; unknown commands fail with 64.
+    intent: ArgumentParser declares stdio, serve, worker, history and daemon/stop/status controls; `cowork stdio` is the only verb a host launches, a bare `cowork` prints help and exits 0, and unknown commands, connect among them, fail with 64.
     scenarios:
       - id: golden
         given: ["An isolated config and records root, or protocol fakes."]
         when:
           - Invoke the command or its protocol boundary.
-          - Bare invocation parses as connect; worker parses as its declared command.
+          - stdio and worker parse as their declared commands; a bare `cowork` asks for its own help.
         then:
-          - ArgumentParser declares connect, stdio, serve, worker, history and daemon/stop/status controls; unknown commands fail with 64.
+          - "Seven root verbs are declared: stdio, serve, worker, history, daemon, stop and status; there is no default verb."
+          - A bare `cowork` prints its help, listing those verbs, to stdout and exits 0; it starts no MCP session and no daemon.
       - id: bad
         given: ["An isolated config and records root, or protocol fakes."]
         when:
           - Invoke the command or its protocol boundary.
-          - Unknown stdioo is a usage error, exit 64 in the real journey.
+          - "Pass an unknown first word: `connect` (alone or with the `--config`/`--records` a stale host registration carries), `nonsense`, the typo `stdioo`, or the retired `monitor d_1`."
         then:
-          - ArgumentParser declares connect, stdio, serve, worker, history and daemon/stop/status controls; unknown commands fail with 64.
+          - Each fails with exit 64 and `unknown command '<word>'` followed by the verbs there are, in the real journey too; nothing falls through to a session, and a stale `connect --config …` is never told that `--config` is the problem.
       - id: edge
         given: ["An isolated config and records root, or protocol fakes."]
         when:
           - Invoke the command or its protocol boundary.
-          - Eight root verbs are declared, monitor no longer among them (it fails with 64 like any unknown command); help and version are handled by ArgumentParser.
+          - Ask for help or the version, `cowork help <verb>`, or pass an unknown option.
         then:
-          - ArgumentParser declares connect, stdio, serve, worker, history and daemon/stop/status controls; unknown commands fail with 64.
+          - Help and version are handled by ArgumentParser and exit 0; an unknown option stays ArgumentParser's own usage error, exit 64.
     validation:
       - id: unit-tests
         type: { kind: unit }

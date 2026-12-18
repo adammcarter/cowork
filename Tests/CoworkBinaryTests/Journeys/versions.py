@@ -1,6 +1,6 @@
 """Every MCP surface of the real executable speaks 2026-07-28 only.
 
-Run with one surface, stdio, connect or worker. A client offering an older
+Run with one surface, stdio or worker. A client offering an older
 revision, by initialize or in a request's _meta, is refused with the SDK's
 unsupported-version error and the session goes on answering 2026-07-28. All
 configuration, records and daemon state live under /tmp.
@@ -15,7 +15,7 @@ import tempfile
 import time
 
 surface = sys.argv[1]
-assert surface in ('stdio', 'connect', 'worker'), surface
+assert surface in ('stdio', 'worker'), surface
 root = Path(__file__).resolve().parents[3]
 candidates = [root / '.build/debug/cowork', root / '.build/out/Products/Debug/cowork']
 binary = next((p.resolve() for p in candidates if p.exists()), None)
