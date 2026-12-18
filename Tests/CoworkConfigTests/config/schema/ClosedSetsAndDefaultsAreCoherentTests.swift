@@ -46,6 +46,7 @@ struct ClosedSetsAndDefaultsAreCoherentTests {
       "raw",
       "json_field",
       "stream_json_result",
+      "stream_json_steps",
     ]))
     #expect(
       schema.key(at: "cli.verdict")?.type == .oneOf([

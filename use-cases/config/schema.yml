@@ -81,7 +81,7 @@ use_cases:
         then:
           - Every enumerated value is lower snake case and there are at least two.
           - A default is only on an optional key and is one of its own values.
-          - "The closed sets are the ones the old tree shipped: task_delivery, output, verdict, mcp_file_format, provider kind."
+          - "The closed sets are the ones the old tree shipped: task_delivery, output, verdict, mcp_file_format, provider kind; output also has stream_json_steps, added for JSON-lines step streams that write no closing result frame."
       - id: bad
         given: [The version one declaration is loaded.]
         when:
