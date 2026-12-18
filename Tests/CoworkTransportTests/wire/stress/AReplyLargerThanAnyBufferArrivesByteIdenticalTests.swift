@@ -21,7 +21,7 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
     let channel = DescriptorChannel(descriptor: pair.mine)
     let wire = ConnectionWire(over: channel)
     let sent = Self.reply(of: 3 * 1024 * 1024)
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     async let arrived = listening.lines(1)
     try await wire.send(Array(sent.utf8))
@@ -39,7 +39,7 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
     let channel = MockCountedChannel(over: DescriptorChannel(descriptor: pair.mine))
     let wire = ConnectionWire(over: channel)
     let sent = Self.reply(of: 1024 * 1024)
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     // The reader starts only once the sender is waiting for room, so the
     // sender spends this test stuck behind a full buffer — which is the state
@@ -65,7 +65,7 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
     // Every character is several bytes, so a message split on a byte boundary
     // mid-character comes back as a replacement character rather than as itself.
     let sent = String(repeating: "日本語🙂λ", count: 60000)
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     async let arrived = listening.lines(1)
     try await wire.send(Array(sent.utf8))
@@ -83,7 +83,7 @@ struct AReplyLargerThanAnyBufferArrivesByteIdenticalTests {
     let channel = DescriptorChannel(descriptor: pair.mine)
     let wire = ConnectionWire(over: channel)
     let sent = (1 ... 12).map { String(repeating: "\($0 % 10)", count: $0 * 60000) }
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     async let arrived = listening.lines(sent.count)
     for message in sent {

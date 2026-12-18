@@ -89,6 +89,7 @@ struct FramedAsksWaitForConsumptionTests {
     await pair.theySay(suffix)
     var sent = 5 * line.count + suffix.count
     #expect(await watcher.until(DescriptorChannel.queuedKey, is: 4096))
+    #expect(await watcher.until(DescriptorChannel.pausedKey, is: 1), "the byte reader holds too")
     #expect(await session.pendingFrameCount == 4)
     while true {
       let offset = sent % line.count

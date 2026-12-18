@@ -21,6 +21,13 @@ struct StalledSocketConsumersBoundRetainedBytesTests {
     await pair.theySay(Array(repeating: 65, count: limit))
     var sent = limit
     #expect(await watcher.until(DescriptorChannel.queuedKey, is: limit))
+    // Held at its budget: from here only a consumer could let the reader read
+    // again, and nothing consumes until the drain below, so what the queue
+    // holds after the flood is settled rather than raced.
+    #expect(
+      await watcher.until(DescriptorChannel.pausedKey, is: 1),
+      "the reader holds at its budget",
+    )
     // The read that reaches the high water mark may free kernel room after
     // the flood's last EAGAIN. Fill that final room after observing the bound.
     while true {
