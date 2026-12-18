@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit

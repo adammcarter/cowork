@@ -1,5 +1,6 @@
 import CoworkConfig
 import CoworkDaemon
+import CoworkFailures
 import CoworkMCP
 import CoworkRecords
 import CoworkToolKit
