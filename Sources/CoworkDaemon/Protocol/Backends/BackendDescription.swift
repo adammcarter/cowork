@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkTransport
+import CoworkWorkers
 import Foundation
 
 // swiftlint:disable discouraged_optional_boolean
@@ -55,7 +56,9 @@ public struct BackendDescription: Codable, Sendable {
   /// `env:NAME` for a credential that would not resolve. Never a value.
   public let credentialReference: String?
   public let declaredServers: [String]?
-  public let warnings: [String]?
+  /// Why the row's session would be refused: each a word, with the driver the
+  /// row names beside it.
+  public let warnings: [SessionWarning]?
   /// True where a configured value was too long to show whole, so nothing a
   /// caller reads was quietly cut.
   public let truncated: Bool
@@ -81,7 +84,7 @@ public struct BackendDescription: Codable, Sendable {
     endpoint: String? = nil,
     observation: EndpointObservation? = nil,
     declaredServers: [String]? = nil,
-    warnings: [String]? = nil,
+    warnings: [SessionWarning]? = nil,
     truncated: Bool = false,
     approval: String? = nil,
   ) {

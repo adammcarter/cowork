@@ -26,6 +26,7 @@ use_cases:
         then:
           - Journal and ACP drivers report supported through the admission predicate; MCP reports unsupported by name
           - Discovery shares admission capability validation
+          - Each warning is the refusal's word, with the driver the row names beside it as a field of its own; the driver is never joined into the word.
       - id: edge
         given: [Isolated synthetic files and execution boundaries]
         when:

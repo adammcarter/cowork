@@ -10,6 +10,17 @@ public enum InteractiveRefusal: Error, Equatable, Sendable {
   case resumeOrToolServersUnsupported
 }
 
+public extension InteractiveRefusal {
+  /// The driver this refusal names, where it names one: what a warning shows
+  /// beside its word.
+  var driver: String? {
+    switch self {
+    case let .unsupportedDriver(name), let .unknownDriver(name), let .conflictingDriver(name): name
+    case .noDriver, .resumeUnavailable, .resumeOrToolServersUnsupported: nil
+    }
+  }
+}
+
 // @use-case:tools.rendering.no-failure-detail-reaches-the-client#interactive-refusal-word
 extension InteractiveRefusal: FailureNaming {
   public var word: FailureWord {

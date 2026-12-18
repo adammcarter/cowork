@@ -2,6 +2,7 @@ import CoworkDaemon
 import CoworkRecords
 import CoworkToolKit
 import CoworkTransport
+import CoworkWorkers
 
 enum BackendsAnswer {
   static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
@@ -35,7 +36,7 @@ enum BackendsAnswer {
       "interactive": .string(row.interactive),
       "session": .string(row.session),
       "declared_servers": .array((row.declaredServers ?? []).map(JSON.string)),
-      "warnings": .array((row.warnings ?? []).map(JSON.string)),
+      "warnings": .array((row.warnings ?? []).map(warning)),
       "truncated": .bool(row.truncated),
     ]
     fields["launch-preflight-reason"] = row.launchPreflightReason.map(JSON.string)
@@ -50,6 +51,14 @@ enum BackendsAnswer {
     fields["reachability-observed-at"] = row.reachabilityObservedAt.map(JSON.string)
     fields["credential-reference"] = row.credentialReference.map(JSON.string)
     fields["approval"] = row.approval.map(JSON.string)
+    return .object(fields)
+  }
+
+  /// A session warning: its word, and the driver beside it when the row names
+  /// one.
+  private static func warning(_ warning: SessionWarning) -> JSON {
+    var fields: [String: JSON] = ["word": .string(warning.word.text)]
+    fields["driver"] = warning.driver.map(JSON.string)
     return .object(fields)
   }
 }
