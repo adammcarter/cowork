@@ -9,7 +9,7 @@ point there, so nothing reaches ~/.cowork or a daemon somebody else is running.
 
   python3 -I scripts/tests/daemon-journey.py <mode>
 
-modes: escalation, stop, escalation-adopted, retention, config, crash, adopted-status, chdir
+modes: escalation, stop, escalation-adopted, retention, config, crash, adopted-status, chdir, refused
 """
 import base64
 import json
@@ -549,8 +549,51 @@ verdict = "exit_code"
     assert world.text(later, identifier) == 'done'
 
 
+def refused(world):
+    """A daemon refused at start, and one stopped cleanly, leave no pid file and no socket behind."""
+    socket = world.temp / 'run/config.toml.sock'
+
+    def status():
+        said = subprocess.run([str(binary), 'status'], env=world.env, capture_output=True, text=True, timeout=15)
+        assert said.returncode == 0, said
+        return said.stdout.strip()
+
+    def leftovers():
+        return [str(path) for path in (world.pid_file, socket) if path.exists()]
+
+    world.write_config('schema = 1\n[cli.say\n')
+    refused = world.launch(['serve'])
+    assert refused.wait(timeout=15) == 78, 'a file that will not load must refuse the start with 78'
+    _, log = world.processes[-1]
+    log.seek(0)
+    said = log.read()
+    assert str(world.config) in said, 'the refusal did not name the file: ' + said
+    assert not leftovers(), 'a refused start left ' + ', '.join(leftovers())
+    assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
+    assert status() == 'cowork: not running', status()
+
+    world.write_config('''schema = 1
+[cli.say]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "printf one"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+''')
+    daemon = world.serve()
+    assert world.serving() == daemon.pid, 'the mended start did not write its own pid'
+    assert status() == 'cowork: running (pid %d)' % daemon.pid, status()
+    world.stop()
+    assert daemon.wait(timeout=10) == 0
+    assert not leftovers(), 'a clean stop left ' + ', '.join(leftovers())
+    assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
+    assert status() == 'cowork: not running', status()
+
+
 modes = {'escalation': escalation, 'stop': stop, 'escalation-adopted': escalation_adopted, 'retention': retention,
-         'config': config, 'crash': crash, 'adopted-status': adopted_status, 'chdir': chdir}
+         'config': config, 'crash': crash, 'adopted-status': adopted_status, 'chdir': chdir,
+         'refused': refused}
 
 if len(sys.argv) != 2 or sys.argv[1] not in modes:
     sys.exit('usage: daemon-journey.py ' + '|'.join(modes))
