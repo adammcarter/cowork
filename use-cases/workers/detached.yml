@@ -142,7 +142,22 @@ use_cases:
         then:
           - "The kept stream is read before the stop writes the ending, as an attached pipe had already been read: the denial becomes one conversation message of kind denied and the continuation is kept."
           - The record then reads cancelled, and an ended record still refuses any message after it.
+      - id: stopped-read-once
+        given: [A stopped detached worker whose kept stream is several chunks long.]
+        when:
+          - The stop reads the kept stream before writing its ending, and the worker then settles.
+        then:
+          - "The kept stream is walked once: settlement reuses what the stop read (continuation kept, denials published) instead of reading the file again."
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, declared-error, stopped, bounded, denied, stopped-denied]
+        covers:
+          - golden
+          - bad
+          - edge
+          - declared-error
+          - stopped
+          - bounded
+          - denied
+          - stopped-denied
+          - stopped-read-once

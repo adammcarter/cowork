@@ -1,9 +1,10 @@
 import CoworkConfig
+import CoworkFiles
 import CoworkRecords
-import CoworkWorkers
 import Foundation
 import Testing
 import TestSupport
+@testable import CoworkWorkers
 
 @Suite("workers.detached.a-detached-worker-ends-with-its-answer")
 struct ADetachedWorkerEndsWithItsAnswerTests {
@@ -148,6 +149,42 @@ struct ADetachedWorkerEndsWithItsAnswerTests {
 
   // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-publishes-its-denials
 
+  // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-is-read-once
+  @Test func `a stopped detached worker's kept stream is walked once`() async throws {
+    let records = MemoryRecordStore()
+    let output = MockReadRecordingOutput(wrapping: MemoryOutputStore(records: records))
+    let record = kept(rule: "stream_json_result")
+    try await records.create(record)
+    let started = #"{"type":"thread.started","thread_id":"thread-1"}"# + "\n"
+    let filler = String(repeating: #"{"type":"turn.started"}"# + "\n", count: 7000)
+    let stream = Data((started + declined + filler).utf8)
+    try await output.append(stream, to: .stdout, of: record.id)
+    let judge = try #require(KeptStreamJudge(record: record, secrets: []))
+    let settler = Settler(
+      id: record.id,
+      records: records,
+      output: output,
+      files: MemoryLaunchFiles(),
+      keptStream: judge,
+    )
+    let stop = Ending(state: .cancelled, at: Date(), reason: "cancelled")
+
+    _ = try await settler.decide(stop)
+    await settler.settle(stop)
+    let ending = try await settler.settled()
+
+    let onePass = (stream.count + KeptStreamJudge.chunk - 1) / KeptStreamJudge.chunk + 1
+    let denied = await records.read(record.id)?.conversation?.messages
+      .filter { $0.kind == .denied } ?? []
+    #expect(stream.count > 2 * KeptStreamJudge.chunk)
+    #expect(await output.rangedReads.count == onePass)
+    #expect(ending.state == .cancelled)
+    #expect(denied.count == 1)
+    #expect(await records.read(record.id)?.continuation == "thread-1")
+  }
+
+  // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.a-stopped-worker-is-read-once
+
   // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#unit-tests.the-answer-is-redacted-and-the-transcript-untouched
   @Test func `the answer and the sealed transcript are redacted as an attached pipe redacts them`(
   ) async throws {
@@ -218,6 +255,13 @@ private extension ADetachedWorkerEndsWithItsAnswerTests {
     )
     record.outputRule = rule
     record.verdictRule = "exit_code"
+    record.launchFacts = LaunchFacts(
+      backendFingerprint: "cw-fp-test",
+      workers: "detached",
+      backendSnapshot: BackendSnapshot(fields: [
+        BackendField(name: "continuation_field", value: "thread_id"),
+      ]),
+    )
     return record
   }
 
