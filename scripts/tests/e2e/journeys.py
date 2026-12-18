@@ -1084,6 +1084,65 @@ def served_models(config, row):
         return None
 
 
+def right_id(session, installation, options):
+    """A model holding only its host's own id for a background task is told which id cowork wants, and its next call works."""
+    task = 'What is 17 multiplied by 23? Reply with just the number.'
+    session.prompt(PREAMBLE + start_prompt(options, task, 'e2e right id', then=(
+        'Claude Code will say the call was moved to the background as a task with a short id of its own. Call '
+        'dispatch_status with id set to exactly that short background task id, the one TaskStop would take. If '
+        'that call is refused, read the refusal and make the one call it says will work, then stop calling tools. '
+        'When the work later finishes, reply with one line: DONE <the id that worked>.')))
+    task_id = wait_settled(session, options, 'dispatch_start')
+    session.wait_for(lambda: len([c for c in cowork_calls(session) if c[1]]) >= 3, 180)
+    final = ended(session, task_id)
+    dispatch = dispatch_for(installation, task)
+    keep_record(session, installation, dispatch)
+    after = [c for c in cowork_calls(session) if c[0]['at'] > (nth_call(session, 'dispatch_start') or ({'at': 0},))[0]['at']]
+    first, following = (after + [None, None])[:2]
+    sent = arguments(first).get('id') if first else None
+    handle = host_handle(session)
+    said = refused(first[1]) if first else None
+    checks = []
+    # @use-case:e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.refused-with-the-id-wanted
+    checks.append(Check("the call with Claude Code's own id is refused and says which id cowork wants, without repeating it",
+                        bool(sent) and sent == handle and sent != task_id and not ID.fullmatch(sent or '')
+                        and said is not None and 'd_ and 26 letters and digits' in said
+                        and 'task id cowork answered a launch with' in said and 'own id for its background task' in said
+                        and sent not in said,
+                        dict(tool=first and first[0]['message']['params'].get('name'), sent=sent, host_handle=handle,
+                             server_task=task_id, refused=(said or '')[:600])))
+    # @use-case:end e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.refused-with-the-id-wanted
+    # @use-case:e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.next-call-works
+    answered = inner(result(following[1])) if following and following[1] else {}
+    named = (answered.get('structuredContent') or {}).get('id')
+    checks.append(Check('the very next call to cowork is not refused and answers about the dispatch Claude started',
+                        following is not None and refused(following[1]) is None and named == dispatch,
+                        dict(tool=following and following[0]['message']['params'].get('name'),
+                             arguments=arguments(following) if following else None,
+                             refused=following and refused(following[1]), answered_id=named, dispatch=dispatch)))
+    # @use-case:end e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.next-call-works
+    # @use-case:e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.result-names-the-dispatch
+    shown = field(result(final), 'dispatch-id')
+    checks.append(Check("the task's result names the dispatch as dispatch-id",
+                        final is not None and shown == dispatch, dict(dispatch_id=shown, dispatch=dispatch)))
+    # @use-case:end e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.result-names-the-dispatch
+    return checks
+
+
+def cowork_calls(session):
+    """(request, answer) for every tools/call to cowork, oldest first."""
+    return [(r, session.wire.answer_to(r)) for r in session.wire.requests('tools/call')]
+
+
+def host_handle(session):
+    """The id Claude Code gave its own background task for the launch, as it told Claude."""
+    for entry in session.transcript():
+        found = re.search(r'moved to the background as task ([A-Za-z0-9]+)', json.dumps(entry.get('toolUseResult', '')))
+        if found:
+            return found.group(1)
+    return None
+
+
 def _one(use_case, run, **more):
     return dict(routes={'real-run': use_case}, run=run, **more)
 
@@ -1106,5 +1165,6 @@ JOURNEYS = {
     'headless': _one('e2e.refusals.headless-claude-is-refused', headless, session='files'),
     'old-protocol': _one('e2e.refusals.an-older-protocol-is-refused', old_protocol, session=None),
     'bad-backend': _one('e2e.refusals.a-backend-that-cannot-run-is-refused-by-name', bad_backend),
+    'right-id': _one('e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call', right_id),
     'backends': _one('e2e.backends.claude-can-see-and-check-the-backends', backends),
 }
