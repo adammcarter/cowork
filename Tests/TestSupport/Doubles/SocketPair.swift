@@ -41,11 +41,6 @@ public final class SocketPair: Sendable {
     close(theirs)
   }
 
-  /// This end goes away.
-  public func weHangUp() {
-    close(mine)
-  }
-
   /// This end now belongs to somebody else, who closes it. Said so that this
   /// pair does not close it a SECOND time when it goes: by then the number may
   /// have been handed out again, and closing it would shut somebody else's
