@@ -98,7 +98,7 @@ struct APartlyAcceptedWriteIsFinishedTests {
     // Far larger than any socket buffer, and nobody reads until the kernel has
     // said it has no room, so the sender is made to wait at least once.
     let message = String(repeating: "R", count: 512 * 1024)
-    let listening = WholeLines(on: pair.theirs)
+    let listening = Overheard(on: pair.theirs)
 
     async let arrived: [String] = {
       await channel.waited(1)

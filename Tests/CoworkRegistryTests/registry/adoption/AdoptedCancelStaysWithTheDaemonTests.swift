@@ -106,7 +106,9 @@ private extension AdoptedCancelStaysWithTheDaemonTests {
       await reconnected.ask(.cancel(draft.id))
       await reconnected.ask(.cancel(draft.id))
     }
-    #expect(await turning(stage.clock) { await rig.daemon.attachments.liveCount == 0 })
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await rig.held.until { await rig.daemon.attachments.liveCount == 0 }
+    })
     let view = try await ledger(records: stage.records).adoption(session: "s_one")
     #expect(view.ledger.records.count == count)
     for record in view.ledger.records {

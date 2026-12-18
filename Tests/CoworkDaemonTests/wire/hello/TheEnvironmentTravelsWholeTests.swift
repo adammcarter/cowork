@@ -7,7 +7,7 @@ import TestSupport
 /// variables their own worker is allowed to see — and getting that list wrong
 /// is silent. The socket is owner-only in an owner-only directory and both ends
 /// are the same person, so what crosses it is what that person's shell held.
-@Suite("wire.hello.the-environment-travels-whole")
+@Suite("wire.hello.the-environment-travels-whole", .timeLimit(.minutes(1)))
 struct TheEnvironmentTravelsWholeTests {
   // @use-case:wire.hello.the-environment-travels-whole#unit-tests.several-hundred-entries-arrive-byte-identical
   @Test func `several hundred entries arrive byte-identical`() async throws {
@@ -77,7 +77,10 @@ private extension TheEnvironmentTravelsWholeTests {
       of: MockStatedProcess(environment: environment), naming: MockNamedBuilds(otherwise: "sha"),
     ).hello(recordsPath: "/records", configurationPath: "/config.toml")
     let line = try StatedHello.line(said)
-    let session = SocketSession(over: DescriptorChannel(descriptor: pair.mine))
+    let session = SocketSession(
+      over: DescriptorChannel(descriptor: pair.mine),
+      clock: ManualClock(),
+    )
 
     async let heard = session.hello()
     await pair.theySay(line)

@@ -48,6 +48,7 @@ public actor Readiness: ProcessObserving {
   package static let waitingKey = "readiness.waiting"
 
   private let queue: Int32
+  private let exits: any ProcessExitWatching
   private let watcher: (any CountWatching)?
   private var parked: [UInt64: Parked] = [:] {
     didSet {
@@ -81,10 +82,22 @@ public actor Readiness: ProcessObserving {
     self.init(watcher: watcher)
   }
 
-  private init(watcher: (any CountWatching)?) {
+  /// One whose process exits are watched by `exits` rather than the kernel.
+  package init(
+    watching watcher: any CountWatching,
+    exits: any ProcessExitWatching,
+  ) {
+    self.init(watcher: watcher, exits: exits)
+  }
+
+  private init(
+    watcher: (any CountWatching)?,
+    exits: (any ProcessExitWatching)? = nil,
+  ) {
     self.watcher = watcher
     queue = kqueue()
     _ = fcntl(queue, F_SETFD, FD_CLOEXEC)
+    self.exits = exits ?? KernelProcessExits(queue: queue)
   }
 
   /// Suspends until there is something to read, or this waiter is forgotten.
@@ -183,17 +196,20 @@ public actor Readiness: ProcessObserving {
         guard existing == nil else { return }
         if filter == Int16(EVFILT_PROC) {
           processes[registration] = descriptor
-        } else {
-          registrations[registration] = ReadinessRegistration(
-            descriptor: descriptor,
-            filter: filter,
-          )
+          if let outcome = exits.watch(descriptor, as: registration) {
+            resume(token, with: outcome)
+          }
+          return
         }
+        registrations[registration] = ReadinessRegistration(
+          descriptor: descriptor,
+          filter: filter,
+        )
         var event = kevent64_s(
           ident: UInt64(descriptor),
           filter: filter,
           flags: UInt16(EV_ADD | EV_ENABLE | EV_ONESHOT),
-          fflags: filter == Int16(EVFILT_PROC) ? NOTE_EXIT | UInt32(NOTE_EXITSTATUS) : 0,
+          fflags: 0,
           data: 0,
           udata: token,
           ext: (0, 0),
@@ -202,9 +218,7 @@ public actor Readiness: ProcessObserving {
         /// becomes ready — is not a wait that ends; it is a wait nobody should
         /// be in, and it is answered at once.
         if kevent64(queue, &event, 1, nil, 0, 0, nil) < 0 {
-          let outcome: Ready = filter == Int16(EVFILT_PROC) && errno == ESRCH
-            ? .exited(status: nil) : .abandoned
-          resume(token, with: outcome)
+          resume(token, with: .abandoned)
         }
       }
     } onCancel: {
@@ -233,6 +247,18 @@ public actor Readiness: ProcessObserving {
     }
   }
 
+  /// `pid` exited, as watched under `registration`: every wait still on that
+  /// registration hears the same status. One for a registration since let go
+  /// of, or for another pid, wakes nobody.
+  package func processExited(
+    _ pid: Int32,
+    registration: UInt64,
+    status: Int32,
+  ) {
+    guard processes[registration] == pid else { return }
+    resumeSubscribers(registration, with: .exited(status: status))
+  }
+
   private func stopWatching(_ number: Int32, _ token: Int) {
     signalled[number]?.removeValue(forKey: token)
     guard signalled[number]?.isEmpty ?? true else { return }
@@ -256,8 +282,11 @@ public actor Readiness: ProcessObserving {
           continuation.yield(())
         }
       } else if event.filter == Int16(EVFILT_PROC) {
-        guard processes[event.token] == Int32(truncatingIfNeeded: event.ident) else { continue }
-        resumeSubscribers(event.token, with: .exited(status: Int32(truncatingIfNeeded: event.data)))
+        processExited(
+          Int32(truncatingIfNeeded: event.ident),
+          registration: event.token,
+          status: Int32(truncatingIfNeeded: event.data),
+        )
       } else {
         // The event's unique registration, never the descriptor number.
         resumeRegistration(event.token)

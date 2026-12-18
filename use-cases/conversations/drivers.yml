@@ -88,6 +88,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py resume"
+            - "Check it exits 0 and prints 'drivers resume: green': three turns each ran as a fresh process, every reply carrying its own task and then the resume arguments with the handle the process before it reported, and the dispatch succeeded."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/drivers-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -142,7 +157,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
         then:
-          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. No journey yet drives a real process through this driver; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
+          - "An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A journey (scripts/tests/drivers-journey.py journal) drives a real worker process through the built cowork and its daemon over real stdio: two framed unicode turns, each sealed in the private 0600 journal beside a wrong-token and a future-turn entry and after an inert stdout result line, then a reply, a finish and success, with the token redacted from everything cowork kept"
           - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
       - id: bad
         given: [An isolated test configuration and records store.]
@@ -157,7 +172,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - Partial lines wait for LF; stdout result spoofing is inert; final seal is read before exit; journal is 0600; tokens differ and are redacted
         then:
-          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. No journey yet drives a real process through this driver; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
+          - "An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A journey (scripts/tests/drivers-journey.py journal) drives a real worker process through the built cowork and its daemon over real stdio: two framed unicode turns, each sealed in the private 0600 journal beside a wrong-token and a future-turn entry and after an inert stdout result line, then a reply, a finish and success, with the token redacted from everything cowork kept"
           - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
       - id: stress
         given: [An isolated test configuration and records store.]
@@ -165,11 +180,26 @@ use_cases:
           - Launch or advance an interactive worker.
           - Concurrent in-process journal workers keep independent tokens, results and deadlines
         then:
-          - An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. No journey yet drives a real process through this driver; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
+          - "An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A journey (scripts/tests/drivers-journey.py journal) drives a real worker process through the built cowork and its daemon over real stdio: two framed unicode turns, each sealed in the private 0600 journal beside a wrong-token and a future-turn entry and after an inert stdout result line, then a reply, a finish and success, with the token redacted from everything cowork kept"
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py journal"
+            - "Check it exits 0 and prints 'drivers journal: green': the worker was handed both turns and its journal, the dispatch succeeded only through sealed entries, and its token appears nowhere cowork kept."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/drivers-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -186,7 +216,7 @@ use_cases:
           - Launch or advance an interactive worker.
           - ACP v1 initializes, creates a session and exchanges correlated prompt responses
         then:
-          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. No journey yet drives a real process through ACP; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
+          - "An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A journey (scripts/tests/drivers-journey.py acp) drives a real ACP worker process through the built cowork and its daemon over real stdio: initialize, session/new in the workspace, two unicode prompts correlated by request id in the session the worker named, each permission request answered cancelled and a stray response under another id ignored, then a finish and success"
           - ACP v1 initializes, creates a session and exchanges correlated prompt responses
       - id: bad
         given: [An isolated test configuration and records store.]
@@ -202,7 +232,7 @@ use_cases:
           - "Structured ACP answers follow the shared delimiter rule: exactly one LF between completed answers, no trailing delimiter."
           - Split UTF-8 JSON lines, unicode prompts, failed stop reasons and stderr result spoofing; no stdin EOF between turns
         then:
-          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. No journey yet drives a real process through ACP; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
+          - "An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A journey (scripts/tests/drivers-journey.py acp) drives a real ACP worker process through the built cowork and its daemon over real stdio: initialize, session/new in the workspace, two unicode prompts correlated by request id in the session the worker named, each permission request answered cancelled and a stray response under another id ignored, then a finish and success"
           - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
       - id: stress
         given: [An isolated test configuration and records store.]
@@ -210,11 +240,26 @@ use_cases:
           - Launch or advance an interactive worker.
           - Concurrent ACP workers keep independent request ids and existing turn input-wait total deadlines
         then:
-          - An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. No journey yet drives a real process through ACP; scripts/tests/binary-identity-journey.py only proves a real daemon accepts the driver
+          - "An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A journey (scripts/tests/drivers-journey.py acp) drives a real ACP worker process through the built cowork and its daemon over real stdio: initialize, session/new in the workspace, two unicode prompts correlated by request id in the session the worker named, each permission request answered cancelled and a stray response under another id ignored, then a finish and success"
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py acp"
+            - "Check it exits 0 and prints 'drivers acp: green': the worker saw initialize, session/new and two correlated prompts, its permission requests were cancelled, the stray response ended nothing, and the dispatch succeeded."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/drivers-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

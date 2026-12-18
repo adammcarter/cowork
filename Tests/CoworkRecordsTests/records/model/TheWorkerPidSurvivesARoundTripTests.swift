@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("records.model.the-worker-pid-survives-a-round-trip")
+@Suite("records.model.the-worker-pid-survives-a-round-trip", .timeLimit(.minutes(1)))
 struct TheWorkerPidSurvivesARoundTripTests {
   // @use-case:records.model.the-worker-pid-survives-a-round-trip#unit-tests.a-refused-pid-write-stops-the-already-spawned-process
   @Test func `a refused pid write stops the already spawned process`() async throws {
@@ -18,6 +18,7 @@ struct TheWorkerPidSurvivesARoundTripTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
       files: stage.files,
+      clock: ManualClock(),
     )
     do {
       let handle = try await launcher.launch(stage.request(), as: "c")

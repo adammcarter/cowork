@@ -227,7 +227,7 @@ use_cases:
         given: [Isolated daemon seams and record store.]
         when:
           - Launch, depart, or take over the daemon.
-          - "Start two Daemon instances over real locks and sockets: retire the old build with a live worker, then admit a session through the successor within seconds."
+          - "Start two Daemon instances over real locks and sockets: retire the old build with a live worker, then admit a session through the successor once it has taken the address, while the old worker is still live."
         then:
           - "Option (a): retirement releases the socket before both serving locks (configuration and records root), retaining only per-record draining ownership markers under the records root."
           - Each marker is a kernel-held lock claimed before launch or adoption, retained through settlement; the successor skips held markers and adopts abandoned ones.

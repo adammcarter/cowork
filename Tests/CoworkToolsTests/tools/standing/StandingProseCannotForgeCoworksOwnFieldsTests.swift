@@ -14,7 +14,7 @@ import TestSupport
 /// taking the first statement of each key as though cowork had written it.
 /// Here the answer is typed keys cowork alone writes, and the prose is never
 /// one of them — it goes to the carrier, byte for byte, and nowhere else.
-@Suite("tools.standing.standing-prose-cannot-forge-coworks-own-fields")
+@Suite("tools.standing.standing-prose-cannot-forge-coworks-own-fields", .timeLimit(.minutes(1)))
 struct StandingProseCannotForgeCoworksOwnFieldsTests {
   // @use-case:tools.standing.standing-prose-cannot-forge-coworks-own-fields#unit-tests.no-cowork-key-carries-the-caller-s-word-and-the-prose-is-on-the-carrier
   @Test(arguments: [
@@ -72,6 +72,7 @@ private extension StandingProseCannotForgeCoworksOwnFieldsTests {
         files: WatchingLaunchFiles(
           inner: LaunchFileWriter(records: records), seen: seen,
         ),
+        clock: ManualClock(),
       )
     }
 

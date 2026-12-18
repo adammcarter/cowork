@@ -52,22 +52,6 @@ public final class Caller: Sendable {
     _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
   }
 
-  /// Connects as soon as somebody is serving there. A daemon takes its address
-  /// on a task of its own, so a test that connects the instant it starts one is
-  /// a test racing a bind.
-  public static func waitingFor(_ address: SocketAddress, within seconds: Double = 5) async throws
-    -> Caller
-  {
-    let deadline = ContinuousClock.now + .seconds(seconds)
-    while ContinuousClock.now < deadline {
-      if let caller = try? Caller(connectingTo: address) {
-        return caller
-      }
-      try? await Task.sleep(for: .milliseconds(5))
-    }
-    return try Caller(connectingTo: address)
-  }
-
   /// Says something, whole.
   public func say(_ bytes: [UInt8]) async {
     var from = 0
@@ -93,42 +77,6 @@ public final class Caller: Sendable {
         return
       }
     }
-  }
-
-  /// Waits for one whole line and answers it, or nothing if none arrives.
-  public func hears(within seconds: Double = 5) async -> String? {
-    var frames = LineFrames()
-    var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-    let room = buffer.count
-    let deadline = ContinuousClock.now + .seconds(seconds)
-    while true {
-      let reading = descriptor
-      let read = buffer.withUnsafeMutableBytes { Darwin.read(reading, $0.baseAddress, room) }
-      if read > 0 {
-        for framed in frames.take(buffer[..<read]) {
-          guard case let .message(said) = framed else { continue }
-          return said
-        }
-        continue
-      }
-      if read == 0 {
-        return nil
-      }
-      guard errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR else { return nil }
-      let remaining = deadline - ContinuousClock.now
-      guard remaining > .zero else { return nil }
-      let (descriptor, waiter) = (descriptor, waiter)
-      let ready = await within(remaining) { await Readiness.shared.readable(descriptor, as: waiter)
-      }
-      guard ready == .ready else { return nil }
-    }
-  }
-
-  /// What the daemon said, decoded — exactly as a session reads it before
-  /// printing `plainWords` and exiting with `exitStatus`.
-  public func hearsGreeting(within seconds: Double = 5) async -> Greeting? {
-    guard let said = await hears(within: seconds) else { return nil }
-    return try? WireCoder().decode(Greeting.self, from: said)
   }
 
   /// Everything waiting right now, without blocking for more.

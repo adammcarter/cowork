@@ -7,7 +7,10 @@ import TestSupport
 
 /// Only the referenced value enters a worker's environment; the file's other
 /// names, its path and its contents never do.
-@Suite("config.credentials.nothing-from-the-file-reaches-a-worker-but-the-referenced-value")
+@Suite(
+  "config.credentials.nothing-from-the-file-reaches-a-worker-but-the-referenced-value",
+  .timeLimit(.minutes(1)),
+)
 struct NothingFromTheFileReachesAWorkerButTheReferencedValueTests {
   // @use-case:config.credentials.nothing-from-the-file-reaches-a-worker-but-the-referenced-value#unit-tests.the-worker-sees-the-referenced-variable-and-not-the-file-s-other-names
   @Test func `the worker sees the referenced variable and not the file's other names`(
@@ -30,6 +33,7 @@ struct NothingFromTheFileReachesAWorkerButTheReferencedValueTests {
       credentials: ResolvedCredentials(file: file, environment: [:]),
       coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
     )
     var random = SeededGenerator(seed: 9)
     let id = DispatchID(minting: &random, at: 9)

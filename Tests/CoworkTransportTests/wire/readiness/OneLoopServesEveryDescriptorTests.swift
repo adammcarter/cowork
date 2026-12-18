@@ -194,5 +194,104 @@ struct OneLoopServesEveryDescriptorTests {
     let readiness = Readiness()
     #expect(await readiness.readable(-1, as: Waiter()) == .abandoned)
   }
+
   // @use-case:end wire.readiness.one-loop-serves-every-descriptor#unit-tests.a-wait-on-a-descriptor-the-kernel-will-not-watch-ends-at-once
+
+  // @use-case:wire.readiness.one-loop-serves-every-descriptor#unit-tests.several-waits-on-one-pid-share-one-watch-and-hear-the-same-exit
+  @Test func `several waits on one pid share one watch and all hear the same exit status`(
+  ) async throws {
+    let watcher = MockCountWatcher()
+    let exits = MockProcessExits()
+    let readiness = Readiness(watching: watcher, exits: exits)
+    let waits = (1 ... 3).map { _ in Task { await readiness.exit(of: Self.pid, as: Waiter()) } }
+    #expect(await watcher.until(Readiness.waitingKey, is: 3))
+    let registrations = exits.registrations(of: Self.pid)
+    #expect(registrations.count == 1, "one watch for three waits on one pid")
+
+    try await readiness.processExited(
+      Self.pid,
+      registration: #require(registrations.first),
+      status: 768,
+    )
+    for wait in waits {
+      #expect(await Self.outcome(of: wait) == .exited(status: 768))
+    }
+  }
+
+  // @use-case:end wire.readiness.one-loop-serves-every-descriptor#unit-tests.several-waits-on-one-pid-share-one-watch-and-hear-the-same-exit
+
+  // @use-case:wire.readiness.one-loop-serves-every-descriptor#unit-tests.cancelling-one-exit-wait-leaves-the-others-on-the-same-watch
+  @Test func `cancelling one exit wait leaves the others waiting on the same watch`() async throws {
+    let watcher = MockCountWatcher()
+    let exits = MockProcessExits()
+    let readiness = Readiness(watching: watcher, exits: exits)
+    let cancelled = Task { await readiness.exit(of: Self.pid, as: Waiter()) }
+    let stayed = (1 ... 2).map { _ in Task { await readiness.exit(of: Self.pid, as: Waiter()) } }
+    #expect(await watcher.until(Readiness.waitingKey, is: 3))
+
+    cancelled.cancel()
+    #expect(await Self.outcome(of: cancelled) == .abandoned)
+    #expect(await watcher.until(Readiness.waitingKey, is: 2))
+    let late = Task { await readiness.exit(of: Self.pid, as: Waiter()) }
+    #expect(await watcher.until(Readiness.waitingKey, is: 3))
+    let registrations = exits.registrations(of: Self.pid)
+    #expect(
+      registrations.count == 1,
+      "the watch outlived the cancelled wait, and the late one joined it",
+    )
+
+    try await readiness.processExited(
+      Self.pid,
+      registration: #require(registrations.first),
+      status: 3 << 8,
+    )
+    for wait in stayed + [late] {
+      #expect(await Self.outcome(of: wait) == .exited(status: 3 << 8))
+    }
+  }
+
+  // @use-case:end wire.readiness.one-loop-serves-every-descriptor#unit-tests.cancelling-one-exit-wait-leaves-the-others-on-the-same-watch
+
+  // @use-case:wire.readiness.one-loop-serves-every-descriptor#unit-tests.a-pid-s-watch-is-let-go-when-its-last-wait-leaves
+  @Test func `a pid's watch is let go when its last wait leaves, and its exit wakes nobody after`(
+  ) async throws {
+    let watcher = MockCountWatcher()
+    let exits = MockProcessExits()
+    let readiness = Readiness(watching: watcher, exits: exits)
+    let first = Task { await readiness.exit(of: Self.pid, as: Waiter()) }
+    let second = Task { await readiness.exit(of: Self.pid, as: Waiter()) }
+    #expect(await watcher.until(Readiness.waitingKey, is: 2))
+    first.cancel()
+    second.cancel()
+    #expect(await Self.outcome(of: first) == .abandoned)
+    #expect(await Self.outcome(of: second) == .abandoned)
+
+    let again = Task { await readiness.exit(of: Self.pid, as: Waiter()) }
+    #expect(await watcher.until(Readiness.waitingKey, is: 1))
+    #expect(await exits.until(watches: 2))
+    let registrations = exits.registrations(of: Self.pid)
+    #expect(registrations.count == 2, "a wait after the last one left asks for a new watch")
+    let (old, new) = try (#require(registrations.first), #require(registrations.last))
+
+    // Had the old watch's exit woken the new wait, it would answer 1, not 2.
+    await readiness.processExited(Self.pid, registration: old, status: 1)
+    await readiness.processExited(Self.pid, registration: new, status: 2)
+    #expect(await Self.outcome(of: again) == .exited(status: 2))
+  }
+  // @use-case:end wire.readiness.one-loop-serves-every-descriptor#unit-tests.a-pid-s-watch-is-let-go-when-its-last-wait-leaves
+}
+
+private extension OneLoopServesEveryDescriptorTests {
+  /// No process has this pid in the test: the watch on it is the fake's.
+  static let pid: Int32 = 424_242
+
+  /// A wait's outcome, or `.abandoned` once the test's time limit ends it: an
+  /// exit wait nobody delivers to never ends on its own.
+  static func outcome(of wait: Task<Ready, Never>) async -> Ready {
+    await withTaskCancellationHandler {
+      await wait.value
+    } onCancel: {
+      wait.cancel()
+    }
+  }
 }

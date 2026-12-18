@@ -99,6 +99,7 @@ private extension AReplacedExecutableIsRefusedBeforeTheSpawnTests {
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/opt/cowork",
         files: MemoryLaunchFiles(),
+        clock: ManualClock(),
       )
     }
 

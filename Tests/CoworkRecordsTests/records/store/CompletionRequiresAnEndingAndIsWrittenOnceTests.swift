@@ -3,7 +3,10 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("records.store.completion-requires-an-ending-and-is-written-once")
+@Suite(
+  "records.store.completion-requires-an-ending-and-is-written-once",
+  .timeLimit(.minutes(1)),
+)
 struct CompletionRequiresAnEndingAndIsWrittenOnceTests {
   // @use-case:records.store.completion-requires-an-ending-and-is-written-once#unit-tests.contract
   @Test(arguments: [false, true])
@@ -38,15 +41,26 @@ struct CompletionRequiresAnEndingAndIsWrittenOnceTests {
   // @use-case:records.store.completion-requires-an-ending-and-is-written-once#unit-tests.independent-stores-keep-completion-and-continuation
   @Test func `independent stores keep completion and continuation`() async throws {
     let root = try TemporaryRoot()
-    let first: any RecordStoring = FileRecordStore(root: root.url)
-    let second: any RecordStoring = FileRecordStore(root: root.url)
+    let clock = ManualClock()
+    let first: any RecordStoring = FileRecordStore(root: root.url, clock: clock)
+    let second: any RecordStoring = FileRecordStore(root: root.url, clock: clock)
     let record = WaitStage.record(WaitStage.mint())
     try await first.create(record)
     try await first.end(record.id, with: Ending(state: .succeeded, at: Date()))
     let completion = Completion(at: Date(), processObserved: true)
-    async let completed: Void = first.complete(record.id, with: completion)
-    async let continued: Void = second.continueWith("next", for: record.id)
-    _ = try await (completed, continued)
+
+    // Whichever store loses the lock retries on the shared dial, which turns
+    // only while it is parked there.
+    let both = Task {
+      async let completed: Void = first.complete(record.id, with: completion)
+      async let continued: Void = second.continueWith("next", for: record.id)
+      _ = try await (completed, continued)
+    }
+    #expect(await ticking(clock, by: .milliseconds(2)) {
+      _ = await both.result
+      return !Task.isCancelled
+    })
+    try await both.value
     #expect(try await second.read(record.id)?.completion == completion)
     #expect(try await first.read(record.id)?.continuation == "next")
   }

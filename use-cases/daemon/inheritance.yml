@@ -101,6 +101,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py retention"
+            - "Check it exits 0 and prints 'retention: green'. A real transcript past a one-second age, left by a stopped daemon, is still on disk while nothing runs and gone once the next real daemon starts. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -116,6 +131,7 @@ use_cases:
         when:
           - Launch, depart, or take over the daemon.
           - A worker left running by a first daemon lives in a made-up process table; a second daemon adopts it, watches it through the table's exit wait, and writes its natural ending when the table says it exited.
+          - A real detached worker adopted across a real daemon crash exits 3 while the successor owns it; the status the kernel hands the successor is its ending, by scripts/tests/daemon-journey.py adopted-status.
         then:
           - A verified inherited pid supplies an observation and cancellation handle.
           - The original ending is preserved while output and the launch-file manifest are reconciled.
@@ -123,7 +139,7 @@ use_cases:
         given: [Isolated daemon seams and record store.]
         when:
           - Launch, depart, or take over the daemon.
-          - Stop or cancel through the successor and prove the worker's group leaves the table, escalating to KILL on the daemon's manual clock when TERM is ignored. Real adoption across a daemon crash is proven by scripts/tests/detached-journey.py.
+          - Stop or cancel through the successor and prove the worker's group leaves the table, escalating to KILL on the daemon's manual clock when TERM is ignored. A real TERM-ignoring worker adopted across a real daemon crash is cancelled through the successor and KILLed after the grace by scripts/tests/daemon-journey.py escalation-adopted.
         then:
           - Cancellation is durable before signalling and process-group cleanup precedes completion.
       - id: edge
@@ -138,6 +154,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden, bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py escalation-adopted, then the same with adopted-status"
+            - "Check each exits 0 and prints '<mode>: green'. escalation-adopted: a real detached worker that ignores TERM, adopted across a real daemon crash, is cancelled through the successor; it outlives TERM for most of the two-second grace and is KILLed soon after it. adopted-status: a real detached worker adopted across a real daemon crash exits 3, and its ending reads failed with exitStatus 3 and the process observed. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -463,9 +494,23 @@ use_cases:
         then:
           - A detached worker writes its transcript after daemon death without pipes; successor observation seals and completes it through the ordinary settlement path.
     validation:
-      - id: unit-tests
-        type: { kind: unit }
+      - id: real-daemon
+        type: { kind: e2e }
         covers: [golden, bad, edge, stress]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/detached-journey.py crash, three times at once, then python3 scripts/tests/detached-journey.py stop, then python3 scripts/tests/daemon-journey.py escalation-adopted (scripts/tests/journeys.sh runs them all in parallel)."
+            - "Check each exits 0 and prints 'detached: green' or 'escalation-adopted: green'. A real detached worker outlives its SIGKILLed or stopped daemon and a successor reports its output and completion, every crash over a records root of its own; an adopted detached worker is still stopped by an explicit cancel. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/detached-journey.py
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

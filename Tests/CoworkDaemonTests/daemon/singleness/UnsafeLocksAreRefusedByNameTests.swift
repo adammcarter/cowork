@@ -7,7 +7,7 @@ import TestSupport
 @testable import CoworkRecords
 @testable import CoworkTransport
 
-@Suite("daemon.singleness.unsafe-locks-are-refused-by-name")
+@Suite("daemon.singleness.unsafe-locks-are-refused-by-name", .timeLimit(.minutes(1)))
 struct UnsafeLocksAreRefusedByNameTests {
   // @use-case:daemon.singleness.unsafe-locks-are-refused-by-name#unit-tests.unsafe-locks-refuse-by-path-and-rule
   @Test(arguments: ["serving", "record"], ["fifo", "symlink", "parent-mode", "parent-owner"])
@@ -82,6 +82,7 @@ private extension UnsafeLocksAreRefusedByNameTests {
           root: root.url,
           attempting: attempting,
           inspecting: inspecting,
+          clock: ManualClock(),
         ).take(id)
         held.release()
       }

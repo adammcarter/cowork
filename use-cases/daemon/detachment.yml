@@ -33,6 +33,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py chdir"
+            - "Check it exits 0 and prints 'chdir: green'. The daemon a real shim starts for itself leads a session of its own, not the shim's. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -62,6 +77,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py chdir"
+            - "Check it exits 0 and prints 'chdir: green'. A real shim in a session of its own starts the daemon and a worker; its whole session is hung up, and the daemon and the worker go on, the worker in neither session, and the daemon still answers and settles the worker. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -83,12 +113,27 @@ use_cases:
         given: [A daemon started inside some project's worktree.]
         when:
           - The daemon detaches.
-          - Detach on the real detacher over a working directory that refuses the move, and over one that allows it; it answers the directory it is really in, read back after the move, never the one it meant to go to. That the kernel then lets the starting directory be removed is not proven by any test or journey yet (scripts/tests/detached-journey.py covers detached workers, not the daemon's directory).
+          - Detach on the real detacher over a working directory that refuses the move, and over one that allows it; it answers the directory it is really in, read back after the move, never the one it meant to go to. A real daemon started by a shim in a directory of its own is read with lsof and found elsewhere, and the starting directory is then removed while it serves, by scripts/tests/daemon-journey.py chdir.
         then: [Removing the starting directory afterwards succeeds and the daemon goes on serving.]
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py chdir"
+            - "Check it exits 0 and prints 'chdir: green'. The real daemon a shim starts in a directory of its own is read with lsof -a -p <pid> -d cwd and found elsewhere; the starting directory is then removed and the daemon goes on serving. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

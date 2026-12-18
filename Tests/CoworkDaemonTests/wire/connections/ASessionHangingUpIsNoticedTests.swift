@@ -6,12 +6,15 @@ import TestSupport
 /// A hang-up that nobody notices is a connection the daemon waits on forever
 /// and a descriptor it never gets back. Noticing it is not the same as ending
 /// the session's work: the work outliving the pipe is what the daemon is for.
-@Suite("wire.connections.a-session-hanging-up-is-noticed")
+@Suite("wire.connections.a-session-hanging-up-is-noticed", .timeLimit(.minutes(1)))
 struct ASessionHangingUpIsNoticedTests {
   // @use-case:wire.connections.a-session-hanging-up-is-noticed#unit-tests.the-stream-of-asks-finishes-when-the-far-end-goes
   @Test func `the stream of asks finishes when the far end goes`() async throws {
     let pair = SocketPair()
-    let session = SocketSession(over: DescriptorChannel(descriptor: pair.mine, owning: true))
+    let session = SocketSession(
+      over: DescriptorChannel(descriptor: pair.mine, owning: true),
+      clock: ManualClock(),
+    )
     try await pair.theySay(StatedHello.line(StatedHello.says()))
     _ = try await session.hello()
 
@@ -31,7 +34,7 @@ struct ASessionHangingUpIsNoticedTests {
     async
   {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
     channel.arrive(Array("{\"cancel\":".utf8))
 
     channel.hangUp()
@@ -49,7 +52,7 @@ struct ASessionHangingUpIsNoticedTests {
   // @use-case:wire.connections.a-session-hanging-up-is-noticed#unit-tests.a-hang-up-with-nothing-sent-at-all-finishes-the-hello
   @Test func `a hang-up with nothing sent at all finishes the hello`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
 
     channel.hangUp()
 
@@ -63,7 +66,7 @@ struct ASessionHangingUpIsNoticedTests {
   // @use-case:wire.connections.a-session-hanging-up-is-noticed#unit-tests.letting-go-twice-changes-nothing
   @Test func `letting go twice changes nothing`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
 
     await session.close()
     await session.close()

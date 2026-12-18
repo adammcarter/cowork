@@ -11,7 +11,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.workspace.provisioning-creates-private-workspaces")
+@Suite("workers.workspace.provisioning-creates-private-workspaces", .timeLimit(.minutes(1)))
 struct ProvisioningCreatesPrivateWorkspacesTests {
   // @use-case:workers.workspace.provisioning-creates-private-workspaces#unit-tests.placement-preserves-fallback-and-all-unrelated-invocation-fields
   @Test func `placement preserves fallback and all unrelated invocation fields`() throws {
@@ -156,6 +156,7 @@ struct ProvisioningCreatesPrivateWorkspacesTests {
       spawner: stage.spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
+      clock: ManualClock(),
     )
     let handle = try await launcher.launch(
       LaunchRequest(

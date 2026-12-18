@@ -25,12 +25,15 @@ public struct LauncherFactory: LauncherMaking {
   /// here so every launcher this factory makes measures the way the daemon's
   /// follow-up path does; the two disagreeing would refuse every follow-up.
   private let commitment: any ValueCommitting
+  /// What each launcher's timeouts run on: the daemon's own clock.
+  private let clock: any Clock<Duration>
 
   public init(
     records: any RecordStoring,
     output: any OutputStoring,
     spawner: any ProcessSpawning,
     coworkExecutable: String,
+    clock: any Clock<Duration>,
     commitment: (any ValueCommitting)? = nil,
     workerRouting: [String: String] = [:],
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
@@ -47,6 +50,7 @@ public struct LauncherFactory: LauncherMaking {
     self.spawner = spawner
     self.coworkExecutable = coworkExecutable
     self.identifying = identifying
+    self.clock = clock
   }
 
   public func launcher(
@@ -60,6 +64,7 @@ public struct LauncherFactory: LauncherMaking {
       credentials: credentials,
       coworkExecutable: coworkExecutable,
       workerRouting: workerRouting,
+      clock: clock,
       identifying: identifying,
       workspaces: workspaces,
       fingerprints: backendFingerprinter(resolving: credentials, committing: commitment),

@@ -36,6 +36,7 @@ struct TheRecordExistsBeforeTheProcessStartsTests {
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
     )
     let ending = try await launcher.launch(stage.request(), as: "c").settled()
     #expect(ending.state == .succeeded, "the ledger must exist at the instant spawn runs")

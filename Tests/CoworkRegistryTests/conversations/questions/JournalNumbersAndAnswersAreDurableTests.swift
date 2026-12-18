@@ -5,7 +5,10 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("conversations.questions.journal-numbers-and-answers-are-durable")
+@Suite(
+  "conversations.questions.journal-numbers-and-answers-are-durable",
+  .timeLimit(.minutes(1)),
+)
 struct JournalNumbersAndAnswersAreDurableTests {
   // @use-case:conversations.questions.journal-numbers-and-answers-are-durable#unit-tests.round-trip
   @Test func `round trip`() async throws {
@@ -35,13 +38,38 @@ struct JournalNumbersAndAnswersAreDurableTests {
   @Test func `independent file stores serialize answers`() async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
-    let records = FileRecordStore(root: root.url)
+    let clock = ManualClock()
+    let records = FileRecordStore(root: root.url, clock: clock)
     try await records.create(WaitStage.record(id))
     _ = try await records.converse(id, .ask("one answer"))
-    let winners = await withTaskGroup(of: Bool.self) { group in
+
+    // Every store that loses the lock retries on the shared dial, which turns
+    // only while one of them is parked there.
+    let race = Task {
+      await Self.competingAnswers(id, at: root, on: clock)
+    }
+    #expect(await ticking(clock, by: .milliseconds(2)) {
+      _ = await race.value
+      return !Task.isCancelled
+    })
+    #expect(await race.value == 1)
+    #expect(try await records.read(id)?.conversation?.questions.count == 1)
+  }
+  // @use-case:end conversations.questions.journal-numbers-and-answers-are-durable#unit-tests.independent-file-stores-serialize-answers
+}
+
+private extension JournalNumbersAndAnswersAreDurableTests {
+  /// How many of twenty independent stores had their answer accepted when
+  /// each tried at once.
+  static func competingAnswers(
+    _ id: DispatchID,
+    at root: TemporaryRoot,
+    on clock: ManualClock,
+  ) async -> Int {
+    await withTaskGroup(of: Bool.self) { group in
       for index in 0 ..< 20 {
         group.addTask {
-          let store = FileRecordStore(root: root.url)
+          let store = FileRecordStore(root: root.url, clock: clock)
           return await (try? store.converse(id, .answer(number: 1, text: "\(index)"))) != nil
         }
       }
@@ -51,8 +79,5 @@ struct JournalNumbersAndAnswersAreDurableTests {
       }
       return count
     }
-    #expect(winners == 1)
-    #expect(try await records.read(id)?.conversation?.questions.count == 1)
   }
-  // @use-case:end conversations.questions.journal-numbers-and-answers-are-durable#unit-tests.independent-file-stores-serialize-answers
 }

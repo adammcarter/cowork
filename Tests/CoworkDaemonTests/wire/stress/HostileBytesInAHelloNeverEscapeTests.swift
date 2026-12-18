@@ -16,7 +16,7 @@ import TestSupport
 /// tidiness: a channel reads on a thread of its own, and a soak that opens
 /// hundreds and closes none runs the process out of threads — measured here on
 /// 2026-09-06, at 85 of them, with every queued piece of work stranded.
-@Suite("wire.stress.hostile-bytes-in-a-hello-never-escape")
+@Suite("wire.stress.hostile-bytes-in-a-hello-never-escape", .timeLimit(.minutes(1)))
 struct HostileBytesInAHelloNeverEscapeTests {
   // @use-case:wire.stress.hostile-bytes-in-a-hello-never-escape#unit-tests.every-field-arrives-byte-identical-whatever-is-in-it
   @Test(.soak) func `every field arrives byte-identical, whatever is in it`() async throws {
@@ -35,7 +35,7 @@ struct HostileBytesInAHelloNeverEscapeTests {
   @Test(.soak) func `a newline inside a value never becomes a second message`() async throws {
     let pair = SocketPair()
     let channel = DescriptorChannel(descriptor: pair.mine)
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
     let said = Self.hello(carrying: "one\ntwo\r\nthree\n")
 
     async let first = session.hello()
@@ -69,9 +69,9 @@ struct HostileBytesInAHelloNeverEscapeTests {
     for hostile in Hostile.strings {
       let pair = SocketPair()
       let channel = DescriptorChannel(descriptor: pair.mine)
-      let session = SocketSession(over: channel)
+      let session = SocketSession(over: channel, clock: ManualClock())
       let greeting = Greeting.refused(message: "no: \(hostile)", status: 3)
-      let listening = WholeLines(on: pair.theirs)
+      let listening = Overheard(on: pair.theirs)
 
       async let arrived = listening.lines(1)
       await session.say(greeting)
@@ -116,7 +116,7 @@ private extension HostileBytesInAHelloNeverEscapeTests {
     let pair = SocketPair()
     let line = try StatedHello.line(said)
     let channel = DescriptorChannel(descriptor: pair.mine)
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, clock: ManualClock())
 
     async let heard = session.hello()
     await pair.theySay(line)

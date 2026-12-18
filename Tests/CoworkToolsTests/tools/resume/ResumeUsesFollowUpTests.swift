@@ -20,7 +20,8 @@ struct ResumeUsesFollowUpTests {
     let (running, _) = rig.start()
     let pair = SocketPair()
     let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
-    await rig.acceptor.hand(SocketSession(over: DescriptorChannel(descriptor: pair.mine)))
+    let served = DescriptorChannel(descriptor: pair.mine)
+    await rig.acceptor.hand(SocketSession(over: served, clock: ManualClock()))
     _ = try await client.attach(rig.stage.hello(recordsPath: root.url.path))
     let tools = writeTools(daemon: client, session: "s")
     let start = try #require(tools.first { $0.name == "dispatch_start" })
@@ -152,6 +153,7 @@ private extension ResumeUsesFollowUpTests {
         output: output,
         spawner: spawner,
         coworkExecutable: "/unused",
+        clock: ManualClock(),
       ),
     )
   }

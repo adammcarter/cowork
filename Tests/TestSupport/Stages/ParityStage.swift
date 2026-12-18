@@ -35,6 +35,7 @@ public struct ParityStage: Sendable {
       credentials: EnvironmentCredentials(shell),
       coworkExecutable: "/unused",
       files: MemoryLaunchFiles(),
+      clock: ManualClock(),
       identifying: MockStatedProcessIdentity(nil),
     )
   }

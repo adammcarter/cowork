@@ -4,7 +4,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.parity.whatever-arrived-survives-a-transport-fault")
+@Suite("backends.parity.whatever-arrived-survives-a-transport-fault", .timeLimit(.minutes(1)))
 struct WhateverArrivedSurvivesATransportFaultTests {
   // @use-case:backends.parity.whatever-arrived-survives-a-transport-fault#unit-tests.a-whole-answer-over-the-real-transport-still-succeeds
   @Test func `a whole answer over the real transport still succeeds`() async throws {
@@ -20,12 +20,14 @@ struct WhateverArrivedSurvivesATransportFaultTests {
 
   // @use-case:backends.parity.whatever-arrived-survives-a-transport-fault#unit-tests.a-body-cut-mid-flight-keeps-its-status-line-and-its-bytes
   @Test func `a body cut mid flight keeps its status line and its bytes`() async throws {
+    let arrivals = MockBodyArrivals()
     let station = LoopbackHTTPServer(
       .cutMidBody(status: 200, prefix: Self.half, promising: 4096),
+      delivered: { await arrivals.reach($0) },
     )
     let base = try await station.start()
     defer { Task { await station.stop() } }
-    let outcome = try await relayed(base: base)
+    let outcome = try await relayed(base: base, observing: arrivals)
     #expect(!outcome.succeeded)
     #expect(outcome.notes.contains("endpoint.http=200"))
     #expect(outcome.notes.contains { $0.hasPrefix("endpoint.transport=") })
@@ -85,8 +87,14 @@ private extension WhateverArrivedSurvivesATransportFaultTests {
 
   static let half = #"{"choices":[{"message":{"role":"assis"#
 
-  func relayed(base: String) async throws -> EndpointOutcome {
-    let relay = providerRelay(http: catalogueHTTP(), credentials: EnvironmentCredentials([:]))
+  func relayed(
+    base: String,
+    observing: (any CatalogueBodyObserving)? = nil,
+  ) async throws -> EndpointOutcome {
+    let relay = providerRelay(
+      http: catalogueHTTP(observing: observing),
+      credentials: EnvironmentCredentials([:]),
+    )
     return try await relay.perform(
       Provider(kind: .openAICompatible, baseURL: base),
       model: "m",

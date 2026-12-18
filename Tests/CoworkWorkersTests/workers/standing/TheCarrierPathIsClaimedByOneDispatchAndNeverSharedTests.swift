@@ -8,7 +8,10 @@ import TestSupport
 /// Two dispatches on one row once resolved to one mutable pathname: B replaced
 /// A's instructions, then B's settlement removed the file A still needed. The
 /// dispatch id is in the path, so there is no shared name to contend for.
-@Suite("workers.standing.the-carrier-path-is-claimed-by-one-dispatch-and-never-shared")
+@Suite(
+  "workers.standing.the-carrier-path-is-claimed-by-one-dispatch-and-never-shared",
+  .timeLimit(.minutes(1)),
+)
 struct TheCarrierPathIsClaimedByOneDispatchAndNeverSharedTests {
   // @use-case:workers.standing.the-carrier-path-is-claimed-by-one-dispatch-and-never-shared#unit-tests.a-second-dispatch-neither-overwrites-nor-removes-the-first-s-rules
   @Test func `a second dispatch neither overwrites nor removes the first's rules`() async throws {
@@ -92,6 +95,7 @@ private extension TheCarrierPathIsClaimedByOneDispatchAndNeverSharedTests {
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/unused",
         files: LaunchFileWriter(records: records),
+        clock: ManualClock(),
       )
     }
 
