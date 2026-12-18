@@ -74,10 +74,14 @@ actor SDKSession: ToolServing {
       )
     }
 
-    try? await context.reportProgress(0, total: 1)
-    let result = await handler.call(arguments: .object(arguments.mapValues { JSON(value: $0) }))
+    let progress = CallProgress(context: context)
+    await progress.begin()
+    let result = await handler.call(
+      arguments: .object(arguments.mapValues { JSON(value: $0) }),
+      progress: progress,
+    )
     if !Task.isCancelled {
-      try? await context.reportProgress(1, total: 1)
+      await progress.end()
     }
 
     return await CallTool.Result(rendered: host.withDirectives(result, tool: handler.name))

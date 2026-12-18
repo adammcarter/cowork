@@ -69,3 +69,65 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+  - id: the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does
+    title: A worker's tool server answers through the official SDK as the hand-rolled worker server does
+    description: "Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker --sdk`, which a session served by `cowork stdio --sdk` hands its workers."
+    value_tier: critical
+    intent: Move a worker's tell_parent, ask_parent and finish onto the official MCP SDK without losing an answer the hand-rolled worker server would have written, and without a worker being anyone but the dispatch its environment names.
+    scenarios:
+      - id: golden
+        given:
+          - One worker served by the hand-rolled server and one served through the SDK, over the same daemon.
+        when:
+          - The worker lists its tools, tells its parent something, and calls finish; then its harness closes stdin straight after the last request.
+        then:
+          - Both list the same three tools, tell_parent, ask_parent and finish, and tell_parent gives the same answer.
+          - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
+          - A session served by `cowork stdio --sdk` launches its workers' built-in tool server as `cowork worker --sdk`; every other session still launches `cowork worker`.
+      - id: bad
+        given: [A worker served through the SDK.]
+        when:
+          - Its process has no COWORK_DISPATCH_ID, or a call it made never answers before stdin closes.
+        then:
+          - With no dispatch in its environment it exits 78 naming worker.identity_missing, and no argument can name one instead.
+          - A call that never answers holds the end of the session for at most 30 seconds, then the session ends without it.
+      - id: edge
+        given: [A worker served through the SDK with ask_parent waiting on a person.]
+        when:
+          - Its caller hangs up; or a parent session served through the SDK reaches end of input with a call in flight.
+        then:
+          - The waiting ask_parent gives up, answers that the question is still outstanding, and that answer is written before the session ends.
+          - "A parent session is not a worker: its calls are still cancelled at end of input and its daemon client is closed once."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-waiting-question-reports-progress-only-while-it-is-open
+    title: A waiting ask_parent tells its caller it is alive only while the daemon shows the question open
+    description: "Actor: A worker's MCP client, such as Claude Code, that sent ask_parent with a progress token to `cowork worker --sdk` and resets its idle limit on each progress notification for that call."
+    value_tier: critical
+    intent: Keep a worker's long wait for a person from tripping its client's idle timeout, without ever claiming the call is alive when nothing was checked.
+    scenarios:
+      - id: golden
+        given:
+          - A worker's ask_parent, sent with a progress token, waiting on a question the daemon shows asked and unanswered.
+        when: ["Each 15-second heartbeat comes round, and later the question is answered."]
+        then:
+          - Nothing is reported before the first heartbeat.
+          - At each heartbeat, after the daemon read that showed the question still open and after the still-waiting message is written, the call sends one progress notification on its token, counting up, with that message.
+          - The answer arrives with a final progress notification whose progress equals its total.
+      - id: bad
+        given: [A worker's ask_parent waiting on a question.]
+        when:
+          - The question is answered before the heartbeat, or the daemon cannot be read at the heartbeat.
+        then: [No heartbeat progress is reported for that heartbeat.]
+      - id: edge
+        given: [A worker's ask_parent waiting on a question.]
+        when: ["The call carries no progress token, or the caller has hung up."]
+        then:
+          - Without a token the still-waiting message is still written but no progress notification is sent.
+          - After the hang-up no further progress is reported, and the call answers that the question is still outstanding.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

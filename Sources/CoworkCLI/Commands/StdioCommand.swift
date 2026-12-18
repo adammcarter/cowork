@@ -14,7 +14,7 @@ public struct StdioCommand: AsyncParsableCommand {
   public init() {}
   public func run() async throws {
     if sdk {
-      try await BinaryRuntime.sdkSession(options)
+      try await BinaryRuntime.sdkSession(options, worker: false)
     } else {
       try await BinaryRuntime.session(options, worker: false)
     }

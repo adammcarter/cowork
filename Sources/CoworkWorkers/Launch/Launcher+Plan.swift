@@ -19,6 +19,7 @@ extension Launcher {
     do {
       servers = try ToolServerResolver(
         coworkExecutable: coworkExecutable,
+        builtInArguments: workerServerArguments,
         builtInEnvironment: childEnvironment(request.id),
       ).resolve(
         request.toolServers,

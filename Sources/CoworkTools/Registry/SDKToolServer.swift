@@ -7,8 +7,9 @@ import CoworkTransport
 /// protocol 2026-07-28 instead of the hand-rolled server.
 ///
 /// The host, handlers and rendering are the same values; only the server in
-/// front of them differs. A worker's session is not served this way yet: it
-/// has no hang-up drain here, so this is for a parent session only.
+/// front of them differs. A worker's session passes its `hangUp`, and then
+/// answers what it admitted before it leaves, as `toolServer` does; `clock`
+/// bounds that wait.
 public func sdkToolServer(
   input: any ByteChannel,
   output: any ByteChannel,
@@ -16,7 +17,9 @@ public func sdkToolServer(
   hello: SessionHello,
   handlers: [any ToolHandling]? = nil,
   acknowledgingRenderedMessages: Bool = false,
+  hangUp: (any HangUpNoticing)? = nil,
   namingWaitingWorkers: Bool = false,
+  clock: any Clock<Duration> = ContinuousClock(),
 ) -> any ToolServing {
   sdkServer(
     input: input,
@@ -28,5 +31,7 @@ public func sdkToolServer(
       namingWaitingWorkers: namingWaitingWorkers,
     ),
     handlers: handlers ?? readTools(daemon: daemon, session: hello.origin.session),
+    hangUp: hangUp,
+    clock: clock,
   )
 }

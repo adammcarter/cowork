@@ -11,13 +11,7 @@ public enum BinaryRuntime {
   static func session(_ options: BinaryOptions, worker: Bool) async throws {
     let hello = try options.hello()
     try BinaryPaths.requireWritableRecords(hello.recordsPath)
-    let identity = worker ? hello.environment["COWORK_DISPATCH_ID"] : nil
-    if worker, identity.flatMap(DispatchID.native) == nil {
-      throw BinaryFailure(
-        message: "cowork: worker.identity_missing: COWORK_DISPATCH_ID",
-        status: 78,
-      )
-    }
+    let identity = try workerIdentity(of: hello, worker: worker)
     let client = try await SessionConnector(host: LocalConnection()).connect(hello)
     let greeting = try await client.attach(hello)
     if case let .serving(notes, _) = greeting {
@@ -48,6 +42,20 @@ public enum BinaryRuntime {
       hangUp: hangUp,
       namingWaitingWorkers: identity == nil,
     ).run()
+  }
+
+  /// A worker is the dispatch its environment names, never one an argument
+  /// names; without a valid one the command exits 78 before reaching the daemon.
+  static func workerIdentity(of hello: SessionHello, worker: Bool) throws -> String? {
+    guard worker else { return nil }
+    let identity = hello.environment["COWORK_DISPATCH_ID"]
+    guard identity.flatMap(DispatchID.native) != nil else {
+      throw BinaryFailure(
+        message: "cowork: worker.identity_missing: COWORK_DISPATCH_ID",
+        status: 78,
+      )
+    }
+    return identity
   }
 
   static func serve(_ options: BinaryOptions, detached: Bool = false) async throws {

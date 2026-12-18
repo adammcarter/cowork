@@ -18,6 +18,8 @@ public struct Launcher: Launching {
   let credentials: any Credentials
   let workerRouting: [String: String]
   let coworkExecutable: String
+  /// What the built-in `worker` server is started with.
+  let workerServerArguments: [String]
   let files: any LaunchFileWriting
   let workspaces: (any WorkspaceProvisioning)?
   let homes: any IsolatedHomeProviding
@@ -38,6 +40,7 @@ public struct Launcher: Launching {
     credentials: any Credentials,
     coworkExecutable: String,
     workerRouting: [String: String] = [:],
+    workerServerArguments: [String] = ["worker"],
     files: (any LaunchFileWriting)? = nil,
     clock: any Clock<Duration> = ContinuousClock(),
     watching: (any SettlementWatching)? = nil,
@@ -60,6 +63,7 @@ public struct Launcher: Launching {
     self.credentials = credentials
     self.workerRouting = workerRouting
     self.coworkExecutable = coworkExecutable
+    self.workerServerArguments = workerServerArguments
     self.files = files ?? LaunchFileWriter(records: records)
     self.clock = clock
     self.watching = watching

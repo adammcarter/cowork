@@ -15,6 +15,7 @@ public struct LauncherFactory: LauncherMaking {
   private let spawner: any ProcessSpawning
   private let workerRouting: [String: String]
   private let coworkExecutable: String
+  private let workerServerArguments: [String]
   private let workspaces: (any WorkspaceProvisioning)?
   private let identifying: any ProcessIdentifying
   /// Who ages transcripts when one of these launchers seals a dispatch. The
@@ -33,6 +34,7 @@ public struct LauncherFactory: LauncherMaking {
     coworkExecutable: String,
     commitment: (any ValueCommitting)? = nil,
     workerRouting: [String: String] = [:],
+    workerServerArguments: [String] = ["worker"],
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     workspaces: (any WorkspaceProvisioning)? = nil,
     sealObserver: (any OutputSealObserving)? = nil,
@@ -46,6 +48,7 @@ public struct LauncherFactory: LauncherMaking {
     self.output = output
     self.spawner = spawner
     self.coworkExecutable = coworkExecutable
+    self.workerServerArguments = workerServerArguments
     self.identifying = identifying
   }
 
@@ -60,6 +63,7 @@ public struct LauncherFactory: LauncherMaking {
       credentials: credentials,
       coworkExecutable: coworkExecutable,
       workerRouting: workerRouting,
+      workerServerArguments: workerServerArguments,
       identifying: identifying,
       workspaces: workspaces,
       fingerprints: backendFingerprinter(resolving: credentials, committing: commitment),

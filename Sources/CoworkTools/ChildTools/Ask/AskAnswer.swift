@@ -5,16 +5,20 @@ import CoworkTransport
 
 enum AskAnswer {
   // @use-case:tools.child.ask-waits-for-parent-answer#code
-  static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
+  static func call(
+    _ arguments: ReadArguments,
+    context: WriteContext,
+    progress: (any ProgressReporting)? = nil,
+  ) async throws -> ToolResult {
     let id = try context.childID()
     let question = try WriteArguments.text(arguments, "question")
     let number = try await context.questions.number(for: question, id: id, context: context)
     return try await wait(
       context.clock,
       id: id,
-      number: number,
-      question: question,
+      asked: QuestionExchange(number: number, text: question),
       context: context,
+      progress: progress,
     )
   }
 
@@ -24,12 +28,13 @@ enum AskAnswer {
   private static func wait<C: Clock>(
     _ clock: C,
     id: DispatchID,
-    number: Int,
-    question: String,
+    asked: QuestionExchange,
     context: WriteContext,
+    progress: (any ProgressReporting)?,
   )
     async throws -> ToolResult where C.Duration == Duration
   {
+    let (number, question) = (asked.number, asked.text)
     var heartbeat = clock.now.advanced(by: .seconds(15))
     while true {
       try Task.checkCancellation()
@@ -57,10 +62,15 @@ enum AskAnswer {
         ])
       }
       if clock.now >= heartbeat {
-        _ = try await context.conversation(
-          .message("Still waiting for answer to question \(number): \(Excerpt.of(question))"),
-          id: id,
-        )
+        let note = "Still waiting for answer to question \(number): \(Excerpt.of(question))"
+        _ = try await context.conversation(.message(note), id: id)
+        // The read above has just shown the question asked and unanswered,
+        // and the caller still there: only then does the call say it is alive.
+        // @use-case:tools.sdk-session.a-waiting-question-reports-progress-only-while-it-is-open#reported-after-a-confirmed-read
+        if journal.questions.contains(where: { $0.number == number && $0.answer == nil }) {
+          await progress?.report(note)
+        }
+        // @use-case:end tools.sdk-session.a-waiting-question-reports-progress-only-while-it-is-open#reported-after-a-confirmed-read
         heartbeat = clock.now.advanced(by: .seconds(15))
       }
       try await clock.sleep(for: .milliseconds(250))
