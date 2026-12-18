@@ -502,3 +502,30 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: fb516302f126d6ec20450971f1bf9285cef77a7fd0c8eb8a3d625af4c378c40b
+  - id: an-adopted-worker-ends-with-its-answer
+    title: A worker a successor adopted ends with its answer
+    description: "Actor: Cowork, settling a worker its predecessor launched and left running."
+    value_tier: critical
+    intent: An adopted worker is judged by the output rule and verdict rule frozen on its record, read from the stream it kept, so outliving its daemon costs it neither its answer nor its verdict.
+    scenarios:
+      - id: golden
+        given:
+          - A record frozen with output stream_json_result and verdict exit_code, whose kept stdout ends a turn with the agent message 391.
+        when: [The adopted process is observed to exit 0.]
+        then:
+          - The record reads succeeded with the answer 391 and the continuation the stream named.
+      - id: bad
+        given:
+          - A record frozen with verdict declared_result whose kept stdout declares an error result.
+        when: [The adopted process exits 0.]
+        then: ["The record reads failed, as the declaration says."]
+      - id: denied
+        given:
+          - A successor adopted a worker whose kept stdout reports a command the backend declined by policy.
+        when: [The adopted worker exits.]
+        then:
+          - The denial becomes one conversation message of kind denied before the ending is written, as it would have for the daemon that launched it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, denied]

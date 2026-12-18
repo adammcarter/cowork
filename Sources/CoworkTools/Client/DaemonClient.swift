@@ -3,7 +3,7 @@ import CoworkToolKit
 import CoworkTransport
 import Foundation
 
-actor DaemonClient: DaemonCalling {
+actor DaemonClient: DaemonCalling, LinkEnding {
   private let preservingGreeting: Bool
   private let channel: any ByteChannel
   private let wire: ConnectionWire
@@ -12,6 +12,8 @@ actor DaemonClient: DaemonCalling {
   private var pending: [String: CheckedContinuation<RegistryResult, any Error>] = [:]
   private var attached = false
   private var closed = false
+  private var gone = false
+  private var endings: [CheckedContinuation<Void, Never>] = []
 
   init(channel: any ByteChannel, preservingGreeting: Bool) {
     self.preservingGreeting = preservingGreeting
@@ -51,6 +53,11 @@ actor DaemonClient: DaemonCalling {
     }
   }
 
+  func ended() async {
+    guard !gone else { return }
+    await withCheckedContinuation { endings.append($0) }
+  }
+
   func close() async {
     guard !closed else { return }
     closed = true
@@ -67,6 +74,12 @@ actor DaemonClient: DaemonCalling {
 
   private func fail() async {
     attached = false
+    gone = true
+    let ending = endings
+    endings.removeAll()
+    for continuation in ending {
+      continuation.resume()
+    }
     greeting?.resume(throwing: WireFault.theFarEndHasGone)
     greeting = nil
     let waiting = pending

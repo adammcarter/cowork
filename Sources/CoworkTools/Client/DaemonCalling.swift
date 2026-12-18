@@ -11,6 +11,6 @@ public protocol DaemonCalling: Sendable {
 public func daemonClient(
   over channel: any ByteChannel,
   preservingGreeting: Bool = false,
-) -> any DaemonCalling {
+) -> any DaemonLink {
   DaemonClient(channel: channel, preservingGreeting: preservingGreeting)
 }
