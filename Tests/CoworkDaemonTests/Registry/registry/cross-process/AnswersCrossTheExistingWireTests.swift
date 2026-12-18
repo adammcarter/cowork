@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.answers-cross-the-existing-wire")
+@Suite("registry.cross-process.answers-cross-the-existing-wire", .timeLimit(.minutes(1)))
 struct AnswersCrossTheExistingWireTests {
   // @use-case:registry.cross-process.answers-cross-the-existing-wire#unit-tests.requests-and-replies
   @Test func `requests and replies`() async throws {
@@ -105,18 +105,16 @@ struct AnswersCrossTheExistingWireTests {
   // @use-case:end registry.cross-process.answers-cross-the-existing-wire#unit-tests.typed-success-and-refusal-answers
 
   // @use-case:registry.cross-process.answers-cross-the-existing-wire#unit-tests.deadline-ends-stalled-reply
-  @Test func `deadline ends stalled reply`() async {
+  @Test func `deadline ends stalled reply`() async throws {
     let channel = MemoryChannel(room: .none)
     let clock = ManualClock()
     let session = SocketSession(over: channel, clock: clock, writeDeadline: .seconds(1))
-    let sending = Task {
-      do { try await session.reply(SessionAnswer(request: "r", result: .refused(.invalidID)))
-        return false
-      } catch { return true }
-    }
-    #expect(await eventually { channel.waitedForRoom > 0 && clock.sleeping > 0 })
+    async let refused = replyIsRefused(on: session)
+    // The reply is stuck waiting for room, and its deadline is set.
+    try #require(await channel.until { $0.waitedForRoom > 0 })
+    await clock.parked(atLeast: 1)
     clock.advance(by: .seconds(1))
-    #expect(await sending.value)
+    #expect(await refused)
     #expect(channel.lines.isEmpty)
     await session.close()
   }
@@ -166,4 +164,16 @@ struct AnswersCrossTheExistingWireTests {
     await session.close()
   }
   // @use-case:end registry.cross-process.answers-cross-the-existing-wire#unit-tests.failed-delivery-is-thrown
+}
+
+private extension AnswersCrossTheExistingWireTests {
+  /// Sends one answer and says whether the wire refused it.
+  func replyIsRefused(on session: SocketSession) async -> Bool {
+    do {
+      try await session.reply(SessionAnswer(request: "r", result: .refused(.invalidID)))
+      return false
+    } catch {
+      return true
+    }
+  }
 }
