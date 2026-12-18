@@ -47,7 +47,7 @@ use_cases:
         procedure:
           steps:
             - Build the cowork product (swift build --product cowork).
-            - "Run: python3 scripts/tests/binary-identity-journey.py warnings, three times for the repeated case."
+            - "Run: python3 scripts/tests/binary-identity-journey.py warnings (the gate's journeys step, scripts/tests/journeys.sh, runs it and records this route)."
             - "Check each run exits 0 and prints 'binary-identity warnings: green'."
         resources:
           - kind: glob

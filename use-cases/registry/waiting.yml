@@ -227,7 +227,7 @@ use_cases:
           - "A question is outstanding before the wait begins: the wait returns at once carrying the question."
           - "A question arrives while a wait is parked: the wait is released at once carrying the question."
         then:
-          - The daemon resume-per-turn shell completes READY then APPLE and releases waits at both boundaries without advancing the wait clock.
+          - A scripted resume-per-turn worker, each turn answering only when released, completes READY then APPLE and releases waits at both boundaries without advancing the wait clock.
           - The wait returns at once and says a question is waiting, carrying the question itself.
           - The question mechanism is reached through a protocol, so this rule holds whatever supplies the questions.
       - id: edge
@@ -247,7 +247,7 @@ use_cases:
           - A wait is asked for on it, or a question arrives while a wait is parked.
           - Concurrent waiters and repeated resume-per-turn sessions retain independent turn ids and release exactly once.
         then:
-          - The daemon resume-per-turn shell completes READY then APPLE and releases waits at both boundaries without advancing the wait clock.
+          - A scripted resume-per-turn worker, each turn answering only when released, completes READY then APPLE and releases waits at both boundaries without advancing the wait clock.
     validation:
       - id: unit-tests
         type: { kind: unit }

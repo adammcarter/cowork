@@ -43,7 +43,7 @@ use_cases:
         procedure:
           steps:
             - Build the cowork product (swift build --product cowork).
-            - "Run: python3 scripts/tests/binary-identity-journey.py history, three times for the repeated case."
+            - "Run: python3 scripts/tests/binary-identity-journey.py history (the gate's journeys step, scripts/tests/journeys.sh, runs it and records this route)."
             - "Check each run exits 0 and prints 'binary-identity history: green'."
         resources:
           - kind: glob
