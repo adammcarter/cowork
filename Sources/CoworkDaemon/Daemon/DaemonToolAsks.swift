@@ -1,6 +1,8 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
 import CoworkTransport
 import CoworkWorkers
 import Foundation
@@ -13,7 +15,7 @@ extension Daemon {
   ) async -> (any ConfigurationDescribing)? {
     do { return try ProjectConfiguration.read(root: hello.workingDirectory, configuration: source)
     } catch {
-      await connection.say(.refused(message: "cowork: project.invalid_selection", status: 78))
+      await connection.say(.refused(DaemonRefusal.invalidSelection, status: 78))
       await connection.close()
       return nil
     }
@@ -30,7 +32,7 @@ extension Daemon {
     let result: RegistryResult = if RegistryInput.valid(ask) {
       await toolResult(ask, hello: hello, source: source, launcher: launcher)
     } else {
-      .malformed("invalid request")
+      await say(DaemonRefusal.requestMalformed("invalid request"))
     }
     try? await connection.reply(SessionAnswer(request: request, result: result))
   }
@@ -43,9 +45,8 @@ extension Daemon {
   ) async -> RegistryResult {
     switch ask {
     case let .startCorrelated(_, request, row):
-      let reply = LaunchReplyConnection()
-      guard await start(request, as: row, from: hello, through: launcher, on: reply) else {
-        return await .unavailable(reply.refusal ?? "launchRefused")
+      if let refusal = await start(request, as: row, from: hello, through: launcher) {
+        return await say(refusal)
       }
       return .started(request.id)
     case .cancelCorrelated, .stopTask: return await cancelResult(ask, hello: hello)
@@ -64,15 +65,15 @@ extension Daemon {
         source,
         backend: backend,
       )) } catch {
-        return .unavailable((error as? BackendFailure ?? .noAnswer).rawValue)
+        return await say(error as? BackendFailure ?? .noAnswer)
       }
     case let .backendProve(_, backend):
       do {
         return try await .backendProof(backendService(for: hello).prove(source, backend: backend))
       } catch {
-        return .unavailable((error as? BackendFailure ?? .noAnswer).rawValue)
+        return await say(error as? BackendFailure ?? .noAnswer)
       }
-    default: return .malformed("not a tool ask")
+    default: return await say(DaemonRefusal.requestMalformed("not a tool ask"))
     }
   }
 
@@ -82,7 +83,7 @@ extension Daemon {
     switch ask {
     case let .cancelCorrelated(_, id): await cancelTool(id, hello: hello)
     case let .stopTask(_, task): await stopTask(task)
-    default: .malformed("not a cancel")
+    default: await say(DaemonRefusal.requestMalformed("not a cancel"))
     }
   }
 
@@ -91,7 +92,7 @@ extension Daemon {
       return ended
     }
     guard let held = await attachments.holding(id), held.session == hello.origin.session else {
-      return .unavailable("cancel.not_owned: no live dispatch owned by this session")
+      return await say(DaemonRefusal.cancelNotOwned, about: id)
     }
     return await stopHeld(id)
   }
@@ -104,7 +105,7 @@ extension Daemon {
         return .status(record)
       }
       return nil
-    } catch { return .refused(.storage(error)) }
+    } catch { return await say(LedgerFailure.storage(error), about: id) }
   }
 
   /// Stops a worker this daemon holds, whoever asked, and answers its record.
@@ -122,9 +123,11 @@ extension Daemon {
 
   private func cancelledRecord(_ id: DispatchID) async -> RegistryResult {
     do {
-      guard let record = try await records.read(id) else { return .refused(.notFound(id)) }
+      guard let record = try await records.read(id) else {
+        return await say(LedgerFailure.notFound(id))
+      }
       return .status(record)
-    } catch { return .refused(.storage(error)) }
+    } catch { return await say(LedgerFailure.storage(error), about: id) }
   }
 
   private func outputResult(
@@ -136,9 +139,11 @@ extension Daemon {
   ) async -> RegistryResult {
     let record: Record
     do {
-      guard let found = try await records.read(id) else { return .refused(.notFound(id)) }
+      guard let found = try await records.read(id) else {
+        return await say(LedgerFailure.notFound(id))
+      }
       record = found
-    } catch { return .refused(.storage(error)) }
+    } catch { return await say(LedgerFailure.storage(error), about: id) }
     do {
       let retained = try await output.readSource(stream, of: id)
       let accounting = OutputAccounting(retained, terminal: record.ending != nil)
@@ -162,10 +167,10 @@ extension Daemon {
         : offset ?? retained.droppedBytes
       // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#end-page-start
       guard start >= retained.droppedBytes
-      else { return .unavailable("cursorInvalid: output was trimmed") }
+      else { return await say(DaemonRefusal.cursorInvalid("output was trimmed"), about: id) }
       let relative = start - retained.droppedBytes
       guard relative <= retained.bytes.count
-      else { return .unavailable("cursorInvalid: offset exceeds stream") }
+      else { return await say(DaemonRefusal.cursorInvalid("offset exceeds stream"), about: id) }
       let count = min(limit, retained.bytes.count - relative)
       let bytes = retained.bytes.subdata(in: relative ..< relative + count)
       let end = start + count
@@ -185,7 +190,7 @@ extension Daemon {
         purgeReason: accounting.purgeReason,
         completeSuffix: accounting.isCompleteSuffix && relative + count == retained.bytes.count,
       ))
-    } catch { return .unavailable("output.read_failed: \(error)") }
+    } catch { return await say(error, about: id) }
   }
 
   /// EVERY BACKEND THE SNAPSHOT LISTS, WITHOUT RUNNING ANY OF THEM.
@@ -224,13 +229,15 @@ extension Daemon {
   private func backendResult(
     _ source: any ConfigurationDescribing, backend: String?, hello: SessionHello,
   ) async -> RegistryResult {
-    let selected: String?
+    var selected: String?
     if let backend {
-      guard let row = try? RouteResolver().discoveryRow(backend, in: source)
-      else { return .unavailable("backend.unavailable") }
-      selected = row
-    } else {
-      selected = nil
+      do {
+        selected = try RouteResolver().discoveryRow(backend, in: source)
+      } catch {
+        // The resolver's own word, so a name nothing configures reads
+        // backend.unknown here exactly as it does for models and proof.
+        return await say(error as? RouteFailure ?? DaemonRefusal.backendUnavailable)
+      }
     }
     let endpoints = source.providers.keys.filter { source.lists($0) }.sorted()
       .filter { selected == nil || selected == $0 }

@@ -26,7 +26,7 @@ package struct ReadArguments {
 
   package func identifier() throws -> DispatchID {
     guard let word = try string("id"), let id = DispatchID(word) else {
-      throw ToolFailure(message: "invalidID: id must be a dispatch identifier")
+      throw ToolFailure(message: "dispatch.invalid_id: id must be a dispatch identifier")
     }
     return id
   }

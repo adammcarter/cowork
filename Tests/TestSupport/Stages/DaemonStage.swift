@@ -36,6 +36,8 @@ public struct DaemonStage: Sendable {
   /// Where the configuration and the daemon's own files live for this test.
   public let root: TemporaryRoot
   public let configurationPath: String
+  /// Where the daemon writes what a failure knows.
+  public let failures = MemoryFailureReporter()
 
   /// The build this daemon is, and where its own binary lives.
   public static let build = "sha-this-daemon"
@@ -87,8 +89,10 @@ public struct DaemonStage: Sendable {
     output = MemoryOutputStore(records: memory, ceilings: ceilings)
     self.taskNotes = taskNotes ?? MemoryTaskNoteStore()
     spawner = MockSpawner(fallback: script)
-    launchers = MockJournalledLaunchers(
-      making: Self.launcherFactory(records: records, output: output, spawner: spawner),
+    launchers = Self.launchers(
+      records: records,
+      output: output,
+      spawner: spawner,
       journal: journal,
     )
     daemon = Daemon(
@@ -115,6 +119,7 @@ public struct DaemonStage: Sendable {
       wall: wall ?? clock,
       keeping: keeping,
       watchingEvery: watchingEvery,
+      failures: failures,
       observingHeld: held,
     )
   }
@@ -224,6 +229,18 @@ public struct DaemonStage: Sendable {
   public static func id(_ number: Int) -> DispatchID {
     var random = SeededGenerator(seed: UInt64(number))
     return DispatchID(minting: &random, at: UInt64(number))
+  }
+
+  private static func launchers(
+    records: MockJournalledRecords,
+    output: MemoryOutputStore,
+    spawner: MockSpawner,
+    journal: DaemonJournal,
+  ) -> MockJournalledLaunchers {
+    MockJournalledLaunchers(
+      making: launcherFactory(records: records, output: output, spawner: spawner),
+      journal: journal,
+    )
   }
 }
 

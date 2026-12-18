@@ -277,7 +277,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
       "content": [
         [
           "text": .string([
-            "refused: invalidID: id must be a dispatch identifier",
+            "refused: dispatch.invalid_id: id must be a dispatch identifier",
             "id takes a dispatch id, d_ and 26 letters and digits, as in the dispatch-id field "
               + "of a cowork answer, or the task id cowork answered a launch with.",
             "A host's own id for its background task is neither, and cowork never sees it; "

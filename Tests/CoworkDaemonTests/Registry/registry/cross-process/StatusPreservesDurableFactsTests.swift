@@ -1,5 +1,6 @@
 import CoworkDaemon
 import CoworkRecords
+import CoworkRegistry
 import CoworkTransport
 import Foundation
 import Testing
@@ -53,8 +54,8 @@ struct StatusPreservesDurableFactsTests {
     let session = await rig.attach()
     let id = DaemonStage.id(1)
     await session.ask(.status(request: "r", id: id.value))
-    if case let .refused(.storage(failure)) = await session.answer(for: "r")?.result {
-      #expect(failure == .unreadable(id, "read refused"))
+    if case let .failed(said) = await session.answer(for: "r")?.result {
+      #expect(said == LedgerFailure.storage(.unreadable(id, "read refused")).said)
     } else {
       Issue.record("Storage failure became absence")
     }
@@ -108,8 +109,8 @@ struct StatusPreservesDurableFactsTests {
     let session = await rig.attach()
     await session.ask(.status(request: "r", id: id))
     let answer = await session.answer(for: "r")
-    if case let .refused(failure) = answer?.result {
-      #expect(failure == (DispatchID(id).map { .notFound($0) } ?? .invalidID))
+    if case let .failed(said) = answer?.result {
+      #expect(said == (DispatchID(id).map { LedgerFailure.notFound($0) } ?? .invalidID).said)
     } else {
       Issue.record("Missing named refusal")
     }

@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -55,12 +56,13 @@ extension Daemon {
     // Keep failed writes accounted for, but first honor every successful claim.
     if !failed.isEmpty {
       return .refused(
-        message: failed.map { SettlementFault.ending($0).description }.joined(separator: "; "),
+        message: failed.map { FailureLine.of(SettlementFault.ending($0)) }
+          .joined(separator: "\n"),
         status: 74,
       )
     }
     if let fault = await attachments.settlementFault {
-      return .refused(message: fault.description, status: 74)
+      return .refused(fault, status: 74)
     }
     return .stopped
   }

@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import Foundation
@@ -82,7 +83,11 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
       on: session,
     )
     let otherwise = try await Self.asking(
-      .endTask(request: "e3", task: Self.task, progress: .failed("no")),
+      .endTask(
+        request: "e3",
+        task: Self.task,
+        progress: .completed(.noSuchDispatch(DaemonStage.id(1))),
+      ),
       on: session,
     )
     let working = try await Self.asking(
@@ -249,7 +254,10 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
     let faulted = await Self.progress(Self.task, through: keeper)
 
     #expect(settling == .working, "an ending is told once its settlement is discharged")
-    #expect(faulted == .completed(.settlementFault("the output could not be sealed")))
+    #expect(faulted == .completed(.settlementFault(SaidFailure(
+      word: .fault("settlement.faulted"),
+      id: id.value,
+    ))))
   }
 
   // @use-case:end daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-settlement-fault-ends-the-watch
@@ -263,6 +271,7 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
       records: records,
       questions: MockStatedQuestions(),
       wall: ManualClock(),
+      failures: MemoryFailureReporter(),
     )
     let id = DaemonStage.id(4)
     try await records.create(Self.record(id))
@@ -296,7 +305,7 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
         session: "s_one",
         createdAt: Date(timeIntervalSince1970: 0),
       ))
-      let endings: [TaskProgress] = [.cancelled, .failed("broken")]
+      let endings: [TaskProgress] = [.cancelled, .completed(.noSuchDispatch(DaemonStage.id(1)))]
       let won = await withTaskGroup(of: Int.self) { group in
         for ending in endings {
           group.addTask {
@@ -328,6 +337,7 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
       records: records,
       questions: questions,
       wall: ManualClock(),
+      failures: MemoryFailureReporter(),
     )
   }
 
@@ -388,8 +398,8 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
   }
 
   static func refusal(_ result: RegistryResult) -> String? {
-    guard case let .unavailable(word) = result else { return nil }
-    return word
+    guard case let .failed(said) = result else { return nil }
+    return said.word.text
   }
 
   /// A daemon serving one attached session that has started one worker.

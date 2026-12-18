@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkWorkers
 
@@ -114,11 +115,15 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
       persisting.remove(record.id)
       return .ended(ending)
     }
-    if let message = record.settlementFault {
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#fault-matched-by-word
+    // The record holds the fault's word (an old record, its text): the fault
+    // this registry saw is answered when it says that word.
+    if let stored = record.settlementFault {
       let fault = faults[record.id]
-      return .settlementFault(fault?
-        .description == message ? fault ?? .persisted(message) : .persisted(message))
+      return .settlementFault(fault?.word
+        .text == stored ? fault ?? .persisted(stored) : .persisted(stored))
     }
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#fault-matched-by-word
     if let fault = faults[record.id] {
       return .settlementFault(fault)
     }

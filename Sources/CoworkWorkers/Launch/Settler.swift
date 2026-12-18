@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import Foundation
 
@@ -98,7 +99,7 @@ actor Settler: Settling {
   func fail(_ fault: SettlementFault) async {
     guard !persisting, result == nil else { return }
     persisting = true
-    try? await records.fault(id, because: fault.description)
+    await keep(fault)
     await publish(.failure(fault))
   }
 
@@ -138,7 +139,7 @@ actor Settler: Settling {
       } catch { throw SettlementFault.completion(error) }
       finished = .success(recorded)
     } catch {
-      try? await records.fault(id, because: error.description)
+      await keep(error)
       finished = .failure(error)
     }
     await publish(finished)
@@ -168,6 +169,15 @@ actor Settler: Settling {
 
   // @use-case:end daemon.inheritance.an-adopted-worker-ends-with-its-answer#kept-stream-judged
   // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-judged
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#settlement-fault-stored
+  /// Keeps a fault on the record as its word, with its text beside it for the
+  /// command line, so a client reading the record is served the word.
+  private func keep(_ fault: SettlementFault) async {
+    try? await records.fault(id, because: fault.word.text, detail: fault.description)
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#settlement-fault-stored
 
   /// Closes both streams for good, then tells whoever ages transcripts. The
   /// telling is BEFORE this dispatch is completed, so the transcript whose own

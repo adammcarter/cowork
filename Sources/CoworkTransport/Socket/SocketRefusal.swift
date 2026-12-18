@@ -33,7 +33,7 @@ public enum SocketRefusal: Error, Equatable, CustomStringConvertible {
     case let .connectionRefused(reason, count):
       "cowork refused \(count) connection(s): \(reason)"
     case let .theAdmissionQueueIsFull(limit, count):
-      "cowork refused \(count) connection(s): theAdmissionQueueIsFull (limit \(limit))"
+      "cowork refused \(count) connection(s): socket.admission_full (limit \(limit))"
     case let .couldNotAccept(reason):
       "cowork could not accept a connection: \(reason)"
     }

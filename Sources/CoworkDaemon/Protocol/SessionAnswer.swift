@@ -18,6 +18,9 @@ public struct SessionAnswer: Codable, Sendable {
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(ClientExcerpt.of(request), forKey: .request)
-    try container.encode(RegistryDiagnostics.bound(result), forKey: .result)
+    try container.encode(
+      RegistryDiagnostics.bound(StoredDetail.withheld(result)),
+      forKey: .result,
+    )
   }
 }

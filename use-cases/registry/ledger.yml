@@ -58,21 +58,21 @@ use_cases:
         given: ["A RecordStoring installation, possibly empty or damaged."]
         when:
           - The caller reads the ledger.
-          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+          - Refuse malformed ids as dispatch.invalid_id, missing valid ids as dispatch.not_found and corrupt records as storage failures.
         then:
-          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+          - Refuse malformed ids as dispatch.invalid_id, missing valid ids as dispatch.not_found and corrupt records as storage failures.
       - id: edge
         given: ["A RecordStoring installation, possibly empty or damaged."]
         when:
           - The caller reads the ledger.
           - Empty, traversal, slash, newline, Unicode and oversized spellings are refused before a store read.
         then:
-          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+          - Refuse malformed ids as dispatch.invalid_id, missing valid ids as dispatch.not_found and corrupt records as storage failures.
       - id: stress
         given: ["A RecordStoring installation, possibly empty or damaged."]
         when: [The caller reads the ledger., Repeated invalid and absent reads never mint records.]
         then:
-          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+          - Refuse malformed ids as dispatch.invalid_id, missing valid ids as dispatch.not_found and corrupt records as storage failures.
     validation:
       - id: unit-tests
         type: { kind: unit }

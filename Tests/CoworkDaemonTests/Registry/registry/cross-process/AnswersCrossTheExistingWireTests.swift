@@ -12,7 +12,11 @@ struct AnswersCrossTheExistingWireTests {
   @Test func `requests and replies`() async throws {
     let coder = WireCoder()
     let channel = MemoryChannel(room: .atMost(3))
-    let session = SocketSession(over: channel, clock: ManualClock())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     let requests: [SessionAsk] = [
       .status(request: "s", id: "missing"),
       .wait(request: "w", id: "missing", milliseconds: 0),
@@ -31,24 +35,22 @@ struct AnswersCrossTheExistingWireTests {
     }
     #expect(received == requests.count)
     let output = MemoryChannel(room: .atMost(3))
-    let replies = SocketSession(over: output, clock: ManualClock())
-    for request in [
-      "s",
-      "w",
-      "l",
-      "t",
-    ] {
-      try await replies.reply(SessionAnswer(request: request, result: .refused(.invalidID)))
+    let replies = SocketSession(
+      over: output,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
+    let names = ["s", "w", "l", "t"]
+    for request in names {
+      try await replies.reply(SessionAnswer(
+        request: request,
+        result: .failed(LedgerFailure.invalidID.said),
+      ))
     }
     #expect(output.lines.count == 4)
     for (index, line) in output.lines.enumerated() {
       let answer = try coder.decode(SessionAnswer.self, from: line)
-      #expect(answer.request == [
-        "s",
-        "w",
-        "l",
-        "t",
-      ][index])
+      #expect(answer.request == names[index])
     }
     await session.close()
     await replies.close()
@@ -59,7 +61,11 @@ struct AnswersCrossTheExistingWireTests {
   // @use-case:registry.cross-process.answers-cross-the-existing-wire#unit-tests.typed-success-and-refusal-answers
   @Test func `typed success and refusal answers`() async throws {
     let channel = MemoryChannel(room: .atMost(3))
-    let session = SocketSession(over: channel, clock: ManualClock())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     #expect(channel.lines.isEmpty)
     let record = WaitStage.record(DaemonStage.id(1))
     let ending = Ending(state: .succeeded, at: Date(timeIntervalSince1970: 1))
@@ -69,12 +75,7 @@ struct AnswersCrossTheExistingWireTests {
         token: "snapshot",
         records: [record],
         nextOffset: 1,
-        refusals: [
-          .unreadable(
-            nil,
-            "damage",
-          ),
-        ],
+        refusals: [RecordStoreFailure.unreadable(nil, "damage").said],
       ),
       .tags([LedgerTag(value: "\n\0🦉", workers: 2)], refusals: []),
       .waited(.ended(ending)),
@@ -85,10 +86,10 @@ struct AnswersCrossTheExistingWireTests {
       .waited(.settlementFault(.completion(.unwritable(record.id, "full")))),
       .waited(.badBound(.seconds(-1))),
       .waited(.gaveUp),
-      .refused(.storage(.unreadable(nil, "root"))),
-      .invalidSnapshot,
-      .malformed("shape"),
-      .answerTooLarge,
+      .failed(LedgerFailure.storage(.unreadable(nil, "root")).said),
+      .failed(DaemonRefusal.cursorInvalid("").said),
+      .failed(DaemonRefusal.requestMalformed("shape").said),
+      .failed(DaemonRefusal.answerTooLarge.said),
     ]
     for (index, result) in results.enumerated() {
       try await session.reply(SessionAnswer(request: "\(index)", result: result))
@@ -127,13 +128,17 @@ struct AnswersCrossTheExistingWireTests {
       for _ in 0 ..< 20 {
         group.addTask {
           let channel = MemoryChannel(room: .atMost(3))
-          let session = SocketSession(over: channel, clock: ManualClock())
+          let session = SocketSession(
+            over: channel,
+            clock: ManualClock(),
+            failures: MemoryFailureReporter(),
+          )
           await withTaskGroup(of: Void.self) { replies in
             for index in 0 ..< 50 {
               replies.addTask {
                 do { try await session.reply(SessionAnswer(
                   request: "\(index)",
-                  result: .refused(.invalidID),
+                  result: .failed(LedgerFailure.invalidID.said),
                 )) } catch { Issue.record("Concurrent reply failed: \(error)") }
               }
             }
@@ -156,9 +161,16 @@ struct AnswersCrossTheExistingWireTests {
   @Test func `failed delivery is thrown`() async {
     let channel = MemoryChannel()
     channel.fail(with: .theWireHasBeenLetGo)
-    let session = SocketSession(over: channel, clock: ManualClock())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     await #expect(throws: WireFault.self) {
-      try await session.reply(SessionAnswer(request: "a", result: .refused(.invalidID)))
+      try await session.reply(SessionAnswer(
+        request: "a",
+        result: .failed(LedgerFailure.invalidID.said),
+      ))
     }
     #expect(channel.lines.isEmpty)
     await session.close()
@@ -170,7 +182,10 @@ private extension AnswersCrossTheExistingWireTests {
   /// Sends one answer and says whether the wire refused it.
   func replyIsRefused(on session: SocketSession) async -> Bool {
     do {
-      try await session.reply(SessionAnswer(request: "r", result: .refused(.invalidID)))
+      try await session.reply(SessionAnswer(
+        request: "r",
+        result: .failed(LedgerFailure.invalidID.said),
+      ))
       return false
     } catch {
       return true

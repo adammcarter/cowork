@@ -1,3 +1,5 @@
+import CoworkFailures
+
 /// One caller-supplied value rendered EXACTLY ONCE into the visible escape
 /// grammar and wrapped in the renderer's own bidi frame.
 ///

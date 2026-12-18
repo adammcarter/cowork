@@ -1,5 +1,6 @@
 import CoworkConfig
 import CoworkDaemon
+import CoworkFailures
 import CoworkMCP
 import CoworkRecords
 import CoworkToolKit
@@ -54,6 +55,7 @@ public enum BinaryRuntime {
         worker: identity,
         roles: roles?.roles ?? [],
         hangUp: hangUp,
+        failures: SessionFailureLines(lines: lines),
       ),
       acknowledgingRenderedMessages: true,
       hangUp: hangUp,
@@ -69,10 +71,7 @@ public enum BinaryRuntime {
     guard worker else { return nil }
     let identity = hello.environment["COWORK_DISPATCH_ID"]
     guard identity.flatMap(DispatchID.native) != nil else {
-      throw BinaryFailure(
-        message: "cowork: worker.identity_missing: COWORK_DISPATCH_ID",
-        status: 78,
-      )
+      throw BinaryFailure(SessionFailure.workerIdentityMissing, status: 78)
     }
     return identity
   }
@@ -106,10 +105,13 @@ public enum BinaryRuntime {
   }
 
   static func status(_ options: BinaryOptions, on host: any BinaryHosting) async throws {
-    try await print(daemonStatus(
+    let lines = try await daemonStatusLines(
       using: host.control(),
-      socket: options.hello(on: host).configurationPath,
-    ))
+      configuration: options.hello(on: host).configurationPath,
+    )
+    for line in lines {
+      print(line)
+    }
   }
 
   static func stop(_ options: BinaryOptions, on host: any BinaryHosting) async throws {

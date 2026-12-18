@@ -14,11 +14,11 @@ struct EchoesAreUtf8BoundedTests {
   func `echo is bounded`(unit: String) async {
     let rig = ToolsRig()
     let hostile = String(repeating: unit, count: 500)
-    await rig.daemon.setResult(.malformed(hostile))
+    await rig.daemon.setResult(.failed(DaemonRefusal.requestMalformed(hostile).said))
     let response = await rig.call("dispatch_status", arguments: ["id": JSON.string(ToolsRig.id)])
     let text = response["result"]["content"][0]["text"].string ?? ""
     #expect(text.utf8.count <= 280)
-    #expect(text.contains("[truncated]"))
+    #expect(!text.contains(String(repeating: unit, count: 8)))
     #expect(!text.contains("�"))
     await rig.close()
   }

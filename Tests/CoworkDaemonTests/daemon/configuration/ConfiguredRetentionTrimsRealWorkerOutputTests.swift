@@ -150,6 +150,7 @@ private extension ConfiguredRetentionTrimsRealWorkerOutputTests {
       launchers: nil,
       credentialFile: CredentialFile(besides: stage.configurationPath),
       clock: stage.clock,
+      failures: MemoryFailureReporter(),
       spawner: MockPrintingSpawner(),
     )
   }

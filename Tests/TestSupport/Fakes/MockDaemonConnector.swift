@@ -27,7 +27,7 @@ public actor MockDaemonConnector: DaemonConnecting {
       await withCheckedContinuation { held.append($0) }
     }
     guard !daemons.isEmpty else {
-      throw BinaryFailure(message: "cowork: no cowork became available", status: 69)
+      throw BinaryFailure(DaemonStartFailure.unavailable, status: 69)
     }
     return daemons.removeFirst()
   }

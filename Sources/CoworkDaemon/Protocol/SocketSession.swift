@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkTransport
 
 /// `SessionConnection` over one connection's wire.
@@ -7,7 +8,7 @@ import CoworkTransport
 /// and then it is the session's own protocol until it hangs up. Nothing here
 /// touches a descriptor — the channel does that — so every rule below is
 /// provable by handing bytes to a fake.
-public actor SocketSession: SessionConnection {
+public actor SocketSession: SessionConnection, FailureSaying {
   /// Lines refused, kept so that "refused BY NAME" has somewhere for the name
   /// to go. A count and the last one rather than all of them: a hostile
   /// connection must not be able to grow this without end.
@@ -54,6 +55,8 @@ public actor SocketSession: SessionConnection {
     heldFrames
   }
 
+  /// Where a refused line is written: the daemon's stderr.
+  let failures: any FailureReporting
   private let channel: any ByteChannel
   private let wire: ConnectionWire
   private let coder = WireCoder()
@@ -88,6 +91,7 @@ public actor SocketSession: SessionConnection {
     helloDeadline: Duration = SocketSession.defaultHelloDeadline,
     frameLimit: Int = SocketSession.defaultFrameLimit,
     outboundBudget: Int = SocketSession.defaultOutboundBudget,
+    failures: any FailureReporting = StandardErrorFailures(),
   ) {
     self.init(
       over: channel,
@@ -98,6 +102,7 @@ public actor SocketSession: SessionConnection {
       frameLimit: frameLimit,
       outboundBudget: outboundBudget,
       watcher: nil,
+      failures: failures,
     )
   }
 
@@ -110,8 +115,10 @@ public actor SocketSession: SessionConnection {
     frameLimit: Int,
     outboundBudget: Int,
     watcher: (any CountWatching)?,
+    failures: any FailureReporting,
   ) {
     self.watcher = watcher
+    self.failures = failures
     self.frameLimit = max(1, frameLimit)
     self.channel = channel
     self.clock = clock
@@ -337,10 +344,8 @@ public actor SocketSession: SessionConnection {
   private func refuse(_ refusal: FramingRefusal, request: String = "") async {
     let bounded = refusal.bounded
     note(bounded)
-    try? await reply(SessionAnswer(
-      request: ClientExcerpt.of(request),
-      result: .malformed(bounded.description),
-    ))
+    let said = await say(bounded)
+    try? await reply(SessionAnswer(request: ClientExcerpt.of(request), result: said))
   }
 
   private func note(_ refusal: FramingRefusal) {
@@ -365,6 +370,7 @@ package extension SocketSession {
     clock: any Clock<Duration>,
     frameLimit: Int = SocketSession.defaultFrameLimit,
     watching watcher: any CountWatching,
+    failures: any FailureReporting = StandardErrorFailures(),
   ) {
     self.init(
       over: channel,
@@ -375,6 +381,7 @@ package extension SocketSession {
       frameLimit: frameLimit,
       outboundBudget: Self.defaultOutboundBudget,
       watcher: watcher,
+      failures: failures,
     )
   }
 }

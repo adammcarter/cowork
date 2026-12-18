@@ -16,13 +16,13 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
 
   func prepare(_ selection: any IsolationDescribing, for id: DispatchID) throws -> String {
     let seed = try selection.seed.isEmpty ? nil : IsolationSeed(selection.seed)
-    guard let root else { throw LaunchRefusal.invalidChoice("isolation.records_unavailable") }
+    guard let root else { throw LaunchRefusal.choice(.home(.recordsUnavailable)) }
     try LegacyRecordRoot(root: root).requireNative(for: id)
     let directory = root.appending(path: "dispatches/\(id.value)/home-\(UUID().uuidString)")
     try FilePermissions.createDirectory(at: directory)
     var status = stat()
     guard lstat(directory.path, &status) == 0 else {
-      throw LaunchRefusal.invalidChoice("isolation.identity_unreadable")
+      throw LaunchRefusal.choice(.home(.identityUnreadable))
     }
     owned[id] = IsolatedHomeLease(
       path: directory.path,
@@ -69,7 +69,7 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
   }
 
   private func validate(_ home: IsolatedHomeLease) throws {
-    guard let root else { throw LaunchRefusal.invalidChoice("isolation.records_unavailable") }
+    guard let root else { throw LaunchRefusal.choice(.home(.recordsUnavailable)) }
     try LegacyRecordRoot(root: root).requireNative()
     let directory = URL(filePath: home.path)
     let owner = directory.deletingLastPathComponent()
@@ -78,7 +78,7 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
           directory.lastPathComponent.hasPrefix("home-"),
           UUID(uuidString: String(directory.lastPathComponent.dropFirst(5))) != nil,
           home.isPresent
-    else { throw LaunchRefusal.invalidChoice("isolation.home_untrusted") }
+    else { throw LaunchRefusal.choice(.home(.homeUntrusted)) }
     for path in [
       root,
       owner.deletingLastPathComponent(),
@@ -91,13 +91,13 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
 
   private func validateDirectory(_ path: URL, mask: mode_t) throws {
     let descriptor = open(path.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-    guard descriptor >= 0 else { throw LaunchRefusal.invalidChoice("isolation.home_untrusted") }
+    guard descriptor >= 0 else { throw LaunchRefusal.choice(.home(.homeUntrusted)) }
     defer { close(descriptor) }
     let status = try inspecting.status(of: descriptor)
     guard status.st_mode & S_IFMT == S_IFDIR, status.st_uid == geteuid(),
           status.st_mode & mask == 0, try !FilePermissions.hasACL(descriptor)
     else {
-      throw LaunchRefusal.invalidChoice("isolation.home_untrusted")
+      throw LaunchRefusal.choice(.home(.homeUntrusted))
     }
   }
 
@@ -122,10 +122,10 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
       if errno == ENOENT {
         return
       }
-      throw LaunchRefusal.invalidChoice("isolation.cleanup_unreadable")
+      throw LaunchRefusal.choice(.home(.cleanupUnreadable))
     }
     guard status.st_mode & S_IFMT == S_IFDIR, status.st_uid == geteuid() else {
-      throw LaunchRefusal.invalidChoice("isolation.cleanup_untrusted")
+      throw LaunchRefusal.choice(.home(.cleanupUntrusted))
     }
     try FileManager.default.removeItem(at: directory)
   }
@@ -133,10 +133,10 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
   private func copy(_ seed: IsolationSeed, into directory: URL) throws {
     let path = directory.appending(path: seed.name).path
     let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-    guard descriptor >= 0 else { throw LaunchRefusal.invalidChoice("isolation.seed_copy_failed") }
+    guard descriptor >= 0 else { throw LaunchRefusal.choice(.home(.seedCopyFailed)) }
     defer { close(descriptor) }
     guard fchmod(descriptor, 0o600) == 0 else {
-      throw LaunchRefusal.invalidChoice("isolation.seed_copy_failed")
+      throw LaunchRefusal.choice(.home(.seedCopyFailed))
     }
     try FilePermissions.stripACL(descriptor)
     try FileHandle(fileDescriptor: descriptor, closeOnDealloc: false).write(contentsOf: seed.bytes)

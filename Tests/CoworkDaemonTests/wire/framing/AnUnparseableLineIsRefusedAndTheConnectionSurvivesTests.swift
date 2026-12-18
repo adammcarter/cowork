@@ -59,7 +59,11 @@ struct AnUnparseableLineIsRefusedAndTheConnectionSurvivesTests {
     async throws
   {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, clock: ManualClock())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     let good = try WireCoder().encode(SessionAsk.cancel(DaemonStage.id(1)))
 
     channel.arrive(Array("rubbish\nmore rubbish\n{\n".utf8))
@@ -85,7 +89,12 @@ struct AnUnparseableLineIsRefusedAndTheConnectionSurvivesTests {
   ]) func `EOF drains queued asks after releasing a blocked refusal`(_ count: Int) async throws {
     let channel = MemoryChannel(room: .none)
     let watcher = MockCountWatcher()
-    let session = SocketSession(over: channel, clock: ManualClock(), watching: watcher)
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      watching: watcher,
+      failures: MemoryFailureReporter(),
+    )
     let asks = await session.asks()
     channel.arrive(Array("rubbish\n".utf8))
     #expect(await channel.until { $0.waitedForRoom > 0 })

@@ -9,7 +9,7 @@ extension Launcher {
       return SessionJournalLaunch(reader: nil, environment: [:], secrets: [])
     }
     guard let directory = records.recordDirectory(for: request.id) else {
-      throw .invalidChoice("session.journal_directory_unavailable")
+      throw .choice(.session(.journalDirectoryUnavailable))
     }
     let path = directory.appending(path: "turns.jsonl").path
     let token = UUID().uuidString + UUID().uuidString
@@ -24,6 +24,6 @@ extension Launcher {
         ],
         secrets: [token],
       )
-    } catch { throw .invalidChoice("session.journal_unavailable") }
+    } catch { throw .choice(.session(.journalUnavailable)) }
   }
 }

@@ -390,7 +390,7 @@ verdict = "exit_code"
         return world.text(client, identifier)
 
     world.write_config(backend('one'))
-    world.serve()
+    daemon = world.serve()
     first = world.client()
     assert said(first) == 'one'
     world.write_config(backend('two'))
@@ -404,7 +404,14 @@ verdict = "exit_code"
     _, log = world.processes[-1]
     log.seek(0)
     note = log.read()
-    assert str(world.config) in note, 'the session was not told the file would not load: ' + note
+    assert 'configuration.unloadable' in note and 'serving the last configuration that loaded' in note, \
+        'the session was not told the file would not load: ' + note
+    assert str(world.config) not in note, 'the note names the file: ' + note
+    # Which file, and what is wrong with it, are the daemon's own stderr's.
+    daemon_log = next(log for process, log in world.processes if process is daemon)
+    daemon_log.seek(0)
+    logged = daemon_log.read()
+    assert 'configuration.unloadable' in logged and str(world.config) in logged, logged
 
     world.write_config(backend('three'))
     assert said(world.client()) == 'three', 'the mended file did not reach the next session'
@@ -563,7 +570,7 @@ def refused(world):
     assert str(world.config) in said, 'the refusal did not name the file: ' + said
     assert not leftovers(), 'a refused start left ' + ', '.join(leftovers())
     assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
-    assert status() == 'cowork: not running', status()
+    assert status().splitlines()[0] == 'cowork: not running', status()
 
     world.write_config('''schema = 1
 [cli.say]
@@ -576,12 +583,12 @@ verdict = "exit_code"
 ''')
     daemon = world.serve()
     assert world.serving() == daemon.pid, 'the mended start did not write its own pid'
-    assert status() == 'cowork: running (pid %d)' % daemon.pid, status()
+    assert status().splitlines()[0] == 'cowork: running (pid %d)' % daemon.pid, status()
     world.stop()
     assert daemon.wait(timeout=10) == 0
     assert not leftovers(), 'a clean stop left ' + ', '.join(leftovers())
     assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
-    assert status() == 'cowork: not running', status()
+    assert status().splitlines()[0] == 'cowork: not running', status()
 
 
 modes = {'escalation': escalation, 'stop': stop, 'escalation-adopted': escalation_adopted, 'retention': retention,

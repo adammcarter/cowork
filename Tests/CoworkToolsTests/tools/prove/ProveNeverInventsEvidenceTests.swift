@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkDaemon
 import CoworkRecords
 import CoworkTools
@@ -15,7 +16,7 @@ struct ProveNeverInventsEvidenceTests {
       .first { $0.name == "backend_prove" })
     #expect(await tool.call(arguments: [:]).value["isError"] == true)
     #expect(await daemon.recordedAsks.isEmpty)
-    await daemon.setResult(.unavailable("backend.proof_unavailable"))
+    await daemon.setResult(.failed(BackendFailure.proofUnavailable.said))
     #expect(await tool.call(arguments: ["backend": "cli"]).value["isError"] == true)
     guard case .backendProve = try #require(await daemon.recordedAsks.last)
     else { Issue.record("missing proof ask")
@@ -29,11 +30,11 @@ struct ProveNeverInventsEvidenceTests {
   @Test func `real proof is not invented`() async throws {
     let rig = try await WriteToolsRig.open()
     let result = try await rig.client.call(.backendProve(request: "prove", backend: "c"))
-    guard case let .unavailable(message) = result else { Issue.record("invented proof")
+    guard case let .failed(said) = result else { Issue.record("invented proof")
       await rig.close()
       return
     }
-    #expect(message.contains("proof_unavailable"))
+    #expect(said.word == .fault("backend.proof_unavailable"))
     await rig.close()
   }
   // @use-case:end tools.prove.prove-never-invents-evidence#unit-tests.real-proof-is-not-invented

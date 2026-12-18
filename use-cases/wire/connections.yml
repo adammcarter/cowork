@@ -357,7 +357,7 @@ use_cases:
         given: [A connected transport with configured queue limits.]
         when:
           - The consumer stalls while a peer floods.
-          - Excess connections are refused as theAdmissionQueueIsFull; no descriptor leak.
+          - Excess connections are refused as socket.admission_full; no descriptor leak.
         then:
           - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
       - id: edge

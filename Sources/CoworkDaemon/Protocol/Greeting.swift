@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkTransport
 
@@ -52,3 +53,13 @@ public enum Greeting: Equatable, Sendable, Codable {
     }
   }
 }
+
+// @use-case:binary.daemon.safe-status-and-stop#greeting-line
+public extension Greeting {
+  /// Not served because of `failure`, said as its line.
+  static func refused(_ failure: any FailureNaming, status: Int32) -> Greeting {
+    .refused(message: FailureLine.of(failure), status: status)
+  }
+}
+
+// @use-case:end binary.daemon.safe-status-and-stop#greeting-line

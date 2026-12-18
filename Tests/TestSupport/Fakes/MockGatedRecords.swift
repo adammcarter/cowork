@@ -103,8 +103,12 @@ public actor MockGatedRecords: RecordStoring, Changing {
     try await records.plan(file, for: id)
   }
 
-  public func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
-    try await records.fault(id, because: message)
+  public func fault(
+    _ id: DispatchID,
+    because word: String,
+    detail: String?,
+  ) async throws(RecordStoreFailure) {
+    try await records.fault(id, because: word, detail: detail)
   }
 
   public func recordIsolatedHome(

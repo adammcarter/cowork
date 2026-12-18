@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 
@@ -8,7 +9,7 @@ package struct ReadCursor: Sendable {
     token: String?,
     offset: Int,
     tags: [LedgerTag] = [],
-    refusals: [RecordStoreFailure] = [],
+    refusals: [SaidFailure] = [],
   ) {
     self.tool = tool
     self.fingerprint = fingerprint
@@ -23,5 +24,5 @@ package struct ReadCursor: Sendable {
   package let token: String?
   package let offset: Int
   package var tags: [LedgerTag] = []
-  package var refusals: [RecordStoreFailure] = []
+  package var refusals: [SaidFailure] = []
 }

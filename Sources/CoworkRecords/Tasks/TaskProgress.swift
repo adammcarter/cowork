@@ -5,7 +5,6 @@ public enum TaskProgress: Equatable, Sendable, Codable {
   case completed(TaskResult)
   /// Only the host's own cancel of the task says this.
   case cancelled
-  case failed(String)
 
   public var isTerminal: Bool {
     self != .working

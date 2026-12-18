@@ -85,10 +85,16 @@ struct DaemonReturnsBackendEvidenceTests {
       Issue.record("daemon proof missing")
     }
     let missing = try await client.call(.backendModels(request: "bad", backend: "missing"))
-    if case let .unavailable(reason) = missing {
-      #expect(reason == "backend.unknown")
+    if case let .failed(said) = missing {
+      #expect(said.word == .refused("backend.unknown"))
     } else {
       Issue.record("missing correlated refusal")
+    }
+    let unlisted = try await client.call(.backends(request: "list", backend: "missing"))
+    if case let .failed(said) = unlisted {
+      #expect(said.word == .refused("backend.unknown"))
+    } else {
+      Issue.record("missing listing refusal")
     }
     await client.close()
     pair.theyHangUp()

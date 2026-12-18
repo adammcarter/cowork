@@ -413,14 +413,16 @@ def replaced(journey):
                                                  intent='process journey'), refusal=True)
     assert refused.get('isError') is True, refused
     said = refused['content'][0]['text']
-    assert 'executableReplaced' in said and str(program) in said, said
+    # The word alone reaches the client; the path stays in the record's detail.
+    assert 'executable_replaced' in said and str(program) not in said, said
     # The refused launch still leaves its record, ended by cowork's own rule.
     others = [path.name for path in (journey.records / 'dispatches').iterdir()
               if path.name not in (first, '.locks')]
     assert len(others) == 1, others
     record = journey.record(others[0])
     assert record['ending']['state'] == 'failed', record['ending']
-    assert record['ending']['reason'] == 'executable_replaced: ' + str(program), record['ending']
+    assert record['ending']['reason'] == 'executable_replaced', record['ending']
+    assert record['ending'].get('detail') == str(program), record['ending']
     assert 'pid' not in record or not record['pid'], record.get('pid')
     # One refused row ends its own dispatch and nothing else.
     after = client.start('other')

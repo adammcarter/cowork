@@ -30,7 +30,12 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public var ending: Ending?
   public var completion: Completion?
   public var launchFiles: [LaunchFile]?
+  /// The settlement fault's word, or on a record written before words were
+  /// stored, its text as it was stored.
   public var settlementFault: String?
+  /// What the settlement fault said in any words, kept beside its word for the
+  /// command line and never sent to a client.
+  public var settlementFaultDetail: String?
 
   public init(
     id: DispatchID,

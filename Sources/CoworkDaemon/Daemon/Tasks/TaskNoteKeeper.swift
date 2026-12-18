@@ -1,33 +1,36 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
+import CoworkWorkers
 
 /// Makes, reads and ends task notes for one session's asks.
 ///
 /// A read reckons the task from its dispatch's record, and an ending it finds
 /// is written down before it is answered: a host polls until a task says it
 /// ended, so once one has, it never reads working again.
-struct TaskNoteKeeper {
+struct TaskNoteKeeper: FailureSaying {
   let notes: any TaskNoteStoring
   let records: any RecordStoring
   let questions: any QuestionWatching
   let wall: any WallClock
+  let failures: any FailureReporting
 
   func answer(_ ask: SessionAsk, for session: String) async -> RegistryResult {
     switch ask {
     case let .noteTask(_, task, dispatch, watch, start):
-      guard let task = TaskID(task) else { return Self.refused("malformed_id") }
+      guard let task = TaskID(task) else { return await say(DaemonRefusal.taskMalformedID) }
       return await note(task, dispatch: dispatch, watch: watch, from: start, for: session)
     case let .readTask(_, task):
-      guard let task = TaskID(task) else { return Self.refused("malformed_id") }
+      guard let task = TaskID(task) else { return await say(DaemonRefusal.taskMalformedID) }
       return await read(task)
     case let .endTask(_, task, progress):
-      guard let task = TaskID(task) else { return Self.refused("malformed_id") }
+      guard let task = TaskID(task) else { return await say(DaemonRefusal.taskMalformedID) }
       return await outcome { () async throws(TaskNoteFailure) in
         try await notes.settle(task, as: progress)
       }
     default:
-      return .malformed("not a task ask")
+      return await say(DaemonRefusal.requestMalformed("not a task ask"))
     }
   }
 
@@ -41,11 +44,11 @@ struct TaskNoteKeeper {
     let record: Record
     do {
       guard let found = try await records.read(dispatch) else {
-        return Self.refused("no_such_dispatch")
+        return await say(DaemonRefusal.taskNoSuchDispatch, about: task)
       }
       record = found
     } catch {
-      return Self.refused("unreadable")
+      return await say(DaemonRefusal.taskUnreadable(error.detail ?? error.word.text), about: task)
     }
     let start = if let anchored {
       anchored
@@ -109,13 +112,20 @@ struct TaskNoteKeeper {
       }
       record = found
     } catch {
-      return .completed(.recordUnreadable(Self.excerpt("\(error)")))
+      let unreadable = error.about(note.dispatch.value)
+      await writeDown(unreadable)
+      return .completed(.recordUnreadable(unreadable.said))
     }
     if record.completion != nil, let ending = record.ending {
       return .completed(.ended(ending))
     }
-    if let fault = record.settlementFault {
-      return .completed(.settlementFault(Self.excerpt(fault)))
+    // The stored fault is its word, or an old record's text: either way the
+    // note says the settlement faulted, about this dispatch, and no more.
+    if record.settlementFault != nil {
+      return .completed(.settlementFault(SaidFailure(
+        word: SettlementFault.persisted("").word,
+        id: note.dispatch.value,
+      )))
     }
     if record.ending == nil, let journal = record.conversation, journal.phase == .awaiting,
        journal.turn > note.start.turn
@@ -138,23 +148,7 @@ struct TaskNoteKeeper {
     do {
       return try await .taskNote(body())
     } catch {
-      return switch error {
-      case .alreadyNoted: Self.refused("already_noted")
-      case .unknown: Self.refused("unknown")
-      case .alreadyEnded: Self.refused("already_ended")
-      case .notAnEnding: Self.refused("not_an_ending")
-      case .unwritable: Self.refused("unwritable")
-      case .unreadable: Self.refused("unreadable")
-      }
+      return await say(error)
     }
-  }
-
-  /// Refusals are closed words: nothing a host sent is echoed in one.
-  private static func refused(_ word: String) -> RegistryResult {
-    .unavailable("task.\(word)")
-  }
-
-  private static func excerpt(_ text: String) -> String {
-    String(text.prefix(512))
   }
 }

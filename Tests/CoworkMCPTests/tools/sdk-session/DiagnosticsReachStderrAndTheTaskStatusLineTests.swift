@@ -147,9 +147,80 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
   }
 
   // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.no-path
+
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.a-failure-says-its-detail-on-stderr
+  @Test
+  func `a wire that breaks mid-call says its detail on one escaped line, never on the task`(
+  ) async throws {
+    let clock = ManualClock()
+    let daemon = MockTaskDaemon()
+    let rig = Self.session(daemon, clock: clock)
+    let created = await rig.call("dispatch_start", arguments: Self.launch)
+    let id = try #require(Self.task(created)["taskId"].string)
+    await rig.diagnostics.said("worker.spawned")
+
+    await daemon.leave(saying: Self.hostileDetail)
+    let refused = await rig.call(
+      "dispatch_status",
+      arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
+    )
+    _ = await rig.settled(task: id, clock: clock, daemon: daemon)
+
+    let failures = await rig.diagnostics.lines.filter { $0.contains(" daemon.unreachable") }
+    let line = try #require(failures.first)
+    #expect(failures.count == 1, "\(failures)")
+    #expect(line.hasPrefix("cowork: error daemon.unreachable detail="))
+    #expect(line.contains("someone/.cowork/cowork.sock"))
+    #expect(line.contains(#"\u{1B}[31m"#) && line.contains(#"\u{202E}"#))
+    #expect(!line.unicodeScalars.contains { $0.value == 0x1B || $0.value == 0x202E || $0 == "\n" })
+    #expect(line.hasSuffix("…") && line.utf8.count < 1200)
+    #expect(refused["result"]["content"][0]["text"] == "fault: daemon.unreachable")
+    #expect(!rig.messages.contains { Self.holdsTheDetail($0) }, "\(rig.messages)")
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.a-failure-says-its-detail-on-stderr
+
+  // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.a-refused-introduction-says-its-greeting-on-stderr
+  @Test
+  func `a session the daemon will not take answers its word and says the greeting on stderr`(
+  ) async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.refuseSession(.refused(message: Self.hostileDetail, status: 78))
+    let rig = Self.session(daemon)
+
+    let first = await rig.call("dispatch_list")
+    let second = await rig.call("dispatch_list")
+
+    let failures = await rig.diagnostics.lines.filter { $0.contains(" daemon.introduction_failed") }
+    let line = try #require(failures.first)
+    #expect(failures.count == 1, "\(failures)")
+    #expect(line.hasPrefix("cowork: error daemon.introduction_failed detail="))
+    #expect(line.contains("someone/.cowork/cowork.sock"))
+    #expect(!line.unicodeScalars.contains { $0.value == 0x1B || $0 == "\n" })
+    for answer in [first, second] {
+      #expect(answer["result"]["content"][0]["text"] == "fault: daemon.introduction_failed")
+      #expect(answer["result"]["isError"] == true)
+    }
+    #expect(!rig.messages.contains { Self.holdsTheDetail($0) })
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.a-refused-introduction-says-its-greeting-on-stderr
 }
 
 private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
+  /// What the kernel says as a wire breaks: a path, an escape sequence, a
+  /// bidi override, a line break, and a length past the line's bound.
+  static let hostileDetail = "connect /Users/someone/.cowork/cowork.sock: "
+    + "\u{1B}[31mrefused\u{202E}\n" + String(repeating: "x", count: 2000)
+
+  /// Whether `message` carries any part of the hostile detail, raw or escaped.
+  static func holdsTheDetail(_ message: JSON) -> Bool {
+    let text = (try? message.bytes()).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    return text.contains("cowork.sock") || text.contains("xxxxxxxx")
+  }
+
   static let launch: JSON = [
     "backend": "backend", "task": "Watch me", "intent": "Watch me", "workspace": .null,
   ]
@@ -180,13 +251,16 @@ private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
     clock: ManualClock = ManualClock(),
   ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
+    let lines = MemoryDiagnosticLines()
+    let failures = SessionFailureLines(lines: lines)
     return ServedSessionRig(
       daemon: daemon,
-      handlers: readTools(daemon: daemon, session: session)
-        + writeTools(daemon: daemon, session: session, clock: clock),
+      handlers: readTools(daemon: daemon, session: session, failures: failures)
+        + writeTools(daemon: daemon, session: session, clock: clock, failures: failures),
       declaringTasks: true,
       refusedRoles: refused,
       clock: clock,
+      diagnostics: lines,
     )
   }
 

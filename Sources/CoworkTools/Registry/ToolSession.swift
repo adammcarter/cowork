@@ -1,8 +1,9 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkMCP
 import CoworkToolKit
 
-struct ToolSession: SessionHosting {
+struct ToolSession: SessionHosting, FailureRefusing {
   let daemon: any DaemonCalling
   let hello: SessionHello
   let acknowledgingRenderedMessages: Bool
@@ -12,6 +13,7 @@ struct ToolSession: SessionHosting {
   let waiting: WaitingWorkers?
   let resources: TranscriptResources
   let diagnostics: SessionDiagnostics
+  let failures: any FailureReporting
 
   init(
     daemon: any DaemonCalling,
@@ -20,13 +22,20 @@ struct ToolSession: SessionHosting {
     namingWaitingWorkers: Bool = false,
     resolvingTasks tasks: (any TaskResolving)? = nil,
     rolesReported: Bool = false,
+    failures: any FailureReporting = SessionFailureLines(),
   ) {
+    self.failures = failures
     self.daemon = daemon
     self.hello = hello
     self.acknowledgingRenderedMessages = acknowledgingRenderedMessages
     waiting = namingWaitingWorkers
       ? WaitingWorkers(daemon: daemon, session: hello.origin.session) : nil
-    resources = TranscriptResources(daemon: daemon, session: hello.origin.session, tasks: tasks)
+    resources = TranscriptResources(
+      daemon: daemon,
+      session: hello.origin.session,
+      tasks: tasks,
+      failures: failures,
+    )
     diagnostics = SessionDiagnostics(
       daemon: daemon,
       session: hello.origin.session,
@@ -38,8 +47,8 @@ struct ToolSession: SessionHosting {
     ["name": "cowork", "version": .string(CoworkVersion.current)]
   }
 
-  var introductionFailure: String {
-    "Daemon introduction failed"
+  var introductionFailure: SaidFailure {
+    SessionFailure.introductionFailed("").said
   }
 
   var templates: JSON {

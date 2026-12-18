@@ -15,7 +15,7 @@ struct TaskNoteResolver: TaskResolving {
     do {
       read = try await daemon.call(.readTask(request: UUID().uuidString, task: task.value))
     } catch {
-      return .unreachable
+      return .unreachable(error)
     }
     guard case let .taskNote(note) = read else { return .refused(read) }
     return .dispatch(note.dispatch)

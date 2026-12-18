@@ -112,7 +112,7 @@ actor DaemonClient: DaemonCalling, LinkEnding {
       if case .serving = answer {
         attached = true
       } else if !preservingGreeting {
-        greeting.resume(throwing: ToolFailure(message: Excerpt.of(answer.plainWords)))
+        greeting.resume(throwing: SessionFailure.introductionFailed(answer.plainWords))
         return
       }
       greeting.resume(returning: answer)

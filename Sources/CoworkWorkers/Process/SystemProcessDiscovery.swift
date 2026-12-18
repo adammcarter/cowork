@@ -16,6 +16,10 @@ public struct SystemProcessDiscovery: ProcessDiscovering {
   /// nobody earned.
   public struct ScanFailed: Error, Sendable {
     public let code: Int32
+
+    package init(code: Int32) {
+      self.code = code
+    }
   }
 
   public init() {}

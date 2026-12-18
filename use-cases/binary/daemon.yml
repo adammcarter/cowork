@@ -69,10 +69,23 @@ use_cases:
           - A foreground zombie is treated as exited; process start time prevents signalling a reused pid.
         then:
           - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+      - id: status-names-the-daemon-log
+        given: [A configuration file whose daemon may or may not be running.]
+        when: [cowork status reports the daemon.]
+        then:
+          - "Beside whether it is running, status names the daemon log: cowork-next.log in the daemon directory beside the configuration, the file the daemon writes each fault's detail to."
+          - The path is escaped through the one escape grammar.
+          - Status still starts nothing.
+      - id: a-stop-that-outlasts-its-wait
+        given: [A daemon that is signalled and is still there when the wait runs out.]
+        when: [cowork stop gives up waiting for it.]
+        then:
+          - It says so as one failure line, daemon.stop_timed_out, and exits 69.
+          - Status and stop's other failures (no socket, a refused connect, a peer that cannot be named or proved this user's, a signal that will not send) are each one failure line with its word, and exit 74.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge]
+        covers: [golden, bad, edge, status-names-the-daemon-log, a-stop-that-outlasts-its-wait]
     approved:
       by: Adam Carter
       "on": "2026-12-18"

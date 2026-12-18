@@ -105,8 +105,9 @@ enum StatusProjection {
       "continuation-handle-returned": .string(record.continuation == nil ? "absent" : "present"),
       "continuation-verdict": .string((record.continuationVerdict ?? .unwitnessed).rawValue),
     ]
-    fields["acknowledged-change"] = attempt.acknowledged
-      .map { .string(String(describing: $0)) } ?? .null
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#acknowledged-change-rendered
+    fields["acknowledged-change"] = attempt.acknowledged.map { .string($0.description) } ?? .null
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#acknowledged-change-rendered
     return fields
   }
 
