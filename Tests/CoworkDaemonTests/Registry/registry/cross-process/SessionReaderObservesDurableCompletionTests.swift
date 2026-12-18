@@ -44,6 +44,8 @@ private extension SessionReaderObservesDurableCompletionTests {
     let readers = try await launchReaders(count: count, rig: rig, gated: gated, root: root)
     #expect(await rig.daemon.waits.parkedCount == count)
     await gated.open()
+    // Nothing has let go of a claim yet, so the release below is this one's.
+    try #require(await !stage.journal.noted("unlock"))
     await held.cut.hold("beforeSeal")
     await stage.finish(0)
     try #require(await held.cut.until { $0.isHolding })
@@ -92,7 +94,8 @@ private extension SessionReaderObservesDurableCompletionTests {
   }
 
   /// Between the ending and the completion, a fresh read sees the ending and
-  /// no completion, and no reader has been answered.
+  /// no completion, no reader has been answered, and a reader that looks
+  /// again is not told the dispatch has ended.
   func inspectIntermediate(_ readers: [MemorySession], root: URL) async throws {
     for reader in readers {
       let intermediate = try #require(try await FileRecordStore(root: root)
@@ -100,6 +103,10 @@ private extension SessionReaderObservesDurableCompletionTests {
       #expect(intermediate.ending != nil)
       #expect(intermediate.completion == nil)
       #expect(await reader.answers.isEmpty)
+      await reader.ask(.wait(request: "peek", id: DaemonStage.id(1).value, milliseconds: 0))
+      if case .waited(.ended) = await reader.answer(for: "peek")?.result {
+        Issue.record("An ending without its Completion was reported as settled")
+      }
     }
   }
 

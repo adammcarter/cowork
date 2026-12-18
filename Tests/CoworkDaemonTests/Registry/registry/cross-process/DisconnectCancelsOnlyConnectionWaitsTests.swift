@@ -51,18 +51,20 @@ struct DisconnectCancelsOnlyConnectionWaitsTests {
     await ready.greeted()
     let id = DaemonStage.id(1)
     try await stage.records.create(WaitStage.record(id))
+    // Shut once: every lookup stays held, so the registry never starts its own
+    // re-read of this record, and nothing but a wait's lookup reaches the gate.
+    await gated.shut(id)
     for index in 0 ..< 100 {
       let session = await rig.attach()
-      await gated.shut(id)
       await session.ask(.wait(request: "\(index)", id: id.value, milliseconds: 60000))
       try #require(await gated.until { $0.arrived == index + 1 })
       #expect(await rig.daemon.waits.parkedCount == 1)
-      await gated.open()
       await session.hangUp()
       await session.closed()
       #expect(await rig.daemon.waits.parkedCount == 0)
       #expect(await session.answers.isEmpty)
     }
+    await gated.open()
     await rig.stop(task)
   }
 

@@ -247,7 +247,7 @@ use_cases:
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Each reader is its own connection to the daemon; after daemon settlement releases its wait, a separately constructed FileRecordStore reads Completion and the same ending. Separate session processes over a real Unix socket are proved by scripts/tests/detached-journey.py.
+          - Each reader is its own connection to the daemon; after daemon settlement releases its wait, a separately constructed FileRecordStore reads Completion and the same ending. scripts/tests/detached-journey.py reads completion back from disk through a new client after the daemon stops; a wait released in a separate process, and many readers, are not exercised there.
         then:
           - Completion is read back from the shared on-disk store, never from the daemon's memory.
       - id: bad
