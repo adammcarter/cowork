@@ -50,6 +50,8 @@ public struct DaemonStage: Sendable {
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     over memory: MemoryRecordStore = MemoryRecordStore(),
     detaching: MockRecordingDetacher? = nil,
+    /// A refusal the stage's own journalled detacher answers the note with.
+    refusingToDetach: DetachRefusal? = nil,
     clocking: (any Clock<Duration>)? = nil,
     wall: (any WallClock)? = nil,
     /// A real way in, for the tests that need one. Left alone, sessions are
@@ -75,7 +77,7 @@ public struct DaemonStage: Sendable {
     configurationPath = configurationAt
       ?? root.url.appending(path: "config.toml").path(percentEncoded: false)
     lock = MockLock(journal: journal)
-    detacher = detaching ?? MockRecordingDetacher(journal: journal)
+    detacher = detaching ?? MockRecordingDetacher(refusing: refusingToDetach, journal: journal)
     acceptor = MemoryAcceptor(journal: journal)
     clock = ManualClock()
     self.configuration = MockScriptedConfiguration(

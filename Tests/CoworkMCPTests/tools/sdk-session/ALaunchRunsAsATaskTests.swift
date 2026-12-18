@@ -284,6 +284,7 @@ private extension ALaunchRunsAsATaskTests {
     guard var fields = answer.object else { return answer }
     fields["next"] = nil
     fields["wait"] = wait
+    fields["dispatch-id"] = fields["id"]
     return .object(fields)
   }
 }
