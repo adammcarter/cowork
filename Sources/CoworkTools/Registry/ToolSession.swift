@@ -18,13 +18,14 @@ struct ToolSession: SessionHosting {
     hello: SessionHello,
     acknowledgingRenderedMessages: Bool,
     namingWaitingWorkers: Bool = false,
+    resolvingTasks tasks: (any TaskResolving)? = nil,
   ) {
     self.daemon = daemon
     self.hello = hello
     self.acknowledgingRenderedMessages = acknowledgingRenderedMessages
     waiting = namingWaitingWorkers
       ? WaitingWorkers(daemon: daemon, session: hello.origin.session) : nil
-    resources = TranscriptResources(daemon: daemon, session: hello.origin.session)
+    resources = TranscriptResources(daemon: daemon, session: hello.origin.session, tasks: tasks)
     diagnostics = SessionDiagnostics(daemon: daemon, session: hello.origin.session)
   }
 

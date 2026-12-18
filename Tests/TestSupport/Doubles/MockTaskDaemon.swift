@@ -34,6 +34,8 @@ public actor MockTaskDaemon: DaemonCalling {
   /// How many messages the dispatch's conversation holds; none means it is
   /// not a conversation.
   private var messages: Int?
+  /// The dispatch id each ask about a dispatch named, in the order it came.
+  public private(set) var addressed: [String] = []
   /// Each acknowledgement as `<dispatch id>#<count>`, in the order it came.
   public private(set) var shown: [String] = []
   private var refusingLaunch = false
@@ -138,6 +140,9 @@ public actor MockTaskDaemon: DaemonCalling {
   public func call(_ ask: SessionAsk) async throws -> RegistryResult {
     asks.append(Self.name(ask))
     guard !gone else { throw WireFault.theFarEndHasGone }
+    if let named = Self.addressed(by: ask) {
+      addressed.append(named)
+    }
     return task(ask) ?? dispatch(ask)
   }
 
@@ -155,6 +160,8 @@ public actor MockTaskDaemon: DaemonCalling {
       return conversation()
     case .wait:
       return .waited(waited)
+    case .output, .list:
+      return read(ask)
     case let .showed(_, id, count):
       shown.append("\(id.value)#\(count)")
       return .conversationStatus(ConversationView(
@@ -315,6 +322,39 @@ public actor MockTaskDaemon: DaemonCalling {
       return .taskNote(settled)
     } catch {
       return .unavailable("task.already_ended")
+    }
+  }
+
+  /// A page of the dispatch's output, or a listing of it when the filter
+  /// names it or nothing.
+  private func read(_ ask: SessionAsk) -> RegistryResult {
+    if case let .list(_, filter, _, _, _) = ask {
+      let matching = filter.id.map { $0 == record.id } ?? true
+      return .listed(
+        token: "",
+        records: matching ? [record] : [],
+        nextOffset: nil,
+        refusals: [],
+      )
+    }
+    return .output(OutputPage(
+      bytes: Data("said".utf8),
+      offset: 0,
+      nextOffset: nil,
+      droppedBytes: 0,
+      sealed: true,
+    ))
+  }
+
+  /// The dispatch an ask names, whichever way it spells it.
+  private static func addressed(by ask: SessionAsk) -> String? {
+    switch ask {
+    case let .status(_, id), let .wait(_, id, _): id
+    case let .output(_, id, _, _, _), let .cancelCorrelated(_, id), let .conversation(_, id, _),
+         let .conversationStatus(_, id): id.value
+    case let .followUp(_, predecessor, _): predecessor.value
+    case let .list(_, filter, _, _, _): filter.id?.value
+    default: nil
     }
   }
 

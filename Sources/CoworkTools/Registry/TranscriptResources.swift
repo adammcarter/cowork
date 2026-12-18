@@ -8,25 +8,30 @@ import Foundation
 
 actor TranscriptResources: ResourceServing {
   nonisolated var templates: JSON {
-    Self.templates
+    let described = "Retained stdout or stderr; read the header before the payload."
+    return ["resourceTemplates": [[
+      "uriTemplate": "cowork://dispatch/{id}/{channel}",
+      "name": "dispatch-transcript",
+      "description": .string(tasks == nil ? described : described + " " + Self.acceptingTasks),
+      "mimeType": "text/plain; charset=utf-8",
+    ]]]
   }
 
   let daemon: any DaemonCalling
   let session: String
+  /// Reads a task id in an address as its dispatch; nil where only a
+  /// dispatch id names a transcript.
+  let tasks: (any TaskResolving)?
   let cursors = ReadCursors()
 
-  init(daemon: any DaemonCalling, session: String) {
+  init(
+    daemon: any DaemonCalling,
+    session: String,
+    tasks: (any TaskResolving)? = nil,
+  ) {
     self.daemon = daemon
     self.session = session
-  }
-
-  static var templates: JSON {
-    ["resourceTemplates": [[
-      "uriTemplate": "cowork://dispatch/{id}/{channel}",
-      "name": "dispatch-transcript",
-      "description": "Retained stdout or stderr; read the header before the payload.",
-      "mimeType": "text/plain; charset=utf-8",
-    ]]]
+    self.tasks = tasks
   }
 
   func list(cursor value: JSON?) async throws(ResourceRefusal) -> JSON {
@@ -79,7 +84,8 @@ actor TranscriptResources: ResourceServing {
   }
 
   func read(uri value: JSON) async throws(ResourceRefusal) -> JSON {
-    guard let uri = value.string, let address = TranscriptAddress(uri) else { throw Self.invalid }
+    guard let uri = value.string else { throw Self.invalid }
+    let address = try await address(of: uri)
     let result: RegistryResult
     do {
       result = try await daemon.call(.output(
@@ -101,6 +107,31 @@ actor TranscriptResources: ResourceServing {
       throw Self.transcriptUnavailable
     }
   }
+
+  // @use-case:tools.sdk-session.every-parent-tool-accepts-a-task-id#transcript
+  /// The address a URI names. A task id in it, where tasks are read, stands
+  /// for the dispatch its note names; an unknown one is refused by its closed
+  /// word and anything else that is not an address asks the daemon nothing.
+  private func address(of uri: String) async throws(ResourceRefusal) -> TranscriptAddress {
+    if let address = TranscriptAddress(uri) {
+      return address
+    }
+    guard let tasks, let parts = TranscriptAddress.parts(of: uri),
+          let task = TaskID(parts.name) else { throw Self.invalid }
+    switch await tasks.dispatch(watchedBy: task) {
+    case let .dispatch(id):
+      return TranscriptAddress(id: id, stream: parts.stream)
+    case .refused(.unavailable("task.unknown")):
+      throw ResourceRefusal(code: -32002, message: "task.unknown")
+    case .refused, .unreachable:
+      throw Self.transcriptUnavailable
+    }
+  }
+
+  // @use-case:end tools.sdk-session.every-parent-tool-accepts-a-task-id#transcript
+
+  private static let acceptingTasks =
+    "{id} is a dispatch id, or a task id standing for the dispatch its task watches."
 
   private static let invalid = ResourceRefusal(
     code: -32602,

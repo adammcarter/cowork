@@ -12,7 +12,7 @@ use_cases:
         when:
           - The client lists the tools and calls each read-only tool, with and without a progress token.
         then:
-          - "The tool list is identical: names, schemas, annotations and icons."
+          - "The tool list is identical: names, schemas, annotations and icons, except that each id argument's description through the SDK adds one sentence saying a task id is accepted (tools.sdk-session.every-parent-tool-accepts-a-task-id)."
           - Each answer carries the same content, structured content and error flag.
           - A progress token gets the same two progress notifications.
       - id: bad
@@ -21,7 +21,7 @@ use_cases:
         when:
           - "The client sends what the hand-rolled server refuses: an unknown tool, arguments that are not an object, an undeclared or missing argument, an id longer than 256 bytes or not a string or integer, a second request under a pending id, a 1025th pending request, a frame over 4 MiB or nested deeper than 64."
         then:
-          - Each is refused with the same JSON-RPC code or the same tool error, and nothing reaches the daemon that the hand-rolled server would have kept from it.
+          - Each is refused with the same JSON-RPC code or the same tool error, and nothing reaches the daemon that the hand-rolled server would have kept from it, except that an id spelled as a task id is read through that task's note on the SDK session (tools.sdk-session.every-parent-tool-accepts-a-task-id).
           - After a refused frame the session keeps answering.
           - A cancelled request frees its id, and ending the session closes its one daemon client.
       - id: edge
@@ -46,7 +46,7 @@ use_cases:
         when:
           - The client lists the resource templates, lists the resources page by page with each server's own cursor, and reads a transcript.
         then:
-          - The template is the same single cowork://dispatch/{id}/{channel} template.
+          - The template is the same single cowork://dispatch/{id}/{channel} template, except that its description through the SDK adds one sentence saying {id} may be a task id.
           - The listing names only this session's dispatches, stdout and stderr for each, 25 dispatches a page, and each server's cursor turns to the same next page.
           - A read asks the daemon for the first 64 KiB of that one stream and answers with the same header part and the same payload part, text when it is UTF-8 and base64 otherwise.
       - id: bad
@@ -57,7 +57,7 @@ use_cases:
         then:
           - "Each is refused with the same JSON-RPC code and, where cowork reads the request, the same words: -32602 for a bad cursor or address, -32002 for a missing transcript, -32603 when the daemon cannot answer or the listing does not advance."
           - A member of the wrong shape is refused -32602 in the SDK's own words, because the SDK reads it before cowork does.
-          - An address or member that is not valid asks the daemon nothing.
+          - An address or member that is not valid asks the daemon nothing; on the SDK session an address naming a task id asks only for that task's note, and an unknown task is refused -32002 task.unknown (tools.sdk-session.every-parent-tool-accepts-a-task-id).
       - id: edge
         given: [A session served through the SDK.]
         when:
@@ -335,3 +335,38 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, race]
+  - id: every-parent-tool-accepts-a-task-id
+    title: A parent tool that takes a dispatch id also takes the task id that watches it
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio --sdk`, holding only the task id a launch, reply or resume gave it."
+    value_tier: critical
+    intent: Let the caller address a running worker by the task id it was handed, through the daemon's task note, without a task id opening anything a dispatch id would not.
+    scenarios:
+      - id: golden
+        given: ["A task the daemon has a note of, watching a dispatch."]
+        when:
+          - The client calls dispatch_status, dispatch_output, dispatch_wait, dispatch_list, dispatch_reply, dispatch_resume, dispatch_finish or dispatch_cancel with the task id as its id, or reads the transcript cowork://dispatch/<task id>/stdout.
+        then:
+          - The daemon is asked for the task's note, then asked about the dispatch the note names, exactly as if the dispatch id had been given.
+          - The answer names the dispatch id, so the caller learns it.
+          - A reply or resume through a task id runs as a task, as one through the dispatch id does.
+          - Each id argument's description, and the transcript template's, says a task id is accepted.
+      - id: bad
+        given: [A session served through the SDK.]
+        when:
+          - The client gives a task id the daemon has no note of, or the daemon cannot be reached to read the note.
+        then:
+          - The call is refused as task.unknown (the transcript read with -32002 task.unknown), naming nothing the caller sent.
+          - Nothing but the note is asked for, and nothing is started, delivered or stopped.
+          - A daemon that cannot be reached is answered as a fault, as any daemon failure is.
+      - id: edge
+        given:
+          - A task watching a dispatch this session does not own, as after a reconnect under a new label.
+        when:
+          - The client calls dispatch_cancel with the task id; or a session served by the hand-rolled server is given a task id.
+        then:
+          - "dispatch_cancel through the task id is refused as not owned, exactly as through the dispatch id: resolving a task id widens nothing, and only tasks/cancel stops by holding the task id."
+          - The hand-rolled server refuses a task id as it refuses any id that is not a dispatch id, asks the daemon nothing, and its tool list and template are unchanged.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

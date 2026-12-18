@@ -10,6 +10,9 @@ import CoworkTransport
 /// front of them differs. A worker's session passes its `hangUp`, and then
 /// answers what it admitted before it leaves, as `toolServer` does; `clock`
 /// bounds that wait.
+///
+/// Every tool and the transcript template that take a dispatch id take a task
+/// id here too, read through the task's note; the hand-rolled server does not.
 public func sdkToolServer(
   input: any ByteChannel,
   output: any ByteChannel,
@@ -29,8 +32,12 @@ public func sdkToolServer(
       hello: hello,
       acknowledgingRenderedMessages: acknowledgingRenderedMessages,
       namingWaitingWorkers: namingWaitingWorkers,
+      resolvingTasks: TaskNoteResolver(daemon: daemon),
     ),
-    handlers: handlers ?? readTools(daemon: daemon, session: hello.origin.session),
+    handlers: TaskAddressing.accepting(
+      handlers ?? readTools(daemon: daemon, session: hello.origin.session),
+      resolver: TaskNoteResolver(daemon: daemon),
+    ),
     hangUp: hangUp,
     clock: clock,
   )

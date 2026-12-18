@@ -19,7 +19,11 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
     let after = await new.request("resources/templates/list")
 
     #expect(try #require(before["result"]["resourceTemplates"].array).count == 1)
-    #expect(after["result"]["resourceTemplates"] == before["result"]["resourceTemplates"])
+    // The SDK session's template adds one sentence: its {id} may be a task id
+    // (every-parent-tool-accepts-a-task-id). Everything else is the same.
+    #expect(Self.withoutTaskIDNote(after["result"]["resourceTemplates"])
+      == before["result"]["resourceTemplates"])
+    #expect(after["result"]["resourceTemplates"] != before["result"]["resourceTemplates"])
     await old.close()
     await new.close()
   }
@@ -235,6 +239,19 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 }
 
 private extension TranscriptsReadTheSameThroughTheSDKTests {
+  static let taskIDNote =
+    " {id} is a dispatch id, or a task id standing for the dispatch its task watches."
+
+  static func withoutTaskIDNote(_ templates: JSON) -> JSON {
+    guard let list = templates.array else { return templates }
+    return .array(list.map { template in
+      guard var fields = template.object, let said = fields["description"]?.string,
+            said.hasSuffix(taskIDNote) else { return template }
+      fields["description"] = .string(String(said.dropLast(taskIDNote.count)))
+      return .object(fields)
+    })
+  }
+
   static let uri = "cowork://dispatch/" + ToolsRig.id + "/stdout"
 
   /// Retained bytes as they reach a reader: whole or cut, text or not, and

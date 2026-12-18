@@ -147,7 +147,9 @@ private extension EveryReplyThroughTheSDKNamesWhoIsWaitingTests {
   }
 
   static let erringCalls: [(String, JSON)] = [
-    ("dispatch_status", ["id": "not-a-dispatch-id"]),
+    // Not "not-a-dispatch-id": the SDK session reads that spelling as a task
+    // id and asks the daemon for its note (every-parent-tool-accepts-a-task-id).
+    ("dispatch_status", ["id": "not a dispatch id"]),
     ("dispatch_list", ["scope": "session", "undeclared": true]),
   ]
 

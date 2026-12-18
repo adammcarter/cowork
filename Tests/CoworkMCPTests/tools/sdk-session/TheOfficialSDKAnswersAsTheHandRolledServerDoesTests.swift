@@ -18,7 +18,8 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     let after = await new.request("tools/list")["result"]["tools"]
 
     #expect(try #require(before.array).count == 4)
-    #expect(after == before)
+    #expect(after != before, "the SDK's id arguments say a task id is accepted")
+    #expect(Self.withoutTaskIDNotes(after) == before)
     await old.close()
     await new.close()
   }
@@ -220,6 +221,29 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
 }
 
 private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
+  /// The sentence the SDK session adds to each `id` argument, and nothing
+  /// else it changes in a tool list (every-parent-tool-accepts-a-task-id).
+  static let taskIDNote = "A task id is accepted too, and stands for the dispatch its task watches."
+
+  /// The tool list with that sentence taken back out of each `id` argument.
+  static func withoutTaskIDNotes(_ tools: JSON) -> JSON {
+    guard let list = tools.array else { return tools }
+    return .array(list.map { tool in
+      guard var fields = tool.object, var input = fields["inputSchema"]?.object,
+            var properties = input["properties"]?.object, var id = properties["id"]?.object,
+            let said = id["description"]?.string else { return tool }
+      if said == "A dispatch id. " + taskIDNote {
+        id["description"] = nil
+      } else if said.hasSuffix(" " + taskIDNote) {
+        id["description"] = .string(String(said.dropLast(taskIDNote.count + 1)))
+      }
+      properties["id"] = .object(id)
+      input["properties"] = .object(properties)
+      fields["inputSchema"] = .object(input)
+      return .object(fields)
+    })
+  }
+
   static let readOnlyCalls: [(String, JSON)] = [
     ("dispatch_list", ["scope": "session"]),
     ("dispatch_list", ["scope": "global", "max_rows": 5]),
@@ -236,7 +260,9 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     ("dispatch_list", [:]),
     ("dispatch_wait", ["id": .string(ToolsRig.id), "timeout_ms": 0]),
     ("dispatch_status", [:]),
-    ("dispatch_status", ["id": "not-a-dispatch-id"]),
+    // Not "not-a-dispatch-id": the SDK session reads that spelling as a task
+    // id and asks the daemon for its note (every-parent-tool-accepts-a-task-id).
+    ("dispatch_status", ["id": "not a dispatch id"]),
   ]
 
   static let unnameableIDs: [JSON] = [
