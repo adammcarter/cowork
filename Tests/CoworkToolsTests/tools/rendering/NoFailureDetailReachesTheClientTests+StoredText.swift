@@ -29,6 +29,8 @@ extension NoFailureDetailReachesTheClientTests {
 
     #expect(started.value["isError"] == true)
     #expect(read.status.value["structuredContent"]["reason"] == "credential_source")
+    #expect(read.task
+      .value["structuredContent"]["structuredContent"]["reason"] == "credential_source")
     #expect(
       Self.storedText(read.list).contains(id.value),
       "the list holds the dispatch: \(Self.storedText(read.list))",
@@ -76,6 +78,7 @@ extension NoFailureDetailReachesTheClientTests {
       try await endings.append(#require(stage.records.read(id)?.ending))
     }
 
+    let watched = try await Self.everyRead(of: #require(ids.first), through: rig)
     let texts = [called, asTask].map { $0.value["content"][0]["text"].string ?? "" }
     #expect(ids.count == 2)
     #expect(Set(texts) == Set(ids.map { "fault: executable_replaced id=" + $0.value }), "\(texts)")
@@ -83,8 +86,13 @@ extension NoFailureDetailReachesTheClientTests {
       $0.value["structuredContent"]["reason"] == "executable_replaced"
     })
     #expect(endings.allSatisfy { $0.reason == "executable_replaced" })
+    #expect(
+      watched.task
+        .value["structuredContent"]["structuredContent"]["reason"] == "executable_replaced",
+      "\(Self.storedText(watched.task))",
+    )
     #expect(endings.allSatisfy { $0.detail == program }, "the path alone is kept beside the word")
-    for answer in [called, asTask] + statuses {
+    for answer in [called, asTask, watched.task, watched.list, watched.output] + statuses {
       let text = Self.storedText(answer)
       #expect(!text.contains(program), "a client read the replaced file's path: \(text)")
       #expect(!text.contains("executableReplaced"), "a client read Swift's spelling: \(text)")
@@ -178,12 +186,16 @@ private extension NoFailureDetailReachesTheClientTests {
     let status = await call("dispatch_status", in: reads, ["id": .string(id.value)])
     let list = await call("dispatch_list", in: reads, ["scope": "global"])
     let output = await call("dispatch_output", in: reads, ["id": .string(id.value)])
-    _ = try await rig.client.call(.noteTask(
+    let noted = try await rig.client.call(.noteTask(
       request: "note",
       task: storedTask,
       dispatch: id,
       watch: .launch,
     ))
+    guard case .taskNote = noted else {
+      Issue.record("the task was not noted: \(noted)")
+      return StoredReads(status: status, list: list, output: output, task: ToolResult(message: ""))
+    }
     let session = ToolSession(
       daemon: rig.client,
       hello: ToolsRig.hello,

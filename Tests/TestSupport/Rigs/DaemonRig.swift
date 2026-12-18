@@ -61,6 +61,7 @@ public struct DaemonRig: Sendable {
       launchers: launchers ?? stage.launchers,
       credentialFile: CredentialFile(besides: path),
       output: output ?? stage.output,
+      taskNotes: stage.taskNotes,
       backends: backends,
       backendPrograms: backendPrograms,
       naming: naming,
