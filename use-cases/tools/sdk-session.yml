@@ -60,7 +60,7 @@ use_cases:
           - The transcript is empty, cut short, unsealed, not UTF-8, or holds escape codes, NUL, a line separator or a right-to-left override; or the client asks to subscribe.
         then:
           - The bytes arrive unchanged, the header says the transcript is not whole when it is cut or unsealed and names the dispatch_output call that reads on.
-          - Resources are advertised without subscriptions or list-change notices; resources/subscribe is refused, and a 2026-07-28 subscriptions/listen naming a transcript is acknowledged with nothing honoured and asks the daemon nothing.
+          - Resources are advertised with list-change notices and without subscriptions; resources/subscribe is refused, and a 2026-07-28 subscriptions/listen naming a transcript and the resource list is acknowledged honouring the list changes only, and asks the daemon nothing (tools.sdk-session.a-new-transcript-is-announced).
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -519,3 +519,26 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, failed, not-ended, hostile, long-answer]
+  - id: a-new-transcript-is-announced
+    title: A dispatch the session starts is announced as a change to its resource list
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, holding a subscriptions/listen stream open on `cowork stdio`. A transcript is listed from the moment its dispatch exists; without the notice the client answers from the list it fetched when it connected, until it reconnects."
+    value_tier: core
+    intent: A new dispatch's transcript shows up in the client's resource list without a reconnect.
+    scenarios:
+      - id: golden
+        given:
+          - A session served through the SDK, whose client has a subscriptions/listen stream open for resource list changes.
+        when:
+          - The client starts a dispatch as a task, by dispatch_start, by a role tool, or by dispatch_resume.
+        then:
+          - The server advertises resources with listChanged true, and the listen stream is acknowledged honouring resource list changes.
+          - One notifications/resources/list_changed is written on that stream, carrying its subscription id, after the dispatch exists and before the call's answer.
+      - id: edge
+        given:
+          - A session served through the SDK, whose client has a subscriptions/listen stream open for resource list changes.
+        when: ["The client replies to a dispatch it already has, or a launch is refused."]
+        then: ["No list-change notice is written, because the listing has not changed."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
