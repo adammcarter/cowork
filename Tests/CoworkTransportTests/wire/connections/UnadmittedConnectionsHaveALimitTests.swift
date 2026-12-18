@@ -4,7 +4,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("wire.connections.unadmitted-connections-have-a-limit")
+@Suite("wire.connections.unadmitted-connections-have-a-limit", .timeLimit(.minutes(1)))
 struct UnadmittedConnectionsHaveALimitTests {
   // @use-case:wire.connections.unadmitted-connections-have-a-limit#unit-tests.slots-survive-the-acceptor-stream-handoff
   @Test(arguments: [
@@ -15,14 +15,20 @@ struct UnadmittedConnectionsHaveALimitTests {
   func `slots survive the acceptor stream handoff`(_ limit: Int) async throws {
     let root = try TemporaryRoot()
     let pair = SocketPair()
-    let calls = MockScriptedAccept((0 ... limit).map { _ in .accepted(dup(pair.mine)) })
+    let calls = MockCountedAccept(over: MockScriptedAccept(
+      (0 ... limit).map { _ in .accepted(dup(pair.mine)) },
+    ))
     let listener = UnixListener(accepting: calls, admissionLimit: limit)
     let acceptor = try SocketAcceptor(
       at: SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()),
       over: listener,
     )
     let arrivals = await acceptor.arrivals()
-    #expect(await eventually { await listener.refusedConnectionCount == 1 })
+    // The call after the last scripted arrival is asked for only once that
+    // arrival has been queued or refused.
+    await calls.begun(limit + 2)
+    try #require(calls.count >= limit + 2)
+    #expect(await listener.refusedConnectionCount == 1)
     #expect(await listener.pendingAdmissionCount == limit)
     #expect(await listener.connectionRefusal == .theAdmissionQueueIsFull(limit: limit, count: 1))
     let note = await listener.connectionRefusal
@@ -101,7 +107,8 @@ struct UnadmittedConnectionsHaveALimitTests {
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     var iterator = await listener.connections().makeAsyncIterator()
     let first = try #require(await iterator.next())
-    #expect(await eventually { clock.sleeping == 1 })
+    await clock.parked(atLeast: 1)
+    try #require(clock.sleeping == 1)
     await first.letGo()
     clock.advance(by: .seconds(1))
     let second = try #require(await iterator.next())
@@ -118,12 +125,17 @@ struct UnadmittedConnectionsHaveALimitTests {
   ) async throws {
     let root = try TemporaryRoot()
     let pair = SocketPair()
-    let calls = MockFloodingAccept(duplicating: pair.mine, count: 1024)
+    let flood = MockFloodingAccept(duplicating: pair.mine, count: 1024)
+    let calls = MockCountedAccept(over: flood)
     let listener = UnixListener(accepting: calls)
     try await listener.take(SocketAddress(forConfigurationAt: root.url.appending(path: "c").path()))
     let stream = await listener.connections()
-    #expect(await eventually { await calls.count == 1024 })
-    #expect(await eventually { await listener.refusedConnectionCount == 768 })
+    // The call after the flood's last arrival is asked for only once that
+    // arrival has been queued or refused.
+    await calls.begun(1025)
+    try #require(calls.count >= 1025)
+    #expect(await flood.count == 1024)
+    #expect(await listener.refusedConnectionCount == 768)
     #expect(await listener.pendingAdmissionCount == 256)
     #expect(await listener.connectionRefusal == .theAdmissionQueueIsFull(limit: 256, count: 768))
     await listener.letGo()

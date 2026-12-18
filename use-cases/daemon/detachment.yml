@@ -76,14 +76,14 @@ use_cases:
         given: [A daemon started inside some project's worktree.]
         when:
           - The daemon detaches.
-          - Detach on the real detacher and on the fake in isolated child processes and read the directory each moved to; the test runner keeps its original cwd.
+          - Detach on the real detacher, handed a working directory of the test's own rather than the test runner's, and on the fake; read the directory each says it is now in. Nothing moves the test runner's own directory.
         then:
           - After detaching the process is in the directory the detacher names, and that is never the one it was started in.
       - id: edge
         given: [A daemon started inside some project's worktree.]
         when:
           - The daemon detaches.
-          - Remove the starting directory after real detachment; a subsequent child spawn reports the destination as cwd.
+          - Detach on the real detacher over a working directory that refuses the move, and over one that allows it; it answers the directory it is really in, read back after the move, never the one it meant to go to. That the kernel then lets the starting directory be removed is not proven by any test or journey yet (scripts/tests/detached-journey.py covers detached workers, not the daemon's directory).
         then: [Removing the starting directory afterwards succeeds and the daemon goes on serving.]
     validation:
       - id: unit-tests

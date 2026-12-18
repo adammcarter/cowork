@@ -6,7 +6,7 @@ import TestSupport
 /// Who closes what is a rule rather than a habit. A transport that closes
 /// whatever it was handed takes a descriptor out from under the caller that
 /// opened it, and the caller finds out at its next read.
-@Suite("wire.connections.a-handed-in-descriptor-is-not-closed")
+@Suite("wire.connections.a-handed-in-descriptor-is-not-closed", .timeLimit(.minutes(1)))
 struct AHandedInDescriptorIsNotClosedTests {
   // @use-case:wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.a-handed-in-descriptor-is-still-open-after-the-wire-is-let-go
   @Test func `a handed-in descriptor is still open after the wire is let go`() async {
@@ -15,10 +15,7 @@ struct AHandedInDescriptorIsNotClosedTests {
 
     await channel.letGo()
 
-    #expect(
-      await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)),
-      "it was never the transport's to close",
-    )
+    #expect(pair.theirEndIsStillOpen(pair.theirs), "it was never the transport's to close")
   }
 
   // @use-case:end wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.a-handed-in-descriptor-is-still-open-after-the-wire-is-let-go
@@ -44,7 +41,7 @@ struct AHandedInDescriptorIsNotClosedTests {
     await DescriptorChannel(descriptor: pair.mine).letGo()
     await DescriptorChannel(descriptor: pair.mine).letGo()
 
-    #expect(await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)))
+    #expect(pair.theirEndIsStillOpen(pair.theirs))
   }
 
   // @use-case:end wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.two-wires-over-one-handed-in-descriptor-leave-it-open
@@ -55,7 +52,7 @@ struct AHandedInDescriptorIsNotClosedTests {
 
     await DescriptorChannel(descriptor: pair.mine).letGo()
 
-    #expect(await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)))
+    #expect(pair.theirEndIsStillOpen(pair.theirs))
   }
 
   // @use-case:end wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.letting-go-without-ever-reading-or-writing-changes-nothing
@@ -70,7 +67,7 @@ struct AHandedInDescriptorIsNotClosedTests {
     await DescriptorChannel(descriptor: borrowed.mine, owning: false).letGo()
 
     #expect(await owned.sawTheirEnd(gone: owned.theirs))
-    #expect(await !borrowed.sawTheirEnd(gone: borrowed.theirs, within: .milliseconds(200)))
+    #expect(borrowed.theirEndIsStillOpen(borrowed.theirs))
   }
   // @use-case:end wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.ownership-is-stated-when-the-wire-is-made-not-guessed-from-use
 }

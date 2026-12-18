@@ -238,39 +238,39 @@ use_cases:
       "on": "2026-12-18"
       behaviour: "47b28c0f57f936da81d52a84e951052b1d9e7b2e6557c11c029b0c9486c38d36"
   - id: session-reader-observes-durable-completion
-    title: A separate session process can read the settled record
+    title: A separate session reads the settled record from disk
     description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    intent: Cross-process completion is proved with distinct processes and a shared on-disk store.
+    intent: Completion is read back from the shared on-disk store by readers that share nothing with the daemon's memory.
     scenarios:
       - id: golden
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - An actual session process asks over a Unix socket; after daemon settlement releases its wait, a separately constructed FileRecordStore in that process reads Completion and the same ending.
+          - Each reader is its own connection to the daemon; after daemon settlement releases its wait, a separately constructed FileRecordStore reads Completion and the same ending. scripts/tests/detached-journey.py reads completion back from disk through a new client after the daemon stops; a wait released in a separate process, and many readers, are not exercised there.
         then:
-          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
       - id: bad
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - A read that fails after the reply is reported as a later read failure, never replaced by a cached successful record.
         then:
-          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
       - id: edge
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
           - Read before settlement, after an ending but before Completion, and after Completion; deletion after reply is a separate observation rather than an atomicity guarantee.
         then:
-          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
       - id: stress
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Multiple session processes wait and read the same completed record through independent store instances.
+          - Multiple sessions wait and read the same completed record through independent store instances.
         then:
-          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
     validation:
       - id: unit-tests
         type: { kind: unit }

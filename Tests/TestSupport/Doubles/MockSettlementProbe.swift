@@ -2,10 +2,15 @@ import CoworkRecords
 import CoworkWorkers
 
 /// What a settlement watcher was actually told.
-public actor MockSettlementProbe: SettlementWatching {
-  public private(set) var endings: [Ending] = []
+public actor MockSettlementProbe: SettlementWatching, Changing {
+  public nonisolated let changes = Tally()
+  public private(set) var endings: [Ending] = [] {
+    didSet { changes.add("changed") }
+  }
 
-  public private(set) var faults: [SettlementFault] = []
+  public private(set) var faults: [SettlementFault] = [] {
+    didSet { changes.add("changed") }
+  }
 
   public init() {}
 

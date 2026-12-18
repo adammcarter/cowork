@@ -10,7 +10,7 @@ import TestSupport
 /// same bytes either way. It is how a person addresses THIS daemon rather than
 /// every cowork on the machine, which killing by program name cannot do without
 /// reaching somebody else's session.
-@Suite("daemon.detachment.which-process-is-serving-is-written-down")
+@Suite("daemon.detachment.which-process-is-serving-is-written-down", .timeLimit(.minutes(1)))
 struct WhichProcessIsServingIsWrittenDownTests {
   enum Adopter: CaseIterable, CustomTestStringConvertible {
     case real
@@ -80,7 +80,7 @@ struct WhichProcessIsServingIsWrittenDownTests {
     let stage = try DaemonStage()
     let expected = DaemonPaths(configuration: stage.configurationPath).servingProcess
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("pid") })
+    await stage.journal.reached("pid")
 
     #expect(await stage.detacher.pidPaths == [expected])
     #expect(await stage.journal.before("lock", "pid"))

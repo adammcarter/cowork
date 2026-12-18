@@ -7,7 +7,7 @@ import TestSupport
 /// Age and the quota choose victims by different orders, so a quota that ran
 /// first would take a second transcript to free space the age rule was about
 /// to free anyway.
-@Suite("daemon.inheritance.the-age-sweep-runs-before-the-quota")
+@Suite("daemon.inheritance.the-age-sweep-runs-before-the-quota", .timeLimit(.minutes(1)))
 struct TheAgeSweepRunsBeforeTheQuotaTests {
   // @use-case:daemon.inheritance.the-age-sweep-runs-before-the-quota#unit-tests.the-expired-transcript-goes-and-the-oldest-by-seal-order-survives
   @Test func `the expired transcript goes and the oldest by seal order survives`() async throws {
@@ -48,9 +48,13 @@ private extension TheAgeSweepRunsBeforeTheQuotaTests {
     init(ceiling: Int) async throws {
       root = try TemporaryRoot()
       records = FileRecordStore(root: root.url)
+      // Each seal a second after the last on a dial of its own, so seal order
+      // is stated rather than left to the wall clock moving between them.
+      let sealing = ManualClock(now: Date())
       output = try FileOutputStore(
         root: root.url,
         ceilings: OutputCeilings(sealedBytesTotal: ceiling),
+        now: { sealing.date },
       )
       var minted: [DispatchID] = []
       for index in 0 ..< 4 {
@@ -61,7 +65,7 @@ private extension TheAgeSweepRunsBeforeTheQuotaTests {
         try await output.seal(id)
         try await records.end(id, with: Ending(state: .succeeded, at: Date(), exitStatus: 0))
         try await records.complete(id, with: Completion(at: Date(), processObserved: true))
-        try await Task.sleep(for: .milliseconds(15))
+        sealing.advance(by: .seconds(1))
       }
       ids = minted
     }

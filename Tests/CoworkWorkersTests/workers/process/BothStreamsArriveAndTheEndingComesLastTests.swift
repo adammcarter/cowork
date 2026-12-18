@@ -4,13 +4,15 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-/// What every `ProcessSpawning` adopter must do, proven on the real spawner and
-/// the fake alike, so a launcher test that runs on the fake is proving
-/// something true of a real process.
-@Suite("workers.process.both-streams-arrive-and-the-ending-comes-last")
+/// What every run's events must do, proven on the real output path (the drains
+/// a running process reads its pipes through, fed from in-process pipes) and
+/// on the fake alike, so a launcher test that runs on the fake is proving
+/// something true of a real run. A real child's pipes are the end-to-end
+/// runner's and the detached journey's to prove.
+@Suite("workers.process.both-streams-arrive-and-the-ending-comes-last", .timeLimit(.minutes(1)))
 struct BothStreamsArriveAndTheEndingComesLastTests {
-  enum Adopter: CaseIterable, CustomTestStringConvertible {
-    case real
+  enum Source: CaseIterable, CustomTestStringConvertible {
+    case pipes
     case fake
 
     var testDescription: String {
@@ -19,13 +21,12 @@ struct BothStreamsArriveAndTheEndingComesLastTests {
   }
 
   // @use-case:workers.process.both-streams-arrive-and-the-ending-comes-last#unit-tests.stdout-and-stderr-arrive-on-their-own-streams-and-the-ending-comes-last
-  @Test(arguments: Adopter.allCases)
+  @Test(arguments: Source.allCases)
   func `stdout and stderr arrive on their own streams and the ending comes last`(
-    adopter: Adopter,
+    source: Source,
   ) async throws {
-    let stage = try Stage(adopter, stdout: "out", stderr: "err", exit: 3)
-    let handle = try await stage.spawner.spawn(stage.spec)
-    let drained = await drain(handle)
+    let events = try await run(source, stdout: "out", stderr: "err", exit: 3)
+    let drained = await drain(events)
     #expect(drained.stdout == Data("out".utf8))
     #expect(drained.stderr == Data("err".utf8))
     #expect(drained.ending == .exited(3))
@@ -35,15 +36,14 @@ struct BothStreamsArriveAndTheEndingComesLastTests {
   // @use-case:end workers.process.both-streams-arrive-and-the-ending-comes-last#unit-tests.stdout-and-stderr-arrive-on-their-own-streams-and-the-ending-comes-last
 
   // @use-case:workers.process.both-streams-arrive-and-the-ending-comes-last#unit-tests.the-events-stream-finishes-after-the-ending-and-reads-nothing-further
-  @Test(arguments: Adopter.allCases)
+  @Test(arguments: Source.allCases)
   func `the events stream finishes after the ending, and reads nothing further`(
-    adopter: Adopter,
+    source: Source,
   ) async throws {
-    let stage = try Stage(adopter, stdout: "x")
-    let handle = try await stage.spawner.spawn(stage.spec)
-    _ = await drain(handle)
+    let events = try await run(source, stdout: "x")
+    _ = await drain(events)
     var again = 0
-    for await _ in handle.events {
+    for await _ in events {
       again += 1
     }
     #expect(again == 0)
@@ -61,55 +61,36 @@ private extension BothStreamsArriveAndTheEndingComesLastTests {
     var endingWasLast = true
   }
 
-  struct Stage {
-    let spawner: any ProcessSpawning
-    let spec: ProcessSpec
-    let root: TemporaryRoot?
-
-    init(
-      _ adopter: Adopter,
-      stdout: String? = nil,
-      stderr: String? = nil,
-      exit: Int32 = 0,
-      lingerSeconds: Int = 0,
-      missing: Bool = false,
-    ) throws {
-      switch adopter {
-      case .real:
-        let root = try TemporaryRoot()
-        self.root = root
-        if missing {
-          spec = ProcessSpec(executable: "/no/such/program", arguments: [], environment: [:])
-        } else {
-          let harness = try FakeHarness(
-            in: root, stdout: stdout, stderr: stderr, exit: exit, sleepSeconds: lingerSeconds,
-          )
-          spec = ProcessSpec(
-            executable: harness.executable, arguments: [], environment: ["PATH": "/usr/bin:/bin"],
-          )
-        }
-        spawner = ProcessSpawner()
-      case .fake:
-        root = nil
-        spec = ProcessSpec(
-          executable: missing ? "/no/such/program" : "/fake",
-          arguments: [],
-          environment: [:],
-        )
-        spawner = MockSpawner(fallback: MockSpawner.Script(
-          stdout: Data((stdout ?? "").utf8),
-          stderr: Data((stderr ?? "").utf8),
-          ending: .exited(exit),
-          lingers: .seconds(lingerSeconds),
-          refusal: missing ? .noSuchExecutable("/no/such/program") : nil,
-        ))
-      }
+  /// A run that says `stdout` and `stderr`, closes both, and exits.
+  func run(
+    _ source: Source,
+    stdout: String = "",
+    stderr: String = "",
+    exit: Int32 = 0,
+  ) async throws -> AsyncStream<ProcessEvent> {
+    switch source {
+    case .fake:
+      let spawner = MockSpawner(fallback: MockSpawner.Script(
+        stdout: Data(stdout.utf8),
+        stderr: Data(stderr.utf8),
+        ending: .exited(exit),
+      ))
+      let spec = ProcessSpec(executable: "/fake", arguments: [], environment: [:])
+      return try await spawner.spawn(spec).events
+    case .pipes:
+      let run = try PipedRun()
+      await run.start()
+      try run.say(Data(stdout.utf8), on: .stdout)
+      try run.say(Data(stderr.utf8), on: .stderr)
+      try run.closeOutput()
+      await run.drains.finish(with: .exited(exit), group: 0)
+      return run.events
     }
   }
 
-  func drain(_ handle: any ProcessHandle) async -> Drained {
+  func drain(_ events: AsyncStream<ProcessEvent>) async -> Drained {
     var drained = Drained()
-    for await event in handle.events {
+    for await event in events {
       switch event {
       case let .output(.stdout, data):
         drained.stdout.append(data)

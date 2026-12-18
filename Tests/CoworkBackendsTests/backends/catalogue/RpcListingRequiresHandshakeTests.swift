@@ -9,7 +9,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.catalogue.rpc-listing-requires-handshake")
+@Suite("backends.catalogue.rpc-listing-requires-handshake", .timeLimit(.minutes(1)))
 struct RpcListingRequiresHandshakeTests {
   // @use-case:backends.catalogue.rpc-listing-requires-handshake#unit-tests.metadata
   @Test func metadata() async throws {
@@ -31,19 +31,12 @@ struct RpcListingRequiresHandshakeTests {
   // @use-case:end backends.catalogue.rpc-listing-requires-handshake#unit-tests.metadata
 
   // @use-case:backends.catalogue.rpc-listing-requires-handshake#unit-tests.real-handshake
-  @Test func `real handshake`() async throws {
-    let script = (#"read init; case "$init" in *initialize*) ;; *) exit 9;; esac; printf '{""# +
-      #"id":0,"result":{}}\n'; read list; case "$list" in *model/list*) ;; *) ex"# +
-      #"it 8;; esac; printf '{"method":"notice"}\n{"id":1,"result":{"data":[{"id"# +
-      #"":"a/b"}]}}\n'; sleep 30"#)
-    let runner = backendProgramRunner()
-    let result = try await runner.run(
+  @Test func `the handshake is held in order`() async throws {
+    let spawner = MockRPCSpawner(handshake: .accepts)
+    let result = try await backendProgramRunner(spawner: spawner, clock: ManualClock()).run(
       ProcessSpec(
-        executable: "/bin/sh",
-        arguments: [
-          "-c",
-          script,
-        ],
+        executable: "/fake",
+        arguments: [],
         environment: [:],
         keepInputOpen: true,
       ),
@@ -52,22 +45,23 @@ struct RpcListingRequiresHandshakeTests {
       bytes: 4096,
     )
     #expect(String(decoding: result.output, as: UTF8.self).contains("a/b"))
+    let process = try #require(await spawner.processes.first)
+    let inputs = await process.inputs
+    #expect(inputs.count == 1)
+    #expect(String(decoding: inputs.first ?? Data(), as: UTF8.self).contains("model/list"))
+    #expect(await process.stopped)
   }
 
   // @use-case:end backends.catalogue.rpc-listing-requires-handshake#unit-tests.real-handshake
 
   // @use-case:backends.catalogue.rpc-listing-requires-handshake#unit-tests.handshake-refused
   @Test func `handshake refused`() async throws {
-    let script = #"read init; "# +
-      #"printf '{"id":0,"error":{"message":"secret"}}\n'; read forbidden; exit 99"#
+    let spawner = MockRPCSpawner(handshake: .refuses)
     await #expect(throws: BackendFailure.noAnswer) {
-      try await backendProgramRunner().run(
+      try await backendProgramRunner(spawner: spawner, clock: ManualClock()).run(
         ProcessSpec(
-          executable: "/bin/sh",
-          arguments: [
-            "-c",
-            script,
-          ],
+          executable: "/fake",
+          arguments: [],
           environment: [:],
           keepInputOpen: true,
         ),
@@ -76,6 +70,10 @@ struct RpcListingRequiresHandshakeTests {
         bytes: 4096,
       )
     }
+    let process = try #require(await spawner.processes.first)
+    // A refused handshake is never followed by the listing question.
+    #expect(await process.inputs.isEmpty)
+    #expect(await process.stopped)
   }
 
   // @use-case:end backends.catalogue.rpc-listing-requires-handshake#unit-tests.handshake-refused
@@ -83,7 +81,7 @@ struct RpcListingRequiresHandshakeTests {
   // @use-case:backends.catalogue.rpc-listing-requires-handshake#unit-tests.fragmented-conversation
   @Test func `fragmented conversation`() async throws {
     let spawner = MockCatalogueSpawner()
-    let result = try await backendProgramRunner(spawner: spawner).run(
+    let result = try await backendProgramRunner(spawner: spawner, clock: ManualClock()).run(
       ProcessSpec(executable: "/fake", arguments: [], environment: [:]),
       mode: .rpc,
       within: .seconds(1),

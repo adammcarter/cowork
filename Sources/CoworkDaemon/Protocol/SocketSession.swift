@@ -18,14 +18,25 @@ public actor SocketSession: SessionConnection {
   private let writeDeadline: Duration
   private let helloDeadline: Duration
   private let frameLimit: Int
-  private var frameCapacity: CheckedContinuation<Void, Never>?
+  private let watcher: (any CountWatching)?
+  private var frameCapacity: CheckedContinuation<Void, Never>? {
+    didSet {
+      watcher?.counted(Self.pausedKey, is: frameCapacity == nil ? 0 : 1)
+    }
+  }
+
   public private(set) var peakPendingFrameCount = 0
   private var asksClaimed = false
   private var decoded: [(ask: SessionAsk, bytes: Int)] = []
   private var askConsumer: CheckedContinuation<SessionAsk?, Never>?
   private var asksEnded = false
   private var closed = false
-  private var heldFrames = 0
+  private var heldFrames = 0 {
+    didSet {
+      watcher?.counted(Self.heldKey, is: heldFrames)
+    }
+  }
+
   public var pendingFrameBytes: Int {
     decoded.reduce(0) { $0 + $1.bytes } + arrived.reduce(0) { bytes, frame in
       switch frame {
@@ -53,6 +64,12 @@ public actor SocketSession: SessionConnection {
   private var sending = 0
   private var hungUp = false
   private var closing: Task<Void, Never>?
+  /// Callers waiting, right now, for the channel's one release to finish.
+  private var releasing = 0 {
+    didSet {
+      watcher?.counted(Self.releasingKey, is: releasing)
+    }
+  }
 
   public init(
     over channel: any ByteChannel,
@@ -63,6 +80,29 @@ public actor SocketSession: SessionConnection {
     frameLimit: Int = 64,
     outboundBudget: Int = 4 * 1024 * 1024,
   ) {
+    self.init(
+      over: channel,
+      through: writes,
+      clock: clock,
+      writeDeadline: writeDeadline,
+      helloDeadline: helloDeadline,
+      frameLimit: frameLimit,
+      outboundBudget: outboundBudget,
+      watcher: nil,
+    )
+  }
+
+  private init(
+    over channel: any ByteChannel,
+    through writes: any Serialising,
+    clock: any Clock<Duration>,
+    writeDeadline: Duration,
+    helloDeadline: Duration,
+    frameLimit: Int,
+    outboundBudget: Int,
+    watcher: (any CountWatching)?,
+  ) {
+    self.watcher = watcher
     self.frameLimit = max(1, frameLimit)
     self.channel = channel
     self.clock = clock
@@ -199,6 +239,8 @@ public actor SocketSession: SessionConnection {
   /// Releasing the descriptor need not discard complete input. EOF releases
   /// blocked writes while the asks consumer still owns the queued frames.
   private func releaseChannel() async {
+    releasing += 1
+    defer { releasing -= 1 }
     if let closing {
       await closing.value
       return
@@ -307,5 +349,35 @@ public actor SocketSession: SessionConnection {
   private func note(_ refusal: FramingRefusal) {
     refusalCount += 1
     lastRefusal = refusal
+  }
+}
+
+/// What a test watches a session by. Nothing in a running daemon watches.
+package extension SocketSession {
+  /// What `pendingFrameCount` is told to as it moves.
+  static let heldKey = "session.heldFrames"
+  /// One while the reader is parked for frame credits, zero otherwise.
+  static let pausedKey = "session.pausedForFrames"
+  /// How many callers are waiting on the channel's one release.
+  static let releasingKey = "session.releasing"
+
+  /// A session whose held frames, frame pause and waits on its release are
+  /// told to `watcher` as they move.
+  init(
+    over channel: any ByteChannel,
+    clock: any Clock<Duration> = ContinuousClock(),
+    frameLimit: Int = 64,
+    watching watcher: any CountWatching,
+  ) {
+    self.init(
+      over: channel,
+      through: WriteTurns(),
+      clock: clock,
+      writeDeadline: .seconds(10),
+      helloDeadline: .seconds(30),
+      frameLimit: frameLimit,
+      outboundBudget: 4 * 1024 * 1024,
+      watcher: watcher,
+    )
   }
 }

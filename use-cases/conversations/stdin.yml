@@ -12,8 +12,9 @@ use_cases:
         given: [A record store and conversation service.]
         when:
           - A conversation operation is requested.
-          - A real child reads framed input and exits on finish EOF.
-        then: [A real child reads framed input and exits on finish EOF.]
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
+        then:
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
       - id: bad
         given: [A record store and conversation service.]
         when: [A conversation operation is requested., Closed input refuses further writes.]
@@ -23,11 +24,13 @@ use_cases:
         when:
           - A conversation operation is requested.
           - Initial stdin remains compatible with one-shot launches.
-        then: [A real child reads framed input and exits on finish EOF.]
+        then:
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
       - id: stress
         given: [A record store and conversation service.]
         when: [A conversation operation is requested., Large input uses suspending pipe readiness.]
-        then: [A real child reads framed input and exits on finish EOF.]
+        then:
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
     validation:
       - id: unit-tests
         type: { kind: unit }

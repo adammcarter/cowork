@@ -7,9 +7,14 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.configuration.configured-retention-trims-real-worker-output")
+@Suite(
+  "daemon.configuration.configured-retention-trims-real-worker-output",
+  .timeLimit(.minutes(1)),
+)
 struct ConfiguredRetentionTrimsRealWorkerOutputTests {
   // @use-case:daemon.configuration.configured-retention-trims-real-worker-output#unit-tests.startup-retention-trims-a-real-workers-output-on-disk
+  /// The worker is a printf-shaped row answered by a made-up spawner; its
+  /// output is written through the daemon's real store to files on disk.
   /// A worker now prints cowork's denial rule ahead of the brief, so a ceiling
   /// meant to sit ABOVE the whole output is spelled as one; `nil` keeps it all.
   @Test(arguments: [
@@ -36,9 +41,8 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
       stage.request(1, task: "0123456789", workspace: root.url.path),
       row: "c",
     ))
-    #expect(await eventually(within: .seconds(30)) {
-      await (try? output.read(.stdout, of: DaemonStage.id(1)))?.sealed == true
-    })
+    try #require(await Self.settled(1, on: session))
+    #expect(try await output.read(.stdout, of: DaemonStage.id(1)).sealed)
     await stage.signals.deliverStop()
     #expect(await running.value == .stopped)
     let captured = try await output.read(.stdout, of: DaemonStage.id(1))
@@ -71,9 +75,8 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
       await session.ask(.start(
         stage.request(number, task: "0123456789", workspace: root.url.path), row: "c",
       ))
-      #expect(await eventually(within: .seconds(30)) {
-        await (try? output.read(.stdout, of: DaemonStage.id(number)))?.sealed == true
-      })
+      try #require(await Self.settled(number, on: session))
+      #expect(try await output.read(.stdout, of: DaemonStage.id(number)).sealed)
       #expect(try await output.read(.stdout, of: DaemonStage.id(number)).bytes == Data("6789".utf8))
       try writeConfiguration("live_bytes_per_source = 0", at: root.configuration)
     }
@@ -91,7 +94,6 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
     let records: any RecordStoring = FileRecordStore(root: root.url)
     let service = daemon(stage, recordsRoot: root.url, records: records)
     let running = Task { await service.run() }
-    #expect(await eventually { await stage.configuration.reads == 0 })
     let departure = await running.value
     guard case let .refused(message, status) = departure else {
       Issue.record("negative retention unexpectedly started the daemon: \(departure)")
@@ -104,12 +106,24 @@ struct ConfiguredRetentionTrimsRealWorkerOutputTests {
 }
 
 private extension ConfiguredRetentionTrimsRealWorkerOutputTests {
+  /// True once the daemon has answered a wait on dispatch `number`, which it
+  /// does once the record is complete: after the output was sealed.
+  static func settled(_ number: Int, on session: MemorySession) async -> Bool {
+    let request = "settled-\(number)"
+    await session.ask(.wait(
+      request: request,
+      id: DaemonStage.id(number).value,
+      milliseconds: 600_000,
+    ))
+    return await session.answer(for: request) != nil
+  }
+
   func writeConfiguration(_ setting: String, at path: String) throws {
     try """
     schema = 1
     [cli.c]
     approval = "auto"
-    executable = "/usr/bin/printf"
+    executable = "/bin/c"
     args = ["{task}"]
     task_delivery = "argv"
     output = "raw"
@@ -136,6 +150,7 @@ private extension ConfiguredRetentionTrimsRealWorkerOutputTests {
       launchers: nil,
       credentialFile: CredentialFile(besides: stage.configurationPath),
       clock: stage.clock,
+      spawner: MockPrintingSpawner(),
     )
   }
 }

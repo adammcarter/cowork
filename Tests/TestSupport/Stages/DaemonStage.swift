@@ -14,7 +14,7 @@ import Foundation
 /// real time.
 public struct DaemonStage: Sendable {
   public let daemon: Daemon
-  public let journal: DaemonJournal
+  public let journal = DaemonJournal()
   public let lock: MockLock
   public let detacher: MockRecordingDetacher
   public let signals = MockHandSignals()
@@ -31,6 +31,8 @@ public struct DaemonStage: Sendable {
   public let taskNotes: any TaskNoteStoring
   public let spawner: MockSpawner
   public let launchers: MockJournalledLaunchers
+  /// Told each time what the daemon holds changes.
+  public let held = MockHeldObserver()
   /// Where the configuration and the daemon's own files live for this test.
   public let root: TemporaryRoot
   public let configurationPath: String
@@ -73,7 +75,6 @@ public struct DaemonStage: Sendable {
     root = try TemporaryRoot()
     configurationPath = configurationAt
       ?? root.url.appending(path: "config.toml").path(percentEncoded: false)
-    journal = DaemonJournal()
     lock = MockLock(journal: journal)
     detacher = detaching ?? MockRecordingDetacher(journal: journal)
     acceptor = MemoryAcceptor(journal: journal)
@@ -119,6 +120,7 @@ public struct DaemonStage: Sendable {
       wall: wall ?? clock,
       keeping: keeping,
       watchingEvery: watchingEvery,
+      observingHeld: held,
     )
   }
 

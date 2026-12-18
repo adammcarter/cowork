@@ -5,27 +5,25 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.detached.seals-kernel-streams")
+@Suite("workers.detached.seals-kernel-streams", .timeLimit(.minutes(1)))
 struct SealsKernelStreamsTests {
   // @use-case:workers.detached.seals-kernel-streams#unit-tests.kernel-bytes-exceed-ceilings-until-seal
   @Test func `kernel bytes exceed ceilings until seal`() async throws {
-    let root = try TemporaryRoot()
-    let release = root.url.appending(path: "release-worker")
-    let stage = try DetachedStage(
-      script: "printf 0123456789; while [ ! -f \(shellLiteral(release.path)) ]; " +
-        "do sleep 0.01; done; printf tail",
-      root: root,
-      ceilings: OutputCeilings(liveBytesPerSource: 4, liveBytesTotal: 8),
-    )
+    let stage = try DetachedStage(ceilings: OutputCeilings(
+      liveBytesPerSource: 4,
+      liveBytesTotal: 8,
+    ))
     let handle = try await stage.launch()
-    defer { try? Data().write(to: release) }
-    #expect(await eventually(within: .seconds(30)) {
-      await (try? stage.output.read(.stdout, of: stage.id).bytes.count) == 10
-    })
+    let streams = try #require(await stage.worker())
+
+    try streams.output.write(contentsOf: Data("0123456789".utf8))
     let live = try await stage.output.read(.stdout, of: stage.id)
+    #expect(live.bytes.count == 10)
     #expect(!live.sealed)
     #expect(live.droppedBytes == 0)
-    try Data().write(to: release)
+    try streams.output.write(contentsOf: Data("tail".utf8))
+    await stage.exit()
+
     #expect(try await handle.settled().state == .succeeded)
     let sealed = try await FileOutputStore(root: stage.root.url).read(.stdout, of: stage.id)
     #expect(sealed.sealed)
@@ -37,7 +35,7 @@ struct SealsKernelStreamsTests {
 
   // @use-case:workers.detached.seals-kernel-streams#unit-tests.successor-redacts-across-chunks-before-retaining-the-tail
   @Test func `successor redacts across chunks before retaining the tail`() async throws {
-    let stage = try DetachedStage(script: "")
+    let stage = try DetachedStage()
     try await prepare(stage)
     let streams = try await stage.output.kernelStreams(stage.id, input: Data())
     let secret = "detached-test-credential"
@@ -68,7 +66,7 @@ struct SealsKernelStreamsTests {
   // @use-case:workers.detached.seals-kernel-streams#unit-tests.unsafe-kernel-stream-refuses
   @Test(arguments: ["symlink", "fifo", "hardlink"])
   func `unsafe kernel stream refuses`(_ kind: String) async throws {
-    let stage = try DetachedStage(script: "")
+    let stage = try DetachedStage()
     try await prepare(stage)
     let target = stage.root.url.appending(path: "unrelated")
     try Data("untouched".utf8).write(to: target)
@@ -89,7 +87,6 @@ struct SealsKernelStreamsTests {
   // @use-case:workers.detached.seals-kernel-streams#unit-tests.pipe-append-cannot-replace-a-live-kernel-inode
   @Test func `pipe append cannot replace a live kernel inode`() async throws {
     let stage = try DetachedStage(
-      script: "",
       ceilings: OutputCeilings(liveBytesPerSource: 4, liveBytesTotal: 8),
     )
     try await prepare(stage)
@@ -109,11 +106,14 @@ struct SealsKernelStreamsTests {
 
   // @use-case:workers.detached.seals-kernel-streams#unit-tests.large-stream-seals-to-bounded-tail
   @Test(.soak) func `large stream seals to bounded tail`() async throws {
-    let stage = try DetachedStage(
-      script: "/usr/bin/head -c 8388608 /dev/zero; printf tail",
-      ceilings: OutputCeilings(liveBytesPerSource: 4),
-    )
-    #expect(try await stage.launch().settled().state == .succeeded)
+    let stage = try DetachedStage(ceilings: OutputCeilings(liveBytesPerSource: 4))
+    let handle = try await stage.launch()
+    let streams = try #require(await stage.worker())
+    try streams.output.write(contentsOf: Data(count: 8_388_608))
+    try streams.output.write(contentsOf: Data("tail".utf8))
+    await stage.exit()
+
+    #expect(try await handle.settled().state == .succeeded)
     let output = try await stage.output.read(.stdout, of: stage.id)
     #expect(output.bytes == Data("tail".utf8))
     #expect(output.droppedBytes == 8_388_608)
@@ -122,10 +122,6 @@ struct SealsKernelStreamsTests {
 }
 
 private extension SealsKernelStreamsTests {
-  func shellLiteral(_ value: String) -> String {
-    "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
-  }
-
   func prepare(_ stage: DetachedStage) async throws {
     try await stage.records.create(Record(
       id: stage.id,

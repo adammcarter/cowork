@@ -10,7 +10,7 @@ import TestSupport
 /// A timer would be a sweep running beside somebody's live launches, and a root
 /// nobody touches should never expire. So the age rule runs where work happens:
 /// a seal ages what is already past its age, and the byte ceiling goes with it.
-@Suite("daemon.retention.the-age-sweep-runs-at-every-seal")
+@Suite("daemon.retention.the-age-sweep-runs-at-every-seal", .timeLimit(.minutes(1)))
 struct TheAgeSweepRunsAtEverySealTests {
   // @use-case:daemon.retention.the-age-sweep-runs-at-every-seal#unit-tests.a-seal-ages-the-transcripts-already-past-the-configured-age
   @Test func `a seal ages the transcripts already past the configured age`() async throws {
@@ -83,8 +83,8 @@ struct TheAgeSweepRunsAtEverySealTests {
 }
 
 private extension TheAgeSweepRunsAtEverySealTests {
-  /// A real daemon, its own launcher and a real worker, over a records root
-  /// with planted history beside it.
+  /// A real daemon and its own launcher, with a printf-shaped worker answered
+  /// by a made-up spawner, over a records root with planted history beside it.
   struct SealStage: Sendable {
     let root: TemporaryRoot
     let stage: DaemonStage
@@ -106,7 +106,7 @@ private extension TheAgeSweepRunsAtEverySealTests {
       schema = 1
       [cli.c]
       approval = "auto"
-      executable = "/usr/bin/printf"
+      executable = "/bin/c"
       args = ["{task}"]
       task_delivery = "argv"
       output = "raw"
@@ -131,6 +131,7 @@ private extension TheAgeSweepRunsAtEverySealTests {
         credentialFile: CredentialFile(besides: root.configuration),
         clock: stage.clock,
         wall: stage.clock,
+        spawner: MockPrintingSpawner(),
       )
     }
 
@@ -149,7 +150,7 @@ private extension TheAgeSweepRunsAtEverySealTests {
         session: session, recordsPath: root.url.path,
       ))
       await stage.acceptor.hand(attached)
-      _ = await eventually { await attached.greeting != nil }
+      await attached.greeted()
       return attached
     }
 
@@ -162,8 +163,9 @@ private extension TheAgeSweepRunsAtEverySealTests {
       )
     }
 
-    /// One real worker, waited on until its record is complete — which is after
-    /// the seal, and so after the sweep the seal ran.
+    /// One worker, waited on until the daemon answers a wait on it, which it
+    /// does once its record is complete: after the seal, and so after the sweep
+    /// the seal ran.
     /// What the worker prints: the caller's brief with cowork's denial rule in
     /// front of it, which is what the row is handed.
     static var dispatched: Int {
@@ -175,10 +177,10 @@ private extension TheAgeSweepRunsAtEverySealTests {
         stage.request(number, task: "0123456789", workspace: root.url.path), row: "c",
       ))
       let id = DaemonStage.id(number)
-      #expect(await eventually {
-        guard let record = try? await fixture.records.read(id) else { return false }
-        return record.completion != nil
-      })
+      let request = "settled-\(number)"
+      await session.ask(.wait(request: request, id: id.value, milliseconds: 600_000))
+      try #require(await session.answer(for: request) != nil)
+      #expect(try await fixture.records.read(id)?.completion != nil)
     }
 
     func bytes(of id: DispatchID) async throws -> Int {

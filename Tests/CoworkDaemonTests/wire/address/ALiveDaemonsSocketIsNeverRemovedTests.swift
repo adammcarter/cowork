@@ -9,7 +9,7 @@ import TestSupport
 /// cowork that lost the race must never reach the address at all: the version
 /// that guesses sometimes unlinks a serving daemon's socket, and then every
 /// session already attached is cut off by somebody merely running cowork.
-@Suite("wire.address.a-live-daemons-socket-is-never-removed")
+@Suite("wire.address.a-live-daemons-socket-is-never-removed", .timeLimit(.minutes(1)))
 struct ALiveDaemonsSocketIsNeverRemovedTests {
   // @use-case:wire.address.a-live-daemons-socket-is-never-removed#unit-tests.a-daemon-that-loses-the-race-never-asks-for-the-address
   @Test func `a daemon that loses the race never asks for the address`() async throws {
@@ -33,14 +33,16 @@ struct ALiveDaemonsSocketIsNeverRemovedTests {
   @Test func `a daemon that wins the race takes the address exactly once`() async throws {
     let root = try TemporaryRoot()
     let path = root.configuration
-    let listener = MemoryListener()
+    let journal = DaemonJournal()
+    let listener = MemoryListener(journal: journal)
     let stage = try DaemonStage(
       at: path,
       accepting: SocketAcceptor(at: SocketAddress(forConfigurationAt: path), over: listener),
     )
 
     let running = stage.start()
-    #expect(await eventually { await listener.takes.count == 1 })
+    await journal.reached("take")
+    try #require(await journal.noted("take"))
     await stage.stop(running)
 
     #expect(await listener.takes.count == 1, "and only after the lock was its own")

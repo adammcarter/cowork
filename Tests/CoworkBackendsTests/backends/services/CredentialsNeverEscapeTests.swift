@@ -8,7 +8,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.services.credentials-never-escape")
+@Suite("backends.services.credentials-never-escape", .timeLimit(.minutes(1)))
 struct CredentialsNeverEscapeTests {
   // @use-case:backends.services.credentials-never-escape#unit-tests.reflected-secret
   @Test func `reflected secret`() async throws {
@@ -76,15 +76,19 @@ struct CredentialsNeverEscapeTests {
   @Test func `split output secret`() async throws {
     var cli = BackendFixtures.cli()
     cli.args = []
-    cli.models = ModelListing(
-      source: .commandOutput,
-      args: [
-        "-c",
-        "printf super-; sleep .01; printf secret",
-      ],
-    )
+    cli.models = ModelListing(source: .commandOutput, args: [])
     cli.credential = CredentialReference(variable: "KEY")
-    let service = backendServices(credentials: EnvironmentCredentials(["KEY": "super-secret"]))
+    // The secret arrives split across two reads, as a pipe can deliver it.
+    let lister = MockChunkedProcess([
+      .output(.stdout, Data("super-".utf8)),
+      .output(.stdout, Data("secret".utf8)),
+      .exited(0),
+    ])
+    let service = backendServices(
+      programs: backendProgramRunner(spawner: lister, clock: ManualClock()),
+      credentials: EnvironmentCredentials(["KEY": "super-secret"]),
+      clock: ManualClock(),
+    )
     #expect(try await service.models(BackendFixtures.config(cli: cli), backend: "c").first?
       .transcript == ["[REDACTED]"])
   }
@@ -121,12 +125,14 @@ struct CredentialsNeverEscapeTests {
   @Test func `daemon uses session credential`() async throws {
     var cli = BackendFixtures.cli()
     cli.credential = CredentialReference(variable: "COWORK_BACKEND_PROOF_TEST_KEY")
-    cli.models = ModelListing(source: .commandOutput, args: [
-      "-c",
-      #"printf '%s' "$COWORK_BACKEND_PROOF_TEST_KEY""#,
-    ])
+    cli.models = ModelListing(source: .commandOutput, args: [])
+    // The lister says back the credential it was handed, as a program that
+    // echoes its environment would.
+    let programs = MockBackendProgram { spec in
+      BackendFixtures.reply(spec.environment["COWORK_BACKEND_PROOF_TEST_KEY"] ?? "missing")
+    }
     let stage = try DaemonStage(afterwards: .loads(BackendFixtures.config(cli: cli)))
-    let rig = DaemonRig(stage: stage)
+    let rig = DaemonRig(stage: stage, backendPrograms: programs)
     let (running, _) = rig.start()
     for value in [
       "first-session-secret",
@@ -147,6 +153,11 @@ struct CredentialsNeverEscapeTests {
       await client.close()
       pair.theyHangUp()
     }
+    // Each session's listing ran with that session's own credential.
+    #expect(await programs.specs.map { $0.environment["COWORK_BACKEND_PROOF_TEST_KEY"] } == [
+      "first-session-secret",
+      "second-session-secret",
+    ])
     await rig.stop(running)
   }
   // @use-case:end backends.services.credentials-never-escape#unit-tests.daemon-uses-session-credential

@@ -7,6 +7,9 @@ public struct LaunchChoicesStage: Sendable {
   public let records = MemoryRecordStore()
   public let workspaces = MemoryWorkspaces()
   public let spawner: MockSpawner
+  /// The clock a scripted worker lingers on; nothing turns it unless the test
+  /// does, so a worker that lingers ends when the test says so.
+  public let clock: ManualClock
   public let configuration: Configuration
   public var launcher: any Launching {
     Launcher(
@@ -25,7 +28,9 @@ public struct LaunchChoicesStage: Sendable {
     row: CLI = LaunchChoicesStage.row(),
     general: Attachment = .detached,
     script: MockSpawner.Script = .init(),
+    clock: ManualClock = ManualClock(),
   ) {
+    self.clock = clock
     configuration = Configuration(
       schemaVersion: 1,
       general: General(attachment: general),
@@ -33,7 +38,7 @@ public struct LaunchChoicesStage: Sendable {
       clis: ["c": row],
       servers: [:],
     )
-    spawner = MockSpawner(fallback: script)
+    spawner = MockSpawner(fallback: script, clock: clock)
   }
 
   public static func row() -> CLI {

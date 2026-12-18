@@ -21,7 +21,8 @@ struct ManySessionsAreServedAtOnceTests {
       await session.greeted()
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 20 })
+    try #require(await stage.spawner.until { $0.handles.count == 20 })
+    #expect(await stage.daemon.attachments.liveCount == 20)
 
     for (number, session) in sessions {
       #expect(await session.greeting == .serving(notes: [], resuming: []))
@@ -45,14 +46,18 @@ struct ManySessionsAreServedAtOnceTests {
     await second.greeted()
 
     await first.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
+    #expect(await stage.daemon.attachments.liveCount == 1)
     await second.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    try #require(await stage.spawner.until { $0.handles.count == 2 })
+    #expect(await stage.daemon.attachments.liveCount == 2)
 
     #expect(await stage.daemon.attachments.live(for: "s_one").count == 2)
     // Either connection may cancel the session's own work: it is the session's.
     await second.ask(.cancel(DaemonStage.id(1)))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await second.served())
+    #expect(await stage.daemon.attachments.liveCount == 1)
+    #expect(await stage.daemon.attachments.live(for: "s_one") == [DaemonStage.id(2)])
     await stage.stop(running)
   }
   // @use-case:end daemon.sessions.many-sessions-are-served-at-once#unit-tests.two-connections-from-one-session-share-that-session-s-work

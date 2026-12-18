@@ -4,7 +4,8 @@ import Foundation
 /// `OutputStoring` in memory, with the same ceilings and the same refusals as
 /// the file store. It knows which dispatches exist through the record store it
 /// is given, as the file store knows through the directories.
-public actor MemoryOutputStore: KernelOutputStoring {
+public actor MemoryOutputStore: KernelOutputStoring, Changing {
+  public nonisolated let changes = Tally()
   private struct Kept {
     var bytes: [WorkerStream: Data] = [:]
     var dropped: [WorkerStream: Int] = [:]
@@ -18,7 +19,9 @@ public actor MemoryOutputStore: KernelOutputStoring {
 
   private let records: MemoryRecordStore
   private let ceilings: OutputCeilings
-  private var kept: [DispatchID: Kept] = [:]
+  private var kept: [DispatchID: Kept] = [:] {
+    didSet { changes.add("changed") }
+  }
 
   public init(records: MemoryRecordStore, ceilings: OutputCeilings = .none) {
     self.records = records

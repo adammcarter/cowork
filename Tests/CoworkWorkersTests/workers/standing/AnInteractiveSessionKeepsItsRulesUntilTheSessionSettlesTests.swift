@@ -10,19 +10,23 @@ import TestSupport
 /// dispatch settles, and an interactive session settles at finish. This is the
 /// one shape in this build where "every turn" is literally measurable, because
 /// the resume-per-turn driver starts a fresh process for turn two.
-@Suite("workers.standing.an-interactive-session-keeps-its-rules-until-the-session-settles")
+@Suite(
+  "workers.standing.an-interactive-session-keeps-its-rules-until-the-session-settles",
+  .timeLimit(.minutes(1)),
+)
 struct AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
   // @use-case:workers.standing.an-interactive-session-keeps-its-rules-until-the-session-settles#unit-tests.every-turn-is-handed-the-same-carrier-and-it-survives-the-relaunch
   @Test func `every turn is handed the same carrier, and it survives the relaunch`() async throws {
     let stage = try Stage()
     let handle = try await stage.launch()
     let input = try #require(handle as? any ConversationInput)
-    try #require(await eventually { await stage.awaiting() })
+    let turns = try #require(await MockTurnNotices.watching(handle))
+    try #require(await turns.reached(turn: 1))
     let onTurnOne = try stage.read()
     #expect(onTurnOne == DenialRule.ahead(of: Stage.prose))
     _ = try await stage.records.converse(stage.id, .reply(expected: 1, text: "second"))
     try await input.send(ConversationFrame(turn: 2, message: "second"))
-    #expect(await eventually { await stage.spawner.specs.count == 2 })
+    await stage.spawner.spawned(2)
 
     let specs = await stage.spawner.specs
     for spec in specs {
@@ -32,7 +36,7 @@ struct AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
     // The prose is still there after the second process was started.
     let onTurnTwo = try stage.read()
     #expect(onTurnTwo == DenialRule.ahead(of: Stage.prose))
-    try #require(await eventually { await stage.awaiting() })
+    try #require(await turns.reached(turn: 2))
     _ = try await stage.records.converse(stage.id, .finish(expected: 2))
     await input.closeInput()
     #expect(try await handle.settled().state == .succeeded)
@@ -84,13 +88,6 @@ private extension AnInteractiveSessionKeepsItsRulesUntilTheSessionSettlesTests {
     var carrier: URL {
       recordsRoot.appending(path: "standing").appending(path: id.value)
         .appending(path: "standing.md")
-    }
-
-    /// Whether the session is waiting on the caller, flattened from the store's
-    /// throwing optional so a read fault reads as "not yet" rather than a crash.
-    func awaiting() async -> Bool {
-      guard let record = try? await records.read(id) else { return false }
-      return record.conversation?.phase == .awaiting
     }
 
     func read() throws -> String {

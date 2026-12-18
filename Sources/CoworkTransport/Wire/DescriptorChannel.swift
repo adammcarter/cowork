@@ -22,10 +22,21 @@ public actor DescriptorChannel: ByteChannel {
   private let identity: SocketIdentity
   private var reading: Task<Void, Never>?
   private let inboundBudget: Int
+  private let watcher: (any CountWatching)?
   private var queued: [[UInt8]] = []
-  public private(set) var queuedByteCount = 0
+  public private(set) var queuedByteCount = 0 {
+    didSet {
+      watcher?.counted(Self.queuedKey, is: queuedByteCount)
+    }
+  }
+
   public private(set) var peakQueuedByteCount = 0
-  private var capacity: CheckedContinuation<Void, Never>?
+  private var capacity: CheckedContinuation<Void, Never>? {
+    didSet {
+      watcher?.counted(Self.pausedKey, is: capacity == nil ? 0 : 1)
+    }
+  }
+
   private var consumer: CheckedContinuation<[UInt8]?, Never>?
   private var ended = false
   private var admission: (@Sendable () async -> Void)?
@@ -35,6 +46,11 @@ public actor DescriptorChannel: ByteChannel {
   private var readerStopped = true
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
 
+  /// What `queuedByteCount` is told to as it moves.
+  package static let queuedKey = "channel.queued"
+  /// One while the reader is paused at the high water mark, zero otherwise.
+  package static let pausedKey = "channel.pausedForCapacity"
+
   public init(
     descriptor: Int32,
     owning owned: Bool = false,
@@ -42,6 +58,42 @@ public actor DescriptorChannel: ByteChannel {
     inboundBudget: Int = 1024 * 1024,
     admissionComplete: (@Sendable () async -> Void)? = nil,
   ) {
+    self.init(
+      descriptor: descriptor,
+      owning: owned,
+      readiness: readiness,
+      inboundBudget: inboundBudget,
+      admissionComplete: admissionComplete,
+      watcher: nil,
+    )
+  }
+
+  /// A channel whose count of queued inbound bytes is told to `watcher` as it
+  /// moves.
+  package init(
+    descriptor: Int32,
+    inboundBudget: Int,
+    watching watcher: any CountWatching,
+  ) {
+    self.init(
+      descriptor: descriptor,
+      owning: false,
+      readiness: .shared,
+      inboundBudget: inboundBudget,
+      admissionComplete: nil,
+      watcher: watcher,
+    )
+  }
+
+  private init(
+    descriptor: Int32,
+    owning owned: Bool,
+    readiness: Readiness,
+    inboundBudget: Int,
+    admissionComplete: (@Sendable () async -> Void)?,
+    watcher: (any CountWatching)?,
+  ) {
+    self.watcher = watcher
     self.inboundBudget = max(1, inboundBudget)
     admission = admissionComplete
     self.descriptor = descriptor

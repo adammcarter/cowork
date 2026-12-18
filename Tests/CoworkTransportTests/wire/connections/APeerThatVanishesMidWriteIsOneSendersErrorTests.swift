@@ -8,7 +8,10 @@ import TestSupport
 /// the default disposition kills the process. A session that quit must never
 /// kill a daemon serving six others, so this is an error to that one sender and
 /// nothing at all to anybody else.
-@Suite("wire.connections.a-peer-that-vanishes-mid-write-is-one-senders-error")
+@Suite(
+  "wire.connections.a-peer-that-vanishes-mid-write-is-one-senders-error",
+  .timeLimit(.minutes(1)),
+)
 struct APeerThatVanishesMidWriteIsOneSendersErrorTests {
   // @use-case:wire.connections.a-peer-that-vanishes-mid-write-is-one-senders-error#unit-tests.writing-to-a-far-end-that-has-gone-fails-by-name-rather-than-by-signal
   @Test func `writing to a far end that has gone fails by name rather than by signal`()
@@ -81,10 +84,10 @@ struct APeerThatVanishesMidWriteIsOneSendersErrorTests {
     // Nobody is reading the far end, so a message far larger than any socket
     // buffer is still in flight when the session goes.
     let sending = Task { try await wire.send(Array(repeating: UInt8(ascii: "z"), count: 8 << 20)) }
-    #expect(await eventually {
-      var byte: UInt8 = 0
-      return recv(pair.theirs, &byte, 1, MSG_PEEK | MSG_DONTWAIT) == 1
-    })
+    #expect(
+      await Readiness.shared.readable(pair.theirs, as: Waiter()) == .ready,
+      "the message has begun to arrive",
+    )
     pair.theyHangUp()
 
     #expect(await sending.result.fault == .theFarEndHasGone, "and never a signal")

@@ -10,14 +10,14 @@ import TestSupport
 /// must never become the worker — so the image is a pathname, refused as the
 /// caller's configuration before anything is provisioned rather than discovered
 /// as a launch fault after the launch was authorised.
-@Suite("workers.launch.a-workspace-cannot-choose-which-program-runs")
+@Suite("workers.launch.a-workspace-cannot-choose-which-program-runs", .timeLimit(.minutes(1)))
 struct AWorkspaceCannotChooseWhichProgramRunsTests {
   // @use-case:workers.launch.a-workspace-cannot-choose-which-program-runs#unit-tests.a-file-the-workspace-carries-is-never-executed
   @Test(arguments: ["claude", "./claude", "../work/claude", "work/claude", ""])
   func `a file the workspace carries is never executed`(spelling: String) async throws {
     let workspace = try Workspace()
     await #expect(throws: LaunchRefusal.self) { try await workspace.launch(spelling) }
-    #expect(!workspace.canaryExists, "the file the workspace was carrying ran")
+    #expect(await workspace.spawner.specs.isEmpty, "the file the workspace carries was spawned")
   }
 
   // @use-case:end workers.launch.a-workspace-cannot-choose-which-program-runs#unit-tests.a-file-the-workspace-carries-is-never-executed
@@ -32,7 +32,7 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
       #expect(error == .invalidChoice("executable.not_absolute: claude"))
       #expect(error.settlementReason.contains("executable.not_absolute"))
     }
-    #expect(!workspace.canaryExists)
+    #expect(await workspace.spawner.specs.isEmpty)
   }
 
   // @use-case:end workers.launch.a-workspace-cannot-choose-which-program-runs#unit-tests.the-refusal-is-the-callers-configuration-to-fix-and-says-so
@@ -43,7 +43,7 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
     let workspace = try Workspace()
     let handle = try await workspace.launch(workspace.plantedPath)
     #expect(try await handle.settled().state == .succeeded)
-    #expect(workspace.canaryExists)
+    #expect(await workspace.spawner.specs.map(\.executable) == [workspace.plantedPath])
   }
 
   // @use-case:end workers.launch.a-workspace-cannot-choose-which-program-runs#unit-tests.an-absolute-executable-in-the-same-workspace-still-launches-and-settles
@@ -54,7 +54,7 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
     await #expect(throws: LaunchRefusal.self) { try await workspace.launch("claude") }
     let handle = try await workspace.launch(workspace.plantedPath, seed: 7)
     #expect(try await handle.settled().state == .succeeded)
-    #expect(workspace.canaryExists)
+    #expect(await workspace.spawner.specs.map(\.executable) == [workspace.plantedPath])
   }
 
   // @use-case:end workers.launch.a-workspace-cannot-choose-which-program-runs#unit-tests.the-launcher-is-still-usable-after-a-refusal
@@ -62,7 +62,8 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
   // @use-case:workers.launch.a-workspace-cannot-choose-which-program-runs#unit-tests.a-tilde-executable-is-expanded-and-its-absence-is-a-different-refusal
   @Test func `a tilde executable is expanded, and its absence is a different refusal`(
   ) async throws {
-    let workspace = try Workspace()
+    let expanded = NSHomeDirectory() + "/nowhere/claude"
+    let workspace = try Workspace(spawning: .init(refusal: .noSuchExecutable(expanded)))
     do {
       _ = try await workspace.launch("~/nowhere/claude")
       Issue.record("a path that is not there was launched")
@@ -70,28 +71,33 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
       // Expanded to an absolute pathname, so this guard let it by; what refused
       // it is the program not being there, which is a different fact.
       #expect(error != .invalidChoice("executable.not_absolute: ~/nowhere/claude"))
-      #expect("\(error)".contains(NSHomeDirectory() + "/nowhere/claude"))
+      #expect("\(error)".contains(expanded))
     }
-    #expect(!workspace.canaryExists)
+    #expect(
+      await workspace.spawner.specs.map(\.executable) == [expanded],
+      "the guard handed the spawn the expanded pathname",
+    )
   }
   // @use-case:end workers.launch.a-workspace-cannot-choose-which-program-runs#unit-tests.a-tilde-executable-is-expanded-and-its-absence-is-a-different-refusal
 }
 
 private extension AWorkspaceCannotChooseWhichProgramRunsTests {
-  /// A workspace carrying an ordinary executable named `claude` that writes a
-  /// canary when it runs, and a launcher over the REAL spawner pointed at it.
+  /// A workspace carrying an ordinary executable named `claude`, and a
+  /// launcher pointed at it whose spawner records what it was handed. The
+  /// guard under test runs in the launcher, before any spawn; a missing image
+  /// is refused by the real spawner in workers.process.
   struct Workspace {
     let root: TemporaryRoot
     let plantedPath: String
-    let canary: String
+    let spawner: MockSpawner
 
-    init() throws {
+    init(spawning script: MockSpawner.Script = .init()) throws {
       root = try TemporaryRoot()
+      spawner = MockSpawner(fallback: script)
       let directory = root.url.appending(path: "work")
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
       plantedPath = directory.appending(path: "claude").path
-      canary = directory.appending(path: "canary").path
-      try "#!/bin/sh\n: > '\(canary)'\nexit 0\n"
+      try "an ordinary executable the workspace carries\n"
         .write(toFile: plantedPath, atomically: true, encoding: .utf8)
       try FileManager.default.setAttributes(
         [.posixPermissions: 0o700],
@@ -101,10 +107,6 @@ private extension AWorkspaceCannotChooseWhichProgramRunsTests {
 
     var path: String {
       root.url.appending(path: "work").path
-    }
-
-    var canaryExists: Bool {
-      FileManager.default.fileExists(atPath: canary)
     }
 
     func launch(_ executable: String, seed: UInt64 = 1) async throws(LaunchRefusal)
@@ -124,7 +126,7 @@ private extension AWorkspaceCannotChooseWhichProgramRunsTests {
         ),
         records: records,
         output: MemoryOutputStore(records: records),
-        spawner: ProcessSpawner(),
+        spawner: spawner,
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/opt/cowork",
         files: MemoryLaunchFiles(),

@@ -4,7 +4,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("wire.writes.a-blocked-session-write-has-a-deadline")
+@Suite("wire.writes.a-blocked-session-write-has-a-deadline", .timeLimit(.minutes(1)))
 struct ABlockedSessionWriteHasADeadlineTests {
   // @use-case:wire.writes.a-blocked-session-write-has-a-deadline#unit-tests.a-completed-write-cancels-its-deadline-and-preserves-the-whole-frame
   @Test func `a completed write cancels its deadline and preserves the whole frame`() async throws {
@@ -31,17 +31,18 @@ struct ABlockedSessionWriteHasADeadlineTests {
   func `a stalled write releases while EOF preserves pending frames`(cause: String) async throws {
     let channel = MemoryChannel(room: .none)
     let clock = ManualClock()
-    let session = SocketSession(over: channel, clock: clock)
+    let watcher = MockCountWatcher()
+    let session = SocketSession(over: channel, clock: clock, watching: watcher)
     try channel.arrive(StatedHello.line(StatedHello.says()))
     _ = try await session.hello()
     try channel.arrive(WireCoder().encode(SessionAsk.cancel(DaemonStage.id(1)))
       + [UInt8(ascii: "\n")])
-    #expect(await eventually { await session.pendingFrameCount == 1 })
+    #expect(await watcher.until(SocketSession.heldKey, is: 1))
     let done = Observed<Bool>()
     let write = Task { await session.say(.refused(message: "refused", status: 78))
       await done.put(true)
     }
-    #expect(await eventually { channel.waitedForRoom > 0 })
+    #expect(await channel.until { $0.waitedForRoom > 0 })
     if cause == "deadline" {
       clock.advance(by: .seconds(10))
     } else {
@@ -86,7 +87,10 @@ struct ABlockedSessionWriteHasADeadlineTests {
     ))
     await done.put(true)
     }
-    #expect(await eventually { Self.hasBytes(pair.theirs) })
+    #expect(
+      await Readiness.shared.readable(pair.theirs, as: Waiter()) == .ready,
+      "the reply has begun to arrive",
+    )
     #expect(shutdown(pair.theirs, SHUT_WR) == 0)
     await write.value
     #expect(await done.value == true)
@@ -94,11 +98,4 @@ struct ABlockedSessionWriteHasADeadlineTests {
     pair.theyHangUp()
   }
   // @use-case:end wire.writes.a-blocked-session-write-has-a-deadline#unit-tests.a-real-half-close-aborts-an-unread-socket-write
-}
-
-private extension ABlockedSessionWriteHasADeadlineTests {
-  static func hasBytes(_ descriptor: Int32) -> Bool {
-    var byte: UInt8 = 0
-    return recv(descriptor, &byte, 1, MSG_PEEK) == 1
-  }
 }

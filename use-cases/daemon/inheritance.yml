@@ -115,7 +115,7 @@ use_cases:
         given: [Isolated daemon seams and record store.]
         when:
           - Launch, depart, or take over the daemon.
-          - A first Daemon launches a real sleep; after its ownership is lost a second Daemon adopts it and writes its natural ending via EVFILT_PROC NOTE_EXIT.
+          - A worker left running by a first daemon lives in a made-up process table; a second daemon adopts it, watches it through the table's exit wait, and writes its natural ending when the table says it exited.
         then:
           - A verified inherited pid supplies an observation and cancellation handle.
           - The original ending is preserved while output and the launch-file manifest are reconciled.
@@ -123,7 +123,7 @@ use_cases:
         given: [Isolated daemon seams and record store.]
         when:
           - Launch, depart, or take over the daemon.
-          - Stop or cancel through the successor and prove the real sleep exits, including process group cleanup.
+          - Stop or cancel through the successor and prove the worker's group leaves the table, escalating to KILL on the daemon's manual clock when TERM is ignored. Real adoption across a daemon crash is proven by scripts/tests/detached-journey.py.
         then:
           - Cancellation is durable before signalling and process-group cleanup precedes completion.
       - id: edge
@@ -348,7 +348,7 @@ use_cases:
         given: [The dispatch stores and lifecycle seams are available.]
         when:
           - Settlement or recovery crosses the named boundary.
-          - The first attempt skips; a later tick begins adoption, and real process exit and durable completion may finish after the manual-clock ticks. No session relaunch is needed.
+          - The first attempt skips; a later tick of the manual clock begins adoption of the worker in the made-up process table, and its exit and durable completion follow. No session relaunch is needed.
         then:
           - Releasing a skipped claim exposes every remaining obligation even when the ending predates successor startup.
     validation:

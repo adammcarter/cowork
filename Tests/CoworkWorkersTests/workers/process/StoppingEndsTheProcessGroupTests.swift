@@ -1,88 +1,74 @@
 import CoworkRecords
-import CoworkWorkers
 import Darwin
-import Foundation
 import Testing
 import TestSupport
+@testable import CoworkWorkers
 
-@Suite("workers.process.stopping-ends-the-process-group")
+/// The stop a running worker gets: TERM to its whole group, a grace, then KILL
+/// to whatever is left, run on a made-up process table and a clock the test
+/// turns. That a real group really dies is the end-to-end runner's to prove
+/// (scripts/tests/e2e/run.py cancel).
+@Suite("workers.process.stopping-ends-the-process-group", .timeLimit(.minutes(1)))
 struct StoppingEndsTheProcessGroupTests {
   // @use-case:workers.process.stopping-ends-the-process-group#unit-tests.stop-kills-descendants-even-after-their-leader-exits
   @Test(arguments: [
     false,
     true,
   ])
-  func `stop kills descendants even after their leader exits`(leaderExits: Bool) async throws {
-    let process = try await spawn(leaderExits: leaderExits)
-    let output = Observed<Data>()
-    let consuming = Task {
-      var bytes = Data()
-      for await event in process.events {
-        if case let .output(.stdout, data) = event {
-          bytes.append(data)
-          await output.put(bytes)
-        }
-      }
-    }
-    #expect(await eventually {
-      await output.value.map(Self.hasReadyProcess) == true
-    })
-    let bytes = try #require(await output.value)
-    let child = try #require(String(decoding: bytes, as: UTF8.self).split(separator: "\n")
-      .compactMap { Int32($0) }.first)
-    defer { _ = kill(child, SIGKILL)
-      _ = kill(-process.pid, SIGKILL)
-    }
-    #expect(getpgid(child) == process.pid, "Foundation launches an isolated process group")
+  func `stop kills descendants even after their leader exits`(leaderExits: Bool) async {
+    let world = World()
     if leaderExits {
-      let input = try #require(process as? any ProcessInputWriting)
-      await input.closeInput()
-      #expect(await eventually { kill(process.pid, 0) != 0 })
+      world.processes.exit(world.leader, code: 0)
     }
-    let stopped = Observed<Bool>()
-    let gracePeriod = Duration.milliseconds(50)
+
     let stopping = Task {
-      await process.stop(gracePeriod: gracePeriod)
-      await stopped.put(true)
+      await world.stop.stop(group: world.leader, gracePeriod: .milliseconds(50))
     }
-    #expect(
-      await eventually(within: gracePeriod * 200) { await stopped.value == true },
-      "stop must have a bounded drain",
-    )
-    #expect(
-      await eventually { kill(child, 0) != 0 },
-      "stop must terminate the surviving descendant",
-    )
-    _ = kill(child, SIGKILL)
-    _ = kill(-process.pid, SIGKILL)
+    await world.processes.delivered(SIGTERM, to: -world.leader)
+    #expect(world.processes.isAlive(world.child), "the descendant ignores TERM")
+
+    await world.clock.advance(by: .milliseconds(20), onceParked: 1)
+    await world.clock.advance(by: .milliseconds(20), onceParked: 1)
+    #expect(!world.processes.wasDelivered(SIGKILL, to: -world.leader), "still inside the grace")
+
+    await world.clock.advance(by: .milliseconds(20), onceParked: 1)
     await stopping.value
-    await consuming.value
+    #expect(world.processes.wasDelivered(SIGKILL, to: -world.leader))
+    #expect(!world.processes.isAlive(world.child), "the group is killed once the grace is out")
+    #expect(!world.processes.isAlive(world.leader))
   }
+
   // @use-case:end workers.process.stopping-ends-the-process-group#unit-tests.stop-kills-descendants-even-after-their-leader-exits
+
+  // @use-case:workers.process.stopping-ends-the-process-group#unit-tests.a-group-that-heeds-term-is-not-killed
+  @Test func `a group that heeds TERM ends by it, and is never killed`() async {
+    let world = World(childIgnoresTerm: false)
+
+    await world.stop.stop(group: world.leader, gracePeriod: .seconds(30))
+
+    #expect(!world.processes.isAlive(world.child))
+    #expect(!world.processes.isAlive(world.leader))
+    #expect(!world.processes.wasDelivered(SIGKILL, to: -world.leader))
+    #expect(world.clock.sleeping == 0, "nothing waited out the grace")
+  }
+  // @use-case:end workers.process.stopping-ends-the-process-group#unit-tests.a-group-that-heeds-term-is-not-killed
 }
 
 private extension StoppingEndsTheProcessGroupTests {
-  func spawn(leaderExits: Bool) async throws -> any ProcessHandle {
-    let suffix = leaderExits ? "exit 0" : "wait"
-    // The descendant ignores TERM, so group KILL must still happen after the leader is gone.
-    let script =
-      "(trap '' TERM; echo ready; exec /bin/sleep 60) & child=$!; echo $child; read release; " +
-      suffix
-    let spawner: any ProcessSpawning = ProcessSpawner()
-    return try await spawner.spawn(ProcessSpec(
-      executable: "/bin/sh",
-      arguments: [
-        "-c",
-        script,
-      ],
-      environment: [:],
-      keepInputOpen: true,
-    ))
-  }
+  /// A leader and one descendant in its group.
+  struct World {
+    let processes = MockProcessTable()
+    let clock = ManualClock()
+    let leader: Int32
+    let child: Int32
 
-  static func hasReadyProcess(_ bytes: Data) -> Bool {
-    let lines = String(decoding: bytes, as: UTF8.self)
-      .split(separator: "\n", omittingEmptySubsequences: false).dropLast()
-    return lines.contains("ready") && lines.contains { Int32($0) != nil }
+    init(childIgnoresTerm: Bool = true) {
+      leader = processes.start()
+      child = processes.start(group: leader, ignoresTerm: childIgnoresTerm)
+    }
+
+    var stop: GroupStop {
+      GroupStop(signalling: processes, clock: clock, givesUpWhenCancelled: true)
+    }
   }
 }

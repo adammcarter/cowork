@@ -3,7 +3,7 @@ import CoworkWorkers
 import Testing
 import TestSupport
 
-@Suite("conversations.drivers.mcp-requires-a-worker-contract")
+@Suite("conversations.drivers.mcp-requires-a-worker-contract", .timeLimit(.minutes(1)))
 struct McpRequiresAWorkerContractTests {
   // @use-case:conversations.drivers.mcp-requires-a-worker-contract#unit-tests.selection-refuses-by-name-without-spawning
   @Test(arguments: [

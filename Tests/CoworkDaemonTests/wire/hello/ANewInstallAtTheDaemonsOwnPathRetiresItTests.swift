@@ -8,21 +8,22 @@ import TestSupport
 /// binary whose bytes have changed, at the daemon's own path, over a real
 /// connection. A fix installed at lunchtime used to reach nothing that was
 /// already running.
-@Suite("wire.hello.a-new-install-at-the-daemons-own-path-retires-it")
+@Suite("wire.hello.a-new-install-at-the-daemons-own-path-retires-it", .timeLimit(.minutes(1)))
 struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
   // @use-case:wire.hello.a-new-install-at-the-daemons-own-path-retires-it#unit-tests.a-newly-installed-binary-at-the-daemon-s-own-path-retires-it
   @Test func `a newly installed binary at the daemon's own path retires it`() async throws {
     let serving = try Serving()
     let running = serving.stage.start()
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
 
     // The install: the same path, different bytes, and so a different build.
     try serving.install("the new cowork")
     try await caller.say(StatedHello.line(serving.stating()))
 
-    let said = try #require(await caller.hearsGreeting()).plainWords
+    let said = try #require(await caller.nextGreeting()).plainWords
     #expect(said.contains("retiring"), "the session is told in plain words")
-    #expect(await eventually { await serving.stage.daemon.attachments.retiring != nil })
+    // Retired before the session is told: the greeting is the later event.
+    #expect(await serving.stage.daemon.attachments.retiring != nil)
     await serving.stage.stop(running)
   }
 
@@ -32,13 +33,16 @@ struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
   @Test func `the way in is let go at once, not when the last worker finishes`() async throws {
     let serving = try Serving()
     let running = serving.stage.start()
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
     try serving.install("the new cowork")
     try await caller.say(StatedHello.line(serving.stating()))
-    _ = await caller.hearsGreeting()
+    try #require(await caller.nextGreeting() != nil)
 
+    // Let go before the session was even told it is retiring, so nothing
+    // waits on anything: the way in is already gone when the greeting lands.
+    #expect(await serving.journal.noted(MockJournalledListener.letGone))
     #expect(
-      await eventually { (try? Caller(connectingTo: serving.address)) == nil },
+      (try? Caller(connectingTo: serving.address)) == nil,
       "the newly installed build can take the address now",
     )
     await serving.stage.stop(running)
@@ -50,12 +54,12 @@ struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
   @Test func `a binary with the same bytes at the same path is the same build`() async throws {
     let serving = try Serving()
     let running = serving.stage.start()
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
 
     // No install: the bytes are the ones the daemon is already running.
     try await caller.say(StatedHello.line(serving.stating()))
 
-    let said = try #require(await caller.hearsGreeting()).plainWords
+    let said = try #require(await caller.nextGreeting()).plainWords
     #expect(said.contains("serving this session"))
     #expect(await serving.stage.daemon.attachments.retiring == nil, "and it retires nothing")
     await serving.stage.stop(running)
@@ -76,13 +80,13 @@ struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
     )
     let running = serving.stage.start()
     // Adoption is finished before the socket is listened on.
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
     #expect(await serving.stage.daemon.attachments.liveCount == 2)
     try serving.install("the new cowork")
 
     try await caller.say(StatedHello.line(serving.stating()))
 
-    let said = try #require(await caller.hearsGreeting()).plainWords
+    let said = try #require(await caller.nextGreeting()).plainWords
     #expect(said.contains("finishing 2 dispatches"))
     await serving.stage.stop(running)
   }
@@ -99,6 +103,7 @@ private extension ANewInstallAtTheDaemonsOwnPathRetiresItTests {
     let address: SocketAddress
     let stage: DaemonStage
     let binary: String
+    let journal = DaemonJournal()
 
     init(processes: MockProcessTable? = nil) throws {
       root = try TemporaryRoot()
@@ -107,11 +112,21 @@ private extension ANewInstallAtTheDaemonsOwnPathRetiresItTests {
       try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
       stage = try DaemonStage(
         at: root.configuration,
-        accepting: SocketAcceptor(at: address, over: UnixListener()),
+        accepting: SocketAcceptor(
+          at: address,
+          over: MockJournalledListener(over: UnixListener(), journal: journal),
+        ),
         build: ExecutableDigest().build(of: binary),
         executablePath: binary,
         processes: processes,
       )
+    }
+
+    /// A session's end, connected once the daemon has bound its address: on
+    /// that event, not on a clock that guesses how long a bind takes.
+    func caller() async throws -> Caller {
+      await journal.reached(MockJournalledListener.took)
+      return try Caller(connectingTo: address)
     }
 
     /// Somebody installs a different cowork at the same path.

@@ -7,7 +7,7 @@ import TestSupport
 /// it was, a retiring daemon held the way in for as long as its longest worker
 /// and refused every session on the machine meanwhile. The successor takes the
 /// address now; this one drains off to one side with its sessions undisturbed.
-@Suite("wire.connections.releasing-the-way-in-stops-new-arrivals")
+@Suite("wire.connections.releasing-the-way-in-stops-new-arrivals", .timeLimit(.minutes(1)))
 struct ReleasingTheWayInStopsNewArrivalsTests {
   // @use-case:wire.connections.releasing-the-way-in-stops-new-arrivals#unit-tests.new-connections-no-longer-arrive-and-the-stream-finishes
   @Test func `new connections no longer arrive and the stream finishes`() async throws {
@@ -49,7 +49,7 @@ struct ReleasingTheWayInStopsNewArrivalsTests {
 
     #expect(try await session.hello().origin.session == "s_attached")
     await session.say(.serving(notes: ["still here"], resuming: []))
-    #expect(await attached.hears()?.contains("still here") == true)
+    #expect(await attached.nextLine()?.contains("still here") == true)
   }
 
   // @use-case:end wire.connections.releasing-the-way-in-stops-new-arrivals#unit-tests.a-session-already-attached-goes-on-as-if-nothing-happened

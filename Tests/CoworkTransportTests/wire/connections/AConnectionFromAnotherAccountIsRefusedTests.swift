@@ -5,7 +5,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("wire.connections.a-connection-from-another-account-is-refused")
+@Suite("wire.connections.a-connection-from-another-account-is-refused", .timeLimit(.minutes(1)))
 struct AConnectionFromAnotherAccountIsRefusedTests {
   // @use-case:wire.connections.a-connection-from-another-account-is-refused#unit-tests.peer-credentials-gate-delivery-and-refusals-are-counted
   @Test(arguments: ["foreign", "unreadable", "ours"])

@@ -38,15 +38,16 @@ struct ADifferentRecordsRootIsRefusedByNameTests {
     let session = await stage.attach(
       stage.hello(session: "s_elsewhere", recordsPath: "/somewhere/else"),
     )
-    #expect(await eventually { await session.closes == 1 })
+    try #require(await session.until { $0.closes == 1 })
 
+    // Closing is the last thing the daemon does with a refused connection: its
+    // asks are never read, so this one reaches nobody.
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually(within: .milliseconds(200)) {
-      await stage.daemon.attachments.liveCount > 0
-    } == false)
-    #expect(await stage.daemon.attachments.live(for: "s_elsewhere").isEmpty)
-    #expect(try await stage.records.list().isEmpty)
     await stage.stop(running)
+
+    #expect(await stage.daemon.attachments.live(for: "s_elsewhere").isEmpty)
+    #expect(await stage.spawner.specs.isEmpty)
+    #expect(try await stage.records.list().isEmpty)
   }
 
   // @use-case:end daemon.admission.a-different-records-root-is-refused-by-name#unit-tests.a-refused-session-is-closed-holds-no-work-and-starts-nothing

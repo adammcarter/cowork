@@ -16,11 +16,11 @@ struct TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
   {
     let serving = try Serving()
     let running = serving.stage.start()
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
 
     try await caller.say(StatedHello.line(serving.stating(expecting: "/some/other/records")))
 
-    let said = try #require(await caller.hearsGreeting()).plainWords
+    let said = try #require(await caller.nextGreeting()).plainWords
     #expect(said.contains("/some/other/records"), "it names the root the session expected")
     #expect(said.contains(DaemonStage.recordsPath), "and the one being served")
     #expect(said.contains("one cowork is one records root"))
@@ -48,11 +48,11 @@ struct TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
   @Test func `a session stating the served root is served`() async throws {
     let serving = try Serving()
     let running = serving.stage.start()
-    let caller = try await Caller.waitingFor(serving.address)
+    let caller = try await serving.caller()
 
     try await caller.say(StatedHello.line(serving.stating(expecting: DaemonStage.recordsPath)))
 
-    #expect(try #require(await caller.hearsGreeting()).plainWords.contains("serving this session"))
+    #expect(try #require(await caller.nextGreeting()).plainWords.contains("serving this session"))
     await serving.stage.stop(running)
   }
 
@@ -87,6 +87,7 @@ private extension TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
     let address: SocketAddress
     let stage: DaemonStage
     let binary: String
+    let journal = DaemonJournal()
 
     init() throws {
       root = try TemporaryRoot()
@@ -95,10 +96,20 @@ private extension TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
       try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
       stage = try DaemonStage(
         at: root.configuration,
-        accepting: SocketAcceptor(at: address, over: UnixListener()),
+        accepting: SocketAcceptor(
+          at: address,
+          over: MockJournalledListener(over: UnixListener(), journal: journal),
+        ),
         build: ExecutableDigest().build(of: binary),
         executablePath: binary,
       )
+    }
+
+    /// A session's end, connected once the daemon has bound its address: on
+    /// that event, not on a clock that guesses how long a bind takes.
+    func caller() async throws -> Caller {
+      await journal.reached(MockJournalledListener.took)
+      return try Caller(connectingTo: address)
     }
 
     func stating(expecting recordsPath: String) -> SessionHello {

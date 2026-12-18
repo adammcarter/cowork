@@ -7,7 +7,7 @@ import TestSupport
 /// There is no session yet to say anything structured to, so plain words are
 /// what a refusal IS rather than a rendering of one. Every way admitting a
 /// session can go wrong has to read as a sentence somebody can act on.
-@Suite("daemon.admission.a-refusal-is-said-in-plain-words")
+@Suite("daemon.admission.a-refusal-is-said-in-plain-words", .timeLimit(.minutes(1)))
 struct ARefusalIsSaidInPlainWordsTests {
   static let everyGreeting: [Greeting] = [
     .serving(notes: [], resuming: []),
@@ -80,7 +80,7 @@ struct ARefusalIsSaidInPlainWordsTests {
     let running = stage.start()
     let session = MemorySession(.hangsUp)
     await stage.acceptor.hand(session)
-    #expect(await eventually { await session.closes == 1 })
+    try #require(await session.until { $0.closes == 1 })
 
     #expect(await session.greetings.isEmpty)
     #expect(await stage.daemon.attachments.liveCount == 0)

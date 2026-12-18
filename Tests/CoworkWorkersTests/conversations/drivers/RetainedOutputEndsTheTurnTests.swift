@@ -5,7 +5,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("conversations.drivers.retained-output-ends-the-turn")
+@Suite("conversations.drivers.retained-output-ends-the-turn", .timeLimit(.minutes(1)))
 struct RetainedOutputEndsTheTurnTests {
   // @use-case:conversations.drivers.retained-output-ends-the-turn#unit-tests.codex-completion-commits-the-last-message-at-every-split
   @Test func `codex completion commits the last message at every split`() {
@@ -57,46 +57,51 @@ struct RetainedOutputEndsTheTurnTests {
       lingers: .seconds(60),
     ))
     let handle = try await stage.launch(interactive(stage))
-    #expect(await eventually { await stage.records.read(stage.id)?.conversation?.phase == .awaiting
-    })
+    try #require(await stage.records.until { $0.read(stage.id)?.conversation?.phase == .awaiting })
     #expect(await stage.spawner.specs.first?.arguments == ["--session"])
     await handle.cancel()
   }
 
   // @use-case:end conversations.drivers.retained-output-ends-the-turn#unit-tests.parsed-boundary
 
-  // @use-case:conversations.drivers.retained-output-ends-the-turn#unit-tests.real-pipe-takes-two-turns
+  // @use-case:conversations.drivers.retained-output-ends-the-turn#unit-tests.a-retained-worker-takes-two-turns-over-its-stdin
   @Test(arguments: [
-    #"{"type":"result","subtype":"success","is_error":false,"result":"answer"}"#,
-    #"{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}"#
-      + "' '" + #"{"type":"turn.completed"}"#,
+    [#"{"type":"result","subtype":"success","is_error":false,"result":"answer"}"#],
+    [
+      #"{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}"#,
+      #"{"type":"turn.completed"}"#,
+    ],
   ])
-  func `real pipe takes two turns`(frames: String) async throws {
+  func `a retained worker takes two turns over its stdin`(frames: [String]) async throws {
     var row = LaunchStage.minimalRow()
-    row.executable = "/bin/sh"
     row.output = .streamJSONResult
-    row.session = Session(protocolName: .streamJSON, args: [
-      "-c",
-      #"while IFS= read -r line; do printf '%s\n' '"# + frames + "'; done",
-    ])
-    let rig = SessionDriverRig(row: row, spawner: ProcessSpawner())
+    row.session = Session(protocolName: .streamJSON, args: [])
+    let printed = Data(frames.map { $0 + "\n" }.joined().utf8)
+    // One process for the whole session: it answers every line it reads with
+    // the same frames, and ends when its stdin is closed.
+    let spawner = MockProgramSpawner { process in
+      while await process.readLine() != nil {
+        await process.say(printed)
+      }
+      return .exited(0)
+    }
+    let rig = SessionDriverRig(row: row, spawner: spawner)
     let handle = try await rig.launch()
     let input = try #require(handle as? any ConversationInput)
-    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    let turns = try #require(await MockTurnNotices.watching(handle))
+    try #require(await turns.reached(turn: 1))
     _ = try await rig.records.converse(rig.id, .reply(expected: 1, text: "雪\nnext"))
     try await input.send(ConversationFrame(turn: 2, message: "雪\nnext"))
-    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    try #require(await turns.reached(turn: 2))
     #expect(await rig.records.read(rig.id)?.conversation?.turn == 2)
     _ = try await rig.records.converse(rig.id, .finish(expected: 2))
     await input.closeInput()
     #expect(try await handle.settled().state == .succeeded)
-    // Two turns of the worker's own frames, in the order it printed them. The
-    // shell splits the argument on "' '", and printf ends each with a newline.
-    let printed = frames.replacingOccurrences(of: "' '", with: "\n") + "\n"
-    #expect(await rig.output.read(.stdout, of: rig.id).bytes == Data((printed + printed).utf8))
+    #expect(await spawner.specs.count == 1, "one process carried both turns")
+    #expect(await rig.output.read(.stdout, of: rig.id).bytes == printed + printed)
   }
 
-  // @use-case:end conversations.drivers.retained-output-ends-the-turn#unit-tests.real-pipe-takes-two-turns
+  // @use-case:end conversations.drivers.retained-output-ends-the-turn#unit-tests.a-retained-worker-takes-two-turns-over-its-stdin
 
   // @use-case:conversations.drivers.retained-output-ends-the-turn#unit-tests.only-parsed-final-frames
   @Test(arguments: [SessionProtocol.streamJSON, .mcp, .acp])
@@ -158,7 +163,7 @@ struct RetainedOutputEndsTheTurnTests {
       records: stage.records,
       driver: driver,
     )
-    await run.follow(timeout: nil, clock: ContinuousClock())
+    await run.follow(timeout: nil, clock: ManualClock())
     await run.reachedTurnBoundary()
     _ = try await stage.records.converse(stage.id, .reply(expected: 1, text: "next"))
     try await run.send(ConversationFrame(turn: 2, message: "next"))
