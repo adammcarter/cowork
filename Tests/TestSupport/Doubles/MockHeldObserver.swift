@@ -25,4 +25,11 @@ public final class MockHeldObserver: HeldObserving, Sendable {
   public func holds(exactly count: Int) async -> Bool {
     await changes.until("changed") { holding == count }
   }
+
+  /// Returns true once `fact` holds, checked again each time what the daemon
+  /// holds changes, or false once the waiting test is cancelled first.
+  @discardableResult
+  public func until(_ fact: () async -> Bool) async -> Bool {
+    await changes.until("changed", fact)
+  }
 }

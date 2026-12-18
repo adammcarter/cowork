@@ -70,9 +70,13 @@ public struct CompletionCrashProof: Sendable {
         return waited
       }
       if skipClaimFirst {
-        #expect(await turning(stage.clock, until: {
-          await successor.daemon.attachments.holding(id)?.handle != nil
-        }))
+        // Adopting takes the successor's ticks; the fact is checked each time
+        // what it holds changes, so no budget of turns can run out under load.
+        try #require(await ticking(stage.clock, by: .seconds(60)) {
+          await successor.held.until {
+            await successor.daemon.attachments.holding(id)?.handle != nil
+          }
+        })
       } else {
         second = successor.start().0
         await greet(successor)
@@ -192,9 +196,9 @@ private extension CompletionCrashProof {
     #expect(try await records.read(id)?.completion?.processObserved == cut.stops)
     #expect(await waiting.value == .ended(ending))
     #expect(await waits.wait(for: id, bound: .zero) == .ended(ending))
-    #expect(await turning(stage.clock, by: .seconds(1), until: {
-      await successor.daemon.attachments.liveCount == 0
-    }))
+    #expect(await ticking(stage.clock, by: .seconds(1)) {
+      await successor.held.until { await successor.daemon.attachments.liveCount == 0 }
+    })
     #expect(await stage.spawner.specs.isEmpty, "the successor never relaunches the business action")
     if await (try? records.read(id))?.completion != nil {
       do { try await records.remove(id) } catch {
