@@ -11,11 +11,11 @@ import TestSupport
 struct CancellationReleasesOnlyTheCallTests {
   // @use-case:tools.rpc.cancellation-releases-only-the-call#unit-tests.cancels-wait-only
   @Test(arguments: ["notifications/cancelled", "$/cancelRequest"])
-  func `cancels wait only`(method: String) async {
+  func `cancels the held call only`(method: String) async {
     let rig = ToolsRig()
-    await rig.daemon.holdWaits()
-    await rig.sendCall("dispatch_wait", id: "held", arguments: ["id": JSON.string(ToolsRig.id)])
-    #expect(await eventually { await rig.daemon.waitCount == 1 })
+    await rig.daemon.holdStatus()
+    await rig.sendCall("dispatch_status", id: "held", arguments: ["id": JSON.string(ToolsRig.id)])
+    #expect(await eventually { await rig.daemon.statusCount == 1 })
     let key = method == "notifications/cancelled" ? "requestId" : "id"
     await rig.send([
       "jsonrpc": "2.0",

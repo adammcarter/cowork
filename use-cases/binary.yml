@@ -3,10 +3,9 @@ use_cases:
   - id: live-mirror
     title: Monitor follows bounded redacted stream bytes on each injected clock tick.
     description: |-
-      LiveMirrorTests. Monitor follows bounded redacted stream bytes on each injected clock tick.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command and its live output mirror are removed; dispatch_output reads output (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: LiveMirrorTests. Monitor follows bounded redacted stream bytes on each injected clock tick.
 
       Actor: A caller.
-    value_tier: critical
     intent: Monitor follows bounded redacted stream bytes on each injected clock tick.
     scenarios:
       - id: golden

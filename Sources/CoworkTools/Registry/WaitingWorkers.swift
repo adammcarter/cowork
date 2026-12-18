@@ -6,7 +6,7 @@ import Foundation
 
 /// Who is waiting on the caller, counted fresh for every reply.
 ///
-/// An agent that never started a monitor learns a child has spoken only by
+/// An agent holding no task learns a child has spoken only by
 /// calling status on the right dispatch at the right moment, and nothing
 /// prompts it to — so a blocked worker waits on a parent that has no way of
 /// finding out. The fix is to answer the question nobody asked, on every reply,

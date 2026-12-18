@@ -43,16 +43,12 @@ extension ToolSession {
         fields.merge(StatusAnswer.fields(record)) { _, new in new }
         if record.ending != nil {
           fields["next"] = nil
-          fields["monitor"] = nil
-          fields["monitor-bound"] = nil
         }
       } else {
         fields["status-evidence"] = "unavailable"
       }
     }
-    fields.merge(StatusProjection.directives(
-      id, active: fields["next"] != nil, records: hello.recordsPath, session: hello.origin.session,
-    )) { _, new in new }
+    fields.merge(StatusProjection.directives(id, active: fields["next"] != nil)) { _, new in new }
     // Render both views ONCE, preserving the exact payload a caller asked for —
     // it never lived in the fields, so a composer that only read them would drop
     // the one value the caller was promised whole.

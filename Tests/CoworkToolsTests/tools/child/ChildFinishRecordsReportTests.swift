@@ -113,8 +113,8 @@ struct ChildFinishRecordsReportTests {
 
   // @use-case:end tools.child.child-finish-records-report#unit-tests.report-does-not-claim-process-ending
 
-  // @use-case:tools.child.child-finish-records-report#unit-tests.declaration-appears-in-status-and-wait
-  @Test func `declaration appears in status and wait`() async throws {
+  // @use-case:tools.child.child-finish-records-report#unit-tests.declaration-appears-in-status
+  @Test func `declaration appears in status`() async throws {
     let rig = try await WriteToolsRig.open()
     var record = ToolsRig.record
     record.verdictRule = "declared_result"
@@ -130,19 +130,14 @@ struct ChildFinishRecordsReportTests {
     ])
     #expect(report.value["isError"] == false)
     let tools = readTools(daemon: rig.client, session: "s")
-    for name in ["dispatch_status", "dispatch_wait"] {
-      let tool = try #require(tools.first { $0.name == name })
-      let result = await tool.call(arguments: name == "dispatch_wait" ? [
-        "id": .string(ToolsRig.id),
-        "timeout_seconds": 0,
-      ] : ["id": .string(ToolsRig.id)])
-      #expect(result.value["structuredContent"]["declared-outcome"] == "needs_input")
-      #expect(result.value["structuredContent"]["declared-summary"] == "Access")
-    }
+    let status = try #require(tools.first { $0.name == "dispatch_status" })
+    let result = await status.call(arguments: ["id": .string(ToolsRig.id)])
+    #expect(result.value["structuredContent"]["declared-outcome"] == "needs_input")
+    #expect(result.value["structuredContent"]["declared-summary"] == "Access")
     await rig.close()
   }
 
-  // @use-case:end tools.child.child-finish-records-report#unit-tests.declaration-appears-in-status-and-wait
+  // @use-case:end tools.child.child-finish-records-report#unit-tests.declaration-appears-in-status
 
   // @use-case:tools.child.child-finish-records-report#unit-tests.malformed-reports-never-mutate
   @Test(arguments: [

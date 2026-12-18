@@ -25,7 +25,7 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - Disconnected wait sends no result; second session remains usable
+          - A disconnected held call sends no result; second session remains usable
         then: [One stdio pair owns one daemon client and its pending calls]
       - id: stress
         given: [One stdio pair and one daemon connection.]

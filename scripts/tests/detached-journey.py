@@ -102,7 +102,14 @@ verdict = "exit_code"
         os.kill(worker, 0)
         successor = launch(['serve'])
         next_client = launch()
-        waited = call(next_client, 'dispatch_wait', dict(id=identifier, timeout_seconds=15), 4)
+        # No wait tool: read the status until the successor reports the ending.
+        deadline, index = time.monotonic() + 15, 100
+        while True:
+            index += 1
+            waited = call(next_client, 'dispatch_status', dict(id=identifier), index)
+            if waited['completed'] or time.monotonic() > deadline:
+                break
+            time.sleep(0.1)
         assert waited['completed'] is True, waited
         assert waited['state'] == 'succeeded', waited
         for source, expected in [('stdout', b'survived'), ('stderr', b'errors')]:

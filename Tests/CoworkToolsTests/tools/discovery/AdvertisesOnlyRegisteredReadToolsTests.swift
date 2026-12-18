@@ -15,13 +15,14 @@ struct AdvertisesOnlyRegisteredReadToolsTests {
     let response = await rig.request("tools/list")
     let tools = try #require(response["result"]["tools"].array)
     #expect(Set(tools.compactMap { $0["name"].string }) == Set([
-      "dispatch_status", "dispatch_wait", "dispatch_list", "dispatch_tags",
+      "dispatch_status", "dispatch_list", "dispatch_tags",
     ]))
     for tool in tools {
       #expect(tool["inputSchema"]["additionalProperties"] == false)
       #expect(tool["annotations"]["readOnlyHint"] == true)
     }
     #expect(await rig.call("dispatch_start")["error"]["code"] == -32602)
+    #expect(await rig.call("dispatch_wait")["error"]["code"] == -32602)
     await rig.close()
   }
 

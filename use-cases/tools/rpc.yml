@@ -59,7 +59,7 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - MCP notifications/cancelled abandons a wait
+          - MCP notifications/cancelled abandons a held call
         then: [Cancellation removes a call and suppresses its late response]
       - id: bad
         given: [One stdio pair and one daemon connection.]

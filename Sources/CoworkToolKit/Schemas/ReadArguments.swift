@@ -39,16 +39,6 @@ package struct ReadArguments {
     return size
   }
 
-  package func milliseconds() throws -> Int64 {
-    guard let value = values["timeout_seconds"] else { return 60000 }
-    guard let seconds = value.double, seconds.isFinite, seconds >= 0,
-          seconds * 1000 <= Double(Int64.max / 2_000_000)
-    else {
-      throw ToolFailure(message: "timeout_seconds must be a finite nonnegative bounded number")
-    }
-    return Int64((seconds * 1000).rounded(.up))
-  }
-
   package func filter(session: String) throws -> LedgerFilter {
     let scope = try string("scope")
     guard scope == "session" || scope == "global" else {

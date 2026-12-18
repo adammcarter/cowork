@@ -219,14 +219,13 @@ private extension EveryParentToolAcceptsATaskIDTests {
   static let named: JSON = .string(taskID)
 
   static let addressing: Set<String> = [
-    "dispatch_status", "dispatch_wait", "dispatch_list", "dispatch_output", "dispatch_reply",
-    "dispatch_resume", "dispatch_finish", "dispatch_cancel",
+    "dispatch_status", "dispatch_list", "dispatch_output", "dispatch_reply", "dispatch_resume",
+    "dispatch_finish", "dispatch_cancel",
   ]
 
   static let reads: [(String, JSON)] = [
     ("dispatch_status", ["id": named]),
     ("dispatch_output", ["id": named, "source": "stdout", "view": "text"]),
-    ("dispatch_wait", ["id": named, "timeout_seconds": 1]),
     ("dispatch_list", ["scope": "session", "id": named]),
   ]
 

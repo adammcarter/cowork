@@ -2,23 +2,6 @@ import CoworkRegistry
 import CoworkToolKit
 
 enum WaitAnswer {
-  static func failure(_ waited: Waited) -> ToolResult? {
-    switch waited {
-    case .noSuchDispatch: ToolResult(message: "no such dispatch")
-    case let .recordUnreadable(failure): ToolResult(
-        failure: "fault",
-        message: String(describing: failure),
-      )
-    case let .settlementFault(fault): ToolResult(
-        failure: "fault",
-        message: String(describing: fault),
-      )
-    case .badBound: ToolResult(message: "badBound")
-    case .gaveUp: ToolResult(message: "gaveUp")
-    default: nil
-    }
-  }
-
   static func fields(_ waited: Waited) -> JSON {
     switch waited {
     case let .boundElapsed(after, count):

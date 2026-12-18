@@ -2,8 +2,8 @@ enum StatusContract {
   static var schema: JSON {
     var properties: [String: JSON] = [:]
     for name in [
-      "id", "state", "backend", "backend-display", "intent-display", "next-for", "next", "monitor",
-      "monitor-bound", "monitor-session", "task-info", "task-bound-by", "task",
+      "id", "state", "backend", "backend-display", "intent-display", "next-for", "next",
+      "task-info", "task-bound-by", "task",
       "continuation-handle", "continuation-handle-sent", "verdict", "verdict-source",
       "workspace-semantics", "current-fingerprint", "predecessor", "status-evidence",
     ] {

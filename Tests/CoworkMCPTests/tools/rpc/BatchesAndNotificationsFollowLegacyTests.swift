@@ -54,14 +54,14 @@ struct BatchesAndNotificationsFollowLegacyTests {
   // @use-case:tools.rpc.batches-and-notifications-follow-legacy#unit-tests.held-batch-does-not-block-input-or-cancellation
   @Test func `held batch does not block input or cancellation`() async {
     let rig = ToolsRig()
-    await rig.daemon.holdWaits()
+    await rig.daemon.holdStatus()
     await rig.send([
       ["jsonrpc": "2.0", "id": "held", "method": "tools/call", "params": [
-        "name": "dispatch_wait", "arguments": ["id": .string(ToolsRig.id)],
+        "name": "dispatch_status", "arguments": ["id": .string(ToolsRig.id)],
       ]],
       ["jsonrpc": "2.0", "id": "batch-ping", "method": "ping"],
     ])
-    #expect(await eventually { await rig.daemon.waitCount == 1 })
+    #expect(await eventually { await rig.daemon.statusCount == 1 })
     #expect(await rig.request("ping")["result"] == JSON.object([:]))
     await rig.send([
       "jsonrpc": "2.0",

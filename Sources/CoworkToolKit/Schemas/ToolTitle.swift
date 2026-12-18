@@ -32,7 +32,6 @@ package enum ToolTitle {
     "dispatch_status": "How is this worker doing?",
     "dispatch_list": "What work is there?",
     "dispatch_output": "Read what a worker wrote",
-    "dispatch_wait": "Wait for something to happen",
     "dispatch_tags": "Which labels are in use?",
 
     // What this machine can run.

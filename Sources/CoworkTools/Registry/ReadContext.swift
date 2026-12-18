@@ -22,10 +22,6 @@ actor ReadContext {
           arguments,
           schema: StatusSchema.value,
         ))
-      case "dispatch_wait": return try await wait(ReadArguments(
-          arguments,
-          schema: WaitSchema.value,
-        ))
       case "dispatch_list": return try await list(ReadArguments(
           arguments,
           schema: ListSchema.value,
@@ -50,29 +46,10 @@ actor ReadContext {
   private func status(_ arguments: ReadArguments) async throws -> ToolResult {
     let id = try arguments.identifier()
     try arguments.statusDetail()
-    return try await report(
+    return try await DispatchReport(daemon: daemon).answer(
       id: id,
       wait: nil,
       fullTask: arguments.string("detail") == "with_full_task",
     )
-  }
-
-  private func wait(_ arguments: ReadArguments) async throws -> ToolResult {
-    let id = try arguments.identifier()
-    let milliseconds = try arguments.milliseconds()
-    let result = try await ask { .wait(request: $0, id: id.value, milliseconds: milliseconds) }
-    guard case let .waited(waited) = result else { return RegistryFailure.result(result) }
-    if let refusal = WaitAnswer.failure(waited) {
-      return refusal
-    }
-    return try await report(id: id, wait: waited)
-  }
-
-  private func report(
-    id: DispatchID,
-    wait: Waited?,
-    fullTask: Bool = false,
-  ) async throws -> ToolResult {
-    try await DispatchReport(daemon: daemon).answer(id: id, wait: wait, fullTask: fullTask)
   }
 }

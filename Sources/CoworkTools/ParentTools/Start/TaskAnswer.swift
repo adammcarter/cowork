@@ -5,11 +5,11 @@ import CoworkToolKit
 import CoworkTransport
 
 // @use-case:tools.sdk-session.a-launch-runs-as-a-task#answer
-/// What a task says once it came to something: the answer `dispatch_wait`
-/// gives for the same thing, without the follow-ups that tell a caller how to
-/// keep watching, since the task did the watching.
+/// What a task says once it came to something: the dispatch's report with the
+/// reason the watch ended, without the `next` follow-up that tells a caller
+/// holding no task how to look again, since the task did the watching.
 enum TaskAnswer {
-  static let followUps = ["next", "monitor", "monitor-bound", "monitor-session"]
+  static let followUps = ["next"]
 
   /// The answer for a note that ended; nil while it is still working.
   static func answer(_ note: TaskNote, daemon: any DaemonCalling) async throws -> ToolResult? {

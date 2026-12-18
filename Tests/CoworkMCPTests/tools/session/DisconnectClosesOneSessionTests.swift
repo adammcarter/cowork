@@ -15,9 +15,9 @@ struct DisconnectClosesOneSessionTests {
   @Test func `eof cancels only own pair`() async {
     let first = ToolsRig()
     let second = ToolsRig()
-    await first.daemon.holdWaits()
-    await first.sendCall("dispatch_wait", id: 1, arguments: ["id": JSON.string(ToolsRig.id)])
-    #expect(await eventually { await first.daemon.waitCount == 1 })
+    await first.daemon.holdStatus()
+    await first.sendCall("dispatch_status", id: 1, arguments: ["id": JSON.string(ToolsRig.id)])
+    #expect(await eventually { await first.daemon.statusCount == 1 })
     await first.close()
     #expect(await first.daemon.closes == 1)
     #expect(first.messages.isEmpty)

@@ -60,9 +60,9 @@ struct AReportSurvivesTheHarnessHangingUpTests {
   // @use-case:conversations.stdin.a-report-survives-the-harness-hanging-up#unit-tests.an-ordinary-session-still-cancels-its-calls
   @Test func `an ordinary session still cancels its calls`() async {
     let rig = ToolsRig()
-    await rig.daemon.holdWaits()
-    await rig.sendCall("dispatch_wait", id: 1, arguments: ["id": JSON.string(ToolsRig.id)])
-    #expect(await eventually { await rig.daemon.waitCount == 1 })
+    await rig.daemon.holdStatus()
+    await rig.sendCall("dispatch_status", id: 1, arguments: ["id": JSON.string(ToolsRig.id)])
+    #expect(await eventually { await rig.daemon.statusCount == 1 })
     await rig.close()
     #expect(await rig.daemon.closes == 1)
     #expect(rig.messages.isEmpty)

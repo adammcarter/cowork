@@ -94,7 +94,6 @@ And because many companies offer free limited tiers, you can pick and choose bet
 | Tool | Purpose |
 |---|---|
 | `dispatch_status` | Durable status of one dispatch |
-| `dispatch_wait` | Block until something happens, with a timeout |
 | `dispatch_list` | List dispatches by scope, with exact filters |
 | `dispatch_tags` | List tags in use |
 | `dispatch_output` | Read bounded pages of stdout, stderr or teardown |
@@ -230,8 +229,8 @@ dispatch_start  task: "print the current directory and stop"
                 intent: "smoke test"
 ```
 
-Use the returned id with `dispatch_wait`, then read stdout with
-`dispatch_output`. If start is refused, no worker started: fix the named field.
+The start answers with a task that completes when the worker ends; then read
+stdout with `dispatch_output`. If start is refused, no worker started: fix the named field.
 If it names a missing credential, add the referenced name to `~/.cowork/.env`,
 not just to the terminal that ran this setup.
 
@@ -247,7 +246,6 @@ not just to the terminal that ran this setup.
 | `cowork daemon --detach` | Start the daemon in the background |
 | `cowork status` | Report the configured daemon without starting one |
 | `cowork stop` | Stop the daemon at the configured socket |
-| `cowork monitor <id>` | Watch dispatches until durable completion |
 | `cowork history` | List dispatch history as JSONL |
 | `cowork worker` | Serve the child tools; cowork sets this up inside a worker |
 

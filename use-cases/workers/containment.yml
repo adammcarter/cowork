@@ -77,11 +77,11 @@ use_cases:
           - The record settles, and a caller reads it.
           - Settle along the paths that run no survey — a provider dispatch, a prevented launch, an owner lost — and read each containment.
           - Read a live dispatch's containment while it is still running.
-          - Read the same fact through dispatch_status, dispatch_wait and a dispatch_list row.
+          - Read the same fact through dispatch_status, a launch task's completed answer and a dispatch_list row.
         then:
           - "The paths that run no survey keep unchecked and never borrow clean: a provider dispatch, a prevented launch that started nothing, and an owner lost."
           - pending remains the open question on a live dispatch and is never conflated with unchecked — one is waited on and the other is not.
-          - dispatch_status, dispatch_wait and every dispatch_list row carry containment as a key of its own, beside state rather than inside it.
+          - dispatch_status, a task's completed answer and every dispatch_list row carry containment as a key of its own, beside state rather than inside it.
     validation:
       - id: unit-tests
         type: { kind: unit }

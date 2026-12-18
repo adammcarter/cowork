@@ -147,9 +147,10 @@ Then ask cowork what it can see:
 Then send one small real dispatch. Something with an obvious right answer, so
 you can tell success from plausible nonsense.
 
-**Then call `dispatch_wait` on the id it gave you, and mean it.** Nothing will
-tell you the worker has finished — no notification, nothing in your terminal.
-If you do not wait, you are not testing your setup, you are guessing at it.
+**Then let the task it answered with complete, and mean it.** The task is the
+only thing that tells you the worker has finished — nothing appears in your
+terminal. If you do not wait for it, you are not testing your setup, you are
+guessing at it.
 This is the habit the rest of cowork depends on, and this is where it starts.
 
 **Check:** the dispatch reaches `succeeded` and produced what you asked for.

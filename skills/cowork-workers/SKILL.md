@@ -34,7 +34,7 @@ you can find the label before filtering by it.
 
 **Cowork will not come and tell you a worker has ended.** There is no
 notification and nothing appears in your terminal. A dispatch you are not
-waiting on or monitoring finishes silently, writes its result to a record, and
+waiting on finishes silently, writes its result to a record, and
 stays there unread until somebody goes looking. Workers are `detached` by
 default, so this outlives your session too: the work carries on after you
 close the terminal, ends, and nobody ever reads it.
@@ -43,33 +43,22 @@ That is not a rare edge. A worker that ran twelve minutes, produced no answer,
 and was recorded as `succeeded` because its backend exited zero did exactly
 this three times before anyone noticed.
 
-So: wait on it, or watch it, every time. Two ways, and they answer different
-questions.
+So: keep the task, every time, and look in on long work.
 
-**Waiting on one dispatch** — `dispatch_wait` with its `id` blocks until
-something happens to it. This is how you follow a worker you are waiting on.
-Do not call `dispatch_status` in a loop instead: that is polling, and it burns
-your turns without making the work finish sooner. A wait returning
-`bound_elapsed` means your timeout ran out, not that the worker failed — wait
-again.
+**Being told when it happens** — a launch, a reply and a resume each answer
+with a task. The task stays working until the worker asks you something,
+waits for a reply, or ends, and then completes with the dispatch's status and
+the reason it stopped. This is how you follow a worker. Do not call
+`dispatch_status` in a loop instead: that is polling, and it burns your turns
+without making the work finish sooner. A client that cannot run tasks has
+only `dispatch_status`; while the dispatch runs its `next` field names that
+call again.
 
-**Streaming what is happening** — `dispatch_status` hands back a ready-made
-`monitor` command for that dispatch. Run it to watch output as the worker
-writes it, rather than learning everything at the end.
-
-```text
-monitor          this dispatch, until it ends
-monitor-bound    the same, but gives up after a set time
-monitor-session  everything this session is running, in one stream
-```
-
-`monitor-session` is the one for "what is going on right now" across several
-workers at once.
-
-Attach a monitor when you dispatch, not after something looks wrong. A worker
-that stalls, asks a question, or goes down the wrong path is visible the whole
-time it is happening; without a monitor you find out when it ends, and by then
-you have paid for it.
+**Seeing what is happening** — `dispatch_output` reads what the worker has
+written so far, and `dispatch_list` shows what this session is running. Look
+while the work runs, not after something looks wrong. A worker that stalls,
+asks a question, or goes down the wrong path is visible the whole time it is
+happening; at the ending you have already paid for it.
 
 ## Read what it said
 
@@ -154,7 +143,7 @@ them and decided the change is fine.
 | how one dispatch is doing | `dispatch_status` |
 | what it actually wrote | `dispatch_output` |
 | what labels exist | `dispatch_tags` |
-| tell me when something happens | `dispatch_wait` |
+| tell me when something happens | the task the launch answered with |
 
 ## Mistakes that cost the most
 
@@ -162,10 +151,10 @@ The first two are the ones that lose whole pieces of work rather than waste a
 few tokens, and they are the easiest to commit, because nothing goes wrong at
 the time:
 
-- **Not calling `dispatch_wait`.** Nothing tells you the work ended. You end
+- **Dropping the task.** Nothing else tells you the work ended. You end
   your turn, the worker finishes into an empty room, and its result is never
   read by anybody.
-- **Dispatching without attaching a monitor**, so a worker heading the wrong
+- **Never looking at the output of long work**, so a worker heading the wrong
   way is invisible until it has finished heading there and you have paid for
   every token of it.
 - Leaving a worker in `awaiting_input`. It is idle, not working, and it will
@@ -175,4 +164,4 @@ the time:
 - Cancelling and discarding the output without reading it.
 - Letting a worker you already know is wrong run to completion.
 - Concluding anything from silence. A worker can think for ten minutes without
-  printing a character; a quiet monitor is not a stalled worker.
+  printing a character; quiet output is not a stalled worker.

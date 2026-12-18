@@ -1,7 +1,6 @@
 import CoworkDaemon
 import CoworkRecords
 import CoworkToolKit
-import CoworkTransport
 import Foundation
 
 /// The adapted v2 projection reports only evidence present in the durable record.
@@ -113,34 +112,19 @@ enum StatusProjection {
     return fields
   }
 
-  static func directives(
-    _ id: DispatchID,
-    active: Bool,
-    records: String? = nil,
-    session: String? = nil,
-    executable: String = ThisProcess().executablePath,
-  ) -> [String: JSON] {
+  /// The follow-up a caller holding no task is given: a tool call, never a
+  /// shell command. While the dispatch runs, `next` reads its status again;
+  /// once it has ended there is nothing to follow up, and `next` is absent.
+  static func directives(_ id: DispatchID, active: Bool) -> [String: JSON] {
     var fields: [String: JSON] = ["next-for": .string(id.value)]
     guard active else { return fields }
-    fields["next"] = .string(call("dispatch_wait", arguments: ["id": .string(id.value)]))
-    let root = records.map(quote) ?? "\"${COWORK_RECORDS:?set the records root}\""
-    let monitor = quote(executable) + " monitor " + quote(id.value) + " --records " + root
-    fields["monitor"] = .string(monitor)
-    fields["monitor-bound"] = .string(monitor + " --for 60s")
-    if let session {
-      fields["monitor-session"] =
-        .string(quote(executable) + " monitor --session " + quote(session) + " --records " + root)
-    }
+    fields["next"] = .string(call("dispatch_status", arguments: ["id": .string(id.value)]))
     return fields
   }
 
   static func call(_ tool: String, arguments: JSON) -> String {
     let value: JSON = ["tool": .string(tool), "arguments": arguments]
     return String(decoding: (try? value.bytes()) ?? [], as: UTF8.self)
-  }
-
-  private static func quote(_ value: String) -> String {
-    "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
   }
 
   /// The task, rendered once and reported on in RAW units.

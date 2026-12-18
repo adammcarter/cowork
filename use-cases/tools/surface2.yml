@@ -42,10 +42,9 @@ use_cases:
   - id: serving-directives
     title: Directives invoke the serving executable
     description: |-
-      Directives invoke the serving executable. Directives invoke the serving executable
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): answers no longer carry a monitor shell command; the next directive is a dispatch_status call (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: Directives invoke the serving executable. Directives invoke the serving executable
 
       Actor: A cowork caller.
-    value_tier: critical
     intent: Directives invoke the serving executable
     scenarios:
       - id: golden

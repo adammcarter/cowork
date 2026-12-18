@@ -72,17 +72,19 @@ struct ALaunchRunsAsATaskTests {
     let created = await rig.call("dispatch_start", arguments: Self.launch)
     let id = try #require(Self.task(created)["taskId"].string)
     let finished = await Self.settled(rig, task: id)
-    let waited = await rig.call(
-      "dispatch_wait",
+    let status = await rig.call(
+      "dispatch_status",
       arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
     )
 
     #expect(finished["status"] == "completed")
     let answer = finished["result"]["structuredContent"]
-    for key in ["next", "monitor", "monitor-bound", "monitor-session"] {
-      #expect(answer[key] == .null)
-    }
-    #expect(answer == Self.withoutFollowUps(waited["result"]["structuredContent"]))
+    #expect(answer["next"] == .null)
+    #expect(answer["wait"]["reason"] != .null)
+    #expect(answer == Self.waitedStatus(
+      status["result"]["structuredContent"],
+      wait: answer["wait"],
+    ))
     #expect(finished["result"]["isError"] != true)
     await rig.close()
   }
@@ -257,11 +259,12 @@ private extension ALaunchRunsAsATaskTests {
     return await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]
   }
 
-  static func withoutFollowUps(_ answer: JSON) -> JSON {
+  /// A status answer as a task's completion carries it: no follow-up, and
+  /// the wait's own account beside the fields.
+  static func waitedStatus(_ answer: JSON, wait: JSON) -> JSON {
     guard var fields = answer.object else { return answer }
-    for key in ["next", "monitor", "monitor-bound", "monitor-session"] {
-      fields[key] = nil
-    }
+    fields["next"] = nil
+    fields["wait"] = wait
     return .object(fields)
   }
 }

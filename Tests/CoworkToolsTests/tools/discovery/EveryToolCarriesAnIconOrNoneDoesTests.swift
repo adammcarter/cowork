@@ -81,9 +81,8 @@ private extension EveryToolCarriesAnIconOrNoneDoesTests {
   /// itself.
   static func family(of name: String) -> String {
     switch name {
-    case "dispatch_status", "dispatch_wait", "dispatch_list", "dispatch_tags", "dispatch_start",
-         "dispatch_resume", "dispatch_reply", "dispatch_finish", "dispatch_cancel",
-         "dispatch_output":
+    case "dispatch_status", "dispatch_list", "dispatch_tags", "dispatch_start", "dispatch_resume",
+         "dispatch_reply", "dispatch_finish", "dispatch_cancel", "dispatch_output":
       "parent"
     case "tell_parent", "ask_parent", "finish":
       "child"

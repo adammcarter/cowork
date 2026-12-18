@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import select
-import shlex
 import shutil
 import subprocess
 import sys
@@ -78,8 +77,7 @@ credential = "env:SURFACE2_TOKEN"
         # A launch is a task: poll it until the dispatch comes to something.
         answer=request(p,'tools/call',dict(name=name,arguments=args))
         assert answer.get('resultType')=='task' and answer.get('status')=='working', answer
-        # While the task works, the dispatch's status (read by the task's id)
-        # is the answer that carries the serving directives.
+        # While the task works, the dispatch's status reads by the task's id.
         early.clear()
         early.update(call(p,'dispatch_status',dict(id=answer['taskId'])))
         deadline=time.monotonic()+15
@@ -98,43 +96,29 @@ credential = "env:SURFACE2_TOKEN"
     def start(p, **extra):
         return launched(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='binary-identity',**extra))
     def wait(p, value):
-        ending=call(p,'dispatch_wait',dict(id=value['id'],timeout_seconds=10))
-        assert ending['completed'],ending
-    def directive(value):
-        command=value['monitor-bound']
-        assert shlex.split(command)[0]==str(serving), command
-        result=subprocess.run(command,shell=True,env=env,capture_output=True,timeout=15)
-        assert result.returncode==0,(command,result.returncode,result.stdout,result.stderr)
+        # No wait tool: the dispatch's status is read until it says completed.
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            status=call(p,'dispatch_status',dict(id=value['id']))
+            if status['completed']: return
+            time.sleep(.1)
+        raise AssertionError('never completed '+value['id'])
     try:
-        if mode in ('attachment','directives'):
-            if mode=='directives':
-                roles=temp/'roles'; roles.mkdir()
-                (roles/'review.role').write_text('name = "review"\ndescription = "Review"\n---\nWork')
+        if mode=='attachment':
             p=start_client()
             first=start(p)
-            if mode=='directives':
-                assert early['id']==first['id'],(early,first)
-                directive(early)
             wait(p, first)
             current=first
             for _ in range(2):
                 current=launched(p,'dispatch_resume',dict(id=current['id'],task='follow up',intent='binary-identity resume'))
-                if mode=='directives':
-                    assert early['id']==current['id'],(early,current)
-                    directive(early)
                 wait(p,current)
-            if mode=='attachment':
-                facts=json.loads((records/'dispatches'/current['id']/'record.json').read_text())['launchFacts']
-                assert facts['attachmentProvenance']=='resolvedDefault',facts
-                # A credentialed row detaches like any other (decision 10, amended): it launches and settles.
-                detached=launched(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='detached',workers='detached'))
-                wait(p,detached)
-                attached=launched(p,'dispatch_resume',dict(id=current['id'],task='override',intent='attached',workers='attached'))
-                wait(p,attached)
-            else:
-                role=launched(p,'role_review',dict(backend='c',workspace=None,intent='role'))
-                assert early['id']==role['id'],(early,role)
-                directive(early)
+            facts=json.loads((records/'dispatches'/current['id']/'record.json').read_text())['launchFacts']
+            assert facts['attachmentProvenance']=='resolvedDefault',facts
+            # A credentialed row detaches like any other (decision 10, amended): it launches and settles.
+            detached=launched(p,'dispatch_start',dict(task='work',backend='c',workspace=None,intent='detached',workers='detached'))
+            wait(p,detached)
+            attached=launched(p,'dispatch_resume',dict(id=current['id'],task='override',intent='attached',workers='attached'))
+            wait(p,attached)
         elif mode=='warnings':
             config.write_text('''schema = 1
 [cli.valid]
@@ -207,23 +191,9 @@ driver = "{driver}"
                 history=run(['history','--records',str(records)])
                 assert history.returncode==0,(history.returncode,history.stderr)
                 assert ident.encode() in history.stdout,history.stdout
-                monitor=run(['monitor',ident,'--records',str(records),'--for','0s','--emit','jsonl'])
-                assert monitor.returncode==0,(monitor.returncode,monitor.stdout,monitor.stderr)
-                events=[json.loads(line) for line in monitor.stdout.splitlines()]
-                ending=next(x for x in events if x['event']=='ending')
-                assert ending['completed'] is False and ending['evidence']=='legacy terminal, unproven by next',ending
-                counts={x['source']:(x['bytes'],x['arrivals']) for x in events
-                        if x['event']=='output' and 'arrivals' in x}
-                assert counts=={'stdout':(12,1),'stderr':(10,1)},events
-                assert sum(b for b,_ in counts.values())==len(payload),events
             assert snapshot()==before
-            (output/generation).unlink()
-            missing=run(['monitor',ident,'--records',str(records),'--for','0s','--emit','jsonl'])
-            assert missing.returncode==0 and b'"event":"store-fault"' in missing.stdout,missing.stdout
-            assert b'quiet' not in missing.stdout and b'no-output-yet' not in missing.stdout,missing.stdout
-            record['state']=record['verdictState']='running'
-            (directory/'record.json').write_text(json.dumps(record))
-            assert run(['monitor',ident,'--records',str(records),'--for','0s','--include','state']).returncode==75
+            gone=run(['monitor',ident,'--records',str(records),'--for','0s'])
+            assert gone.returncode==64,(gone.returncode,gone.stderr)
         print('binary-identity '+mode+': green')
     finally:
         for p,log in processes:

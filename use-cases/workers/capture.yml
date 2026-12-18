@@ -20,7 +20,7 @@ use_cases:
           - Feed codex command_execution items with status declined and backend approval or policy rejection reasons.
         then:
           - Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave.
-          - The denial counts towards unread messages on dispatch_wait and dispatch_status, and is rendered in messages.
+          - The denial counts towards unread messages on dispatch_status and a task's completed answer, and is rendered in messages.
       - id: bad
         given:
           - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.

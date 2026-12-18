@@ -5,10 +5,9 @@ use_cases:
   - id: a-denial-is-its-own-event
     title: A worker's denial is its own monitor event, carrying the tool and the reason
     description: |-
-      monitor. A worker's denial is emitted by cowork monitor as its own event, never folded into an ordinary message.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: monitor. A worker's denial is emitted by cowork monitor as its own event, never folded into an ordinary message.
 
       Actor: Somebody watching a dispatch from a terminal.
-    value_tier: critical
     intent: See a blocked worker the moment it is blocked, without reading its transcript.
     scenarios:
       - id: golden
@@ -39,10 +38,9 @@ use_cases:
   - id: arrivals-move-only-on-the-channel-that-spoke
     title: A channel's arrival count moves when that channel received bytes, and never when the other one did
     description: |-
-      per-channel arrivals. Progress states each channel separately: a channel's arrival count moves when that channel received bytes and never when the other one did, so a worker speaking only on stderr is never read as silence.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: per-channel arrivals. Progress states each channel separately: a channel's arrival count moves when that channel received bytes and never when the other one did, so a worker speaking only on stderr is never read as silence.
 
       Actor: A reader deciding whether a worker has gone quiet on one channel.
-    value_tier: critical
     intent: Tell a silent channel from a busy one, and see work on whichever descriptor it lands on.
     scenarios:
       - id: golden
@@ -80,8 +78,7 @@ use_cases:
       behaviour: ab308f6294563b36e95a5f93195933b8a575b78fb95717ed796d65d306a9d7d8
   - id: a-diagnostic-names-the-records-root-it-searched
     title: A token that will not resolve names the records root as well as the token
-    description: "Actor: An agent running a monitor command it was given earlier."
-    value_tier: critical
+    description: "RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: Actor: An agent running a monitor command it was given earlier."
     intent: Tell a records root it got wrong from a dispatch that has since ended.
     scenarios:
       - id: bad
@@ -121,8 +118,7 @@ use_cases:
       behaviour: "76b2fba048538d688f1d381e24e67ab598087b0f09fc61bfc48cfa6a9f096480"
   - id: the-ending-names-the-call-that-reads-the-output
     title: The ending names the call that reads the transcript, and the monitor names no shell command this build has not got
-    description: "Actor: An agent reading the monitor's stdout as instruction."
-    value_tier: critical
+    description: "RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: Actor: An agent reading the monitor's stdout as instruction."
     intent: Act on what the monitor told it to do next, and have that work.
     scenarios:
       - id: golden
@@ -160,10 +156,9 @@ use_cases:
   - id: every-ending-reaches-the-caller
     title: Every ending is said out loud under every selection, and the exit status says whether the work succeeded
     description: |-
-      every ending reaches the caller. Every terminal state is emitted whatever selection the caller made, and the exit status carries the verdict, because silence reads exactly like still-running.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: every ending reaches the caller. Every terminal state is emitted whatever selection the caller made, and the exit status carries the verdict, because silence reads exactly like still-running.
 
       Actor: An agent watching work it cannot see, from a shell or a script.
-    value_tier: critical
     intent: Learn that the work ended, whatever way it ended, and branch on whether it succeeded.
     scenarios:
       - id: golden
@@ -204,10 +199,9 @@ use_cases:
   - id: the-header-is-a-closed-set
     title: The header names the dispatch, the backend and the bound, and is a closed set so nothing else can creep in
     description: |-
-      the header is a closed set. The monitor's header names the dispatch, the backend read off the record, and whether a bound is in force — and those three are the whole of it.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: the header is a closed set. The monitor's header names the dispatch, the backend read off the record, and whether a bound is in force — and those three are the whole of it.
 
       Actor: An agent that has just attached to a running dispatch.
-    value_tier: core
     intent: Know what this stream is about before reading any of it.
     scenarios:
       - id: golden
@@ -242,10 +236,9 @@ use_cases:
   - id: no-foreign-text-can-forge-a-line
     title: A worker's words, a backend name and an unresolvable identifier are all framed, so none can write a line of cowork's own
     description: |-
-      no foreign text forges a line. Nothing a worker wrote, no backend name, and no identifier a caller planted can open a line in the monitor's own format, in either the prose or the JSONL rendering.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: no foreign text forges a line. Nothing a worker wrote, no backend name, and no identifier a caller planted can open a line in the monitor's own format, in either the prose or the JSONL rendering.
 
       Actor: An agent reading a monitor's stream as instruction, having been told never to filter it.
-    value_tier: critical
     intent: Trust that every line in the stream was written by cowork.
     scenarios:
       - id: golden
@@ -300,10 +293,9 @@ use_cases:
   - id: observes-questions-and-messages
     title: Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
     description: |-
-      status. Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: status. Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
 
       Actor: An attached MCP client.
-    value_tier: critical
     intent: Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
     scenarios:
       - id: golden
@@ -345,8 +337,7 @@ use_cases:
       behaviour: "770a37dc035d3101594b09f9415fac897cd40a2a1ab576632304b4b2439728f0"
   - id: progress-speaks-at-the-cadence-the-caller-asked-for
     title: How often the monitor speaks is the caller's to choose, and a minute is only the default
-    description: "Actor: A program watching a dispatch — a panel, a status bar, a script."
-    value_tier: core
+    description: "RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: Actor: A program watching a dispatch — a panel, a status bar, a script."
     intent: Learn what is happening at the rate the thing being built needs.
     scenarios:
       - id: golden
@@ -384,10 +375,9 @@ use_cases:
   - id: a-quiet-worker-is-not-a-store-fault
     title: A worker that has written nothing is normal and said so; a transcript cowork cannot read is cowork's own fault and said so
     description: |-
-      quiet worker versus store fault. A worker that has written nothing is said to be normal; a transcript cowork cannot read is said to be cowork's own fault. The monitor never spells one as the other.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: quiet worker versus store fault. A worker that has written nothing is said to be normal; a transcript cowork cannot read is said to be cowork's own fault. The monitor never spells one as the other.
 
       Actor: An agent watching a worker that is thinking before it speaks.
-    value_tier: critical
     intent: Tell a normal quiet start from cowork's own plumbing having failed.
     scenarios:
       - id: golden
@@ -423,8 +413,7 @@ use_cases:
       behaviour: ab26ffa1d67bc53aaccab26a69a454158024954c5d29aa6d3e59cca59600daf4
   - id: a-selection-narrows-progress-to-the-classes-asked-for
     title: Asking for one class of progress gets that class and not the others
-    description: "Actor: A program that wants one kind of fact."
-    value_tier: core
+    description: "RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: Actor: A program that wants one kind of fact."
     intent: Receive the class asked for without the others.
     scenarios:
       - id: golden
@@ -463,10 +452,9 @@ use_cases:
   - id: validates-watch-options
     title: Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
     description: |-
-      validates watch options. Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: validates watch options. Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
 
       Actor: A caller of the cowork executable.
-    value_tier: critical
     intent: Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
     scenarios:
       - id: golden
@@ -502,10 +490,9 @@ use_cases:
   - id: watches-durable-completion
     title: Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
     description: |-
-      watches durable completion. Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
+      RETIRED by 3.d.xii (SDK 1.0.0 migration): the cowork monitor command is removed; a task now carries the whole wait and a status call reads progress (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: watches durable completion. Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
 
       Actor: A caller of the cowork executable.
-    value_tier: critical
     intent: Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
     scenarios:
       - id: golden

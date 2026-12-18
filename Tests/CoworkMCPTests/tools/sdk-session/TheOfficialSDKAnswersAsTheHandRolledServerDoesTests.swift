@@ -17,7 +17,7 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     let before = await old.request("tools/list")["result"]["tools"]
     let after = await new.request("tools/list")["result"]["tools"]
 
-    #expect(try #require(before.array).count == 4)
+    #expect(try #require(before.array).count == 3)
     #expect(after != before, "the SDK's id arguments say a task id is accepted")
     #expect(Self.withoutTaskIDNotes(after) == before)
     await old.close()
@@ -119,15 +119,15 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     let (old, new) = await Self.servers()
 
     for rig in [old, new] {
-      await rig.daemon.holdWaits()
+      await rig.daemon.holdStatus()
       await rig.send(Self.call(id: "same"))
-      #expect(await eventually { await rig.daemon.waitCount == 1 })
+      #expect(await eventually { await rig.daemon.statusCount == 1 })
       await rig.send(Self.call(id: "same"))
     }
 
     for rig in [old, new] {
       #expect(await rig.response(id: "same")["error"]["code"] == -32600)
-      #expect(await rig.daemon.waitCount == 1)
+      #expect(await rig.daemon.statusCount == 1)
       await rig.close()
       #expect(await rig.daemon.closes == 1)
     }
@@ -141,9 +141,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     let (old, new) = await Self.servers()
 
     for rig in [old, new] {
-      await rig.daemon.holdWaits()
+      await rig.daemon.holdStatus()
       await rig.send(Self.call(id: "held"))
-      #expect(await eventually { await rig.daemon.waitCount == 1 })
+      #expect(await eventually { await rig.daemon.statusCount == 1 })
       await rig.send([
         "jsonrpc": "2.0",
         "method": "notifications/cancelled",
@@ -154,7 +154,7 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     }
 
     for rig in [old, new] {
-      #expect(await eventually { await rig.daemon.waitCount == 2 })
+      #expect(await eventually { await rig.daemon.statusCount == 2 })
       #expect(Self.refusal(in: rig) == nil)
     }
     await old.close()
@@ -168,17 +168,17 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     let (old, new) = await Self.servers()
 
     for rig in [old, new] {
-      await rig.daemon.holdWaits()
+      await rig.daemon.holdStatus()
       for number in 0 ..< 1024 {
         await rig.send(Self.call(id: .integer(Int64(number))))
       }
-      #expect(await eventually { await rig.daemon.waitCount == 1024 })
+      #expect(await eventually { await rig.daemon.statusCount == 1024 })
       await rig.send(Self.call(id: "one-too-many"))
     }
 
     for rig in [old, new] {
       #expect(await rig.response(id: "one-too-many")["error"]["code"] == -32600)
-      #expect(await rig.daemon.waitCount == 1024)
+      #expect(await rig.daemon.statusCount == 1024)
     }
     await old.close()
     await new.close()
@@ -197,7 +197,7 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
 
     for rig in [old, new] {
       #expect(await eventually { Self.refusal(in: rig) == -32700 })
-      #expect(await rig.request("tools/list")["result"]["tools"].array?.count == 4)
+      #expect(await rig.request("tools/list")["result"]["tools"].array?.count == 3)
     }
     await old.close()
     await new.close()
@@ -250,7 +250,6 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     ("dispatch_tags", ["scope": "session"]),
     ("dispatch_status", ["id": .string(ToolsRig.id)]),
     ("dispatch_status", ["id": .string(ToolsRig.id), "detail": "with_full_task"]),
-    ("dispatch_wait", ["id": .string(ToolsRig.id), "timeout_seconds": 1]),
   ]
 
   static let refusedCalls: [(String, JSON)] = [
@@ -258,7 +257,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     ("dispatch_list", "not an object"),
     ("dispatch_list", ["scope": "session", "undeclared": true]),
     ("dispatch_list", [:]),
-    ("dispatch_wait", ["id": .string(ToolsRig.id), "timeout_ms": 0]),
+    ("dispatch_status", ["id": .string(ToolsRig.id), "timeout_ms": 0]),
     ("dispatch_status", [:]),
     // Not "not-a-dispatch-id": the SDK session reads that spelling as a task
     // id and asks the daemon for its note (every-parent-tool-accepts-a-task-id).
@@ -305,7 +304,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
       "id": id,
       "method": "tools/call",
       "params": [
-        "name": "dispatch_wait",
+        "name": "dispatch_status",
         "arguments": ["id": .string(ToolsRig.id)],
         "_meta": .object(ToolsRig.statelessMeta),
       ],

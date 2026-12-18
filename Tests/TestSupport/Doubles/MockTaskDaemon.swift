@@ -113,6 +113,11 @@ public actor MockTaskDaemon: DaemonCalling {
     reckoning = .completed(result)
   }
 
+  /// What the dispatch's completion surveyed, read back on every status.
+  public func complete(_ completion: Completion) {
+    record.completion = completion
+  }
+
   /// The worker does `gap` after a reply or a launch is delivered and before
   /// its task is noted: the window a fast worker can land in.
   public func inTheGap(_ gap: Gap) {

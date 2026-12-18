@@ -119,8 +119,8 @@ struct AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
 
   // @use-case:end workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome#unit-tests.status-reports-containment-beside-the-state-never-inside-it
 
-  // @use-case:workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome#unit-tests.wait-and-list-carry-the-same-key-as-status
-  @Test func `wait and list carry the same key as status`() async throws {
+  // @use-case:workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome#unit-tests.a-task-answer-and-list-carry-the-same-key-as-status
+  @Test func `a task's answer and a list row carry the same key as status`() async throws {
     var record = ToolsRig.record
     record.ending = Ending(state: .failed, at: record.startedAt, exitStatus: 7)
     record.completion = Completion(
@@ -128,17 +128,11 @@ struct AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
       processObserved: true,
       containment: .fault,
     )
-    let waiting = ToolsRig()
-    try await waiting.daemon.setWaitResult(.ended(#require(record.ending)))
-    await waiting.daemon.setResult(.status(record))
-    let waited = await waiting.call(
-      "dispatch_wait",
-      arguments: ["id": .string(ToolsRig.id)],
-    )["result"]["structuredContent"]
-    #expect(waited["wait"]["reason"] == "ended")
-    #expect(waited["containment"] == "fault")
-    #expect(waited["state"] == "failed")
-    await waiting.close()
+    let ended = try #require(record.ending)
+    let watched = try await Self.taskAnswer(ending: ended, completion: #require(record.completion))
+    #expect(watched["wait"]["reason"] == "ended")
+    #expect(watched["containment"] == "fault")
+    #expect(watched["state"] == "failed")
 
     let listing = ToolsRig()
     await listing.daemon.setResult(.listed(
@@ -156,7 +150,7 @@ struct AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
     await listing.close()
   }
 
-  // @use-case:end workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome#unit-tests.wait-and-list-carry-the-same-key-as-status
+  // @use-case:end workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome#unit-tests.a-task-answer-and-list-carry-the-same-key-as-status
 
   // @use-case:workers.containment.a-containment-verdict-never-rewrites-the-workers-outcome#unit-tests.a-live-dispatch-reports-pending-through-the-tools
   @Test func `a live dispatch reports pending through the tools`() async {
@@ -177,5 +171,35 @@ private extension AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
     let record = ToolsRig.record
     try await records.create(record)
     return record
+  }
+
+  /// What a launch's task completes with once its dispatch ended as `ending`
+  /// and its completion surveyed `completion`.
+  static func taskAnswer(ending: Ending, completion: Completion) async throws -> JSON {
+    let daemon = MockTaskDaemon()
+    await daemon.reckon(.ended(ending))
+    await daemon.complete(completion)
+    let session = ToolsRig.hello.origin.session
+    let rig = ServedSessionRig(
+      throughSDK: true,
+      daemon: daemon,
+      handlers: readTools(daemon: daemon, session: session)
+        + writeTools(daemon: daemon, session: session),
+      declaringTasks: true,
+    )
+
+    let created = await rig.call("dispatch_start", arguments: [
+      "backend": "backend", "task": "Watch me", "intent": "Watch me", "workspace": .null,
+    ])
+    let task = try #require(
+      created["result"]["task"]["taskId"].string ?? created["result"]["taskId"].string,
+    )
+    _ = await eventually(within: .seconds(10)) {
+      await rig.request("tasks/get", params: ["taskId": .string(task)])["result"]["status"]
+        != "working"
+    }
+    let finished = await rig.request("tasks/get", params: ["taskId": .string(task)])["result"]
+    await rig.close()
+    return finished["result"]["structuredContent"]
   }
 }

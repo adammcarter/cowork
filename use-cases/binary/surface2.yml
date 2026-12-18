@@ -13,13 +13,11 @@ use_cases:
         given: [Isolated synthetic files and execution boundaries]
         when:
           - Read or invoke the public surface
-          - History lists old records; monitor ends on a legacy terminal state without Completion
+          - History lists old records; the removed monitor command fails with 64
         then: [Legacy terminal history is readable without supervision]
       - id: bad
         given: [Isolated synthetic files and execution boundaries]
-        when:
-          - Read or invoke the public surface
-          - Live legacy monitor expires; malformed generation refuses without writes
+        when: [Read or invoke the public surface, Malformed generation refuses without writes]
         then: [Legacy terminal history is readable without supervision]
       - id: edge
         given: [Isolated synthetic files and execution boundaries]
@@ -31,7 +29,7 @@ use_cases:
         given: [Isolated synthetic files and execution boundaries]
         when:
           - Read or invoke the public surface
-          - Repeated listing and monitoring leave every legacy byte unchanged
+          - Repeated listing leaves every legacy byte unchanged
         then: [Legacy terminal history is readable without supervision]
     validation:
       - id: unit-tests

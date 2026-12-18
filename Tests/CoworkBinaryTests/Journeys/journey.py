@@ -99,14 +99,12 @@ verdict = "exit_code"
         names = {t['name'] for t in request(parent, 'tools/list', {}, 2)['tools']}
         pid = int((temp / 'run/config.toml.pid').read_text())
         assert os.getsid(pid) == pid, 'daemon did not detach'
-        assert len(names) == 13, names
+        assert len(names) == 12 and 'dispatch_wait' not in names, names
         task = started(parent, 'dispatch_start', dict(task='binary-echo-proof', backend='echo', workspace=None,
                                                       intent='real binary acceptance'), 3)
         start = settled(parent, task)
         identifier = start['id']
         assert start['completed'] is True, start
-        waited = call(parent, 'dispatch_wait', dict(id=identifier, timeout_seconds=10), 4)
-        assert waited['completed'] is True, waited
         output = call(parent, 'dispatch_output', dict(id=identifier, source='stdout'), 5)
         assert 'bytes' not in output, output
         assert base64.b64decode(output['content']).endswith(b'binary-echo-proof\n'), output

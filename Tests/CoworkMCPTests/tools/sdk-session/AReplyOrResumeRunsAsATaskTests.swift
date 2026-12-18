@@ -68,18 +68,19 @@ struct AReplyOrResumeRunsAsATaskTests {
     let created = await rig.call(tool, arguments: arguments)
     let id = try #require(Self.task(created)["taskId"].string)
     let finished = await Self.settled(rig, task: id)
-    let waited = await rig.call(
-      "dispatch_wait",
+    let status = await rig.call(
+      "dispatch_status",
       arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
     )
 
     #expect(finished["status"] == "completed")
     let answer = finished["result"]["structuredContent"]
-    for key in Self.followUps {
-      #expect(answer[key] == .null)
-    }
+    #expect(answer["next"] == .null)
     #expect(answer["wait"]["reason"] == "turn_ended")
-    #expect(answer == Self.withoutFollowUps(waited["result"]["structuredContent"]))
+    #expect(answer == Self.waitedStatus(
+      status["result"]["structuredContent"],
+      wait: answer["wait"],
+    ))
     await rig.close()
   }
 
@@ -190,28 +191,26 @@ struct AReplyOrResumeRunsAsATaskTests {
 
   // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.refused-stop-keeps-working
 
-  // @use-case:tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.wait-stays-plain
+  // @use-case:tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.status-stays-plain
   @Test
-  func `dispatch_wait stays a plain call`() async {
+  func `dispatch_status stays a plain call`() async {
     let daemon = MockTaskDaemon()
     let rig = Self.session(daemon, declaringTasks: false)
 
     let reply = await rig.call(
-      "dispatch_wait",
-      arguments: ["id": .string(MockTaskDaemon.dispatch.value), "timeout_seconds": 1],
+      "dispatch_status",
+      arguments: ["id": .string(MockTaskDaemon.dispatch.value)],
     )
 
     #expect(reply["error"] == .null)
-    #expect(reply["result"]["structuredContent"]["wait"] != .null)
+    #expect(reply["result"]["structuredContent"]["state"] != .null)
     #expect(Self.task(reply) == .null)
     await rig.close()
   }
-  // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.wait-stays-plain
+  // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.status-stays-plain
 }
 
 private extension AReplyOrResumeRunsAsATaskTests {
-  static let followUps = ["next", "monitor", "monitor-bound", "monitor-session"]
-
   static let replies: [JSON] = [
     ["id": .string(MockTaskDaemon.dispatch.value), "message": "teal", "answers_question": 1],
     ["id": .string(MockTaskDaemon.dispatch.value), "message": "go on", "expected_turn_id": 1],
@@ -286,11 +285,12 @@ private extension AReplyOrResumeRunsAsATaskTests {
     return await rig.request("tasks/get", params: ["taskId": .string(id)])["result"]
   }
 
-  static func withoutFollowUps(_ answer: JSON) -> JSON {
+  /// A status answer as a task's completion carries it: no follow-up, and
+  /// the wait's own account beside the fields.
+  static func waitedStatus(_ answer: JSON, wait: JSON) -> JSON {
     guard var fields = answer.object else { return answer }
-    for key in followUps {
-      fields[key] = nil
-    }
+    fields["next"] = nil
+    fields["wait"] = wait
     return .object(fields)
   }
 }

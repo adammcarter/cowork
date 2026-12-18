@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- **`dispatch_wait` is gone; the task carries the wait.** A launch, a reply, a
+  resume and every role tool answer with a task that completes when the worker
+  asks its caller something, waits for a reply, or ends. A client that does not
+  run tasks reads `dispatch_status`, whose `next` names that call while the
+  dispatch runs.
+- **`cowork monitor` is gone**, with the `monitor`, `monitor-bound` and
+  `monitor-session` shell commands answers used to carry. `cowork monitor` now
+  fails as an unknown command (exit 64). Read output with `dispatch_output`.
+
 ## 0.4.0 — 2026-09-21
 
 ### Changed

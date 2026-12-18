@@ -19,7 +19,7 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - List status, wait, list and tags with read-only annotations
+          - List status, list and tags with read-only annotations; dispatch_wait is no longer registered and is refused as an unknown tool
         then: [Discovery exposes four closed read vocabularies]
       - id: bad
         given: [One stdio pair and one daemon connection.]
@@ -92,23 +92,23 @@ use_cases:
       "on": "2026-12-18"
       behaviour: e3ba19329414c2564886a4db9131717fe287964d8fe3d9f7402b7f7e75f8411e
   - id: write-registry-composes-sixteen-names
-    title: Read and write registries compose the sixteen static names
+    title: Read and write registries compose the fifteen static names (dispatch_wait removed)
     description: "Actor: An attached MCP client."
     value_tier: critical
-    intent: Read and write registries compose the sixteen static names
+    intent: Read and write registries compose the fifteen static names (dispatch_wait removed)
     scenarios:
       - id: golden
         given: [One tool registry and daemon connection.]
         when:
           - The client invokes the tool.
-          - All sixteen static tools expose closed schemas whose descriptions enumerate exact argument names and describe result keys
-        then: [Read and write registries compose the sixteen static names]
+          - All fifteen static tools expose closed schemas whose descriptions enumerate exact argument names and describe result keys
+        then: [Read and write registries compose the fifteen static names (dispatch_wait removed)]
       - id: bad
         given: [One tool registry and daemon connection.]
         when:
           - The client invokes the tool.
           - Child identity comes from supplied environment and never a tool argument
-        then: [Read and write registries compose the sixteen static names]
+        then: [Read and write registries compose the fifteen static names (dispatch_wait removed)]
       - id: edge
         given: [One tool registry and daemon connection.]
         when:
@@ -116,13 +116,13 @@ use_cases:
           - Every input array declares its items and every input object declares its properties or typed map values, recursively
           - Start and resume publish the same tags, tool server string-or-object entries with string-valued env maps, and closed teardown command/on object
           - Schema-conforming launch collections are forwarded intact and malformed nested values are refused before mutation
-        then: [Read and write registries compose the sixteen static names]
+        then: [Read and write registries compose the fifteen static names (dispatch_wait removed)]
       - id: stress
         given: [One tool registry and daemon connection.]
         when:
           - The client invokes the tool.
           - Concurrent calls retain their own identities and cannot cross answers
-        then: [Read and write registries compose the sixteen static names]
+        then: [Read and write registries compose the fifteen static names (dispatch_wait removed)]
     validation:
       - id: unit-tests
         type: { kind: unit }

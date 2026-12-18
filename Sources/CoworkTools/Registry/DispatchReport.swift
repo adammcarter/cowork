@@ -5,8 +5,8 @@ import CoworkToolKit
 import CoworkTransport
 import Foundation
 
-/// One dispatch as a status or a wait reports it: its record, its
-/// conversation, and why a wait came back.
+/// One dispatch as a status or a task's completion reports it: its record,
+/// its conversation, and why the task's wait came back.
 struct DispatchReport {
   let daemon: any DaemonCalling
 

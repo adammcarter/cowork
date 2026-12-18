@@ -61,7 +61,6 @@ package struct ToolBehaviour: Equatable, Sendable {
     "dispatch_list": reads,
     "dispatch_tags": reads,
     "dispatch_status": reads,
-    "dispatch_wait": reads,
     "dispatch_output": reads,
     "backend_list": reads,
 

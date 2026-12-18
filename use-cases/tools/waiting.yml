@@ -4,8 +4,7 @@ prefix: tools.waiting
 use_cases:
   - id: wait-preserves-reason-and-default-bound
     title: Wait maps seconds to bounded milliseconds and renders its reason
-    description: "Actor: An attached MCP client."
-    value_tier: critical
+    description: "RETIRED by 3.d.xii (SDK 1.0.0 migration): dispatch_wait is removed; a task now carries the whole wait (decisions.md, NEW: dispatch_wait goes). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: Actor: An attached MCP client."
     intent: Wait maps seconds to bounded milliseconds and renders its reason
     scenarios:
       - id: golden

@@ -7,25 +7,21 @@ import CoworkTransport
 public actor MemoryToolDaemon: DaemonCalling {
   public private(set) var hellos: [SessionHello] = []
   public private(set) var askNames: [String] = []
-  public private(set) var milliseconds: [Int64] = []
   public private(set) var filters: [LedgerFilter] = []
   public private(set) var offsets: [Int?] = []
   public private(set) var closes = 0
   public private(set) var cancelled = 0
   public private(set) var recordedAsks: [SessionAsk] = []
+  /// How many status asks arrived, held ones included.
+  public private(set) var statusCount = 0
   private var result: RegistryResult?
-  private var waiting: Waited?
-  public func setWaitResult(_ waited: Waited) {
-    waiting = waited
-  }
-
   private var holding = false
-  public var waitCount: Int {
-    milliseconds.count
-  }
 
   public init() {}
-  public func holdWaits() {
+
+  /// Parks every status ask until it is cancelled, so a test has a call that
+  /// stays in flight for as long as it needs one.
+  public func holdStatus() {
     holding = true
   }
 
@@ -43,21 +39,14 @@ public actor MemoryToolDaemon: DaemonCalling {
     switch ask {
     case .status:
       askNames.append("status")
-      return result ?? .status(ToolsRig.record)
-    case let .wait(_, _, duration):
-      askNames.append("wait")
-      milliseconds.append(duration)
+      statusCount += 1
       if holding {
-        do { try await Task.sleep(for: .seconds(600)) } catch { cancelled += 1
+        do { try await Task.sleep(for: .seconds(600)) } catch {
+          cancelled += 1
           throw error
         }
       }
-      // A scripted wait answer wins over the scripted result, so a test can
-      // stage the wait and the status it is followed by as two different facts.
-      if let waiting {
-        return .waited(waiting)
-      }
-      return result ?? .waited(.boundElapsed(after: .milliseconds(duration), waitsRunOut: 1))
+      return result ?? .status(ToolsRig.record)
     case let .list(_, filter, _, offset, _):
       askNames.append("list")
       filters.append(filter)

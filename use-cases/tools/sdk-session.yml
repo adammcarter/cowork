@@ -211,7 +211,7 @@ use_cases:
           - The answer is a task, working, polled every ten seconds, that never expires.
           - The daemon keeps a note of the task.
           - The task stays working until the worker asks its caller something, waits for a reply, or ends.
-          - The task then completes with what dispatch_wait would answer, without the next, monitor, monitor-bound and monitor-session hints.
+          - The task then completes with what dispatch_status answers for that dispatch plus the wait's own account, without the next hint.
           - A role tool's launch carries its role's task, standing and provenance exactly as its plain call does.
       - id: bad
         given: [A session served through the SDK.]
@@ -293,7 +293,7 @@ use_cases:
     title: A reply or a resume through the official SDK runs as a task that watches what comes next
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
     value_tier: core
-    intent: Let a caller answer a worker or resume a finished one and get on with other things, and be told when that worker next asks something, wants a reply or ends, without calling dispatch_wait.
+    intent: Let a caller answer a worker or resume a finished one and get on with other things, and be told when that worker next asks something, wants a reply or ends, without polling for it.
     scenarios:
       - id: golden
         given:
@@ -306,7 +306,7 @@ use_cases:
           - "The daemon keeps a note of the task: a reply watch on the dispatch replied to, or a resume watch on the new follow-up dispatch, never its predecessor."
           - A reply's task starts just past the question answered or the turn replied to, as the delivery left them, and stays working until the worker asks again, waits for another reply, or ends.
           - A resume's task starts at the follow-up's beginning, and stays working until the new turn waits for a reply or the follow-up ends.
-          - The task then completes with what dispatch_wait would answer for that dispatch, without the next, monitor, monitor-bound and monitor-session hints.
+          - The task then completes with what dispatch_status answers for that dispatch plus the wait's own account, without the next hint.
       - id: bad
         given: [A session served through the SDK.]
         when:
@@ -317,11 +317,11 @@ use_cases:
       - id: edge
         given: [A reply's or a resume's task watching a dispatch.]
         when:
-          - The client cancels the task; or the daemon refuses to stop it; or a client that does not run tasks calls dispatch_wait.
+          - The client cancels the task; or the daemon refuses to stop it; or a client that does not run tasks calls dispatch_status.
         then:
           - Cancelling stops the worker the task watches, the follow-up for a resume, through the task's note, and the task and its note read cancelled.
           - A refused stop is answered with an error naming the refusal, and the task stays working.
-          - dispatch_wait stays a plain call answered without a task.
+          - dispatch_status stays a plain call answered without a task.
       - id: race
         given:
           - A worker fast enough to act between its reply's delivery, or its follow-up's launch, and the note of the task that watches it.
@@ -344,7 +344,7 @@ use_cases:
       - id: golden
         given: ["A task the daemon has a note of, watching a dispatch."]
         when:
-          - The client calls dispatch_status, dispatch_output, dispatch_wait, dispatch_list, dispatch_reply, dispatch_resume, dispatch_finish or dispatch_cancel with the task id as its id, or reads the transcript cowork://dispatch/<task id>/stdout.
+          - The client calls dispatch_status, dispatch_output, dispatch_list, dispatch_reply, dispatch_resume, dispatch_finish or dispatch_cancel with the task id as its id, or reads the transcript cowork://dispatch/<task id>/stdout.
         then:
           - The daemon is asked for the task's note, then asked about the dispatch the note names, exactly as if the dispatch id had been given.
           - The answer names the dispatch id, so the caller learns it.

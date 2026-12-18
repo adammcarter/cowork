@@ -129,42 +129,42 @@ use_cases:
       "on": "2026-12-18"
       behaviour: cc5e9ead7a44aa5f74285962c7eba17f58d3ed433c4203c0452f893542a54b2e
   - id: projects-retained-launch-evidence
-    title: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+    title: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
     description: |-
-      status. Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+      status. Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
 
       Actor: An attached MCP client.
     value_tier: critical
-    intent: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+    intent: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
     scenarios:
       - id: golden
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
         then:
-          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
       - id: bad
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
           - Reject malformed requests and missing records; never invent unavailable evidence.
         then:
-          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
       - id: edge
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
           - Preserve empty, unicode and hostile bytes; no secret continuation handles in projections.
         then:
-          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
       - id: stress
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
           - Repeated requests retain bounded observations and do not duplicate side effects.
         then:
-          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include exact next and monitor directives.
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
     validation:
       - id: unit-tests
         type: { kind: unit }

@@ -10,10 +10,11 @@ import TestSupport
 struct DeclaredCommandInventoryTests {
   // @use-case:binary.commands.declared-command-inventory#unit-tests.declared
   @Test func declared() throws {
-    #expect(BinaryCommand.configuration.subcommands.count == 9)
+    #expect(BinaryCommand.configuration.subcommands.count == 8)
     #expect(try BinaryCommand.parseAsRoot([]) is ConnectCommand)
     #expect(try BinaryCommand.parseAsRoot(["worker"]) is WorkerCommand)
     #expect(throws: (any Error).self) { try BinaryCommand.parseAsRoot(["stdioo"]) }
+    #expect(throws: (any Error).self) { try BinaryCommand.parseAsRoot(["monitor", "d_1"]) }
   }
   // @use-case:end binary.commands.declared-command-inventory#unit-tests.declared
 }

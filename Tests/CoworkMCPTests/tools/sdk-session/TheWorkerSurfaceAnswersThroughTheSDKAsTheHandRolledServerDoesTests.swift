@@ -126,17 +126,17 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   @Test
   func `a parent session through the SDK still cancels its calls on end of input`() async {
     let rig = ToolsRig(throughSDK: true)
-    await rig.daemon.holdWaits()
+    await rig.daemon.holdStatus()
 
     await rig.send([
       "jsonrpc": "2.0", "id": 1, "method": "tools/call",
       "params": [
-        "name": "dispatch_wait",
+        "name": "dispatch_status",
         "arguments": ["id": .string(ToolsRig.id)],
         "_meta": .object(ToolsRig.statelessMeta),
       ],
     ])
-    #expect(await eventually { await rig.daemon.waitCount == 1 })
+    #expect(await eventually { await rig.daemon.statusCount == 1 })
     await rig.close()
 
     #expect(await rig.daemon.cancelled == 1)

@@ -67,9 +67,9 @@ struct ProjectsRetainedLaunchEvidenceTests {
     ])
     let fields = result.value["structuredContent"]
     #expect(fields["next-for"] == fields["id"])
-    #expect(fields["next"].string?.contains("dispatch_wait") == true)
-    #expect(fields["monitor"].string?.contains("--records") == true)
-    #expect(fields["monitor-bound"].string?.contains("--for 60s") == true)
+    #expect(fields["next"].string?.contains("dispatch_status") == true)
+    #expect(fields["next"].string?.contains(fields["id"].string ?? "-") == true)
+    #expect(Self.shellCommandKeys(in: fields).isEmpty)
     await rig.close()
   }
 
@@ -100,12 +100,13 @@ struct ProjectsRetainedLaunchEvidenceTests {
     let fields = result["result"]["structuredContent"]
     #expect(fields["model"] == "recorded-model")
     #expect(fields["task-display"] == "\u{2068}retained brief\u{2069}")
-    #expect(fields["monitor"].string?.contains("--records '/records'") == true)
-    #expect(fields["monitor-session"].string?.contains("'session-one'") == true)
+    #expect(Self.shellCommandKeys(in: fields).isEmpty)
+    #expect(fields["next"].string?.contains("dispatch_wait") == false)
     let listing = await rig.request("tools/list")
     let schema = try #require(listing["result"]["tools"].array?
       .first { $0["name"] == .string(tool) })
     #expect(schema["outputSchema"]["properties"]["contract-version"]["const"] == "cowork-next/2")
+    #expect(Self.shellCommandKeys(in: schema["outputSchema"]["properties"]).isEmpty)
     await rig.close()
   }
 
@@ -149,4 +150,14 @@ struct ProjectsRetainedLaunchEvidenceTests {
     await rig.close()
   }
   // @use-case:end tools.status.projects-retained-launch-evidence#unit-tests.historical-absence
+}
+
+private extension ProjectsRetainedLaunchEvidenceTests {
+  /// Every key that hands the caller a shell command to run: a monitor field
+  /// by name, or any string that spells a records-root flag.
+  static func shellCommandKeys(in fields: JSON) -> [String] {
+    (fields.object ?? [:]).compactMap { key, value in
+      key.hasPrefix("monitor") || value.string?.contains("--records") == true ? key : nil
+    }
+  }
 }

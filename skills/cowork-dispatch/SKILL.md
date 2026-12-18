@@ -85,15 +85,17 @@ or anything you did not write down. Put all of this in:
 Keep the task bounded. If you cannot say what "done" looks like in a sentence,
 it is too big — split it.
 
-## Watch it — nothing will tell you when it ends
+## Watch it — the task is how you hear it ended
 
-**`dispatch_start` returns in milliseconds. The worker has not finished. It has
-barely started.**
+**`dispatch_start` answers with a task, not a result. The worker has not
+finished. It has barely started.**
 
-Nothing will come and tell you when it does finish. There is no notification,
-no callback, no line that appears in your terminal. If you do not wait on the
-dispatch or monitor it, the worker runs, ends, and its result sits in a record
-that nobody opens. You will carry on as though work were still in progress
+The task is what tells you. `dispatch_start`, `dispatch_reply`,
+`dispatch_resume` and every role tool run as a task that stays working until
+the worker asks you something, waits for a reply, or ends; then it completes
+with the dispatch's status and the reason it stopped. If you drop the task, or
+your client does not run tasks, nothing else comes to tell you: the worker
+runs, ends, and its result sits in a record that nobody opens. You will carry on as though work were still in progress
 when it finished twenty minutes ago — or report success for a worker that
 produced nothing at all.
 
@@ -104,26 +106,28 @@ the next time anybody looks.
 
 So on every dispatch, without exception:
 
-- **Call `dispatch_wait` on the id.** This is the one that blocks until
-  something actually happens. It is not a convenience and it is not optional.
-- **Run the `monitor` command `dispatch_start` handed you** — at dispatch
-  time, not after something looks wrong. A worker going the wrong way is
-  obvious in its output while it happens; without a monitor the first you know
-  is the ending, and by then the tokens are spent.
-- **Never end your turn with a dispatch you have not waited on.** If you have
+- **Keep the task and let it complete.** It is the one thing that wakes you
+  when something actually happens. It is not a convenience and it is not
+  optional.
+- **Look at the output while it runs** with `dispatch_output` when the work is
+  long — not after something looks wrong. A worker going the wrong way is
+  obvious in its output while it happens; at the ending the tokens are spent.
+- **Never end your turn with a dispatch whose task has not completed.** If you have
   nothing to do while it runs, wait. If you genuinely must hand back first,
   say out loud which dispatch is still running and how to pick it up — an id
   in your reply is the difference between paused work and lost work.
 
 Two things that are not failures, and are regularly mistaken for them:
 
-- A wait returning `bound_elapsed` means **your timeout ran out**, not that the
-  worker failed. Wait again.
+- A task still `working` means the worker is still going, not that it is
+  stuck.
 - Silence means nothing. A worker can think for ten minutes without printing a
-  character. Do not conclude anything from a quiet monitor.
+  character. Do not conclude anything from quiet output.
 
-Do **not** call `dispatch_status` in a loop. That is polling: it burns your
-turns and the work finishes no sooner.
+Do **not** call `dispatch_status` in a loop while a task watches the
+dispatch. That is polling: it burns your turns and the work finishes no
+sooner. A client that cannot run tasks has only `dispatch_status`; its
+`next` field names the call to make, and it is absent once the dispatch ended.
 
 **What this costs when it is skipped.** A local model was dispatched and ran
 for twelve minutes. It never produced an answer — it thought until it hit its

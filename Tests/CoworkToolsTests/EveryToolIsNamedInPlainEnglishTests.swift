@@ -5,7 +5,7 @@ import Foundation
 import Testing
 import TestSupport
 
-/// A person choosing between sixteen tools reads a list, and `dispatch_tags`
+/// A person choosing between fifteen tools reads a list, and `dispatch_tags`
 /// beside `dispatch_output` beside `dispatch_finish` is a list of near-identical
 /// nouns. MCP carries `annotations.title` for the name somebody would say out
 /// loud, and a host that has one shows it instead of the wire name — so a tool
