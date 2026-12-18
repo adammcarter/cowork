@@ -25,7 +25,7 @@ struct PipedRun {
   init() throws {
     let counts = counts
     output = ProcessOutputQueue { counts.add("waiting") }
-    input = try StdinDelivery(writer: StdinWriter(stdin.fileHandleForWriting))
+    input = try StdinDelivery(feeding: stdin)
     drains = try Drains(
       output: output,
       stdout: stdout.fileHandleForReading,

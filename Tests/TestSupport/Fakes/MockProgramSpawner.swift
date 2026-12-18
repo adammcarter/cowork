@@ -21,24 +21,19 @@ public actor MockProgramSpawner: ProcessSpawning, Changing {
   private var programs: [MockProgramHandle.Program]
   private let fallback: MockProgramHandle.Program
   private let containment: Containment
-  private let pipeCapacity: Int
 
   /// - Parameters:
   ///   - programs: what the first spawns run, in order.
   ///   - containment: what the survivor survey finds; `clean` by default.
-  ///   - pipeCapacity: how much stdin a pipe would take unread; a macOS pipe
-  ///     buffer, 64 KiB, by default.
   ///   - fallback: what every spawn after `programs` runs.
   public init(
     programs: [MockProgramHandle.Program] = [],
     containment: Containment = .clean,
-    pipeCapacity: Int = 65536,
     fallback: @escaping MockProgramHandle.Program = { _ in .exited(0) },
   ) {
     self.programs = programs
     self.fallback = fallback
     self.containment = containment
-    self.pipeCapacity = pipeCapacity
   }
 
   public func spawn(_ spec: ProcessSpec) async throws(SpawnFailure) -> any ProcessHandle {
@@ -48,7 +43,6 @@ public actor MockProgramSpawner: ProcessSpawning, Changing {
       pid: Int32(2000 + handles.count),
       spec: spec,
       containment: containment,
-      pipeCapacity: pipeCapacity,
     )
     await handle.run(program)
     handles.append(handle)

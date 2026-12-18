@@ -337,7 +337,7 @@ live_bytes_per_source = 4
 [cli.ten]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "printf 0123456789"]
+args = ["-c", "cat >/dev/null; printf 0123456789"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"

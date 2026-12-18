@@ -16,9 +16,10 @@ operating system can show, driven through the real cowork binary and its daemon.
   waiters       several client sessions watching one detached worker all read
                 the same ending, observed from the kernel, and one of them
                 leaving mid-run changes nothing for the others
-  stdin         a task several times the pipe buffer, to a worker that exits
-                without reading it, settles failed as task_not_taken without a
-                hang, and a sibling that reads its task gets every byte of it
+  stdin         a task of 5 bytes, 60,000 bytes or 64 KiB, to a worker that
+                exits without reading it, settles failed as task_not_taken
+                without a hang, whatever the pipe buffer swallowed; a sibling
+                that reads its task, small or large, gets every byte of it
   replaced      an executable replaced after the configuration loaded is refused
                 as executable_replaced, the impostor never runs, and another row
                 still launches afterwards
@@ -368,25 +369,30 @@ def waiters(journey):
 
 
 def stdin(journey):
-    received = journey.temp / 'received'
+    folder = journey.temp / 'received'
+    folder.mkdir()
     journey.configure(row('deaf', '/bin/sh', ['-c', 'exit 0']),
-                      row('reader', '/bin/sh', ['-c', 'cat >"$1"', 'reader', str(received)]))
+                      row('reader', '/bin/sh', ['-c', 'cat >"$1/$COWORK_DISPATCH_ID"', 'reader', str(folder)]))
     journey.serve()
     client = Client(journey, 'stdin')
     # The largest task a dispatch takes is 64 KiB, the most a macOS pipe ever
     # holds; the denial rule cowork puts in front of it makes it more than that.
-    task = ''.join(chr(97 + (n * 7919) % 26) for n in range(65536))
-    deaf = client.start('deaf', task=task)
-    reader = client.start('reader', task=task)
-    deaf_status = client.settled(deaf, seconds=10)
-    reader_status = client.settled(reader, seconds=10)
-    assert deaf_status['state'] == 'failed', brief(deaf_status)
-    assert deaf_status.get('reason') == 'task_not_taken', brief(deaf_status)
-    assert reader_status['state'] == 'succeeded', brief(reader_status)
-    # Every byte, in order: the task is what follows cowork's denial rule.
-    got = received.read_bytes()
-    assert got.endswith(task.encode()), (len(got), got[-40:])
-    assert got.startswith(b'If a permission or approval is denied') and got[:-len(task)].endswith(b'\n\n'), got[:80]
+    # The pipe buffer swallows the two smaller ones whole, read or not: the
+    # verdict has to come from what the worker left in it, not from the size.
+    largest = ''.join(chr(97 + (n * 7919) % 26) for n in range(65536))
+    for task in ('brief', 'x' * 60000, largest):
+        deaf = client.start('deaf', task=task)
+        status = client.settled(deaf, seconds=10)
+        assert status['state'] == 'failed', (len(task), brief(status))
+        assert status.get('reason') == 'task_not_taken', (len(task), brief(status))
+    for task in ('brief', largest):
+        reader = client.start('reader', task=task)
+        status = client.settled(reader, seconds=10)
+        assert status['state'] == 'succeeded', (len(task), brief(status))
+        # Every byte, in order: the task is what follows cowork's denial rule.
+        got = (folder / reader).read_bytes()
+        assert got.endswith(task.encode()), (len(got), got[-40:])
+        assert got.startswith(b'If a permission or approval is denied') and got[:-len(task)].endswith(b'\n\n'), got[:80]
     assert journey.daemon.poll() is None, 'the daemon went down'
 
 

@@ -142,9 +142,9 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
 
   /// An exit code alone does not prove the worker ever held the task.
   ///
-  /// A would-be success whose stdin task never left cowork's hands is demoted:
-  /// the brief provably never reached the worker, so a caller trusting
-  /// `succeeded` would be acting on a verdict about work nobody did. Only that
+  /// A would-be success that left any of its stdin task unread is demoted: the
+  /// worker never read its whole brief, so a caller trusting `succeeded` would
+  /// be acting on a verdict about work nobody did. Only that
   /// dispatch pays — the broken pipe is one worker's, and the ending it earns
   /// is its own. An exit that already failed keeps its own reason, because that
   /// is the worker's answer and this rule is not one.

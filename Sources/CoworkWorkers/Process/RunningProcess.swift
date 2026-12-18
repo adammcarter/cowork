@@ -40,8 +40,7 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
     process.standardError = stderr
     let stdin = Pipe()
     process.standardInput = stdin
-    let writer = try StdinWriter(stdin.fileHandleForWriting)
-    let input = StdinDelivery(writer: writer)
+    let input = try StdinDelivery(feeding: stdin)
     self.input = input
     let output = ProcessOutputQueue()
     let drains = try Drains(

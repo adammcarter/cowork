@@ -46,7 +46,7 @@ struct DescendantPipesHaveADrainBoundTests {
     let stderr = Pipe()
     let stdin = Pipe()
     let output = ProcessOutputQueue()
-    let input = try StdinDelivery(writer: StdinWriter(stdin.fileHandleForWriting))
+    let input = try StdinDelivery(feeding: stdin)
     let clock = ManualClock()
     let drains = try Drains(
       output: output,
