@@ -9,7 +9,7 @@ point there, so nothing reaches ~/.cowork or a daemon somebody else is running.
 
   python3 -I scripts/tests/daemon-journey.py <mode>
 
-modes: escalation, stop, escalation-adopted, retention, config, crash, chdir
+modes: escalation, stop, escalation-adopted, retention, config, crash, adopted-status, chdir
 """
 import base64
 import json
@@ -458,6 +458,34 @@ verdict = "exit_code"
         assert record.get('completion'), 'still owed an ending: ' + directory.name
 
 
+def adopted_status(world):
+    """A detached worker that exits 3 while a successor owns it: the status the
+    kernel hands the successor, not a reap of its own, reaches the ending."""
+    world.write_config('''schema = 1
+[cli.three]
+approval = "auto"
+executable = "/bin/sh"
+args = ["-c", "/bin/sleep 1.5; exit 3"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+''')
+    first = world.serve()
+    client = world.client()
+    identifier = world.start(client, 'three', workers='detached')
+    pid = world.worker(identifier)
+    world.crash(first, client)
+    assert alive(pid), 'the detached worker died with its daemon'
+    world.serve()
+    successor = world.client()
+    status = world.finished(successor, identifier)
+    record = world.record(identifier)
+    print('adopted worker ended', json.dumps(status)[:400], json.dumps(record.get('ending'))[:400], flush=True)
+    assert status['state'] == 'failed', status
+    assert record['completion']['processObserved'], record
+    assert record['ending'].get('exitStatus') == 3, record
+
+
 def chdir(world):
     """The daemon a shim starts leaves the shim's directory and session, and outlives its hang-up.
 
@@ -515,7 +543,7 @@ verdict = "exit_code"
 
 
 modes = {'escalation': escalation, 'stop': stop, 'escalation-adopted': escalation_adopted, 'retention': retention,
-         'config': config, 'crash': crash, 'chdir': chdir}
+         'config': config, 'crash': crash, 'adopted-status': adopted_status, 'chdir': chdir}
 
 if len(sys.argv) != 2 or sys.argv[1] not in modes:
     sys.exit('usage: daemon-journey.py ' + '|'.join(modes))

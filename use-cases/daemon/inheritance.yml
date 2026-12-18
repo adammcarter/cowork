@@ -131,6 +131,7 @@ use_cases:
         when:
           - Launch, depart, or take over the daemon.
           - A worker left running by a first daemon lives in a made-up process table; a second daemon adopts it, watches it through the table's exit wait, and writes its natural ending when the table says it exited.
+          - A real detached worker adopted across a real daemon crash exits 3 while the successor owns it; the status the kernel hands the successor is its ending, by scripts/tests/daemon-journey.py adopted-status.
         then:
           - A verified inherited pid supplies an observation and cancellation handle.
           - The original ending is preserved while output and the launch-file manifest are reconciled.
@@ -155,12 +156,12 @@ use_cases:
         covers: [golden, bad, edge]
       - id: real-daemon
         type: { kind: e2e }
-        covers: [bad]
+        covers: [golden, bad]
         procedure:
           steps:
             - Build the cowork product (swift build --product cowork).
-            - "Run: python3 scripts/tests/daemon-journey.py escalation-adopted"
-            - "Check it exits 0 and prints 'escalation-adopted: green'. A real detached worker that ignores TERM, adopted across a real daemon crash, is cancelled through the successor; it outlives TERM for most of the two-second grace and is KILLed soon after it. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+            - "Run: python3 scripts/tests/daemon-journey.py escalation-adopted, then the same with adopted-status"
+            - "Check each exits 0 and prints '<mode>: green'. escalation-adopted: a real detached worker that ignores TERM, adopted across a real daemon crash, is cancelled through the successor; it outlives TERM for most of the two-second grace and is KILLed soon after it. adopted-status: a real detached worker adopted across a real daemon crash exits 3, and its ending reads failed with exitStatus 3 and the process observed. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
         resources:
           - kind: glob
             pattern: Sources/**/*.swift

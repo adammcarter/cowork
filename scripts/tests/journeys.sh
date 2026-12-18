@@ -42,6 +42,7 @@ journeys=(
   "daemon-retention|daemon-journey.py retention|daemon.configuration.configured-retention-trims-real-worker-output real-daemon,daemon.retention.the-age-sweep-runs-at-every-seal real-daemon,daemon.inheritance.the-age-sweep-runs-once-at-startup real-daemon"
   "daemon-config|daemon-journey.py config|daemon.configuration.the-file-is-reread-for-every-session real-daemon,daemon.configuration.a-file-that-will-not-load-leaves-the-last-good-standing real-daemon,daemon.configuration.the-session-is-told-the-file-would-not-load real-daemon"
   "daemon-crash|daemon-journey.py crash|daemon.departure.a-daemon-that-died-is-reconciled-by-the-next real-daemon"
+  "daemon-adopted-status|daemon-journey.py adopted-status|daemon.inheritance.adopted-workers-are-observed-and-stopped real-daemon"
   "daemon-chdir|daemon-journey.py chdir|daemon.detachment.it-leaves-the-directory-it-was-started-in real-daemon,daemon.detachment.the-starting-terminal-takes-nothing-with-it real-daemon,daemon.detachment.it-gets-a-session-of-its-own real-daemon"
   "process-twenty|process-journey.py twenty|workers.process.the-pid-is-the-childs-and-many-run-at-once real-process,workers.launch.many-launches-at-once-keep-their-records-apart real-process"
   "process-argv-env|process-journey.py argv-env|workers.process.the-program-gets-exactly-what-was-specified real-process"
