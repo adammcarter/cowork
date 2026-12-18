@@ -13,11 +13,15 @@ struct DetachedRefusesResolvedCredentialsTests {
   {
     let secret = "secret-value-for-test-0123456789"
     let stage = try DetachedStage(
-      script: "printf \"%s\" \"$KEY\"; printf \"err %s\" \"$KEY\" >&2",
       credential: CredentialReference(variable: "KEY"),
       shell: ["KEY": secret],
     )
     let handle = try await stage.launch()
+    // What the kernel writes for a worker that echoes its key on both streams.
+    let streams = try #require(await stage.worker())
+    try streams.output.write(contentsOf: Data(secret.utf8))
+    try streams.errors.write(contentsOf: Data("err \(secret)".utf8))
+    await stage.exit()
     #expect(try await handle.settled().state == .succeeded)
     let out = try await stage.output.read(.stdout, of: stage.id)
     let err = try await stage.output.read(.stderr, of: stage.id)

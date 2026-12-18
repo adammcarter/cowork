@@ -98,14 +98,17 @@ public final class MemoryChannel: ByteChannel, Sendable {
     return taken
   }
 
-  /// Suspends, briefly, exactly as the real one does. A fake that returned at
-  /// once would let a write with no room spin flat out, and would prove nothing
-  /// about a wire whose job is to hold its turn across this wait.
+  /// Suspends for one turn of the scheduler and returns, so a write with no
+  /// room goes round again, as it would after the real one's wait. A fake that
+  /// returned without suspending would let that write spin the executor flat
+  /// out, and would prove nothing about a wire whose job is to hold its turn
+  /// across this wait: here every other task gets its go first. No clock is
+  /// involved, so no test waits on the wall for it.
   public func waitForRoom() async {
     note("wait")
     state.withLock { $0.waits += 1 }
     changes.add("changed")
-    try? await Task.sleep(for: .milliseconds(5))
+    await Task.yield()
   }
 
   public func letGo() async {

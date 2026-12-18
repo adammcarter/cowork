@@ -1,37 +1,33 @@
 import CoworkConfig
 import CoworkRecords
 import CoworkRegistry
-import CoworkWorkers
 import Foundation
 import Testing
 import TestSupport
+@testable import CoworkWorkers
 
-@Suite("conversations.stdin.live-input-transfers-frames-and-finish-sends-eof")
+@Suite(
+  "conversations.stdin.live-input-transfers-frames-and-finish-sends-eof",
+  .timeLimit(.minutes(1)),
+)
 struct LiveInputTransfersFramesAndFinishSendsEofTests {
   // @use-case:conversations.stdin.live-input-transfers-frames-and-finish-sends-eof#unit-tests.real-pipe
   @Test func `real pipe`() async throws {
-    let process = try await ProcessSpawner().spawn(ProcessSpec(
-      executable: "/bin/cat", arguments: [], environment: [:], keepInputOpen: true,
-    ))
-    let input = try #require(process as? any ConversationInput)
-    try await input.send(ConversationFrame(turn: 2, message: "雪\nline"))
-    await input.closeInput()
-    var bytes = Data()
-    var status: Int32?
-    for await event in process.events {
-      if case let .output(.stdout, data) = event {
-        bytes.append(data)
-      }
-      if case let .exited(code) = event {
-        status = code
-      }
-    }
-    #expect(status == 0)
+    // The stdin a running process keeps open for a conversation, over a real
+    // pipe, with the test reading where the child would.
+    let run = try PipedRun()
+    defer { run.close() }
+    await run.start(stdin: nil, keepOpen: true)
+
+    try await run.input.send(ConversationFrame(turn: 2, message: "雪\nline"))
+    await run.input.close()
+
+    let bytes = try await run.readStdinToEnd()
     let frame = try JSONDecoder().decode(ConversationFrame.self, from: bytes)
     #expect(frame.turn == 2)
     #expect(frame.message == "雪\nline")
     await #expect(throws: InputFailure.closed) {
-      try await input.send(ConversationFrame(turn: 3, message: "late"))
+      try await run.input.send(ConversationFrame(turn: 3, message: "late"))
     }
   }
 

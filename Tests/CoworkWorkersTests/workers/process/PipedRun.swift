@@ -33,6 +33,7 @@ struct PipedRun {
       input: input,
       clock: clock,
       signalling: processes,
+      onReaderEnded: { counts.add("ended \($0)") },
     )
   }
 
@@ -114,6 +115,11 @@ struct PipedRun {
       }
       counts.add("written")
     }
+  }
+
+  /// Returns once the reader of `stream` has met its end of file.
+  func readerEnded(_ stream: WorkerStream) async {
+    await counts.reach("ended \(stream)", 1)
   }
 
   /// Returns once output has had to wait for its consumer `count` times.

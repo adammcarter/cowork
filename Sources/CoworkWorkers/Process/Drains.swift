@@ -21,9 +21,11 @@ actor Drains {
   private var waiters: [CheckedContinuation<Void, Never>] = []
   private let clock: any Clock<Duration>
   private let signalling: any ProcessSignalling
+  private let onReaderEnded: @Sendable (WorkerStream) -> Void
 
   /// The clock runs the post-exit drain allowance; the signalling kills a
-  /// group the leader left behind. Both default to the real ones.
+  /// group the leader left behind. Both default to the real ones. A reader
+  /// that ends tells `onReaderEnded`, which by default is nobody.
   init(
     output: ProcessOutputQueue,
     stdout: FileHandle,
@@ -31,7 +33,9 @@ actor Drains {
     input: StdinDelivery,
     clock: any Clock<Duration> = ContinuousClock(),
     signalling: any ProcessSignalling = SystemProcessSignals(),
+    onReaderEnded: @escaping @Sendable (WorkerStream) -> Void = { _ in },
   ) throws {
+    self.onReaderEnded = onReaderEnded
     self.output = output
     self.input = input
     self.clock = clock
@@ -92,6 +96,7 @@ actor Drains {
 
   private func readerFinished(_ stream: WorkerStream) {
     open.remove(stream)
+    onReaderEnded(stream)
     if open.isEmpty, ending != nil {
       complete()
     }

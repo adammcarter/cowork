@@ -528,7 +528,7 @@ use_cases:
         given: [A worker backgrounds a helper that inherits its output channel.]
         when:
           - The worker exits while its helper keeps the pipe open.
-          - Run a worker whose helper holds stdout open, and read the run's ending and its output accounting.
+          - On the parts a running process reads its worker through, wired to in-process pipes, the test says what the worker would and holds stdout open where its helper would; read the run's ending and its output accounting. No journey yet runs a real worker whose helper holds its pipe.
         then:
           - The run ends when the worker ends, rather than waiting for an end-of-file the helper will never allow.
           - The held channel is accounted forced_cutoff with an unknown suffix, never a clean end-of-file.
