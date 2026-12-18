@@ -83,8 +83,10 @@ struct AStepStreamAnswersWithItsFinalStepTextTests {
 
   // @use-case:workers.parity.a-step-stream-answers-with-its-final-step-text#unit-tests.several-text-frames-of-the-final-message-join-in-order
   /// opencode writes each text part as it ends, and after the session goes
-  /// idle writes only what it had not printed yet, so a late frame can land
-  /// after its step_finish. Text written in the tool step is not the answer.
+  /// idle writes whatever it had not printed yet, so a late frame can land
+  /// after its step_finish. The frames join one per line, as opencode's own
+  /// plain output shows them; an empty frame adds no line. Text written in the
+  /// tool step is not the answer.
   @Test
   func `several text frames of the final message join in order`() {
     let stream = lines(
@@ -92,15 +94,16 @@ struct AStepStreamAnswersWithItsFinalStepTextTests {
       text("m1", "Checking the note now."),
       finish("m1", reason: "tool-calls"),
       start("m2"),
-      text("m2", "The word is "),
-      text("m2", "heliotrope"),
+      text("m2", "Checking."),
+      text("m2", ""),
+      text("m2", "Done."),
       finish("m2", reason: "stop"),
-      text("m2", "."),
+      text("m2", "Late."),
     )
 
     let parser = parsed(stream)
 
-    #expect(parser.answer == "The word is heliotrope.")
+    #expect(parser.answer == "Checking.\nDone.\nLate.")
   }
 
   // @use-case:end workers.parity.a-step-stream-answers-with-its-final-step-text#unit-tests.several-text-frames-of-the-final-message-join-in-order

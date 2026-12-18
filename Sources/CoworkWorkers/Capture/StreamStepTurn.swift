@@ -1,12 +1,12 @@
 import Foundation
 
 /// Step streams write no terminal result: the run ends at EOF, or on a declared error.
-/// The answer is the text of the message whose step finished last, joined in stream
-/// order, since a text frame carries only what its part had not printed yet and may
-/// land after its step finished. A step that finished for tool calls, a step still
+/// The answer is the text of the message whose step finished last: its text frames in
+/// stream order, one per line, as the worker's own plain output shows them, with empty
+/// frames adding no line. A frame may land after its step finished. A step that finished for tool calls, a step still
 /// open, a declared error or an unreadable frame inside the final step leaves no answer.
 struct StreamStepTurn: Sendable {
-  private var texts: [String: String] = [:]
+  private var texts: [String: [String]] = [:]
   private var starts: [String: Int] = [:]
   private var open: Set<String> = []
   private var last: (message: String, reason: String?)?
@@ -17,9 +17,9 @@ struct StreamStepTurn: Sendable {
   // @use-case:workers.parity.a-step-stream-answers-with-its-final-step-text#final-step-text
   var answer: String? {
     guard !failed, open.isEmpty, let last, last.reason != "tool-calls",
-          let text = texts[last.message],
+          let frames = texts[last.message],
           lastGap < starts[last.message, default: 0] else { return nil }
-    return text
+    return frames.filter { !$0.isEmpty }.joined(separator: "\n")
   }
 
   mutating func consume(_ object: [String: Any]) {
@@ -36,7 +36,7 @@ struct StreamStepTurn: Sendable {
     case "text":
       guard let message, part?["type"] as? String == "text",
             let text = part?["text"] as? String else { return }
-      texts[message, default: ""] += text
+      texts[message, default: []].append(text)
     case "step_finish":
       guard let message else { return }
       open.remove(message)
