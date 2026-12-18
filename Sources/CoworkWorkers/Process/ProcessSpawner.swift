@@ -9,15 +9,23 @@ import Foundation
 public struct ProcessSpawner: ProcessSpawning {
   let surveying: any ContainmentSurveying
   let identifying: any ProcessIdentifying
+  let signalling: any ProcessSignalling
+  let clock: any Clock<Duration>
 
+  /// The signalling and the clock are what a stop's grace and a drain's
+  /// allowance run on; both default to the real ones.
   public init(
     surveying: any ContainmentSurveying = ContainmentSurvey(
       discovery: SystemProcessDiscovery(),
     ),
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    signalling: any ProcessSignalling = SystemProcessSignals(),
+    clock: any Clock<Duration> = ContinuousClock(),
   ) {
     self.surveying = surveying
     self.identifying = identifying
+    self.signalling = signalling
+    self.clock = clock
   }
 
   public func spawn(_ spec: ProcessSpec) async throws(SpawnFailure) -> any ProcessHandle {
@@ -36,9 +44,20 @@ public struct ProcessSpawner: ProcessSpawning {
     }
     do {
       if let streams = spec.kernelStreams {
-        return try DetachedProcess(spec, streams: streams)
+        return try DetachedProcess(
+          spec,
+          streams: streams,
+          signalling: signalling,
+          clock: clock,
+        )
       }
-      return try await RunningProcess(spec, surveying: surveying, identifying: identifying)
+      return try await RunningProcess(
+        spec,
+        surveying: surveying,
+        identifying: identifying,
+        signalling: signalling,
+        clock: clock,
+      )
     } catch {
       throw .failed("\(error)")
     }

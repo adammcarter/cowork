@@ -18,6 +18,8 @@ public final class MockHandle: ProcessHandle, Sendable {
   private let state = Mutex(State())
   private let containment: Containment
   private let surveys = Mutex(0)
+  /// "stopped" when asked to stop, "ended" when its ending is said.
+  private let counts = Tally()
 
   /// How many times this handle was asked for a containment verdict. A run owes
   /// exactly one survey per ending; a second would scan a world that has moved.
@@ -30,7 +32,11 @@ public final class MockHandle: ProcessHandle, Sendable {
     return containment
   }
 
-  init(pid: Int32, script: MockSpawner.Script, clock: any Clock<Duration> = ContinuousClock()) {
+  init(
+    pid: Int32,
+    script: MockSpawner.Script,
+    clock: any Clock<Duration>,
+  ) {
     self.pid = pid
     containment = script.containment
     let (events, continuation) = AsyncStream<ProcessEvent>.makeStream()
@@ -60,11 +66,22 @@ public final class MockHandle: ProcessHandle, Sendable {
     state.withLock { $0.stopped }
   }
 
+  /// Returns once this process has been asked to stop, or on cancellation.
+  public func whenStopped() async {
+    await counts.reach("stopped", 1)
+  }
+
+  /// Returns once this process has said its ending, or on cancellation.
+  public func whenEnded() async {
+    await counts.reach("ended", 1)
+  }
+
   public func stop(gracePeriod _: Duration) async {
     let lingering = state.withLock { state -> Task<Void, Never>? in
       state.stopped = true
       return state.lingering
     }
+    counts.add("stopped")
     lingering?.cancel()
     end(with: .signalled(SIGTERM))
   }
@@ -78,5 +95,6 @@ public final class MockHandle: ProcessHandle, Sendable {
     guard first else { return }
     continuation.yield(ending)
     continuation.finish()
+    counts.add("ended")
   }
 }
