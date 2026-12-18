@@ -29,6 +29,7 @@ journeys=(
   "install-rename|install-rename-journey.py|binary.install.installs-separate-binary real-installer"
   "detached-crash|detached-journey.py crash|"
   "detached-stop|detached-journey.py stop|"
+  "stop-signal|stop-signal-journey.py|daemon.departure.a-stop-ends-every-worker-and-orphans-none real-signal"
 )
 
 # Every *-journey.py must be in the table: a new one cannot be left out.
