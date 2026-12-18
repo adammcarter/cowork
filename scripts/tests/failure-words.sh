@@ -7,6 +7,10 @@
 #              String(describing:), String(reflecting:), .localizedDescription,
 #              and no error, failure, fault or refusal dropped bare into a string.
 #
+#   lowercase  every word a failure says (a FailureWord literal) is lowercase:
+#              letters, digits, dots, underscores and hyphens, never a capital,
+#              so one vocabulary reads the same on every surface.
+#
 #   catalogue  every type in Sources that adopts FailureNaming has its samples
 #              in Tests/TestSupport/Failures/FailureCatalogue.swift, so the walk
 #              test reaches each of its cases.
@@ -23,6 +27,14 @@ edge="$(grep -rnE --include='*.swift' \
 if [[ -n "$edge" ]]; then
   echo "an edge module turns an error into text:"
   echo "$edge"
+  bad=1
+fi
+
+capitals="$(grep -rnoE --include='*.swift' \
+  '\.(refused|fault)\("[^"]*[A-Z][^"]*"\)' Sources || true)"
+if [[ -n "$capitals" ]]; then
+  echo "a failure word has a capital letter:"
+  echo "$capitals"
   bad=1
 fi
 

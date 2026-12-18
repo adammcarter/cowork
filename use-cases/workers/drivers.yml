@@ -56,7 +56,8 @@ use_cases:
       - id: bad
         given: [An isolated test configuration and records store; a row whose credential resolves.]
         when: ["An explicit workers: detached launch.", Detach an interactive conversation.]
-        then: [A detached interactive conversation is refused by name (detachedConversation).]
+        then:
+          - A detached interactive conversation is refused by name (request.detached_conversation).
       - id: edge
         given: [An isolated test configuration and records store; a row whose credential resolves.]
         when:

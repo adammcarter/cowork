@@ -27,7 +27,7 @@ enum OutputAnswer {
       }
       let cursor = try await context.outputCursors.read(key)
       guard cursor.id == id, cursor.stream == stream,
-            cursor.view == view else { throw ToolFailure(message: "cursorInvalid: query changed") }
+            cursor.view == view else { throw ToolFailure(message: "cursor.invalid: query changed") }
       offset = cursor.offset
     }
     let result = try await context.ask { .output(

@@ -212,7 +212,7 @@ extension AFailureCrossesAsAWordAndAnIdTests {
       case .cancelSomeoneElses: "cancel.not_owned"
       case .stopAnUnknownTask: "task.unknown"
       case .noteATaskOnNoDispatch: "task.no_such_dispatch"
-      case .readOutputPastItsEnd: "cursorInvalid"
+      case .readOutputPastItsEnd: "cursor.invalid"
       case .askTheConversationOfNoDispatch: "unknown"
       }
     }

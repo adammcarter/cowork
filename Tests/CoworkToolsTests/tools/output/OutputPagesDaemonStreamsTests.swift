@@ -135,7 +135,7 @@ struct OutputPagesDaemonStreamsTests {
       SessionAnswer.self,
       from: String(decoding: encoded, as: UTF8.self),
     )
-    guard case let .failed(said) = decoded.result, said.word == .fault("answerTooLarge") else {
+    guard case let .failed(said) = decoded.result, said.word == .fault("answer.too_large") else {
       Issue.record("oversized output escaped")
       return
     }
@@ -221,7 +221,7 @@ struct OutputPagesDaemonStreamsTests {
       await rig.stop(running)
       return
     }
-    #expect(said.word == .refused("cursorInvalid"))
+    #expect(said.word == .refused("cursor.invalid"))
     #expect(await rig.failures.lines.contains { $0.contains("output was trimmed") })
     await session.ask(.output(
       request: "fresh",

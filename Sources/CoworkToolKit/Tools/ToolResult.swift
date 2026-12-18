@@ -48,7 +48,7 @@ public struct ToolResult: Sendable {
     if let size = try? candidate.bytes().count, size <= 4 * 1024 * 1024 - 1024 {
       value = candidate
     } else {
-      value = ToolResult(failure: "fault", message: "answerTooLarge").value
+      value = ToolResult(failure: "fault", message: "answer.too_large").value
     }
   }
 

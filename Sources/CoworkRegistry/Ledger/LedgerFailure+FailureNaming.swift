@@ -5,11 +5,11 @@ import CoworkRecords
 extension LedgerFailure: FailureNaming {
   public var word: FailureWord {
     switch self {
-    case .invalidID: .refused("invalidID")
-    case .notFound: .refused("notFound")
+    case .invalidID: .refused("dispatch.invalid_id")
+    case .notFound: .refused("dispatch.not_found")
     case let .storage(inner): inner.word
-    case .invalidLimit: .refused("invalidLimit")
-    case .invalidOffset: .refused("invalidOffset")
+    case .invalidLimit: .refused("list.invalid_limit")
+    case .invalidOffset: .refused("list.invalid_offset")
     }
   }
 

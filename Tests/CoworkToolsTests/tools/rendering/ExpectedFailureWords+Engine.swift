@@ -72,12 +72,12 @@ extension ExpectedFailureWords {
       "whole": fault("process.scan_failed"),
     ],
     "LedgerFailure": [
-      "invalidID": refused("invalidID"),
-      "notFound": refused("notFound"),
+      "invalidID": refused("dispatch.invalid_id"),
+      "notFound": refused("dispatch.not_found"),
       // Forwards its sample's inner failure: RecordStoreFailure.unwritable.
       "storage": fault("unwritable", text: true),
-      "invalidLimit": refused("invalidLimit"),
-      "invalidOffset": refused("invalidOffset"),
+      "invalidLimit": refused("list.invalid_limit"),
+      "invalidOffset": refused("list.invalid_offset"),
     ],
     "BackendFailure": [
       "unknownBackend": refused("backend.unknown"),

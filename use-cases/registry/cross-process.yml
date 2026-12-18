@@ -60,7 +60,7 @@ use_cases:
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Malformed id is invalidID; valid absent id is notFound; damaged record is a storage failure, never absence.
+          - Malformed id is dispatch.invalid_id; valid absent id is dispatch.not_found; damaged record is a storage failure, never absence.
         then:
           - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
       - id: edge

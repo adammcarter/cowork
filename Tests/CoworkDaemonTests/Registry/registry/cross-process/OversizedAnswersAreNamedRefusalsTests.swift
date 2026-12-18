@@ -44,7 +44,7 @@ struct OversizedAnswersAreNamedRefusalsTests {
     if let line = channel.lines.first {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
       #expect(answer.request == "large")
-      if case let .failed(said) = answer.result, said.word == .fault("answerTooLarge") {
+      if case let .failed(said) = answer.result, said.word == .fault("answer.too_large") {
         // The named result is the assertion.
       } else {
         Issue.record("Missing answer-too-large refusal")
@@ -104,7 +104,7 @@ struct OversizedAnswersAreNamedRefusalsTests {
           Issue.record("A frameable result was changed")
         }
       } else {
-        if case let .failed(said) = received.result, said.word == .fault("answerTooLarge") {
+        if case let .failed(said) = received.result, said.word == .fault("answer.too_large") {
           // The named result is the assertion.
         } else {
           Issue.record("Oversized frame accepted")

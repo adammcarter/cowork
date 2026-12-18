@@ -274,7 +274,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     (["name": "dispatch_status", "arguments": ["id": "not a dispatch id"]], [
       "content": [
         [
-          "text": "refused: invalidID: id must be a dispatch identifier",
+          "text": "refused: dispatch.invalid_id: id must be a dispatch identifier",
           "type": "text",
         ],
       ],

@@ -91,7 +91,7 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
     #expect(refusals[0]["id"] == .string(Self.id(2).value))
     #expect(refusals[0]["detail"] == .null)
     #expect(!"\(content)".contains("keyNotFound"), "the decoder's words reached the client")
-    #expect(refusals[1]["code"] == "notFound")
+    #expect(refusals[1]["code"] == "dispatch.not_found")
     #expect(refusals[1]["detail"] == .null)
     await rig.close()
   }

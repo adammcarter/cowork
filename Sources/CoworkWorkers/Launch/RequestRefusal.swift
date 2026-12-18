@@ -15,10 +15,10 @@ public enum RequestRefusal: Error, Equatable, Sendable {
 extension RequestRefusal: FailureNaming {
   public var word: FailureWord {
     switch self {
-    case .tagTooLong: .refused("tagTooLong")
-    case .blankTag: .refused("blankTag")
-    case .duplicateTag: .refused("duplicateTag")
-    case .detachedConversation: .refused("detachedConversation")
+    case .tagTooLong: .refused("tag.too_long")
+    case .blankTag: .refused("tag.blank")
+    case .duplicateTag: .refused("tag.duplicate")
+    case .detachedConversation: .refused("request.detached_conversation")
     case .bypassNotRequested: .refused("approval.bypass_not_requested")
     case .bypassNotDeclared: .refused("approval.bypass_not_declared")
     }

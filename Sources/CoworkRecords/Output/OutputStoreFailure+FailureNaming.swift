@@ -4,7 +4,7 @@ import CoworkFailures
 extension OutputStoreFailure: FailureNaming {
   public var word: FailureWord {
     switch self {
-    case .noSuchDispatch: .refused("notFound")
+    case .noSuchDispatch: .refused("dispatch.not_found")
     case .alreadySealed: .fault("output.already_sealed")
     case .notSealed: .fault("output.not_sealed")
     case .retentionRefused: .fault("output.retention_refused")

@@ -4,13 +4,13 @@ import CoworkFailures
 extension RecordStoreFailure: FailureNaming {
   public var word: FailureWord {
     switch self {
-    case .alreadyExists: .fault("alreadyExists")
-    case .notFound: .refused("notFound")
-    case .alreadyEnded: .refused("alreadyEnded")
-    case .alreadyCompleted: .refused("alreadyCompleted")
-    case .stillRunning: .refused("stillRunning")
+    case .alreadyExists: .fault("record.already_exists")
+    case .notFound: .refused("dispatch.not_found")
+    case .alreadyEnded: .refused("record.already_ended")
+    case .alreadyCompleted: .refused("record.already_completed")
+    case .stillRunning: .refused("record.still_running")
     case .uncompleted: .refused("uncompleted")
-    case .custodyHeld: .refused("custodyHeld")
+    case .custodyHeld: .refused("record.custody_held")
     case .unreadable: .fault("unreadable")
     case .unwritable: .fault("unwritable")
     }

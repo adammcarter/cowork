@@ -17,15 +17,15 @@ public enum TeardownRefusal: Error, Equatable, Sendable {
 extension TeardownRefusal: FailureNaming {
   public var word: FailureWord {
     switch self {
-    case .needsProvisionedWorkspace: .refused("teardownNeedsProvisionedWorkspace")
-    case .commandEmpty: .refused("teardownCommandEmpty")
-    case .executableNotAbsolute: .refused("teardownExecutableNotAbsolute")
-    case .unrepresentableArgument: .refused("unrepresentableArgument")
-    case .argumentEntanglesWorkspace: .refused("teardownArgumentEntanglesWorkspace")
-    case .endingNotTerminal: .refused("teardownEndingNotTerminal")
-    case .endingUnknown: .refused("teardownEndingUnknown")
-    case .endingDuplicated: .refused("teardownEndingDuplicated")
-    case .endingsMustIncludeSucceeded: .refused("teardownEndingsMustIncludeSucceeded")
+    case .needsProvisionedWorkspace: .refused("teardown.needs_provisioned_workspace")
+    case .commandEmpty: .refused("teardown.command_empty")
+    case .executableNotAbsolute: .refused("teardown.executable_not_absolute")
+    case .unrepresentableArgument: .refused("teardown.unrepresentable_argument")
+    case .argumentEntanglesWorkspace: .refused("teardown.argument_entangles_workspace")
+    case .endingNotTerminal: .refused("teardown.ending_not_terminal")
+    case .endingUnknown: .refused("teardown.ending_unknown")
+    case .endingDuplicated: .refused("teardown.ending_duplicated")
+    case .endingsMustIncludeSucceeded: .refused("teardown.endings_must_include_succeeded")
     }
   }
 
