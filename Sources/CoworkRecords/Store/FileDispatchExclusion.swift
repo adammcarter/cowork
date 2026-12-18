@@ -15,7 +15,7 @@ struct FileDispatchExclusion: DispatchExcluding {
     root: URL,
     attempting: any LockAttempting = KernelLockAttempt(),
     inspecting: any FileStatusReading = KernelFileStatus(),
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration>,
     wait: Duration = .seconds(5),
   ) {
     self.root = root
