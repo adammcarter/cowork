@@ -51,7 +51,7 @@ public final class MockHandle: ProcessHandle, Sendable {
     // The linger runs on the caller's clock, not the wall. A scripted process
     // that "runs for sixty seconds" is how a test reaches a timeout or a late
     // exit, and sleeping for real made the test wait for it — which is why
-    // several of them sat on a bare Task.sleep long enough to be sure. Given a
+    // several of them sat on a real sleep long enough to be sure. Given a
     // ManualClock the same script resolves the moment the dial is turned.
     // Held strongly: a process ends whether or not anyone still holds its
     // handle, and a caller that kept only the events must still see the end.
