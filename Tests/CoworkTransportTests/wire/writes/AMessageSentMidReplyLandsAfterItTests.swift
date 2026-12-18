@@ -11,7 +11,7 @@ import TestSupport
 /// the same two messages through a wire with no serialisation and watches them
 /// splice. A test that has never seen the failure it forbids is a test nobody
 /// knows the sensitivity of.
-@Suite("wire.writes.a-message-sent-mid-reply-lands-after-it")
+@Suite("wire.writes.a-message-sent-mid-reply-lands-after-it", .timeLimit(.minutes(1)))
 struct AMessageSentMidReplyLandsAfterItTests {
   // @use-case:wire.writes.a-message-sent-mid-reply-lands-after-it#unit-tests.a-notification-sent-mid-reply-lands-after-it-never-inside-it
   @Test func `a notification sent mid-reply lands after it, never inside it`() async throws {
@@ -26,7 +26,7 @@ struct AMessageSentMidReplyLandsAfterItTests {
     async let replied: Void = wire.send(reply)
     #expect(await eventually { channel.pushed.count == 4096 }, "the reply is half written")
     async let notified: Void = wire.send(Array("NOTIFICATION".utf8))
-    #expect(await eventually { channel.pushAttempts > 8 }, "and the notification wants the wire")
+    #expect(await channel.until { $0.waitingForRoom == 1 }, "the reply holds the wire")
     channel.letThrough()
     _ = try await (replied, notified)
 
@@ -96,7 +96,9 @@ private extension AMessageSentMidReplyLandsAfterItTests {
     async let replied: Void = naive.send(reply)
     _ = await eventually { channel.pushed.count == 4096 }
     async let notified: Void = naive.send(Array("NOTIFICATION".utf8))
-    _ = await eventually { channel.pushAttempts > 8 }
+    // Unserialised, both writers spin on the held channel; enough pushes have
+    // gone by that the notification has had its turns at it.
+    _ = await channel.until { $0.pushAttempts > 8 }
     channel.letThrough()
     _ = try? await (replied, notified)
 

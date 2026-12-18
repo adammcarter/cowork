@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkRecords
 import CoworkRegistry
 import CoworkWorkers
@@ -23,12 +24,16 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
   ])
   func `daemon resumes and releases both turns`(_ codex: Bool) async throws {
     let root = try TemporaryRoot()
-    let row = ResumeTurnShell.row(root: root.url.path(), codex: codex)
+    let row = Self.turnRow(codex: codex)
+    let spawner = MockTurnSpawner(answers: [
+      Self.frames("READY", codex: codex),
+      Self.frames("APPLE", codex: codex),
+    ])
     let stage = try DaemonStage(afterwards: .loads(MockScriptedConfiguration.oneRow(row)))
     let rig = DaemonRig(stage: stage, launchers: LauncherFactory(
       records: stage.records,
       output: stage.output,
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       coworkExecutable: "/unused",
       identifying: MockStatedProcessIdentity(nil),
     ))
@@ -48,8 +53,11 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     ))
     _ = await session.answer(for: "start")
     for turn in 1 ... 2 {
-      try await checkTurn(turn, session: session, stage: stage, root: root, waits: rig.daemon.waits)
+      try await checkTurn(turn, session: session, stage: stage, spawner: spawner)
     }
+    // The second turn resumes the thread the first one named, with the reply.
+    #expect(await spawner.specs.count == 2)
+    #expect(await spawner.specs.last?.arguments.suffix(2) == ["resume-proof", "next"])
     await rig.stop(task)
   }
 
@@ -198,12 +206,44 @@ struct AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
 }
 
 private extension AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
+  /// A worker run one process per turn: the second resumes the thread the
+  /// first named, with the caller's reply as its task.
+  static func turnRow(codex: Bool) -> CLI {
+    var row = LaunchStage.minimalRow()
+    row.executable = "/usr/local/bin/worker"
+    row.output = .streamJSONResult
+    row.continuationField = codex ? "thread_id" : "session_id"
+    row.session = Session(
+      protocolName: .streamJSON,
+      args: [],
+      resumeArgs: [
+        "{resume}",
+        "{task}",
+      ],
+      driver: "resume-per-turn",
+    )
+    return row
+  }
+
+  /// What one turn says, in codex's or claude's stream framing.
+  static func frames(_ answer: String, codex: Bool) -> Data {
+    let lines = codex ? [
+      #"{"type":"thread.started","thread_id":"resume-proof"}"#,
+      #"{"type":"turn.started"}"#,
+      #"{"type":"item.completed","item":{"type":"agent_message","text":""# + answer + #""}}"#,
+      #"{"type":"turn.completed"}"#,
+    ] : [
+      #"{"type":"result","subtype":"success","is_error":false,"#
+        + #""session_id":"resume-proof","result":""# + answer + #""}"#,
+    ]
+    return Data(lines.map { $0 + "\n" }.joined().utf8)
+  }
+
   func checkTurn(
     _ turn: Int,
     session: MemorySession,
     stage: DaemonStage,
-    root: TemporaryRoot,
-    waits: Waits,
+    spawner: MockTurnSpawner,
   ) async throws {
     let id = DaemonStage.id(1)
     let request = "wait-\(turn)"
@@ -212,7 +252,7 @@ private extension AWaitIsReleasedWhenTheWorkerAsksItsCallerAQuestionTests {
     let sleepers = stage.clock.sleeping
     await session.ask(.wait(request: request, id: id.value, milliseconds: 60000))
     await stage.clock.parked(atLeast: sleepers + 1)
-    try Data().write(to: root.url.appending(path: "release-\(turn)"))
+    await spawner.release(turn: turn)
     let answer = await session.answer(for: request)
     if case let .waited(outcome) = answer?.result {
       #expect(outcome == .awaitingInput(turn: turn))

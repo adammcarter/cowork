@@ -22,10 +22,15 @@ struct AdoptedCancelStaysWithTheDaemonTests {
 
   // @use-case:registry.adoption.adopted-cancel-stays-with-the-daemon#unit-tests.unproven-identity-answers-lost
   @Test func `unproven identity answers lost`() async throws {
-    let stage = try DaemonStage()
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(processes: processes)
     let record = stage.leftRunning(1)
     try await stage.records.create(record)
-    let rig = DaemonRig(stage: stage, identifying: MockStatedProcessIdentity(nil))
+    let rig = DaemonRig(
+      stage: stage,
+      identifying: MockStatedProcessIdentity(nil),
+      processes: processes,
+    )
     let (task, _) = rig.start()
     let session = await rig.attach()
     #expect(await session.until { $0.greeting != nil })
@@ -63,10 +68,15 @@ struct AdoptedCancelStaysWithTheDaemonTests {
 
 private extension AdoptedCancelStaysWithTheDaemonTests {
   func proveCancellation(_ count: Int) async throws {
-    let stage = try DaemonStage()
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(processes: processes)
     let drafts = (0 ..< count).map { stage.leftRunning($0 + 1) }
-    let workers = try await InheritedWorkers(drafts, records: stage.records)
-    let rig = DaemonRig(stage: stage)
+    let workers = try await MockInheritedWorkers(
+      drafts,
+      records: stage.records,
+      processes: processes,
+    )
+    let rig = DaemonRig(stage: stage, processes: processes)
     let (task, _) = rig.start()
     let session = await rig.attach()
     #expect(await session.until { $0.greeting != nil })
@@ -96,7 +106,7 @@ private extension AdoptedCancelStaysWithTheDaemonTests {
       await reconnected.ask(.cancel(draft.id))
       await reconnected.ask(.cancel(draft.id))
     }
-    #expect(await eventually(within: .seconds(10)) { await rig.daemon.attachments.liveCount == 0 })
+    #expect(await turning(stage.clock) { await rig.daemon.attachments.liveCount == 0 })
     let view = try await ledger(records: stage.records).adoption(session: "s_one")
     #expect(view.ledger.records.count == count)
     for record in view.ledger.records {
@@ -105,6 +115,6 @@ private extension AdoptedCancelStaysWithTheDaemonTests {
     }
     await reconnected.hangUp()
     await rig.stop(task)
-    await workers.stop()
+    workers.stop()
   }
 }

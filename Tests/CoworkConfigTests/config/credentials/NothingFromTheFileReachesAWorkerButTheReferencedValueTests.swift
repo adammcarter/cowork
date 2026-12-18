@@ -14,9 +14,8 @@ struct NothingFromTheFileReachesAWorkerButTheReferencedValueTests {
   ) async throws {
     let stage = try CredentialFileStage()
     let file = try stage.env("WANTED=w\nUNWANTED_ONE=u1\nUNWANTED_TWO=u2\n")
-    let harness = try FakeHarness(in: stage.root)
+    let spawner = MockSpawner()
     var row = LaunchStage.minimalRow()
-    row.executable = harness.executable
     row.credential = CredentialReference(variable: "WANTED")
     let records = MemoryRecordStore()
     let launcher = Launcher(
@@ -27,7 +26,7 @@ struct NothingFromTheFileReachesAWorkerButTheReferencedValueTests {
       ),
       records: records,
       output: MemoryOutputStore(records: records),
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: ResolvedCredentials(file: file, environment: [:]),
       coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
@@ -42,7 +41,7 @@ struct NothingFromTheFileReachesAWorkerButTheReferencedValueTests {
     )
     let ending = try await (launcher.launch(request, as: "c")).settled()
     #expect(ending.state == .succeeded)
-    let environment = try harness.recording().environment
+    let environment = try #require(await spawner.specs.first).environment
     #expect(environment["WANTED"] == "w")
     #expect(environment["UNWANTED_ONE"] == nil)
     #expect(environment["UNWANTED_TWO"] == nil)

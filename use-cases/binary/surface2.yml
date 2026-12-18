@@ -6,6 +6,8 @@ use_cases:
       Legacy terminal history is readable without supervision. Legacy terminal history is readable without supervision
 
       Actor: A cowork caller.
+
+      The real binary's part is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest with fakes.
     value_tier: critical
     intent: Legacy terminal history is readable without supervision
     scenarios:
@@ -35,6 +37,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, bad, edge, stress]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/binary-identity-journey.py history, three times for the repeated case."
+            - "Check each run exits 0 and prints 'binary-identity history: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/binary-identity-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

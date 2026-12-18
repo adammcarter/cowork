@@ -5,24 +5,6 @@ import TestSupport
 
 @Suite("binary.surface2.legacy-history")
 struct LegacyHistoryTests {
-  // @use-case:binary.surface2.legacy-history#unit-tests.repeated-public-surface
-  @Test(.soak) func `repeated public surface`() async throws {
-    for _ in 0 ..< 3 {
-      let result = try await BinaryIdentityJourney.run("history")
-      #expect(result.contains("binary-identity history: green"), "\(result)")
-    }
-  }
-
-  // @use-case:end binary.surface2.legacy-history#unit-tests.repeated-public-surface
-
-  // @use-case:binary.surface2.legacy-history#unit-tests.public-surface
-  @Test func `public surface`() async throws {
-    let result = try await BinaryIdentityJourney.run("history")
-    #expect(result.contains("binary-identity history: green"), "\(result)")
-  }
-
-  // @use-case:end binary.surface2.legacy-history#unit-tests.public-surface
-
   // @use-case:binary.surface2.legacy-history#unit-tests.actual-legacy-bytes
   @Test func `actual legacy bytes`() async throws {
     let fixture = try LegacyRecordsFixture()

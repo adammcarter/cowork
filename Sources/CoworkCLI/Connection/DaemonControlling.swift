@@ -16,6 +16,7 @@ public func stopDaemon(
   using control: any DaemonControlling,
   socket: String,
   delay: Duration = .milliseconds(100),
+  clock: any Clock<Duration> = ContinuousClock(),
 ) async throws {
   guard let pid = try await control.process(at: socket) else { return }
   try await control.signal(pid)
@@ -23,7 +24,7 @@ public func stopDaemon(
     if await !control.alive(pid) {
       return
     }
-    try await Task.sleep(for: delay)
+    try await clock.sleep(for: delay)
   }
   throw BinaryFailure(message: "cowork: daemon did not stop within 30 seconds", status: 69)
 }
