@@ -1,5 +1,5 @@
 /// Fixed diagnostics contain neither protocol payloads nor dispatch secrets.
-enum SessionDriverFailure: String, Error {
+package enum SessionDriverFailure: String, Error {
   case journalUnavailable = "session.journal_unavailable"
   case journalOversized = "session.journal_oversized"
   case frameOversized = "session.frame_oversized"

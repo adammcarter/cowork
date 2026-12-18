@@ -1,6 +1,9 @@
+import CoworkBackends
 import CoworkConfig
 import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
+import CoworkWorkers
 import Testing
 import TestSupport
 
@@ -64,6 +67,14 @@ struct NoFailureDetailReachesTheClientTests {
     for sample in try samples(of: "RouteFailure", detail: "detail") {
       #expect(sample.failure.word.text == (sample.failure as any Error as? RouteFailure)?.rawValue)
     }
+    for sample in try samples(of: "BackendFailure", detail: "detail") {
+      #expect(sample.failure.word.text == (sample.failure as any Error as? BackendFailure)?
+        .rawValue)
+    }
+    for sample in try samples(of: "SessionDriverFailure", detail: "detail") {
+      let driver = sample.failure as any Error as? SessionDriverFailure
+      #expect(sample.failure.word.text == driver?.rawValue)
+    }
   }
 
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-raw-valued-word-is-its-raw-value
@@ -75,7 +86,43 @@ struct NoFailureDetailReachesTheClientTests {
 
     try expectForwarded(ConversationFailure.storage(inner), inner)
   }
+
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-passing-wrapper-forwards-the-inner-failure
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.an-engine-wrapper-forwards-the-inner-failure
+  @Test
+  func `a ledger, launch or environment pass-through says its inner failure's word`() throws {
+    let stored = RecordStoreFailure.unwritable(SampleSubjects.dispatch, Self.hostile)
+    let credential = CredentialSourceFault.unreadable(path: Self.hostile, reason: "denied")
+    let environment = EnvironmentRefusal.invalidVariable(variable: Self.hostile)
+    let servers = ToolServerRefusal.notDeclared(Self.hostile)
+    let spawn = SpawnFailure.failed(Self.hostile)
+
+    try expectForwarded(LedgerFailure.storage(stored), stored)
+    try expectForwarded(EnvironmentRefusal.credentialSource(credential), credential)
+    try expectForwarded(LaunchRefusal.invocation(.emptyTask), InvocationRefusal.emptyTask)
+    try expectForwarded(LaunchRefusal.environment(environment), environment)
+    try expectForwarded(LaunchRefusal.toolServers(servers), servers)
+    try expectForwarded(LaunchRefusal.spawn(spawn), spawn)
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.an-engine-wrapper-forwards-the-inner-failure
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-staged-wrapper-keeps-its-own-word
+  @Test
+  func `a settlement fault keeps its own word and carries the inner word and detail`() throws {
+    let stored = RecordStoreFailure.unreadable(SampleSubjects.dispatch, Self.hostile)
+    let output = OutputStoreFailure.unwritable(SampleSubjects.dispatch, Self.hostile)
+    try expectStaged(SettlementFault.ending(stored), "settlement.ending_unrecorded", stored)
+    try expectStaged(SettlementFault.output(output), "settlement.output_unsealed", output)
+    try expectStaged(
+      SettlementFault.completion(stored),
+      "settlement.completion_unrecorded",
+      stored,
+    )
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-staged-wrapper-keeps-its-own-word
 }
 
 private extension NoFailureDetailReachesTheClientTests {
@@ -103,5 +150,20 @@ private extension NoFailureDetailReachesTheClientTests {
     #expect(outer.word == wrapped.word)
     #expect(outer.subject == wrapped.subject)
     #expect(outer.detail == wrapped.detail)
+  }
+
+  func expectStaged(
+    _ wrapper: any Error,
+    _ word: String,
+    _ inner: any Error,
+  ) throws {
+    let fault = try #require(wrapper as? any FailureNaming)
+    let wrapped = try #require(inner as? any FailureNaming)
+
+    #expect(fault.word.text == word)
+    #expect(fault.word.kind == .fault)
+    #expect(fault.subject == wrapped.subject)
+    #expect(fault.detail?.contains(wrapped.word.text) == true)
+    #expect(fault.detail?.contains(Self.hostile) == true)
   }
 }

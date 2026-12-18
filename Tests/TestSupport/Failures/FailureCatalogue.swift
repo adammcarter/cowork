@@ -17,5 +17,16 @@ public enum FailureCatalogue {
     LockRefusalSamples.catalogued,
     WireFaultSamples.catalogued,
     DetachRefusalSamples.catalogued,
+    SpawnFailureSamples.catalogued,
+    ToolServerRefusalSamples.catalogued,
+    InputFailureSamples.catalogued,
+    EnvironmentRefusalSamples.catalogued,
+    SessionDriverFailureSamples.catalogued,
+    SettlementFaultSamples.catalogued,
+    LaunchRefusalSamples.catalogued,
+    InvocationRefusalSamples.catalogued,
+    ScanFailedSamples.catalogued,
+    LedgerFailureSamples.catalogued,
+    BackendFailureSamples.catalogued,
   ]
 }
