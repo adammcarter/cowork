@@ -10,9 +10,8 @@ enum WriteResult {
     case let .backendChanged(transition, moved): ToolResult(
         lines: BackendChangeRefusal.lines(transition, moved),
       )
-    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#daemon-answer
-    case let .unavailable(message): ToolResult(message: message)
-    default: RegistryFailure.result(result)
+    default: ToolResult(said: SessionFailure.unexpectedAnswer.said)
+      // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#daemon-answer
     }
   }
 }

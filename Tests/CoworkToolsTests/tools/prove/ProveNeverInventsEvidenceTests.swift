@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkDaemon
 import CoworkRecords
 import CoworkTools
@@ -15,7 +16,7 @@ struct ProveNeverInventsEvidenceTests {
       .first { $0.name == "backend_prove" })
     #expect(await tool.call(arguments: [:]).value["isError"] == true)
     #expect(await daemon.recordedAsks.isEmpty)
-    await daemon.setResult(.unavailable("backend.proof_unavailable"))
+    await daemon.setResult(.failed(BackendFailure.proofUnavailable.said))
     #expect(await tool.call(arguments: ["backend": "cli"]).value["isError"] == true)
     guard case .backendProve = try #require(await daemon.recordedAsks.last)
     else { Issue.record("missing proof ask")

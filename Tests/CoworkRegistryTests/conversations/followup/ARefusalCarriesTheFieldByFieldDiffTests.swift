@@ -117,7 +117,11 @@ private extension ARefusalCarriesTheFieldByFieldDiffTests {
 
   static func rendered(_ failure: ConversationFailure) async throws -> String {
     let daemon = MemoryToolDaemon()
-    await daemon.setResult(.conversationRefused(failure))
+    if case let .backendChanged(transition, moved) = failure {
+      await daemon.setResult(.backendChanged(transition, moved))
+    } else {
+      await daemon.setResult(.failed(failure.said))
+    }
     let tool = try #require(writeTools(daemon: daemon, session: "s")
       .first { $0.name == "dispatch_resume" })
     let result = await tool.call(arguments: [

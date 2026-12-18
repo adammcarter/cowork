@@ -97,7 +97,7 @@ struct StatusReportsDurableAndConversationFactsTests {
     let rig = ToolsRig()
     #expect(await rig
       .call("dispatch_status", arguments: ["id": "../bad"])["result"]["isError"] == true)
-    await rig.daemon.setResult(.refused(.notFound(ToolsRig.record.id)))
+    await rig.daemon.setResult(.failed(LedgerFailure.notFound(ToolsRig.record.id).said))
     #expect(await rig
       .call(
         "dispatch_status",

@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkDaemon
 import CoworkRecords
 import CoworkTools
@@ -11,7 +12,7 @@ struct ModelsReportAvailableCatalogueTests {
   // @use-case:tools.models.models-report-available-catalogue#unit-tests.asks-daemon
   @Test func `asks daemon`() async throws {
     let daemon = MemoryToolDaemon()
-    await daemon.setResult(.unavailable("backend.models_unavailable"))
+    await daemon.setResult(.failed(BackendFailure.modelsUnavailable.said))
     let tool = try #require(writeTools(daemon: daemon, session: "s")
       .first { $0.name == "backend_models" })
     let result = await tool.call(arguments: ["backend": "cli"])

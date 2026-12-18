@@ -66,7 +66,7 @@ struct ARoleThatIsNotServedIsNamedOnTheWayUpTests {
       .allSatisfy { $0.data["event"] != "role.refused" })
 
     let faulting = MemoryToolDaemon()
-    await faulting.setResult(.malformed("no role snapshot"))
+    await faulting.setResult(.failed(SessionFailure.unexpectedAnswer.said))
     #expect(await SessionDiagnostics(daemon: faulting, session: "s").sample()
       .allSatisfy { $0.data["event"] != "role.refused" })
   }

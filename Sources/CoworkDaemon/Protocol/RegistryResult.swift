@@ -13,19 +13,13 @@ public enum RegistryResult: Codable, Sendable {
   case started(DispatchID)
   case output(OutputPage)
   case backends(BackendsListing)
-  case unavailable(String)
   case conversation(ConversationJournal)
   case conversationStatus(ConversationView)
-  case conversationRefused(ConversationFailure)
   case followedUp(DispatchID)
   case status(Record)
   case waited(Waited)
-  case listed(token: String, records: [Record], nextOffset: Int?, refusals: [RecordStoreFailure])
-  case tags([LedgerTag], refusals: [RecordStoreFailure])
-  case refused(LedgerFailure)
-  case invalidSnapshot
-  case malformed(String)
-  case answerTooLarge
+  case listed(token: String, records: [Record], nextOffset: Int?, refusals: [SaidFailure])
+  case tags([LedgerTag], refusals: [SaidFailure])
   case taskNote(TaskNote)
   /// A failure, said as its word and the id it is about: nothing it knows
   /// crosses.

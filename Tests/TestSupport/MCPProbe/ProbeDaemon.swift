@@ -2,6 +2,7 @@ import CoworkConfig
 import CoworkDaemon
 import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
 import CoworkTools
 import CoworkTransport
 import Foundation
@@ -33,7 +34,7 @@ actor ProbeDaemon: DaemonCalling {
   func call(_ ask: SessionAsk) -> RegistryResult {
     switch ask {
     case let .status(_, spelling):
-      guard let id = DispatchID(spelling) else { return .refused(.invalidID) }
+      guard let id = DispatchID(spelling) else { return .failed(LedgerFailure.invalidID.said) }
       return .status(Record(
         id: id,
         backend: "probe",

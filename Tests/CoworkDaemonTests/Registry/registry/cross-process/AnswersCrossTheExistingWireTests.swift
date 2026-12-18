@@ -38,7 +38,10 @@ struct AnswersCrossTheExistingWireTests {
       "l",
       "t",
     ] {
-      try await replies.reply(SessionAnswer(request: request, result: .refused(.invalidID)))
+      try await replies.reply(SessionAnswer(
+        request: request,
+        result: .failed(LedgerFailure.invalidID.said),
+      ))
     }
     #expect(output.lines.count == 4)
     for (index, line) in output.lines.enumerated() {
@@ -69,12 +72,7 @@ struct AnswersCrossTheExistingWireTests {
         token: "snapshot",
         records: [record],
         nextOffset: 1,
-        refusals: [
-          .unreadable(
-            nil,
-            "damage",
-          ),
-        ],
+        refusals: [RecordStoreFailure.unreadable(nil, "damage").said],
       ),
       .tags([LedgerTag(value: "\n\0🦉", workers: 2)], refusals: []),
       .waited(.ended(ending)),
@@ -85,10 +83,10 @@ struct AnswersCrossTheExistingWireTests {
       .waited(.settlementFault(.completion(.unwritable(record.id, "full")))),
       .waited(.badBound(.seconds(-1))),
       .waited(.gaveUp),
-      .refused(.storage(.unreadable(nil, "root"))),
-      .invalidSnapshot,
-      .malformed("shape"),
-      .answerTooLarge,
+      .failed(LedgerFailure.storage(.unreadable(nil, "root")).said),
+      .failed(DaemonRefusal.cursorInvalid("").said),
+      .failed(DaemonRefusal.requestMalformed("shape").said),
+      .failed(DaemonRefusal.answerTooLarge.said),
     ]
     for (index, result) in results.enumerated() {
       try await session.reply(SessionAnswer(request: "\(index)", result: result))
@@ -110,8 +108,11 @@ struct AnswersCrossTheExistingWireTests {
     let clock = ManualClock()
     let session = SocketSession(over: channel, clock: clock, writeDeadline: .seconds(1))
     let sending = Task {
-      do { try await session.reply(SessionAnswer(request: "r", result: .refused(.invalidID)))
-        return false
+      do { try await session.reply(SessionAnswer(
+        request: "r",
+        result: .failed(LedgerFailure.invalidID.said),
+      ))
+      return false
       } catch { return true }
     }
     #expect(await eventually { channel.waitedForRoom > 0 && clock.sleeping > 0 })
@@ -135,7 +136,7 @@ struct AnswersCrossTheExistingWireTests {
               replies.addTask {
                 do { try await session.reply(SessionAnswer(
                   request: "\(index)",
-                  result: .refused(.invalidID),
+                  result: .failed(LedgerFailure.invalidID.said),
                 )) } catch { Issue.record("Concurrent reply failed: \(error)") }
               }
             }
@@ -160,7 +161,10 @@ struct AnswersCrossTheExistingWireTests {
     channel.fail(with: .theWireHasBeenLetGo)
     let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     await #expect(throws: WireFault.self) {
-      try await session.reply(SessionAnswer(request: "a", result: .refused(.invalidID)))
+      try await session.reply(SessionAnswer(
+        request: "a",
+        result: .failed(LedgerFailure.invalidID.said),
+      ))
     }
     #expect(channel.lines.isEmpty)
     await session.close()

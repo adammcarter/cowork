@@ -17,10 +17,10 @@ struct ResultsShareTextAndStructuredFactsTests {
     #expect(success["result"]["content"][0]["text"].string?.contains(ToolsRig.id) == true)
     #expect(success["result"]["structuredContent"]["id"] == JSON.string(ToolsRig.id))
     for result: RegistryResult in [
-      .answerTooLarge,
-      .invalidSnapshot,
-      .malformed("hostile"),
-      .refused(.invalidID),
+      .failed(DaemonRefusal.answerTooLarge.said),
+      .failed(DaemonRefusal.cursorInvalid("hostile").said),
+      .failed(DaemonRefusal.requestMalformed("hostile").said),
+      .failed(LedgerFailure.invalidID.said),
     ] {
       await rig.daemon.setResult(result)
       let failure = await rig.call("dispatch_status", arguments: ["id": JSON.string(ToolsRig.id)])
@@ -96,15 +96,15 @@ struct ResultsShareTextAndStructuredFactsTests {
       token: "snapshot",
       records: [ToolsRig.record],
       nextOffset: nil,
-      refusals: [failure],
+      refusals: [failure.said],
     ))
     let listed = await rig.call("dispatch_list", arguments: ["scope": "global"])
     #expect(listed["result"]["isError"] != true)
     #expect(listed["result"]["structuredContent"]["refusals"].array?.count == 1)
-    await rig.daemon.setResult(.tags([], refusals: [failure]))
+    await rig.daemon.setResult(.tags([], refusals: [failure.said]))
     let tags = await rig.call("dispatch_tags", arguments: ["scope": "global"])
     #expect(tags["result"]["structuredContent"]["refusals"].array?.count == 1)
-    await rig.daemon.setResult(.refused(.storage(failure)))
+    await rig.daemon.setResult(.failed(LedgerFailure.storage(failure).said))
     let fault = await rig.call("dispatch_status", arguments: ["id": .string(ToolsRig.id)])
     #expect(fault["result"]["content"][0]["text"].string?.hasPrefix("fault:") == true)
     await rig.close()

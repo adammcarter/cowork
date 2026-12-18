@@ -77,7 +77,9 @@ struct PagesStayWithTheirSnapshotTests {
         offset: 0,
         limit: 1,
       ))
-      if case .malformed = await session.answer(for: "changed")?.result {
+      if case let .failed(said) = await session.answer(for: "changed")?.result,
+         said == DaemonRefusal.cursorInvalid("").said
+      {
         // A supplied restriction cannot be silently ignored by continuation.
       } else {
         Issue.record("Continuation erased a requested restriction")
@@ -135,7 +137,9 @@ struct PagesStayWithTheirSnapshotTests {
         offset: count + 1,
         limit: 1,
       ))
-      if case .refused(.invalidOffset) = await session.answer(for: "beyond")?.result {
+      if case let .failed(said) = await session.answer(for: "beyond")?.result,
+         said == LedgerFailure.invalidOffset.said
+      {
         // The named result is the assertion.
       } else {
         Issue.record("Out-of-range offset accepted")
@@ -234,7 +238,9 @@ private extension PagesStayWithTheirSnapshotTests {
       offset: 1,
       limit: 1,
     ))
-    if case .invalidSnapshot = await other.answer(for: "foreign")?.result {
+    if case let .failed(said) = await other.answer(for: "foreign")?.result,
+       said == DaemonRefusal.cursorInvalid("").said
+    {
       // The named result is the assertion.
     } else {
       Issue.record("Foreign token accepted")
@@ -254,7 +260,9 @@ private extension PagesStayWithTheirSnapshotTests {
       offset: 1,
       limit: 1,
     ))
-    if case .invalidSnapshot = await session.answer(for: "old")?.result {
+    if case let .failed(said) = await session.answer(for: "old")?.result,
+       said == DaemonRefusal.cursorInvalid("").said
+    {
       // The named result is the assertion.
     } else {
       Issue.record("Replaced token accepted")

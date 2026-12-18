@@ -41,7 +41,7 @@ public actor MockWaitingWorkersDaemon: DaemonCalling {
     switch ask {
     case .list:
       listings += 1
-      guard !listingFaults else { return .malformed("no listing") }
+      guard !listingFaults else { return .failed(SessionFailure.unexpectedAnswer.said) }
       return .listed(token: "snapshot", records: records, nextOffset: nil, refusals: [])
     case let .conversationStatus(_, id):
       guard let view = views[id.value]

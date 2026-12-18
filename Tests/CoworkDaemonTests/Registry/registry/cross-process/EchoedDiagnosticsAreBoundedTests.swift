@@ -87,24 +87,27 @@ struct EchoedDiagnosticsAreBoundedTests {
     let hostile = String(repeating: "🦉", count: 1000)
     let failure = RecordStoreFailure.unreadable(DaemonStage.id(1), hostile)
     let results: [RegistryResult] = [
-      .refused(.storage(failure)),
       .waited(.recordUnreadable(failure)),
-      .listed(token: "token", records: [], nextOffset: nil, refusals: [failure]),
-      .tags([], refusals: [failure]),
       .waited(.settlementFault(.completion(failure))),
+    ]
+    let said: [RegistryResult] = [
+      .failed(LedgerFailure.storage(failure).said),
+      .listed(token: "token", records: [], nextOffset: nil, refusals: [failure.said]),
+      .tags([], refusals: [failure.said]),
     ]
     let channel = MemoryChannel()
     let session = SocketSession(over: channel, failures: MemoryFailureReporter())
-    for result in results {
+    for result in results + said {
       try await session.reply(SessionAnswer(request: "r", result: result))
     }
-    #expect(channel.lines.count == results.count)
-    for line in channel.lines {
+    #expect(channel.lines.count == results.count + said.count)
+    for line in channel.lines.prefix(results.count) {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
       let message = try #require(storageMessage(answer.result))
       #expect(message.utf8.count <= 256)
       #expect(message.hasSuffix("…[truncated]"))
     }
+    #expect(channel.lines.dropFirst(results.count).allSatisfy { !$0.contains("🦉") })
     let record = Record(
       id: DaemonStage.id(1),
       backend: "c",
@@ -144,9 +147,8 @@ struct EchoedDiagnosticsAreBoundedTests {
 private extension EchoedDiagnosticsAreBoundedTests {
   func storageMessage(_ result: RegistryResult) -> String? {
     let failure: RecordStoreFailure? = switch result {
-    case let .refused(.storage(value)), let .waited(.recordUnreadable(value)),
+    case let .waited(.recordUnreadable(value)),
          let .waited(.settlementFault(.completion(value))): value
-    case let .listed(_, _, _, refusals), let .tags(_, refusals): refusals.first
     default: nil
     }
     if case let .unreadable(_, message) = failure {

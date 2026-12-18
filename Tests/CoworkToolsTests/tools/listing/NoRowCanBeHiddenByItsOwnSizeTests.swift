@@ -76,7 +76,10 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
       token: "keyset:next",
       records: [Self.record(1)],
       nextOffset: nil,
-      refusals: [.unreadable(Self.id(2), sprawling), .notFound(Self.id(3))],
+      refusals: [
+        RecordStoreFailure.unreadable(Self.id(2), sprawling).said,
+        RecordStoreFailure.notFound(Self.id(3)).said,
+      ],
     ))
     let response = await rig.call("dispatch_list", arguments: ["scope": "global"])
     #expect(response["result"]["isError"] != true)
@@ -104,7 +107,7 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
       token: "keyset:next",
       records: (1 ... 60).map { Self.record($0, task: huge, backend: huge, workspace: huge) },
       nextOffset: 60,
-      refusals: (61 ... 80).map { .unreadable(Self.id($0), huge) },
+      refusals: (61 ... 80).map { RecordStoreFailure.unreadable(Self.id($0), huge).said },
     ))
     let response = await rig.call(
       "dispatch_list",

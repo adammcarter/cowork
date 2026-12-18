@@ -1,9 +1,10 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
 
 enum TagsAnswer {
-  static func fields(tags: [LedgerTag], cursor: String?, refusals: [RecordStoreFailure]) -> JSON {
+  static func fields(tags: [LedgerTag], cursor: String?, refusals: [SaidFailure]) -> JSON {
     var fields: [String: JSON] = ["tags": .array(tags.map {
       [
         "tag": .string($0.value),

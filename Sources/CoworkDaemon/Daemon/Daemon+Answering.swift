@@ -16,7 +16,11 @@ extension Daemon {
     roles: RoleSnapshot,
   ) async {
     let registry: any RegistryAnswering = WaitFailureSaying(
-      inner: RegistryReader(ledger: ledger(records: records), waits: waits),
+      inner: RegistryReader(
+        ledger: ledger(records: records),
+        waits: waits,
+        failures: failures,
+      ),
       failures: failures,
     )
     let pending = PendingRequests()

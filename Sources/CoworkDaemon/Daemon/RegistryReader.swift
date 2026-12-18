@@ -1,11 +1,16 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
 import Foundation
 
-actor RegistryReader: RegistryAnswering {
+// @use-case:registry.cross-process.a-failure-crosses-as-a-word-and-an-id#registry-reader
+/// The registry's reads for one connection. A read that fails is said as its
+/// word and id; what it knows is written to the daemon's stderr.
+actor RegistryReader: RegistryAnswering, FailureSaying {
   private let ledger: any LedgerReading
   private let waits: any Waiting
+  let failures: any FailureReporting
   private var snapshot: LedgerSnapshot?
   private var token: String?
   private var capturedFilter: [UInt8] = []
@@ -18,17 +23,22 @@ actor RegistryReader: RegistryAnswering {
     capturedFilter = []
   }
 
-  init(ledger: any LedgerReading, waits: any Waiting) {
+  init(
+    ledger: any LedgerReading,
+    waits: any Waiting,
+    failures: any FailureReporting,
+  ) {
     self.ledger = ledger
     self.waits = waits
+    self.failures = failures
   }
 
   func answer(_ ask: SessionAsk) async -> SessionAnswer? {
     guard !closed, !Task.isCancelled else { return nil }
     guard RegistryInput.valid(ask) else {
-      return SessionAnswer(
+      return await SessionAnswer(
         request: ClientExcerpt.of(RegistryInput.request(ask) ?? ""),
-        result: .malformed("invalid registry request"),
+        result: say(DaemonRefusal.requestMalformed("invalid registry request")),
       )
     }
     switch ask {
@@ -37,7 +47,7 @@ actor RegistryReader: RegistryAnswering {
       do {
         result = try await .status(ledger.status(id))
       } catch {
-        result = .refused(error)
+        result = await say(error)
       }
       return SessionAnswer(request: request, result: result)
     case let .list(request, filter, token, offset, limit):
@@ -54,12 +64,12 @@ actor RegistryReader: RegistryAnswering {
       let result: RegistryResult
       do {
         let view = try await ledger.snapshot(filter)
-        result = .tags(view.currentTags, refusals: view.refusals)
-      } catch { result = .refused(.storage(error)) }
+        result = .tags(view.currentTags, refusals: view.refusals.map(\.said))
+      } catch { result = await say(LedgerFailure.storage(error)) }
       return SessionAnswer(request: request, result: result)
     case let .wait(request, value, milliseconds):
       guard let id = DispatchID(value) else {
-        return SessionAnswer(request: request, result: .refused(.invalidID))
+        return await SessionAnswer(request: request, result: say(LedgerFailure.invalidID))
       }
       let waited = await waits.wait(for: id, bound: .milliseconds(milliseconds))
       return SessionAnswer(request: request, result: .waited(waited))
@@ -74,7 +84,7 @@ actor RegistryReader: RegistryAnswering {
   private func page(
     filter: LedgerFilter, token requested: String?, offset: Int?, limit: Int,
   ) async -> RegistryResult {
-    guard limit > 0 else { return .refused(.invalidLimit) }
+    guard limit > 0 else { return await say(LedgerFailure.invalidLimit) }
     if requested?.hasPrefix("keyset:") == true {
       do {
         let view = try await ledger.traverse(
@@ -86,29 +96,35 @@ actor RegistryReader: RegistryAnswering {
           token: view.cursor ?? "",
           records: view.records,
           nextOffset: view.cursor == nil ? nil : 1,
-          refusals: view.refusals,
+          refusals: view.refusals.map(\.said),
         )
-      } catch { return .malformed("cursorInvalid: invalid continuation or ledger read: \(error)") }
+      } catch {
+        return await say(DaemonRefusal.cursorInvalid(
+          "invalid continuation or ledger read: \(error)",
+        ))
+      }
     }
     if let requested {
-      guard requested == token, !requested.isEmpty, let snapshot else { return .invalidSnapshot }
+      guard requested == token, !requested.isEmpty, let snapshot else {
+        return await say(Self.snapshotGone)
+      }
       let supplied = try? WireCoder().encode(filter)
       let unrestricted = try? WireCoder().encode(LedgerFilter())
       guard supplied == capturedFilter || supplied == unrestricted else {
-        return .malformed("snapshot filters cannot change")
+        return await say(DaemonRefusal.cursorInvalid("snapshot filters cannot change"))
       }
-      return page(snapshot, token: requested, offset: offset ?? 0, limit: limit)
+      return await page(snapshot, token: requested, offset: offset ?? 0, limit: limit)
     }
-    guard offset == nil else { return .refused(.invalidOffset) }
+    guard offset == nil else { return await say(LedgerFailure.invalidOffset) }
     do {
       let captured = try await ledger.snapshot(filter)
-      guard !closed, !Task.isCancelled else { return .invalidSnapshot }
+      guard !closed, !Task.isCancelled else { return await say(Self.snapshotGone) }
       let capturedToken = UUID().uuidString
       capturedFilter = (try? WireCoder().encode(filter)) ?? []
       snapshot = captured
       token = capturedToken
-      return page(captured, token: capturedToken, offset: 0, limit: limit)
-    } catch { return .refused(.storage(error)) }
+      return await page(captured, token: capturedToken, offset: 0, limit: limit)
+    } catch { return await say(LedgerFailure.storage(error)) }
   }
 
   private func page(
@@ -116,15 +132,23 @@ actor RegistryReader: RegistryAnswering {
     token: String,
     offset: Int,
     limit: Int,
-  ) -> RegistryResult {
+  ) async -> RegistryResult {
     do {
       let page = try view.page(offset: offset, limit: limit)
       return .listed(
         token: token,
         records: page.records,
         nextOffset: page.nextOffset,
-        refusals: view.refusals,
+        refusals: view.refusals.map(\.said),
       )
-    } catch { return .refused(error) }
+    } catch { return await say(error) }
   }
+
+  /// A snapshot token this connection does not hold, or a snapshot taken as
+  /// the connection closed.
+  private static let snapshotGone = DaemonRefusal.cursorInvalid(
+    "daemon snapshot is no longer available",
+  )
 }
+
+// @use-case:end registry.cross-process.a-failure-crosses-as-a-word-and-an-id#registry-reader

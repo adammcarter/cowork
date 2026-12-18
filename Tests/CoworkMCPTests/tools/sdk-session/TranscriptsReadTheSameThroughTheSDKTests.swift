@@ -3,6 +3,7 @@ import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
+import CoworkTools
 import Foundation
 import Testing
 import TestSupport
@@ -66,7 +67,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   @Test
   func `a listing the daemon cannot answer is refused as a fault`() async {
     let rig = ToolsRig()
-    await rig.daemon.setResult(.malformed("daemon fault"))
+    await rig.daemon.setResult(.failed(SessionFailure.unexpectedAnswer.said))
 
     let reply = await rig.request("resources/list")
 
@@ -133,7 +134,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   @Test(arguments: zip(
     [
       RegistryResult.failed(LedgerFailure.notFound(ToolsRig.record.id).said),
-      .malformed("daemon fault"),
+      .tags([], refusals: []),
     ],
     Self.missing,
   ))

@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
@@ -6,7 +7,7 @@ enum ListAnswer {
   static func fields(
     records: [Record],
     cursor: String?,
-    refusals: [RecordStoreFailure],
+    refusals: [SaidFailure],
     filter: LedgerFilter,
   ) -> JSON {
     var fields: [String: JSON] =
@@ -34,43 +35,22 @@ enum ListAnswer {
   }
 
   // @use-case:tools.rendering.no-failure-detail-reaches-the-client#list-refusal-without-detail
-  /// A damaged candidate as a tagged entry: a fixed code a caller can branch on,
-  /// and the identifier when there is one.
+  /// A damaged candidate as a tagged entry: the record store's word as a code
+  /// a caller can branch on, and the identifier when there is one.
   ///
   /// The underlying words are the system's: a decoder's description of a
   /// damaged record, which can quote the record's bytes and run to megabytes.
   /// They stay with the daemon; the code and the id say which record and what
   /// kind of damage, and that is all a page carries.
-  static func refusal(_ failure: RecordStoreFailure) -> JSON {
-    var fields: [String: JSON] = ["code": .string(code(failure))]
-    switch failure {
-    case let .alreadyExists(id), let .notFound(id), let .alreadyEnded(id),
-         let .alreadyCompleted(id), let .stillRunning(id), let .uncompleted(id),
-         let .custodyHeld(id):
-      fields["id"] = .string(id.value)
-    case let .unreadable(id, _), let .unwritable(id, _):
-      if let id {
-        fields["id"] = .string(id.value)
-      }
+  static func refusal(_ failure: SaidFailure) -> JSON {
+    var fields: [String: JSON] = ["code": .string(failure.word.text)]
+    if let id = failure.id {
+      fields["id"] = .string(id)
     }
     return .object(fields)
   }
 
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#list-refusal-without-detail
-
-  private static func code(_ failure: RecordStoreFailure) -> String {
-    switch failure {
-    case .alreadyExists: "alreadyExists"
-    case .notFound: "notFound"
-    case .alreadyEnded: "alreadyEnded"
-    case .alreadyCompleted: "alreadyCompleted"
-    case .stillRunning: "stillRunning"
-    case .uncompleted: "uncompleted"
-    case .custodyHeld: "custodyHeld"
-    case .unreadable: "unreadable"
-    case .unwritable: "unwritable"
-    }
-  }
 }
 
 extension ReadContext {

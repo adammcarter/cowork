@@ -32,7 +32,10 @@ struct OversizedAnswersAreNamedRefusalsTests {
     let channel = MemoryChannel()
     let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     try await session.reply(SessionAnswer(request: "large", result: results[kind]))
-    try await session.reply(SessionAnswer(request: "small", result: .refused(.invalidID)))
+    try await session.reply(SessionAnswer(
+      request: "small",
+      result: .failed(LedgerFailure.invalidID.said),
+    ))
     #expect(channel.lines.count == 2)
     if let line = channel.lines.first {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
