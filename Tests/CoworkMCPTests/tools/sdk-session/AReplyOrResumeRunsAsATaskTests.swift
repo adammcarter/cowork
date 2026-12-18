@@ -1,4 +1,5 @@
 import CoworkRecords
+import CoworkRegistry
 import CoworkToolKit
 import CoworkTools
 import Foundation
@@ -83,6 +84,27 @@ struct AReplyOrResumeRunsAsATaskTests {
   }
 
   // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.completes-as-a-wait-answers
+
+  // @use-case:tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.what-lands-before-the-note-still-ends-the-task
+  @Test(arguments: Self.calls, Self.gaps)
+  func `what the worker does before the task is noted still completes the task`(
+    call: (String, JSON),
+    gap: MockTaskDaemon.Gap,
+  ) async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.inTheGap(gap)
+    let rig = Self.session(daemon)
+
+    let created = await rig.call(call.0, arguments: call.1)
+    let id = try #require(Self.task(created)["taskId"].string)
+    let finished = await Self.settled(rig, task: id)
+
+    #expect(finished["status"] == "completed")
+    #expect(finished["result"]["structuredContent"]["wait"]["reason"] == Self.reason(gap))
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.what-lands-before-the-note-still-ends-the-task
 
   // @use-case:tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.no-tasks-refused
   @Test(arguments: Self.calls)
@@ -207,6 +229,19 @@ private extension AReplyOrResumeRunsAsATaskTests {
     ("dispatch_reply", replies[1]),
     ("dispatch_resume", resume),
   ]
+
+  /// The next question, and the end of the turn after the one replied to.
+  static let gaps: [MockTaskDaemon.Gap] = [
+    .asks(Question(number: 2, text: "and then?")),
+    .endsTurn(2),
+  ]
+
+  static func reason(_ gap: MockTaskDaemon.Gap) -> JSON {
+    switch gap {
+    case .asks: "asked_its_caller"
+    case .endsTurn: "turn_ended"
+    }
+  }
 
   static func session(_ daemon: MockTaskDaemon, declaringTasks: Bool = true) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session

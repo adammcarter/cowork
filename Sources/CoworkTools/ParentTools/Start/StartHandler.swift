@@ -21,7 +21,7 @@ struct StartHandler: TaskAdmitting {
   func admit(arguments: JSON) async -> TaskAdmission {
     await context.admit(arguments, schema: schema, watching: .launch) { arguments in
       let launched = try await StartAnswer.launch(arguments, context: context)
-      return (launched.answer, launched.started)
+      return Admitted(answer: launched.answer, watched: launched.started)
     }
   }
 }

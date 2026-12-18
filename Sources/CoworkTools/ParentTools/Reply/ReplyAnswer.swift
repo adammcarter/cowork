@@ -8,12 +8,13 @@ enum ReplyAnswer {
     try await deliver(arguments, context: context).answer
   }
 
-  /// Delivers one answer or reply: the answer a plain call gives, and the
-  /// dispatch it was delivered to. A refusal throws.
+  /// Delivers one answer or reply: the answer a plain call gives, the
+  /// dispatch it was delivered to, and where a watch of what comes next
+  /// starts. A refusal throws.
   static func deliver(
     _ arguments: ReadArguments,
     context: WriteContext,
-  ) async throws -> (answer: ToolResult, delivered: DispatchID) {
+  ) async throws -> Admitted {
     let id = try arguments.identifier()
     let message = try WriteArguments.text(arguments, "message")
     let isQuestion = arguments.values["answers_question"] != nil
@@ -32,19 +33,18 @@ enum ReplyAnswer {
       text: message,
     )
     let journal = try await context.conversation(command, id: id)
-    if isQuestion {
-      return (ToolResult(fields: [
-        "id": .string(id.value),
-        "answer-delivery": "written",
-        "in-answer-to-question": .integer(Int64(number)),
-      ]), id)
-    }
-    return (ToolResult(fields: [
+    let start = WatchStart(passingOver: command, deliveredInto: journal)
+    let answer = isQuestion ? ToolResult(fields: [
+      "id": .string(id.value),
+      "answer-delivery": "written",
+      "in-answer-to-question": .integer(Int64(number)),
+    ]) : ToolResult(fields: [
       "id": .string(id.value),
       "reply-admission": "committed",
       "in-response-to-turn": .integer(Int64(number)),
       "turn-id": .integer(Int64(journal.turn)),
       "input-transfer": "pending",
-    ]), id)
+    ])
+    return Admitted(answer: answer, watched: id, start: start)
   }
 }

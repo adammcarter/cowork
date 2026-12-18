@@ -152,6 +152,13 @@ struct ATaskNoteSurvivesADaemonRestartTests {
   // @use-case:daemon.tasks.a-task-note-survives-a-daemon-restart#unit-tests.the-task-asks-cross-the-socket-by-name
   @Test(arguments: [
     SessionAsk.noteTask(request: "n", task: "t", dispatch: DaemonStage.id(1), watch: .reply),
+    .noteTask(
+      request: "n",
+      task: "t",
+      dispatch: DaemonStage.id(1),
+      watch: .reply,
+      start: WatchStart(question: 1, turn: 2),
+    ),
     .readTask(request: "r", task: "t"),
     .endTask(request: "e", task: "t", progress: .cancelled),
     .endTask(request: "e", task: "t", progress: .completed(.awaitingInput(turn: 2))),
@@ -166,6 +173,13 @@ struct ATaskNoteSurvivesADaemonRestartTests {
     )
 
     #expect(RegistryInput.request(heard) == RegistryInput.request(ask))
+    if case let .noteTask(_, _, _, _, start) = ask {
+      guard case let .noteTask(_, _, _, _, heardStart) = heard else {
+        Issue.record("a note ask is heard as a note ask")
+        return
+      }
+      #expect(heardStart == start, "where the watch starts crosses with it")
+    }
   }
   // @use-case:end daemon.tasks.a-task-note-survives-a-daemon-restart#unit-tests.the-task-asks-cross-the-socket-by-name
 }

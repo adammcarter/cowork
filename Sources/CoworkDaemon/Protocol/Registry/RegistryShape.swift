@@ -85,7 +85,7 @@ enum RegistryShape {
     case "cancelCorrelated": ["request", "id"]
     case "output": ["request", "id", "stream", "offset", "limit"]
     case "backends", "backendModels", "backendProve": ["request", "backend"]
-    case "noteTask": ["request", "task", "dispatch", "watch"]
+    case "noteTask": ["request", "task", "dispatch", "watch", "start"]
     case "readTask": ["request", "task"]
     case "endTask": ["request", "task", "progress"]
     case "stopTask": ["request", "task"]

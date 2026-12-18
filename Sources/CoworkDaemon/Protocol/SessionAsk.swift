@@ -38,7 +38,15 @@ public enum SessionAsk: Sendable, Codable {
   case tags(request: String, filter: LedgerFilter)
   /// Note a host task as watching one dispatch. The task is a string here so a
   /// spelling that is not a task id is refused by name, not as an unreadable line.
-  case noteTask(request: String, task: String, dispatch: DispatchID, watch: TaskWatch)
+  /// `start` is where the watch begins, anchored by the asker to what it
+  /// delivered; with none, the daemon reckons it from the record as it notes.
+  case noteTask(
+    request: String,
+    task: String,
+    dispatch: DispatchID,
+    watch: TaskWatch,
+    start: WatchStart? = nil,
+  )
   /// Where a noted task stands, reckoned from its dispatch's record.
   case readTask(request: String, task: String)
   /// End a noted task, once.

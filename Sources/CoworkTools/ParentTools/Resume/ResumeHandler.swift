@@ -22,7 +22,7 @@ struct ResumeHandler: TaskAdmitting {
   func admit(arguments: JSON) async -> TaskAdmission {
     await context.admit(arguments, schema: schema, watching: .resume) { arguments in
       let launched = try await ResumeAnswer.launch(arguments, context: context)
-      return (launched.answer, launched.followUp)
+      return Admitted(answer: launched.answer, watched: launched.followUp)
     }
   }
   // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#resume

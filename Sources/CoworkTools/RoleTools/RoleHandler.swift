@@ -33,7 +33,7 @@ struct RoleHandler: TaskAdmitting {
         context: context,
         role: provenance,
       )
-      return (launched.answer, launched.started)
+      return Admitted(answer: launched.answer, watched: launched.started)
     }
   }
 

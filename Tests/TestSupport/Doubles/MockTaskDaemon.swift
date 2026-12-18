@@ -42,6 +42,12 @@ public actor MockTaskDaemon: DaemonCalling {
   private var disowned = false
   private var settlingOnCancel = false
   private var gone = false
+  /// What the worker does between the delivery and the note, if anything.
+  private var gap: Gap?
+  /// The question the worker has asked and nobody answered yet.
+  private var asked: Question?
+  /// The turn the worker ended and waits for a reply to.
+  private var awaiting: Int?
 
   public init() {
     record = Record(
@@ -105,6 +111,12 @@ public actor MockTaskDaemon: DaemonCalling {
     reckoning = .completed(result)
   }
 
+  /// The worker does `gap` after a reply or a launch is delivered and before
+  /// its task is noted: the window a fast worker can land in.
+  public func inTheGap(_ gap: Gap) {
+    self.gap = gap
+  }
+
   /// The dispatch is a conversation holding `count` messages.
   public func converse(messages count: Int) {
     messages = count
@@ -163,20 +175,11 @@ public actor MockTaskDaemon: DaemonCalling {
 
   private func task(_ ask: SessionAsk) -> RegistryResult? {
     switch ask {
-    case let .noteTask(_, task, dispatch, watch):
-      guard let id = TaskID(task) else { return .unavailable("task.malformed_id") }
-      let note = notes[task] ?? TaskNote(
-        task: id,
-        dispatch: dispatch,
-        watch: watch,
-        session: ToolsRig.hello.origin.session,
-        createdAt: Date(timeIntervalSince1970: 1000),
-      )
-      notes[task] = note
-      return .taskNote(note)
+    case let .noteTask(_, task, dispatch, watch, start):
+      return noted(task, dispatch: dispatch, watch: watch, from: start)
     case let .readTask(_, task):
       guard var note = notes[task] else { return .unavailable("task.unknown") }
-      if !note.progress.isTerminal, let progress = reckoned() {
+      if !note.progress.isTerminal, let progress = reckoned(note) {
         note.progress = progress
         notes[task] = note
       }
@@ -192,6 +195,47 @@ public actor MockTaskDaemon: DaemonCalling {
     default:
       return nil
     }
+  }
+
+  /// A note made the way the real keeper makes one, after whatever the worker
+  /// did in the gap.
+  private func noted(
+    _ task: String,
+    dispatch: DispatchID,
+    watch: TaskWatch,
+    from anchored: WatchStart?,
+  ) -> RegistryResult {
+    guard let id = TaskID(task) else { return .unavailable("task.malformed_id") }
+    landGap()
+    let reckoned = switch watch {
+    case .launch, .wait: WatchStart()
+    case .reply, .resume: WatchStart(question: asked?.number ?? 0, turn: awaiting ?? 0)
+    }
+    let start = anchored ?? reckoned
+    let note = notes[task] ?? TaskNote(
+      task: id,
+      dispatch: dispatch,
+      watch: watch,
+      start: start,
+      session: ToolsRig.hello.origin.session,
+      createdAt: Date(timeIntervalSince1970: 1000),
+    )
+    notes[task] = note
+    return .taskNote(note)
+  }
+
+  private func landGap() {
+    switch gap {
+    case let .asks(question):
+      asked = question
+      waited = .askedItsCaller(question)
+    case let .endsTurn(turn):
+      awaiting = turn
+      waited = .awaitingInput(turn: turn)
+    case nil:
+      break
+    }
+    gap = nil
   }
 
   private func cancelled() -> RegistryResult {
@@ -247,11 +291,18 @@ public actor MockTaskDaemon: DaemonCalling {
     ))
   }
 
-  /// What a read settles a working note as: the record's ending first, as the
-  /// real keeper reckons, then whatever the test reckoned.
-  private func reckoned() -> TaskProgress? {
+  /// What a read settles a working note as: the record's ending first, then a
+  /// turn ended or a question asked since the note's start, as the real
+  /// keeper reckons, then whatever the test reckoned.
+  private func reckoned(_ note: TaskNote) -> TaskProgress? {
     if let ending = record.ending {
       return .completed(.ended(ending))
+    }
+    if let awaiting, awaiting > note.start.turn {
+      return .completed(.awaitingInput(turn: awaiting))
+    }
+    if let asked, asked.number > note.start.question {
+      return .completed(.askedItsCaller(number: asked.number, text: asked.text))
     }
     return reckoning.isTerminal ? reckoning : nil
   }

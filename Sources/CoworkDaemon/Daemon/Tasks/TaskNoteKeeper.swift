@@ -15,9 +15,9 @@ struct TaskNoteKeeper {
 
   func answer(_ ask: SessionAsk, for session: String) async -> RegistryResult {
     switch ask {
-    case let .noteTask(_, task, dispatch, watch):
+    case let .noteTask(_, task, dispatch, watch, start):
       guard let task = TaskID(task) else { return Self.refused("malformed_id") }
-      return await note(task, dispatch: dispatch, watch: watch, for: session)
+      return await note(task, dispatch: dispatch, watch: watch, from: start, for: session)
     case let .readTask(_, task):
       guard let task = TaskID(task) else { return Self.refused("malformed_id") }
       return await read(task)
@@ -35,6 +35,7 @@ struct TaskNoteKeeper {
     _ task: TaskID,
     dispatch: DispatchID,
     watch: TaskWatch,
+    from anchored: WatchStart?,
     for session: String,
   ) async -> RegistryResult {
     let record: Record
@@ -46,11 +47,16 @@ struct TaskNoteKeeper {
     } catch {
       return Self.refused("unreadable")
     }
+    let start = if let anchored {
+      anchored
+    } else {
+      await start(of: watch, on: record)
+    }
     let note = await TaskNote(
       task: task,
       dispatch: dispatch,
       watch: watch,
-      start: start(of: watch, on: record),
+      start: start,
       session: session,
       createdAt: wall.date,
     )
@@ -60,9 +66,10 @@ struct TaskNoteKeeper {
   }
 
   // @use-case:daemon.tasks.a-rebuilt-note-always-reaches-an-ending#where-a-watch-starts
-  /// A launch or a wait answers whatever the dispatch already needs, as a wait
-  /// does. A reply or a resume passes over the question being answered and the
-  /// turn being replied to, so it waits for what comes next.
+  /// Where a watch starts when its asker named none. A launch or a wait
+  /// answers whatever the dispatch already needs, as a wait does. A reply or a
+  /// resume noted before its delivery passes over the question being answered
+  /// and the turn being replied to, so it waits for what comes next.
   private func start(of watch: TaskWatch, on record: Record) async -> WatchStart {
     switch watch {
     case .launch, .wait:

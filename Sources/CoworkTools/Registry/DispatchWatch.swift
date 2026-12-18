@@ -8,18 +8,20 @@ import Foundation
 /// The watch a dispatch's task runs: it notes the task as the watch `kind` it
 /// is (a launch, a reply, a resume), then reads the note until the daemon says
 /// the dispatch came to something the caller must see — it ended, its worker
-/// asked a question, or a turn finished. Where a reply's or a resume's watch
-/// starts is the daemon's to reckon from the note's kind.
+/// asked a question, or a turn finished. It watches from `start`: a launch's
+/// and a resume's from the dispatch's beginning, a reply's from just past what
+/// it delivered.
 ///
 /// It never throws and never stops anything. A daemon it cannot reach ends
 /// the watch with an answer that says so; the dispatch runs on.
-struct LaunchWatch {
+struct DispatchWatch {
   /// How often the note is read. Well inside the host's own ten-second poll.
   static let lap: Duration = .seconds(2)
 
   let daemon: any DaemonCalling
   let clock: any Clock<Duration>
   var kind: TaskWatch = .launch
+  var start = WatchStart()
 
   func watch(task: String, dispatch: DispatchID) async -> ToolResult {
     do {
@@ -28,6 +30,7 @@ struct LaunchWatch {
         task: task,
         dispatch: dispatch,
         watch: kind,
+        start: start,
       ) }
       guard case .taskNote = noted else { return WriteResult.refusal(noted) }
       while true {

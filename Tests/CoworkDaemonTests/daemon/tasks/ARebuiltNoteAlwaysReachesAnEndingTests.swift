@@ -197,6 +197,44 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
 
   // @use-case:end daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-reply-noted-after-delivery-waits-for-what-comes-next
 
+  // @use-case:tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.a-start-named-by-the-asker-stands
+  @Test func `a watch whose asker names its start ends on what landed before the note`(
+  ) async throws {
+    let memory = MemoryRecordStore()
+    let questions = MockStatedQuestions()
+    let keeper = Self.keeper(memory, questions: questions)
+    let turned = DaemonStage.id(5)
+    let asked = DaemonStage.id(6)
+    for id in [turned, asked] {
+      try await memory.create(Self.record(id))
+    }
+    _ = try await memory.converse(turned, .begin)
+    _ = try await memory.converse(turned, .awaitTurn(1))
+    await questions.ask(Question(number: 1, text: "which one?"), of: asked)
+
+    _ = try await memory.converse(turned, .reply(expected: 1, text: "go on"))
+    await questions.answered(asked)
+    _ = try await memory.converse(turned, .awaitTurn(2))
+    await questions.ask(Question(number: 2, text: "and then?"), of: asked)
+    let nextTurn = await Self.noted(
+      Self.task,
+      on: turned,
+      from: WatchStart(turn: 1),
+      through: keeper,
+    )
+    let nextQuestion = await Self.noted(
+      Self.other,
+      on: asked,
+      from: WatchStart(question: 1),
+      through: keeper,
+    )
+
+    #expect(nextTurn == .completed(.awaitingInput(turn: 2)))
+    #expect(nextQuestion == .completed(.askedItsCaller(number: 2, text: "and then?")))
+  }
+
+  // @use-case:end tools.sdk-session.a-reply-or-resume-runs-as-a-task#unit-tests.a-start-named-by-the-asker-stands
+
   // @use-case:daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-settlement-fault-ends-the-watch
   @Test func `a settlement fault ends the watch, and an ending still settling does not`(
   ) async throws {
@@ -313,6 +351,20 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
   ) async -> TaskProgress? {
     _ = await keeper.answer(
       .noteTask(request: "n", task: task, dispatch: id, watch: watch),
+      for: "s_one",
+    )
+    return await progress(task, through: keeper)
+  }
+
+  /// Notes a reply watch from the start its asker named, then reads it.
+  static func noted(
+    _ task: String,
+    on id: DispatchID,
+    from start: WatchStart,
+    through keeper: TaskNoteKeeper,
+  ) async -> TaskProgress? {
+    _ = await keeper.answer(
+      .noteTask(request: "n", task: task, dispatch: id, watch: .reply, start: start),
       for: "s_one",
     )
     return await progress(task, through: keeper)

@@ -304,8 +304,8 @@ use_cases:
           - The reply is delivered, or the follow-up launched, before the answer comes back.
           - The answer is a task, working, polled every ten seconds, that never expires.
           - "The daemon keeps a note of the task: a reply watch on the dispatch replied to, or a resume watch on the new follow-up dispatch, never its predecessor."
-          - A reply's task passes over the question answered and the turn replied to, and stays working until the worker asks again, waits for another reply, or ends.
-          - A resume's task stays working until the new turn waits for a reply or the follow-up ends.
+          - A reply's task starts just past the question answered or the turn replied to, as the delivery left them, and stays working until the worker asks again, waits for another reply, or ends.
+          - A resume's task starts at the follow-up's beginning, and stays working until the new turn waits for a reply or the follow-up ends.
           - The task then completes with what dispatch_wait would answer for that dispatch, without the next, monitor, monitor-bound and monitor-session hints.
       - id: bad
         given: [A session served through the SDK.]
@@ -322,7 +322,16 @@ use_cases:
           - Cancelling stops the worker the task watches, the follow-up for a resume, through the task's note, and the task and its note read cancelled.
           - A refused stop is answered with an error naming the refusal, and the task stays working.
           - dispatch_wait stays a plain call answered without a task.
+      - id: race
+        given:
+          - A worker fast enough to act between its reply's delivery, or its follow-up's launch, and the note of the task that watches it.
+        when:
+          - The worker asks its next question, or ends its turn and waits for a reply, before the task is noted.
+        then:
+          - Where the task starts is anchored to which question was answered and which turn was replied to, never to when its note is written.
+          - The task completes on that question or that turn, as it would had the worker been slower.
+          - The note keeps where it starts, so a daemon restarted under it reckons it the same way.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge]
+        covers: [golden, bad, edge, race]
