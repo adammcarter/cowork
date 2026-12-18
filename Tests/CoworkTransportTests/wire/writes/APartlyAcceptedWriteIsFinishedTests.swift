@@ -55,7 +55,7 @@ struct APartlyAcceptedWriteIsFinishedTests {
     let channel = MemoryChannel(room: .none)
 
     async let sent: Void = ConnectionWire(over: channel).send(Array("waiting".utf8))
-    #expect(await eventually { channel.waitedForRoom > 3 }, "it waits rather than failing")
+    #expect(await channel.until { $0.waitingForRoom > 0 }, "it waits rather than failing")
     #expect(channel.pushed.isEmpty, "and nothing partial has gone out")
     channel.makeRoom()
     try await sent
