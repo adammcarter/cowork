@@ -164,6 +164,7 @@ use_cases:
         then:
           - The call is refused as an argument check, and the daemon is asked nothing.
           - The tool's description and its cursor field say a cursor is only ever copied from an earlier answer, and that the end is read by asking for it.
+          - An ask that places an end page with an offset is refused by the daemon, since the end is placed by the stream's length.
       - id: edge
         given:
           - A stream shorter than one page, an empty stream, a stream whose oldest bytes were trimmed, and a purged one.

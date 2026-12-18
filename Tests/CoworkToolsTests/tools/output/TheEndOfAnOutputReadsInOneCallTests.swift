@@ -111,6 +111,35 @@ struct TheEndOfAnOutputReadsInOneCallTests {
 
   // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.a-real-cursor-beside-the-end-is-refused-unasked
 
+  // @use-case:tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.the-daemon-refuses-an-end-placed-by-an-offset
+  @Test func `the daemon refuses an end page placed by an offset`() async throws {
+    let stage = try DaemonStage()
+    let rig = DaemonRig(stage: stage)
+    let (running, _) = rig.start()
+    let session = await rig.attach()
+    try await stage.records.create(ToolsRig.record)
+    try await stage.output.append(Data("abcdef".utf8), to: .stdout, of: ToolsRig.record.id)
+
+    await session.ask(.output(
+      request: "placed",
+      id: ToolsRig.record.id,
+      stream: .stdout,
+      offset: 3,
+      limit: 2,
+      from: .end,
+    ))
+
+    let answer = await session.answer(for: "placed")
+    if case .output = answer?.result {
+      Issue.record("an end page was placed by an offset")
+    }
+    #expect(answer != nil)
+    await session.hangUp()
+    await rig.stop(running)
+  }
+
+  // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.the-daemon-refuses-an-end-placed-by-an-offset
+
   // @use-case:tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.the-schema-says-how-to-read-the-end
   @Test func `the schema says how to read the end and where a cursor comes from`() throws {
     let tool = try outputTool(MemoryToolDaemon())
