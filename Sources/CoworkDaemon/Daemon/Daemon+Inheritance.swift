@@ -88,7 +88,13 @@ extension Daemon {
   }
 
   private func lost(_ record: Record) async {
-    let handle = LostLaunch(record: record, records: records, output: output)
+    let sealSecrets = await sealSecrets(for: record)
+    let handle = LostLaunch(
+      record: record,
+      records: records,
+      output: output,
+      sealSecrets: sealSecrets,
+    )
     await attachments.launched(HeldDispatch(record: record, handle: handle))
     await finishInherited(handle)
   }
