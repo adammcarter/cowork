@@ -33,7 +33,7 @@ extension Daemon {
     try? await connection.reply(SessionAnswer(request: request, result: result))
   }
 
-  //: @use-case:backends.allowed_models.only_allowed_cli_models_are_admitted#resume
+  // @use-case:backends.allowed-models.only-allowed-cli-models-are-admitted#resume
   private func conversationResult(
     _ ask: SessionAsk,
     from hello: SessionHello,
@@ -74,6 +74,8 @@ extension Daemon {
     default: throw .invalidInput
     }
   }
+
+  // @use-case:end backends.allowed-models.only-allowed-cli-models-are-admitted#resume
 
   @discardableResult
   func start(

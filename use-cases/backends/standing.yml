@@ -1,54 +1,53 @@
-schema_version: 1
-feature:
-  id: backends.standing
-  name: "Whether standing instructions are wired, said before anybody dispatches"
-  summary: >-
-    For an argv backend the spawn IS the disclosure, so a row that cannot carry standing instructions has to refuse before a worker starts. Refusing at launch is necessary and not sufficient: a caller choosing a backend is entitled to know, from the listing, which rows can carry standing text at all.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id backends.standing): Whether standing instructions are wired, said before anybody dispatches
+# For an argv backend the spawn IS the disclosure, so a row that cannot carry standing
+# instructions has to refuse before a worker starts. Refusing at launch is necessary and
+# not sufficient: a caller choosing a backend is entitled to know, from the listing,
+# which rows can carry standing text at all.
+prefix: backends.standing
 use_cases:
-  - id: backends.standing.a_row_reports_whether_standing_is_wired
-    title: "A listing says whether each row can carry standing instructions, and why"
-    lifecycle: active
+  - id: a-row-reports-whether-standing-is-wired
+    title: A listing says whether each row can carry standing instructions, and why
+    description: "Actor: A caller who needs standing instructions honoured."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, backends, standing]
-    actor: "A caller who needs standing instructions honoured"
-    intent: "Pick a backend that can carry standing text, without dispatching to find out."
-    preconditions:
-      - "One snapshot naming four rows — one with both standing keys, one with standing_file alone, one with standing_args alone, and one with neither."
-    trigger: "A caller lists backends."
+    intent: Pick a backend that can carry standing text, without dispatching to find out.
     scenarios:
-      - id: backends.standing.a_row_reports_whether_standing_is_wired.golden
-        kind: steps
-        steps:
-          - "List all five CLI rows and read each row's standing flag and reason."
-      - id: backends.standing.a_row_reports_whether_standing_is_wired.bad
-        kind: steps
-        steps:
-          - "Confirm the four unwired rows, including one whose standing_file is not a `{workspace}/` carrier template (decision 12), agree with what a launch carrying standing text would do."
-      - id: backends.standing.a_row_reports_whether_standing_is_wired.edge
-        kind: steps
-        steps:
-          - "An endpoint row has no standing mechanism to report and says nothing about one."
-    observable_outcomes:
-      - "The row with no mechanism reports standing: false with cli.standing-not-wired, before anything is dispatched."
-      - "The row with standing_file alone reports the same, because its pointer would live in agent configuration cowork cannot observe."
-      - "The row with standing_args alone reports the same too: the presence rule is BOTH keys, and a flag with no carrier behind it points at a file nobody decided the location of."
-      - "A row whose standing_file is not a carrier template reports the same: the listing applies the launcher's own template rule, so it never calls wired what a launch would refuse."
-      - "The wired row reports standing: true with cli.standing-unverified — cowork writes the file and can never watch the agent load it."
-      - "The listing and the launch refusal agree on every row: whatever the listing calls unwired is exactly what a standing launch refuses."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given:
+          - One snapshot naming four rows — one with both standing keys, one with standing_file alone, one with standing_args alone, and one with neither.
+        when:
+          - A caller lists backends.
+          - List all five CLI rows and read each row's standing flag and reason.
+        then:
+          - "The row with no mechanism reports standing: false with cli.standing-not-wired, before anything is dispatched."
+          - The row with standing_file alone reports the same, because its pointer would live in agent configuration cowork cannot observe.
+          - "The row with standing_args alone reports the same too: the presence rule is BOTH keys, and a flag with no carrier behind it points at a file nobody decided the location of."
+          - "A row whose standing_file is not a carrier template reports the same: the listing applies the launcher's own template rule, so it never calls wired what a launch would refuse."
+          - "The wired row reports standing: true with cli.standing-unverified — cowork writes the file and can never watch the agent load it."
+      - id: bad
+        given:
+          - One snapshot naming four rows — one with both standing keys, one with standing_file alone, one with standing_args alone, and one with neither.
+        when:
+          - A caller lists backends.
+          - Confirm the four unwired rows, including one whose standing_file is not a `{workspace}/` carrier template (decision 12), agree with what a launch carrying standing text would do.
+        then:
+          - "The row with no mechanism reports standing: false with cli.standing-not-wired, before anything is dispatched."
+          - The row with standing_file alone reports the same, because its pointer would live in agent configuration cowork cannot observe.
+          - "The row with standing_args alone reports the same too: the presence rule is BOTH keys, and a flag with no carrier behind it points at a file nobody decided the location of."
+          - "A row whose standing_file is not a carrier template reports the same: the listing applies the launcher's own template rule, so it never calls wired what a launch would refuse."
+          - "The listing and the launch refusal agree on every row: whatever the listing calls unwired is exactly what a standing launch refuses."
+      - id: edge
+        given:
+          - One snapshot naming four rows — one with both standing keys, one with standing_file alone, one with standing_args alone, and one with neither.
+        when:
+          - A caller lists backends.
+          - An endpoint row has no standing mechanism to report and says nothing about one.
+        then:
+          - "The listing and the launch refusal agree on every row: whatever the listing calls unwired is exactly what a standing launch refuses."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0148afb31a3e0d96ab3cee3c4503040ab820f24b1287ddc46473606697452dfa"

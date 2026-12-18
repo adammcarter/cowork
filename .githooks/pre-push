@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# pre-push: nothing leaves while a use case blocks.
+#
+# Reads the verdicts of the last verify in this checkout (the gate writes them),
+# so run scripts/tests/gate.sh before pushing a behaviour change. Skipped
+# without the tool, as the gate does.
+#
+# Wired by scripts/bootstrap.sh (`git config core.hooksPath .githooks`).
+set -euo pipefail
+
+if command -v use-cases >/dev/null 2>&1; then
+    use-cases --workspace "$(git rev-parse --show-toplevel)" status --gate --quiet
+fi

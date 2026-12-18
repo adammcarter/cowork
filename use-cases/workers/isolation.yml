@@ -1,96 +1,84 @@
-schema_version: 1
-feature:
-  id: workers.isolation
-  name: "isolation"
-  summary: "Engine session and launch parity"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id workers.isolation): isolation
+# Engine session and launch parity
+prefix: workers.isolation
 use_cases:
-  - id: workers.isolation.isolated_home_is_private_and_removed
-    title: "Fresh private isolated home under records gets copied seed and environment variable"
-    lifecycle: active
+  - id: isolated-home-is-private-and-removed
+    title: Fresh private isolated home under records gets copied seed and environment variable
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Fresh private isolated home under records gets copied seed and environment variable"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Fresh private isolated home under records gets copied seed and environment variable
     scenarios:
-      - id: workers.isolation.isolated_home_is_private_and_removed.golden
-        kind: steps
-        steps:
-          - "Fresh private isolated home under records gets copied seed and environment variable"
-      - id: workers.isolation.isolated_home_is_private_and_removed.bad
-        kind: steps
-        steps:
-          - "Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it"
-      - id: workers.isolation.isolated_home_is_private_and_removed.edge
-        kind: steps
-        steps:
-          - "Seed remains unchanged and never shares its inode; startup TTL removes expired chain homes but preserves recent, live, claimed, legacy and foreign homes"
-      - id: workers.isolation.isolated_home_is_private_and_removed.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "A successor that never spawned cannot delete a retained predecessor home during rollback or recovery."
-      - "Fresh private isolated home under records gets copied seed and environment variable"
-      - "Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.isolation.isolation_refuses_untrusted_seeds
-    title: "Trusted regular owner-only seed is accepted"
-    lifecycle: active
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Fresh private isolated home under records gets copied seed and environment variable
+        then: [Fresh private isolated home under records gets copied seed and environment variable]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it
+        then:
+          - Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Seed remains unchanged and never shares its inode; startup TTL removes expired chain homes but preserves recent, live, claimed, legacy and foreign homes
+        then:
+          - A successor that never spawned cannot delete a retained predecessor home during rollback or recovery.
+          - Fresh private isolated home under records gets copied seed and environment variable
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - Fresh private isolated home under records gets copied seed and environment variable
+          - Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "78bed06b5a8a071da3ca18abe7f93b71a40dfffa983d4f820ee62c102d9eb3b6"
+  - id: isolation-refuses-untrusted-seeds
+    title: Trusted regular owner-only seed is accepted
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Trusted regular owner-only seed is accepted"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Trusted regular owner-only seed is accepted
     scenarios:
-      - id: workers.isolation.isolation_refuses_untrusted_seeds.golden
-        kind: steps
-        steps:
-          - "Trusted regular owner-only seed is accepted"
-      - id: workers.isolation.isolation_refuses_untrusted_seeds.bad
-        kind: steps
-        steps:
-          - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace"
-      - id: workers.isolation.isolation_refuses_untrusted_seeds.edge
-        kind: steps
-        steps:
-          - "Empty seed makes an empty isolated home"
-      - id: workers.isolation.isolation_refuses_untrusted_seeds.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "Trusted regular owner-only seed is accepted"
-      - "Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Trusted regular owner-only seed is accepted
+        then: [Trusted regular owner-only seed is accepted]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace
+        then:
+          - Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when: [Launch or advance an interactive worker., Empty seed makes an empty isolated home]
+        then: [Trusted regular owner-only seed is accepted]
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then: [Trusted regular owner-only seed is accepted]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "65a8d24b48c920b75f65a30d468aed8557511ec716f76689a571777af0a8c7f2"

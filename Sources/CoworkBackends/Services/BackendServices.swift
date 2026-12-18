@@ -83,7 +83,7 @@ struct BackendServices: BackendServing {
     ) } catch { return BackendCatalogue(backend: name, fault: .noAnswer) }
   }
 
-  //: @use-case:backends.allowed_models.catalogues_offer_only_admitted_models#catalogue
+  // @use-case:backends.allowed-models.catalogues-offer-only-admitted-models#catalogue
   private func cliCatalogue(
     _ row: any CLIDescribing,
     name: String,
@@ -136,6 +136,8 @@ struct BackendServices: BackendServing {
     }
     return BackendCatalogue(backend: name, transcript: lines)
   }
+
+  // @use-case:end backends.allowed-models.catalogues-offer-only-admitted-models#catalogue
 
   private func providerCatalogue(
     _ row: any ProviderDescribing,

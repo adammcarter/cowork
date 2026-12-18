@@ -1,208 +1,177 @@
-schema_version: 1
-feature:
-  id: daemon.configuration
-  name: "Today's configuration, and the last one that loaded"
-  summary: >-
-    A fix installed at lunchtime used to reach nothing that was already running, because a session's server was frozen at whatever the configuration was when that session started. One daemon means one place to fix, and a configuration re-read for every session that attaches. A file somebody is halfway through editing is not a reason to take a daemon down, and it is not a reason to replace a snapshot six sessions are running under either — so the last one that loaded stands, and the session is told, by name, on the connection that asked.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id daemon.configuration): Today's configuration, and the last one that loaded
+# A fix installed at lunchtime used to reach nothing that was already running, because a
+# session's server was frozen at whatever the configuration was when that session
+# started. One daemon means one place to fix, and a configuration re-read for every
+# session that attaches. A file somebody is halfway through editing is not a reason to
+# take a daemon down, and it is not a reason to replace a snapshot six sessions are
+# running under either — so the last one that loaded stands, and the session is told, by
+# name, on the connection that asked.
+prefix: daemon.configuration
 use_cases:
-  - id: daemon.configuration.the_file_is_reread_for_every_session
-    title: "The configuration is read afresh for every session that attaches"
-    lifecycle: active
+  - id: the-file-is-reread-for-every-session
+    title: The configuration is read afresh for every session that attaches
+    description: "Actor: Someone who has just edited their configuration file."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, daemon, configuration]
-    actor: "Someone who has just edited their configuration file"
-    intent: "Have an edit reach the next session that attaches, without restarting anything."
-    preconditions:
-      - "A daemon serving, and a configuration file that changes between sessions."
-    trigger: "A session attaches."
+    intent: Have an edit reach the next session that attaches, without restarting anything.
     scenarios:
-      - id: daemon.configuration.the_file_is_reread_for_every_session.golden
-        kind: steps
-        steps:
-          - "Attach and launch, edit the real config file, attach and launch again; verify new args, backend fingerprint, routing, selection and role tools. A broken edit keeps the last-good session snapshot."
-      - id: daemon.configuration.the_file_is_reread_for_every_session.stress
-        kind: steps
-        steps:
-          - "Twenty sessions attach at once against a file that changes under them."
-      - id: daemon.configuration.the_file_is_reread_for_every_session.version
-        kind: steps
-        steps:
-          - "Read schema = 9 through default ConfigurationFile and V1Loader, also with unrelated malformed schema-one fields."
-    observable_outcomes:
-      - "The file is read once per attaching session and never cached across two."
-      - "The second session's workers are built from the edited file; the first session's are not disturbed by it."
-      - "Twenty sessions attaching at once produce twenty reads and no lost session."
-      - "Unknown versions are refused by number alone before any schema-one rules run."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.configuration.a_file_that_will_not_load_leaves_the_last_good_standing
-    title: "A configuration that will not load leaves the last one that did standing"
-    lifecycle: active
+      - id: golden
+        given: ["A daemon serving, and a configuration file that changes between sessions."]
+        when:
+          - A session attaches.
+          - Attach and launch, edit the real config file, attach and launch again; verify new args, backend fingerprint, routing, selection and role tools. A broken edit keeps the last-good session snapshot.
+        then:
+          - The file is read once per attaching session and never cached across two.
+          - The second session's workers are built from the edited file; the first session's are not disturbed by it.
+      - id: stress
+        given: ["A daemon serving, and a configuration file that changes between sessions."]
+        when:
+          - A session attaches.
+          - Twenty sessions attach at once against a file that changes under them.
+        then:
+          - The file is read once per attaching session and never cached across two.
+          - Twenty sessions attaching at once produce twenty reads and no lost session.
+      - id: version
+        given: ["A daemon serving, and a configuration file that changes between sessions."]
+        when:
+          - A session attaches.
+          - Read schema = 9 through default ConfigurationFile and V1Loader, also with unrelated malformed schema-one fields.
+        then: [Unknown versions are refused by number alone before any schema-one rules run.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress, version]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d130190908f1916fa3e9d50eff28b7f12b42a40c6bcd2c7ee2c2222fa8e74bee
+  - id: a-file-that-will-not-load-leaves-the-last-good-standing
+    title: A configuration that will not load leaves the last one that did standing
+    description: "Actor: Someone editing their configuration while six sessions are attached."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, daemon, configuration]
-    actor: "Someone editing their configuration while six sessions are attached"
-    intent: "Not lose every backend on the machine because a file is halfway through being typed."
-    preconditions:
-      - "A daemon that established a configuration that loaded."
-    trigger: "A session attaches while the file will not load."
+    intent: Not lose every backend on the machine because a file is halfway through being typed.
     scenarios:
-      - id: daemon.configuration.a_file_that_will_not_load_leaves_the_last_good_standing.bad
-        kind: steps
-        steps:
-          - "Establish a good file, break it, attach a session, then fix it and attach another."
-      - id: daemon.configuration.a_file_that_will_not_load_leaves_the_last_good_standing.edge
-        kind: steps
-        steps:
+      - id: bad
+        given: [A daemon that established a configuration that loaded.]
+        when:
+          - A session attaches while the file will not load.
+          - Establish a good file, break it, attach a session, then fix it and attach another.
+        then:
+          - The attaching session is served under the last configuration that loaded, and its workers are built from that one.
+          - The daemon goes on serving; it does not stop and it does not replace what it holds with a file that will not load.
+          - Once the file loads again the new one is what the next session gets.
+      - id: edge
+        given: [A daemon that established a configuration that loaded.]
+        when:
+          - A session attaches while the file will not load.
           - "A file that will not load at startup: the daemon refuses to start rather than serving nothing."
-    observable_outcomes:
-      - "The attaching session is served under the last configuration that loaded, and its workers are built from that one."
-      - "The daemon goes on serving; it does not stop and it does not replace what it holds with a file that will not load."
-      - "A file that will not load when the daemon starts stops the daemon, in words a person can act on."
-      - "Once the file loads again the new one is what the next session gets."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.configuration.the_session_is_told_the_file_would_not_load
-    title: "The session is told plainly that today's file would not load and what it is being served instead"
-    lifecycle: active
+        then:
+          - A file that will not load when the daemon starts stops the daemon, in words a person can act on.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e175ccf09f10af27ab7f34a2369405b580772404f39a0f7be4418baad676c0a1
+  - id: the-session-is-told-the-file-would-not-load
+    title: The session is told plainly that today's file would not load and what it is being served instead
+    description: "Actor: Someone whose edit has not taken effect."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, daemon, configuration]
-    actor: "Someone whose edit has not taken effect"
-    intent: "Find out why nothing changed, rather than wondering."
-    preconditions:
-      - "A daemon holding a last-good configuration and a file that will not load."
-    trigger: "A session attaches."
+    intent: Find out why nothing changed, rather than wondering.
     scenarios:
-      - id: daemon.configuration.the_session_is_told_the_file_would_not_load.bad
-        kind: steps
-        steps:
-          - "Attach while the file is broken and read the greeting."
-      - id: daemon.configuration.the_session_is_told_the_file_would_not_load.edge
-        kind: steps
-        steps:
-          - "A file that loads: the session is told nothing at all."
-    observable_outcomes:
-      - "The serving greeting carries a note naming the file, what is wrong with it, and that the last configuration that loaded is being served."
-      - "The session is still served; the note is a fact it is entitled to, not a refusal."
-      - "A file that loads earns no note: silence means today's file."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: daemon.configuration.configured_retention_trims_real_worker_output
-    title: "Configured retention trims a real workers captured output"
-    lifecycle: active
+      - id: bad
+        given: [A daemon holding a last-good configuration and a file that will not load.]
+        when: [A session attaches., Attach while the file is broken and read the greeting.]
+        then:
+          - The serving greeting carries a note naming the file, what is wrong with it, and that the last configuration that loaded is being served.
+          - The session is still served; the note is a fact it is entitled to, not a refusal.
+      - id: edge
+        given: [A daemon holding a last-good configuration and a file that will not load.]
+        when: [A session attaches., "A file that loads: the session is told nothing at all."]
+        then: ["A file that loads earns no note: silence means today's file."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0d54d3cfd981dec3e11937cc9e2726eadcd372eeaa1a6b4f6c881dff663adf79"
+  - id: configured-retention-trims-real-worker-output
+    title: Configured retention trims a real workers captured output
+    description: "Actor: Cowork."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, retention]
-    actor: "Cowork"
-    intent: "Configured retention trims a real workers captured output"
-    preconditions:
-      - "A version-one configuration."
-    trigger: "Load the configuration and start a worker."
+    intent: Configured retention trims a real workers captured output
     scenarios:
-      - id: daemon.configuration.configured_retention_trims_real_worker_output.golden
-        kind: steps
-        steps:
-          - "Start the default daemon with a real TOML file and launch a real /usr/bin/printf worker; inspect stdout on disk and its dropped count."
-      - id: daemon.configuration.configured_retention_trims_real_worker_output.bad
-        kind: steps
-        steps:
-          - "Negative retention is refused before startup can serve."
-      - id: daemon.configuration.configured_retention_trims_real_worker_output.edge
-        kind: steps
-        steps:
-          - "Per-source zero, four-byte, above-output and absent ceilings; live-total ceiling; startup ceilings remain fixed across a session reload."
-    observable_outcomes:
-      - "The default daemon and its real launcher share the store configured at startup."
-      - "A 10-byte worker leaves exactly the permitted tail and a matching dropped-byte count."
-      - "Injected stores and launchers remain explicit caller-owned seams."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal
-    title: "An untrusted file is a configuration refusal"
-    lifecycle: active
+      - id: golden
+        given: [A version-one configuration.]
+        when:
+          - Load the configuration and start a worker.
+          - Start the default daemon with a real TOML file and launch a real /usr/bin/printf worker; inspect stdout on disk and its dropped count.
+        then:
+          - The default daemon and its real launcher share the store configured at startup.
+          - A 10-byte worker leaves exactly the permitted tail and a matching dropped-byte count.
+          - Injected stores and launchers remain explicit caller-owned seams.
+      - id: bad
+        given: [A version-one configuration.]
+        when:
+          - Load the configuration and start a worker.
+          - Negative retention is refused before startup can serve.
+        then: [Injected stores and launchers remain explicit caller-owned seams.]
+      - id: edge
+        given: [A version-one configuration.]
+        when:
+          - Load the configuration and start a worker.
+          - Per-source zero, four-byte, above-output and absent ceilings; live-total ceiling; startup ceilings remain fixed across a session reload.
+        then:
+          - A 10-byte worker leaves exactly the permitted tail and a matching dropped-byte count.
+          - Injected stores and launchers remain explicit caller-owned seams.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "976de9dd0a13c97fcde28007431c82d06c0ac2e856ca73b8ec0eb69abee63940"
+  - id: an-untrusted-file-is-a-configuration-refusal
+    title: An untrusted file is a configuration refusal
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "An untrusted file is a configuration refusal"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: An untrusted file is a configuration refusal
     scenarios:
-      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.golden
-        kind: steps
-        steps:
-          - "Our regular config at 0400, 0600 or 0644 loads through the descriptor checked."
-      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.bad
-        kind: steps
-        steps:
-          - "Foreign owner, group or other write access, any ACL, symlink and non-regular config refuse by path and trust rule before contents are parsed."
-      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.edge
-        kind: steps
-        steps:
-          - "An unsafe edit keeps the last good snapshot and names the refusal on the session."
-      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.stress
-        kind: steps
-        steps:
-          - "Repeated rereads enforce trust every time."
-    observable_outcomes:
-      - "ConfigurationFault uses the existing parse-refusal path and never echoes unsafe file contents."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Our regular config at 0400, 0600 or 0644 loads through the descriptor checked.
+        then:
+          - ConfigurationFault uses the existing parse-refusal path and never echoes unsafe file contents.
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Foreign owner, group or other write access, any ACL, symlink and non-regular config refuse by path and trust rule before contents are parsed.
+        then:
+          - ConfigurationFault uses the existing parse-refusal path and never echoes unsafe file contents.
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - An unsafe edit keeps the last good snapshot and names the refusal on the session.
+        then:
+          - ConfigurationFault uses the existing parse-refusal path and never echoes unsafe file contents.
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when: [The named boundary is exercised., Repeated rereads enforce trust every time.]
+        then:
+          - ConfigurationFault uses the existing parse-refusal path and never echoes unsafe file contents.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6919049b1a298e00b8d7dd9d3bf58534a40dcfbc89b55955a609aca210874cf5"

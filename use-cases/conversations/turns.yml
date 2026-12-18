@@ -1,95 +1,82 @@
-schema_version: 1
-feature:
-  id: conversations.turns
-  name: "turns"
-  summary: "Reply claims one expected turn before input"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id conversations.turns): turns
+# Reply claims one expected turn before input
+prefix: conversations.turns
 use_cases:
-  - id: conversations.turns.reply_claims_one_expected_turn_before_input
-    title: "Reply claims one expected turn before input"
-    lifecycle: active
+  - id: reply-claims-one-expected-turn-before-input
+    title: Reply claims one expected turn before input
+    description: "Actor: A worker or its caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, conversations]
-    actor: "A worker or its caller"
-    intent: "Reply claims one expected turn before input"
-    preconditions:
-      - "A record store and conversation service."
-    trigger: "A conversation operation is requested."
+    intent: Reply claims one expected turn before input
     scenarios:
-      - id: conversations.turns.reply_claims_one_expected_turn_before_input.golden
-        kind: steps
-        steps:
-          - "Attach input, begin and await turn one, reply claims turn two then transfers exact text."
-      - id: conversations.turns.reply_claims_one_expected_turn_before_input.bad
-        kind: steps
-        steps:
-          - "Stale, running and duplicate replies never transfer bytes."
-      - id: conversations.turns.reply_claims_one_expected_turn_before_input.edge
-        kind: steps
-        steps:
-          - "Unicode and newline payloads remain one framed message."
-      - id: conversations.turns.reply_claims_one_expected_turn_before_input.stress
-        kind: steps
-        steps:
-          - "Concurrent replies to one turn admit exactly one."
-    observable_outcomes:
-      - "Attach input, begin and await turn one, reply claims turn two then transfers exact text."
-      - "Stale, running and duplicate replies never transfer bytes."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.turns.finish_closes_only_the_expected_awaited_turn
-    title: "Finish closes only the expected awaited turn"
-    lifecycle: active
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+        then:
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Stale, running and duplicate replies never transfer bytes.
+        then: ["Stale, running and duplicate replies never transfer bytes."]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Unicode and newline payloads remain one framed message.
+        then:
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Concurrent replies to one turn admit exactly one.
+        then:
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+          - Stale, running and duplicate replies never transfer bytes.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0e05391dc03fb062ea491d9f933bff172548ce7eedb61df500f459863607a7ae"
+  - id: finish-closes-only-the-expected-awaited-turn
+    title: Finish closes only the expected awaited turn
+    description: "Actor: A worker or its caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, conversations]
-    actor: "A worker or its caller"
-    intent: "Finish closes only the expected awaited turn"
-    preconditions:
-      - "A record store and conversation service."
-    trigger: "A conversation operation is requested."
+    intent: Finish closes only the expected awaited turn
     scenarios:
-      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.golden
-        kind: steps
-        steps:
-          - "Finish the current awaited turn closes stdin without setting ending or completion."
-      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.bad
-        kind: steps
-        steps:
-          - "Stale finish, running finish and a second finish are refused."
-      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.edge
-        kind: steps
-        steps:
-          - "Finish and reply racing cannot both win."
-      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.stress
-        kind: steps
-        steps:
-          - "Many independent finishes each close once."
-    observable_outcomes:
-      - "Finish the current awaited turn closes stdin without setting ending or completion."
-      - "Stale finish, running finish and a second finish are refused."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Finish the current awaited turn closes stdin without setting ending or completion.
+        then: [Finish the current awaited turn closes stdin without setting ending or completion.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Stale finish, running finish and a second finish are refused.
+        then: ["Stale finish, running finish and a second finish are refused."]
+      - id: edge
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Finish and reply racing cannot both win.]
+        then:
+          - Finish the current awaited turn closes stdin without setting ending or completion.
+          - Stale finish, running finish and a second finish are refused.
+      - id: stress
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Many independent finishes each close once.]
+        then: [Finish the current awaited turn closes stdin without setting ending or completion.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: da50545e1378b846f1cfa5b364eeda176f91a899748ecbe0f7c6d2c2ebf8e2ad

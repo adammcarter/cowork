@@ -1,0 +1,133 @@
+# Feature (old id tools.discovery): discovery
+# Discovery exposes four closed read vocabularies
+#
+# Feature (old id tools.discovery): discovery
+# Every tool in tools/list carries an icon, and the icon says which family the tool
+# belongs to
+#
+# Feature (old id tools.discovery): discovery
+# Read and write registries compose the sixteen static names
+prefix: tools.discovery
+use_cases:
+  - id: advertises-only-registered-read-tools
+    title: Discovery exposes four closed read vocabularies
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Discovery exposes four closed read vocabularies
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - List status, wait, list and tags with read-only annotations
+        then: [Discovery exposes four closed read vocabularies]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Unknown tool is method-level invalid params
+        then: [Discovery exposes four closed read vocabularies]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Empty registry lists no tools; part two handlers can be supplied
+        then: [Discovery exposes four closed read vocabularies]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when: [The client sends a framed JSON-RPC message., Repeated discovery is stable]
+        then: [Discovery exposes four closed read vocabularies]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "33716eae9168beb963970d45452c7e45bdbabe6229ffeb1697ad1833e3ee00ef"
+  - id: every-tool-carries-an-icon-or-none-does
+    title: Every tool in tools/list carries an icon, and the icon says which family the tool belongs to
+    description: "Actor: A person scanning a client's tool list."
+    value_tier: core
+    intent: Tell cowork's tool families apart at a glance, the way the names already do.
+    scenarios:
+      - id: golden
+        given:
+          - A cowork session serves its parent, child and utility tools, and a role template is installed so the list is not only core tools.
+        when:
+          - The client sends tools/list.
+          - Every advertised tool carries exactly one icons entry — a half-populated list is worse than an empty one
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+      - id: bad
+        given:
+          - A cowork session serves its parent, child and utility tools, and a role template is installed so the list is not only core tools.
+        when:
+          - The client sends tools/list.
+          - "No two families share a drawing: parent, child, utility and role icons are four distinct sources"
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+      - id: edge
+        given:
+          - A cowork session serves its parent, child and utility tools, and a role template is installed so the list is not only core tools.
+        when:
+          - The client sends tools/list.
+          - The icon is served inline as a data URI carrying its own SVG with mimeType image/svg+xml and sizes any, so no image file ships with cowork
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+      - id: stress
+        given:
+          - A cowork session serves its parent, child and utility tools, and a role template is installed so the list is not only core tools.
+        when:
+          - The client sends tools/list.
+          - Every tool of one family carries the identical source, however many role templates are installed
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e3ba19329414c2564886a4db9131717fe287964d8fe3d9f7402b7f7e75f8411e
+  - id: write-registry-composes-sixteen-names
+    title: Read and write registries compose the sixteen static names
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Read and write registries compose the sixteen static names
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - All sixteen static tools expose closed schemas whose descriptions enumerate exact argument names and describe result keys
+        then: [Read and write registries compose the sixteen static names]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Child identity comes from supplied environment and never a tool argument
+        then: [Read and write registries compose the sixteen static names]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Every input array declares its items and every input object declares its properties or typed map values, recursively
+          - Start and resume publish the same tags, tool server string-or-object entries with string-valued env maps, and closed teardown command/on object
+          - Schema-conforming launch collections are forwarded intact and malformed nested values are refused before mutation
+        then: [Read and write registries compose the sixteen static names]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Read and write registries compose the sixteen static names]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2f8238d9ac2b82750bcb14d62e783d0af204cf721674c115f8f795be60cbc7ff"

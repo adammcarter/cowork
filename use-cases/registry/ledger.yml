@@ -1,579 +1,530 @@
-schema_version: 1
-feature:
-  id: registry.ledger
-  name: "The durable dispatch ledger"
-  summary: >-
-    Durable records answer status, filtered history, session totals and current tags without supervising workers or inventing completion. A captured inventory carries its unreadable neighbors and supplies stable bounded pages.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id registry.ledger): The durable dispatch ledger
+# Durable records answer status, filtered history, session totals and current tags
+# without supervising workers or inventing completion. A captured inventory carries its
+# unreadable neighbors and supplies stable bounded pages.
+prefix: registry.ledger
 use_cases:
-  - id: registry.ledger.status_reports_persisted_facts
-    title: "Status reports persisted outcome and settlement independently"
-    lifecycle: active
+  - id: status-reports-persisted-facts
+    title: Status reports persisted outcome and settlement independently
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Status reports persisted outcome and settlement independently."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Status reports persisted outcome and settlement independently.
     scenarios:
-      - id: registry.ledger.status_reports_persisted_facts.golden
-        kind: steps
-        steps:
-          - "Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault."
-      - id: registry.ledger.status_reports_persisted_facts.bad
-        kind: steps
-        steps:
-          - "A settlement fault is reported as evidence, never changed into a successful completion."
-      - id: registry.ledger.status_reports_persisted_facts.edge
-        kind: steps
-        steps:
-          - "Nil and empty continuation, reason and completion notes stay distinct; lost remains lost."
-      - id: registry.ledger.status_reports_persisted_facts.stress
-        kind: steps
-        steps:
-          - "Read the same record concurrently without changing it."
-    observable_outcomes:
-      - "Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault."
-      - "A settlement fault is reported as evidence, never changed into a successful completion."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.status_refuses_unknown_or_invalid_ids
-    title: "Status distinguishes malformed, absent and unreadable dispatches"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault.
+        then:
+          - Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - A settlement fault is reported as evidence, never changed into a successful completion.
+        then:
+          - A settlement fault is reported as evidence, never changed into a successful completion.
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Nil and empty continuation, reason and completion notes stay distinct; lost remains lost.
+        then:
+          - Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when: [The caller reads the ledger., Read the same record concurrently without changing it.]
+        then:
+          - Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2d10de701ad88dbadced044b5b63a063b6fab3a396fe29f663bfb0ebfcac4c7f"
+  - id: status-refuses-unknown-or-invalid-ids
+    title: Status distinguishes malformed, absent and unreadable dispatches
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Status distinguishes malformed, absent and unreadable dispatches."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Status distinguishes malformed, absent and unreadable dispatches.
     scenarios:
-      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.golden
-        kind: steps
-        steps:
-          - "Read one valid known id."
-      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.bad
-        kind: steps
-        steps:
-          - "Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures."
-      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.edge
-        kind: steps
-        steps:
-          - "Empty, traversal, slash, newline, Unicode and oversized spellings are refused before a store read."
-      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.stress
-        kind: steps
-        steps:
-          - "Repeated invalid and absent reads never mint records."
-    observable_outcomes:
-      - "Read one valid known id."
-      - "Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.listing_filters_exact_metadata
-    title: "Lists combine exact metadata predicates"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when: [The caller reads the ledger., Read one valid known id.]
+        then: [Read one valid known id.]
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+        then:
+          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Empty, traversal, slash, newline, Unicode and oversized spellings are refused before a store read.
+        then:
+          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when: [The caller reads the ledger., Repeated invalid and absent reads never mint records.]
+        then:
+          - Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "86b9d1a5f9ae3ae1deac0745136a38da35bb3c8faec0aeab72c9aeb9a3c74b06"
+  - id: listing-filters-exact-metadata
+    title: Lists combine exact metadata predicates
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Lists combine exact metadata predicates."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Lists combine exact metadata predicates.
     scenarios:
-      - id: registry.ledger.listing_filters_exact_metadata.golden
-        kind: steps
-        steps:
-          - "Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks."
-      - id: registry.ledger.listing_filters_exact_metadata.bad
-        kind: steps
-        steps:
-          - "A mismatch in any predicate excludes the record."
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks.
+        then:
+          - Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - A mismatch in any predicate excludes the record.
           - "Every predicate the tool advertises reaches the daemon and is answered: one refused before it is read is worse than one that does not exist, because the schema invited it. task and workspace were refused this way by a shape gate holding its own list of field names, which had fallen two behind the filter it guarded."
-      - id: registry.ledger.listing_filters_exact_metadata.edge
-        kind: steps
-        steps:
-          - "Nil means unrestricted; empty strings mean exact empty values; UTF-8 distinct Unicode spellings remain distinct."
-      - id: registry.ledger.listing_filters_exact_metadata.stress
-        kind: steps
-        steps:
-          - "Combine selective filters over many records without dropping matching history."
-    observable_outcomes:
-      - "Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks."
-      - "A mismatch in any predicate excludes the record."
-      - "A predicate named in the tool's schema is never refused by the wire as unreadable."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.session_views_survive_fresh_readers
-    title: "Session views derive from durable origin"
-    lifecycle: active
+        then:
+          - A mismatch in any predicate excludes the record.
+          - A predicate named in the tool's schema is never refused by the wire as unreadable.
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Nil means unrestricted; empty strings mean exact empty values; UTF-8 distinct Unicode spellings remain distinct.
+        then:
+          - Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Combine selective filters over many records without dropping matching history.
+        then:
+          - Filter by id, state, backend, session, tag, task and workspace using conjunction; no filter includes all history in oldest-start order with id tie breaks.
+          - A mismatch in any predicate excludes the record.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2b02fef19a49c24f8143fec2c354069a2e24d3b348a3059a9262c294e8909fec"
+  - id: session-views-survive-fresh-readers
+    title: Session views derive from durable origin
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Session views derive from durable origin."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Session views derive from durable origin.
     scenarios:
-      - id: registry.ledger.session_views_survive_fresh_readers.golden
-        kind: steps
-        steps:
-          - "A fresh reader lists every dispatch started by the requested session, including ended work."
-      - id: registry.ledger.session_views_survive_fresh_readers.bad
-        kind: steps
-        steps:
-          - "Another session never appears in the view."
-      - id: registry.ledger.session_views_survive_fresh_readers.edge
-        kind: steps
-        steps:
-          - "No session filter means global; empty session is its own exact scope; canonical-equivalent Unicode spellings do not alias."
-      - id: registry.ledger.session_views_survive_fresh_readers.stress
-        kind: steps
-        steps:
-          - "Repeated session reads after new admissions see new records."
-    observable_outcomes:
-      - "A fresh reader lists every dispatch started by the requested session, including ended work."
-      - "Another session never appears in the view."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.summary_separates_outcome_from_completion
-    title: "Session summaries count outcomes and outstanding settlement"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - A fresh reader lists every dispatch started by the requested session, including ended work.
+        then:
+          - A fresh reader lists every dispatch started by the requested session, including ended work.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when: [The caller reads the ledger., Another session never appears in the view.]
+        then: [Another session never appears in the view.]
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - No session filter means global; empty session is its own exact scope; canonical-equivalent Unicode spellings do not alias.
+        then:
+          - A fresh reader lists every dispatch started by the requested session, including ended work.
+          - Another session never appears in the view.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Repeated session reads after new admissions see new records.
+        then:
+          - A fresh reader lists every dispatch started by the requested session, including ended work.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "07548aae18841009cf0ee6726092e432eda3da5fd21c60045fba7455e6951beb"
+  - id: summary-separates-outcome-from-completion
+    title: Session summaries count outcomes and outstanding settlement
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Session summaries count outcomes and outstanding settlement."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Session summaries count outcomes and outstanding settlement.
     scenarios:
-      - id: registry.ledger.summary_separates_outcome_from_completion.golden
-        kind: steps
-        steps:
-          - "From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState."
-      - id: registry.ledger.summary_separates_outcome_from_completion.bad
-        kind: steps
-        steps:
-          - "Damaged records are counted separately as unknown; readable counts never imply a complete inventory."
-      - id: registry.ledger.summary_separates_outcome_from_completion.edge
-        kind: steps
-        steps:
-          - "Zero, one and many; ended-but-uncompleted contributes to ended and uncompleted; completed lost stays lost; needs_input and blocked each count as distinct terminal states."
-      - id: registry.ledger.summary_separates_outcome_from_completion.stress
-        kind: steps
-        steps:
-          - "Large mixed-state summaries conserve total = running + ended = completed + uncompleted for valid records."
-    observable_outcomes:
-      - "From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState."
-      - "Damaged records are counted separately as unknown; readable counts never imply a complete inventory."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.current_tags_count_each_running_dispatch_once
-    title: "Current tags count running dispatches in the requested scope"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState.
+        then:
+          - From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Damaged records are counted separately as unknown; readable counts never imply a complete inventory.
+        then:
+          - Damaged records are counted separately as unknown; readable counts never imply a complete inventory.
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Zero, one and many; ended-but-uncompleted contributes to ended and uncompleted; completed lost stays lost; needs_input and blocked each count as distinct terminal states.
+        then:
+          - From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Large mixed-state summaries conserve total = running + ended = completed + uncompleted for valid records.
+        then:
+          - From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "34f4819ee30895cb6814050bcb867699b50314602fc30882279f42f76d45419e"
+  - id: current-tags-count-each-running-dispatch-once
+    title: Current tags count running dispatches in the requested scope
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Current tags count running dispatches in the requested scope."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Current tags count running dispatches in the requested scope.
     scenarios:
-      - id: registry.ledger.current_tags_count_each_running_dispatch_once.golden
-        kind: steps
-        steps:
-          - "Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes."
-      - id: registry.ledger.current_tags_count_each_running_dispatch_once.bad
-        kind: steps
-        steps:
-          - "Ended work, including uncompleted endings, contributes no current tag."
-      - id: registry.ledger.current_tags_count_each_running_dispatch_once.edge
-        kind: steps
-        steps:
-          - "Nil and empty tag arrays produce none; duplicate tags count once; canonically equivalent spellings count separately."
-      - id: registry.ledger.current_tags_count_each_running_dispatch_once.stress
-        kind: steps
-        steps:
-          - "Thousands of tagged records produce exact counts without quadratic grouping."
-    observable_outcomes:
-      - "Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes."
-      - "Ended work, including uncompleted endings, contributes no current tag."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.tags_survive_record_round_trips
-    title: "Ledger tags persist compatibly with earlier records"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes.
+        then:
+          - Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Ended work, including uncompleted endings, contributes no current tag.
+        then: ["Ended work, including uncompleted endings, contributes no current tag."]
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Nil and empty tag arrays produce none; duplicate tags count once; canonically equivalent spellings count separately.
+        then:
+          - Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Thousands of tagged records produce exact counts without quadratic grouping.
+        then:
+          - Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1f4b903f975c0cf666e0d19b18c20e09c0a779321facb6172aeb461808de7b98"
+  - id: tags-survive-record-round-trips
+    title: Ledger tags persist compatibly with earlier records
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Ledger tags persist compatibly with earlier records."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Ledger tags persist compatibly with earlier records.
     scenarios:
-      - id: registry.ledger.tags_survive_record_round_trips.golden
-        kind: steps
-        steps:
-          - "Create tagged records through either store and read them with a fresh ledger."
-      - id: registry.ledger.tags_survive_record_round_trips.bad
-        kind: steps
-        steps:
-          - "Malformed tag data is a corrupt record, not silently discarded metadata."
-      - id: registry.ledger.tags_survive_record_round_trips.edge
-        kind: steps
-        steps:
-          - "Earlier JSON without tags decodes as nil; null and empty arrays remain distinct; Unicode and duplicate tags round-trip unchanged."
-      - id: registry.ledger.tags_survive_record_round_trips.stress
-        kind: steps
-        steps:
-          - "Concurrent reads preserve all persisted tags."
-    observable_outcomes:
-      - "Create tagged records through either store and read them with a fresh ledger."
-      - "Malformed tag data is a corrupt record, not silently discarded metadata."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.inventory_preserves_record_failures
-    title: "An inventory retains readable neighbors and names damaged records"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Create tagged records through either store and read them with a fresh ledger.
+        then: [Create tagged records through either store and read them with a fresh ledger.]
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Malformed tag data is a corrupt record, not silently discarded metadata.
+        then: ["Malformed tag data is a corrupt record, not silently discarded metadata."]
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Earlier JSON without tags decodes as nil; null and empty arrays remain distinct; Unicode and duplicate tags round-trip unchanged.
+        then: [Create tagged records through either store and read them with a fresh ledger.]
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when: [The caller reads the ledger., Concurrent reads preserve all persisted tags.]
+        then: [Create tagged records through either store and read them with a fresh ledger.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "57b7f836d4e31d3b9941b5e6b30517ee77e29d4ead228dd13e69caeeccd298e5"
+  - id: inventory-preserves-record-failures
+    title: An inventory retains readable neighbors and names damaged records
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "An inventory retains readable neighbors and names damaged records."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: An inventory retains readable neighbors and names damaged records.
     scenarios:
-      - id: registry.ledger.inventory_preserves_record_failures.golden
-        kind: steps
-        steps:
-          - "Return good records beside per-record refusals, including under a session filter where damaged membership is unknown."
-      - id: registry.ledger.inventory_preserves_record_failures.bad
-        kind: steps
-        steps:
-          - "Direct corrupt-record reads throw; corrupt JSON and unreadable record files remain refusals."
-      - id: registry.ledger.inventory_preserves_record_failures.edge
-        kind: steps
-        steps:
-          - "A vanished file is absent under the existing store contract; hostile non-id directories are ignored."
-      - id: registry.ledger.inventory_preserves_record_failures.stress
-        kind: steps
-        steps:
-          - "Many corrupt neighbors do not hide readable records or disappear from fault counts."
-    observable_outcomes:
-      - "Return good records beside per-record refusals, including under a session filter where damaged membership is unknown."
-      - "Direct corrupt-record reads throw; corrupt JSON and unreadable record files remain refusals."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.root_failures_are_not_empty_ledgers
-    title: "Missing roots are empty and inaccessible roots are failures"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Return good records beside per-record refusals, including under a session filter where damaged membership is unknown.
+        then:
+          - Return good records beside per-record refusals, including under a session filter where damaged membership is unknown.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Direct corrupt-record reads throw; corrupt JSON and unreadable record files remain refusals.
+        then:
+          - Direct corrupt-record reads throw; corrupt JSON and unreadable record files remain refusals.
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - A vanished file is absent under the existing store contract; hostile non-id directories are ignored.
+        then:
+          - Return good records beside per-record refusals, including under a session filter where damaged membership is unknown.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Many corrupt neighbors do not hide readable records or disappear from fault counts.
+        then:
+          - Return good records beside per-record refusals, including under a session filter where damaged membership is unknown.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f1b47e89ed41437fbce8dfffe4b3319ed0dd3f1f90a117a3030b72a9d4c48a2b
+  - id: root-failures-are-not-empty-ledgers
+    title: Missing roots are empty and inaccessible roots are failures
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Missing roots are empty and inaccessible roots are failures."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Missing roots are empty and inaccessible roots are failures.
     scenarios:
-      - id: registry.ledger.root_failures_are_not_empty_ledgers.golden
-        kind: steps
-        steps:
-          - "A missing root returns an empty inventory, summary and tag catalogue without creating directories."
-      - id: registry.ledger.root_failures_are_not_empty_ledgers.bad
-        kind: steps
-        steps:
-          - "An enumeration failure throws unreadable(nil, reason), never an empty success."
-      - id: registry.ledger.root_failures_are_not_empty_ledgers.edge
-        kind: steps
-        steps:
-          - "Empty existing dispatches directory behaves like a missing one; a file occupying dispatches fails."
-      - id: registry.ledger.root_failures_are_not_empty_ledgers.stress
-        kind: steps
-        steps:
-          - "Repeated reads do not create or repair a root."
-    observable_outcomes:
-      - "A missing root returns an empty inventory, summary and tag catalogue without creating directories."
-      - "An enumeration failure throws unreadable(nil, reason), never an empty success."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.pages_bound_and_traverse_a_snapshot
-    title: "Bounded pages traverse one stable ledger snapshot"
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - A missing root returns an empty inventory, summary and tag catalogue without creating directories.
+        then:
+          - A missing root returns an empty inventory, summary and tag catalogue without creating directories.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - An enumeration failure throws unreadable(nil, reason), never an empty success.
+        then: ["An enumeration failure throws unreadable(nil, reason), never an empty success."]
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Empty existing dispatches directory behaves like a missing one; a file occupying dispatches fails.
+        then:
+          - A missing root returns an empty inventory, summary and tag catalogue without creating directories.
+          - An enumeration failure throws unreadable(nil, reason), never an empty success.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when: [The caller reads the ledger., Repeated reads do not create or repair a root.]
+        then:
+          - A missing root returns an empty inventory, summary and tag catalogue without creating directories.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "73b1180ec0e1ebe06ad7249b2da3ca9c8c19464a770ea14ec5b867214f9640ec"
+  - id: pages-bound-and-traverse-a-snapshot
+    title: Bounded pages traverse one stable ledger snapshot
+    description: "Actor: A caller reviewing dispatch history."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, ledger]
-    actor: "A caller reviewing dispatch history"
-    intent: "Bounded pages traverse one stable ledger snapshot."
-    preconditions:
-      - "A RecordStoring installation, possibly empty or damaged."
-    trigger: "The caller reads the ledger."
+    intent: Bounded pages traverse one stable ledger snapshot.
     scenarios:
-      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.golden
-        kind: steps
-        steps:
-          - "Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once."
-      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.bad
-        kind: steps
-        steps:
-          - "Zero or negative limits and offsets outside 0...count are named refusals."
-      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.edge
-        kind: steps
-        steps:
-          - "Empty snapshot and offset at end return no rows and no continuation; Int.max limit cannot overflow; source changes do not alter captured pages."
-      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.stress
-        kind: steps
-        steps:
-          - "Traverse thousands of records in small pages with no omission or duplication."
-    observable_outcomes:
-      - "Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once."
-      - "Zero or negative limits and offsets outside 0...count are named refusals."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.task_and_workspace_membership
-    title: "Canonical caseless task substring and exact nullable workspace filters preserve unknown membership."
-    lifecycle: active
+      - id: golden
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once.
+        then:
+          - Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once.
+      - id: bad
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Zero or negative limits and offsets outside 0...count are named refusals.
+        then: [Zero or negative limits and offsets outside 0...count are named refusals.]
+      - id: edge
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Empty snapshot and offset at end return no rows and no continuation; Int.max limit cannot overflow; source changes do not alter captured pages.
+        then:
+          - Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once.
+      - id: stress
+        given: ["A RecordStoring installation, possibly empty or damaged."]
+        when:
+          - The caller reads the ledger.
+          - Traverse thousands of records in small pages with no omission or duplication.
+        then:
+          - Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d579e5716fb7a784819e9f43f68d590ba17cb74acdf7cb3652b59316dd8878ba
+  - id: task-and-workspace-membership
+    title: Canonical caseless task substring and exact nullable workspace filters preserve unknown membership.
+    description: "Actor: A caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "A caller"
-    intent: "Canonical caseless task substring and exact nullable workspace filters preserve unknown membership."
-    preconditions:
-      - "An isolated native records root."
-    trigger: "Read the public capability."
+    intent: Canonical caseless task substring and exact nullable workspace filters preserve unknown membership.
     scenarios:
-      - id: registry.ledger.task_and_workspace_membership.golden
-        kind: steps
-        steps:
-          - "Match Straße with STRASSE and canonical decomposed accents; match exact workspace and explicit absence."
-      - id: registry.ledger.task_and_workspace_membership.bad
-        kind: steps
-        steps:
-          - "Known false excludes even with missing task or workspace; reject empty and oversized task input."
-      - id: registry.ledger.task_and_workspace_membership.edge
-        kind: steps
-        steps:
-          - "Missing historical task or launch facts is unknown; damaged records with another id are excluded."
-      - id: registry.ledger.task_and_workspace_membership.stress
-        kind: steps
-        steps:
-          - "Conjoined filters over many records retain exact results."
-    observable_outcomes:
-      - "Canonical caseless task substring and exact nullable workspace filters preserve unknown membership."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.ledger.keyset_pages_survive_connections
-    title: "Bound candidate decoding per page and authenticate transferable root-bound keyset continuations."
-    lifecycle: active
+      - id: golden
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Match Straße with STRASSE and canonical decomposed accents; match exact workspace and explicit absence.
+        then:
+          - Canonical caseless task substring and exact nullable workspace filters preserve unknown membership.
+      - id: bad
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Known false excludes even with missing task or workspace; reject empty and oversized task input.
+        then:
+          - Canonical caseless task substring and exact nullable workspace filters preserve unknown membership.
+      - id: edge
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Missing historical task or launch facts is unknown; damaged records with another id are excluded.
+        then:
+          - Canonical caseless task substring and exact nullable workspace filters preserve unknown membership.
+      - id: stress
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Conjoined filters over many records retain exact results.
+        then:
+          - Canonical caseless task substring and exact nullable workspace filters preserve unknown membership.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1ac04c76740e99262672a49d74dcc3a1a8473281135945555cdc6ee416dd0781"
+  - id: keyset-pages-survive-connections
+    title: Bound candidate decoding per page and authenticate transferable root-bound keyset continuations.
+    description: "Actor: A caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "A caller"
-    intent: "Bound candidate decoding per page and authenticate transferable root-bound keyset continuations."
-    preconditions:
-      - "An isolated native records root."
-    trigger: "Read the public capability."
+    intent: Bound candidate decoding per page and authenticate transferable root-bound keyset continuations.
     scenarios:
-      - id: registry.ledger.keyset_pages_survive_connections.golden
-        kind: steps
-        steps:
-          - "Traverse startedAt and id order across fresh readers and stores with page-sized candidate reads."
-      - id: registry.ledger.keyset_pages_survive_connections.bad
-        kind: steps
-        steps:
-          - "Refuse forged, changed-filter and foreign-root cursors; root enumeration errors are failures."
-      - id: registry.ledger.keyset_pages_survive_connections.edge
-        kind: steps
-        steps:
-          - "Surface damaged candidates on their page; selective empty pages advance; new later keys may appear."
-      - id: registry.ledger.keyset_pages_survive_connections.stress
-        kind: steps
-        steps:
-          - "Traverse thousands without duplicate keys and no more than max_rows record decodes per page."
-    observable_outcomes:
-      - "Bound candidate decoding per page and authenticate transferable root-bound keyset continuations."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter
-    title: "The reserved dispatch token is refused as a workspace filter rather than matching nothing"
-    lifecycle: active
+      - id: golden
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Traverse startedAt and id order across fresh readers and stores with page-sized candidate reads.
+        then:
+          - Bound candidate decoding per page and authenticate transferable root-bound keyset continuations.
+      - id: bad
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Refuse forged, changed-filter and foreign-root cursors; root enumeration errors are failures.
+        then:
+          - Bound candidate decoding per page and authenticate transferable root-bound keyset continuations.
+      - id: edge
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Surface damaged candidates on their page; selective empty pages advance; new later keys may appear.
+        then:
+          - Bound candidate decoding per page and authenticate transferable root-bound keyset continuations.
+      - id: stress
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Traverse thousands without duplicate keys and no more than max_rows record decodes per page.
+        then:
+          - Bound candidate decoding per page and authenticate transferable root-bound keyset continuations.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ce9180b3ef8414613a92c9706d71f4ca03978ea028aaa896dc8f765184ed4144
+  - id: provisioned-is-refused-as-a-stored-path-filter
+    title: The reserved dispatch token is refused as a workspace filter rather than matching nothing
+    description: "Actor: An orchestrating agent carrying a workspace value from dispatch into list."
     value_tier: core
-    journey_role: edge
-    usage_frequency: rare
-    tags: [decided, parity, workspace, enumeration]
-    actor: "An orchestrating agent carrying a workspace value from dispatch into list"
-    intent: "Learn that the reserved dispatch token is not a recorded path, rather than receiving a plausible empty page."
-    preconditions:
-      - "Cowork is serving the list and tags workspace filter."
-    trigger: "A listing call passes `provisioned` as the workspace filter."
+    intent: Learn that the reserved dispatch token is not a recorded path, rather than receiving a plausible empty page.
     scenarios:
-      - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter.bad
-        kind: steps
-        steps:
-          - "Filter a listing with workspace `provisioned` and read the response."
-      - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter.golden
-        kind: steps
-        steps:
+      - id: bad
+        given: [Cowork is serving the list and tags workspace filter.]
+        when:
+          - A listing call passes `provisioned` as the workspace filter.
+          - Filter a listing with workspace `provisioned` and read the response.
+        then:
+          - "The reserved token is refused by name, and the refusal says why: a listing filters recorded absolute workspace paths, and `provisioned` is a dispatch selection rather than a stored path."
+          - No listing is asked of the daemon for the refused call.
+      - id: golden
+        given: [Cowork is serving the list and tags workspace filter.]
+        when:
+          - A listing call passes `provisioned` as the workspace filter.
           - "Repeat the three filter shapes that do exist: omitted, null, and an absolute path."
-      - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter.edge
-        kind: steps
-        steps:
-          - "Filter with a path that merely contains the word, and with the word in a different case."
-    observable_outcomes:
-      - "The reserved token is refused by name, and the refusal says why: a listing filters recorded absolute workspace paths, and `provisioned` is a dispatch selection rather than a stored path."
-      - "No listing is asked of the daemon for the refused call."
-      - "The existing three filter shapes are untouched — omission restricts nothing, null matches an established absent workspace, and a string path compares exactly."
-      - "Only the exact reserved spelling is refused: a path containing the word, or the word in another case, is an ordinary exact filter."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+        then:
+          - The existing three filter shapes are untouched — omission restricts nothing, null matches an established absent workspace, and a string path compares exactly.
+      - id: edge
+        given: [Cowork is serving the list and tags workspace filter.]
+        when:
+          - A listing call passes `provisioned` as the workspace filter.
+          - Filter with a path that merely contains the word, and with the word in a different case.
+        then:
+          - "Only the exact reserved spelling is refused: a path containing the word, or the word in another case, is an ordinary exact filter."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ed1c9e0de787c1d2f2c2ce61b0f6ecf090ed00bf9d0d8b64dd032b2049317e98

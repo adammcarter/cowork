@@ -1,0 +1,40 @@
+prefix: binary.commands
+use_cases:
+  - id: declared-command-inventory
+    title: ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64.
+    description: |-
+      declared command inventory. ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Bare invocation parses as connect; worker parses as its declared command.
+        then:
+          - ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Unknown stdioo is a usage error, exit 64 in the real journey.
+        then:
+          - ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Nine root verbs are declared; help and version are handled by ArgumentParser.
+        then:
+          - ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ffd29042943a4f3e083eca695f51b75b59ffb468cc75fed62c4b11f5df6c7936

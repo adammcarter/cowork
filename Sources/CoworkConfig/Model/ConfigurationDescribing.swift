@@ -30,7 +30,7 @@ public extension ConfigurationDescribing {
     admissionFailure(for: route) == nil
   }
 
-  //: @use-case:backends.allowed_models.only_allowed_cli_models_are_admitted#code
+  // @use-case:backends.allowed-models.only-allowed-cli-models-are-admitted#code
   func admissionFailure(for route: BackendRoute) -> RouteFailure? {
     guard !route.endpoint, let allowed = clis[route.row]?.allowedModels else { return nil }
     guard let model = route.model, allowed.contains(model) else {
@@ -38,4 +38,5 @@ public extension ConfigurationDescribing {
     }
     return nil
   }
+  // @use-case:end backends.allowed-models.only-allowed-cli-models-are-admitted#code
 }

@@ -1,5 +1,5 @@
 extension V1Loader {
-  //: @use-case:config.allowed_models.a_cli_model_allow_list_is_validated#code
+  // @use-case:config.allowed-models.a-cli-model-allow-list-is-validated#code
   static func allowedModelRefusals(
     _ row: [String: ConfigValue],
     at path: String,
@@ -18,6 +18,8 @@ extension V1Loader {
     }
     return found
   }
+
+  // @use-case:end config.allowed-models.a-cli-model-allow-list-is-validated#code
 
   /// Lists that must carry their token somewhere.
   static func tokenRefusals(_ row: [String: ConfigValue], at path: String) -> [Refusal] {

@@ -1,52 +1,44 @@
-schema_version: 1
-feature:
-  id: daemon.drivers
-  name: "drivers"
-  summary: "Engine session and launch parity"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id daemon.drivers): drivers
+# Engine session and launch parity
+prefix: daemon.drivers
 use_cases:
-  - id: daemon.drivers.last_attachment_cancels_attached_workers
-    title: "Last session connection cancels only its attached workers with session detached reason"
-    lifecycle: active
+  - id: last-attachment-cancels-attached-workers
+    title: Last session connection cancels only its attached workers with session detached reason
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Last session connection cancels only its attached workers with session detached reason"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Last session connection cancels only its attached workers with session detached reason
     scenarios:
-      - id: daemon.drivers.last_attachment_cancels_attached_workers.golden
-        kind: steps
-        steps:
-          - "Last session connection cancels only its attached workers with session detached reason"
-      - id: daemon.drivers.last_attachment_cancels_attached_workers.bad
-        kind: steps
-        steps:
-          - "Detached and other-session workers remain untouched"
-      - id: daemon.drivers.last_attachment_cancels_attached_workers.edge
-        kind: steps
-        steps:
-          - "Concurrent attachments and pending launches cannot escape cancellation"
-      - id: daemon.drivers.last_attachment_cancels_attached_workers.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "Last session connection cancels only its attached workers with session detached reason"
-      - "Detached and other-session workers remain untouched"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Last session connection cancels only its attached workers with session detached reason
+        then:
+          - Last session connection cancels only its attached workers with session detached reason
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Detached and other-session workers remain untouched
+        then: [Detached and other-session workers remain untouched]
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent attachments and pending launches cannot escape cancellation
+        then:
+          - Last session connection cancels only its attached workers with session detached reason
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then: [Detached and other-session workers remain untouched]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b41174578557c21b835904fb7ad830ce0e97231f44c75c3a5edbac8d840e68aa

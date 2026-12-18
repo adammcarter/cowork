@@ -1,98 +1,82 @@
-schema_version: 1
-feature:
-  id: workers.drivers
-  name: "drivers"
-  summary: "Engine session and launch parity"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id workers.drivers): drivers
+# Engine session and launch parity
+prefix: workers.drivers
 use_cases:
-  - id: workers.drivers.interactive_requires_a_selected_driver
-    title: "Configured interactive driver selects session arguments"
-    lifecycle: active
+  - id: interactive-requires-a-selected-driver
+    title: Configured interactive driver selects session arguments
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity]
-    actor: "Dispatch caller"
-    intent: "Configured interactive driver selects session arguments"
-    preconditions:
-      - "An isolated test configuration and records store."
-    trigger: "Launch or advance an interactive worker."
+    intent: Configured interactive driver selects session arguments
     scenarios:
-      - id: workers.drivers.interactive_requires_a_selected_driver.golden
-        kind: steps
-        steps:
-          - "Configured interactive driver selects session arguments"
-      - id: workers.drivers.interactive_requires_a_selected_driver.bad
-        kind: steps
-        steps:
-          - "Missing and unknown drivers refused before spawn"
-      - id: workers.drivers.interactive_requires_a_selected_driver.edge
-        kind: steps
-        steps:
-          - "One-shot dispatch ignores session args"
-      - id: workers.drivers.interactive_requires_a_selected_driver.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "Configured interactive driver selects session arguments"
-      - "Missing and unknown drivers refused before spawn"
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.drivers.detached_refuses_resolved_credentials
-    title: "A row holding a credential detaches, and what is sealed is redacted"
-    lifecycle: active
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Configured interactive driver selects session arguments
+        then: [Configured interactive driver selects session arguments]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Missing and unknown drivers refused before spawn
+        then: [Missing and unknown drivers refused before spawn]
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when: [Launch or advance an interactive worker., One-shot dispatch ignores session args]
+        then: [Configured interactive driver selects session arguments]
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then: [Configured interactive driver selects session arguments]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4c6b921b89a69479bc2295d1f5ef7e9c5bc26506a40c00dbad754817da95f62d"
+  - id: detached-refuses-resolved-credentials
+    title: A row holding a credential detaches, and what is sealed is redacted
+    description: "Actor: Dispatch caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity, credentials, detached]
-    actor: "Dispatch caller"
-    intent: "Detach work on any row, and never find the row's credential in the sealed transcript."
-    preconditions:
-      - "An isolated test configuration and records store; a row whose credential resolves."
-    trigger: "An explicit workers: detached launch."
+    intent: Detach work on any row, and never find the row's credential in the sealed transcript.
     scenarios:
-      - id: workers.drivers.detached_refuses_resolved_credentials.golden
-        kind: steps
-        steps:
-          - "Detach a row with no credential; detach a row whose credential resolves and whose worker echoes the value."
-      - id: workers.drivers.detached_refuses_resolved_credentials.bad
-        kind: steps
-        steps:
-          - "Detach an interactive conversation."
-      - id: workers.drivers.detached_refuses_resolved_credentials.edge
-        kind: steps
-        steps:
-          - "A fronted provider's credential on a detached row; a successor daemon sealing an adopted detached worker."
-      - id: workers.drivers.detached_refuses_resolved_credentials.stress
-        kind: steps
-        steps:
-          - "Concurrent independent dispatches retain independent state and cleanup."
-    observable_outcomes:
-      - "Rows with and without a credential detach (v1 parity: the row's own choice of secret never costs it detachment)."
-      - "A detached interactive conversation is refused by name (detachedConversation)."
-      - "The sealed stdout and stderr of a credentialed detached worker carry [cowork-redacted-credential] where the value was, and the value nowhere; the same for a fronted provider's key."
-      - "A successor daemon that adopts a detached worker seals with every credential the credential file can still resolve for that row and provider; a value that lived only in the vanished session's environment is not recoverable and is not claimed."
-      - "Until seal, the kernel-written streams are private (0600 under the records root) and unredacted, as decision 10 records."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when:
+          - "An explicit workers: detached launch."
+          - Detach a row with no credential; detach a row whose credential resolves and whose worker echoes the value.
+        then:
+          - "Rows with and without a credential detach (v1 parity: the row's own choice of secret never costs it detachment)."
+          - The sealed stdout and stderr of a credentialed detached worker carry [cowork-redacted-credential] where the value was, and the value nowhere; the same for a fronted provider's key.
+          - Until seal, the kernel-written streams are private (0600 under the records root) and unredacted, as decision 10 records.
+      - id: bad
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when: ["An explicit workers: detached launch.", Detach an interactive conversation.]
+        then: [A detached interactive conversation is refused by name (detachedConversation).]
+      - id: edge
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when:
+          - "An explicit workers: detached launch."
+          - A fronted provider's credential on a detached row; a successor daemon sealing an adopted detached worker.
+        then:
+          - The sealed stdout and stderr of a credentialed detached worker carry [cowork-redacted-credential] where the value was, and the value nowhere; the same for a fronted provider's key.
+          - A successor daemon that adopts a detached worker seals with every credential the credential file can still resolve for that row and provider; a value that lived only in the vanished session's environment is not recoverable and is not claimed.
+      - id: stress
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when:
+          - "An explicit workers: detached launch."
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - "Rows with and without a credential detach (v1 parity: the row's own choice of secret never costs it detachment)."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2213adfcdec080a9f0b053a36bbb362112b7ffae68ac6d644b304108537801ee"

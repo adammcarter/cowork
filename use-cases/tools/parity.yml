@@ -1,0 +1,195 @@
+# Feature (old id tools.parity): parity
+# Legacy configuration and route parity
+prefix: tools.parity
+use_cases:
+  - id: a-role-call-never-chooses-the-backend
+    title: A role call that names no backend is refused rather than given one
+    description: "Actor: A caller who supplied slots and no backend."
+    value_tier: critical
+    intent: Discover that choosing the worker is theirs, not the template's.
+    scenarios:
+      - id: bad
+        given: ["A role is served, and a backend is configured."]
+        when:
+          - The caller invokes the role with its slots filled and no backend argument.
+          - Invoke the role tool with every slot filled and no backend, and read the refusal and the daemon's asks.
+        then:
+          - The call is refused, and the refusal names `backend`.
+          - "No dispatch is started: the daemon is asked for nothing at all."
+      - id: golden
+        given: ["A role is served, and a backend is configured."]
+        when:
+          - The caller invokes the role with its slots filled and no backend argument.
+          - Invoke the same role with a backend named, and see one dispatch start.
+        then:
+          - A role tool's schema requires backend, so the refusal is the validator's and not a special case inside the handler.
+      - id: edge
+        given: ["A role is served, and a backend is configured."]
+        when:
+          - The caller invokes the role with its slots filled and no backend argument.
+          - "Read the role tool's own schema: backend is among its required arguments, and the template declares no default for it."
+        then:
+          - A role tool's schema requires backend, so the refusal is the validator's and not a special case inside the handler.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a82c37cf9d7ec04d26f10a4d945c9a7875ee324730bd6fedf6ed47196b07ae49
+  - id: a-role-description-names-its-origin-and-digest
+    title: A role tool says where its template came from and which bytes it is, and the settled record names the same two
+    description: "Actor: An orchestrating model reading a tool list that may hold templates from a cloned repository."
+    value_tier: core
+    intent: Tell a template the user installed from one that arrived with a repository, before invoking it.
+    scenarios:
+      - id: golden
+        given: [A role file is served out of a role directory.]
+        when:
+          - A client lists tools and reads the role's description; a caller then invokes it.
+          - Read the served role tool's description, then invoke the role and read the launch the daemon was asked for and the status the record answers with.
+        then:
+          - The author's own description is carried verbatim, ahead of anything cowork adds.
+          - "The origin is disclosed: the path of the file the template was read from."
+          - The role's digest is disclosed, over the bytes that were read, so two files with the same words have the same digest and one changed byte does not.
+          - The launch cowork is asked for carries the role's name, origin and digest, and the settled record answers with the same three — the reply is not the only place the provenance exists.
+      - id: edge
+        given: [A role file is served out of a role directory.]
+        when:
+          - A client lists tools and reads the role's description; a caller then invokes it.
+          - Change one byte of the role file, read it again, and compare the digest.
+        then:
+          - The role's digest is disclosed, over the bytes that were read, so two files with the same words have the same digest and one changed byte does not.
+      - id: bad
+        given: [A role file is served out of a role directory.]
+        when:
+          - A client lists tools and reads the role's description; a caller then invokes it.
+          - Parse a template from text that came from no file at all, and read its description.
+        then:
+          - A template that came from no file discloses no origin and no digest rather than an invented one, and is still served.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5d4908117210fbcf7be0dd12fd28cd475789cd48b766ebe60ca3117717d9225f"
+  - id: a-role-that-is-not-served-is-named-on-the-way-up
+    title: A role that will not be served is named, with cowork's own word for why
+    description: "Actor: A user who has just written a role and cannot find its tool."
+    value_tier: core
+    intent: Learn that the file was read and refused, and why, without reading the source.
+    scenarios:
+      - id: golden
+        given: [An invalid role file sits in the role directory beside a valid one.]
+        when:
+          - A session attaches and samples its diagnostics.
+          - Attach a session with one refused role file and one good one, and read the session's diagnostics.
+        then:
+          - "One diagnostic per refused file: it names the FILE, and carries cowork's own closed word for the fault rather than a system error."
+          - The file's name is stated inside a framed value, never as the diagnostic's own event word, because it is text cowork found on disk.
+          - The other roles are still served — one bad template costs no backend and no tool.
+      - id: edge
+        given: [An invalid role file sits in the role directory beside a valid one.]
+        when:
+          - A session attaches and samples its diagnostics.
+          - "Sample the diagnostics again: the refusal is stated once for the session, not once per tick."
+        then:
+          - It is said once for the session, so a caller reading a stream of diagnostics is not told the same thing every tick.
+      - id: bad
+        given: [An invalid role file sits in the role directory beside a valid one.]
+        when:
+          - A session attaches and samples its diagnostics.
+          - Sample with no refused file at all, and with the daemon refusing the roles ask.
+        then:
+          - Nothing is said when every file was read, and a roles ask that faults costs the diagnostic rather than the sample.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4da51f9d7a499e1db11ddbc843f6a702b6df1e6613f9ee6d27390d5220040c79"
+  - id: an-unfilled-optional-slot-renders-as-nothing
+    title: An optional slot nobody filled renders as nothing, and the dispatch still runs
+    description: "Actor: A caller who has nothing for one of a role's slots."
+    value_tier: core
+    intent: Use the role anyway, without inventing a value.
+    scenarios:
+      - id: golden
+        given: [A role declaring one required slot and one optional slot is served.]
+        when:
+          - The caller invokes the role with only the required slot filled.
+          - Invoke the role with the required slot filled and the optional one omitted, and read the task the daemon was asked to launch.
+        then:
+          - The dispatch is accepted and one launch reaches the daemon.
+          - The task carries the template with NOTHING where the optional value would have been — no placeholder, no braces, no invented text.
+          - The role's standing prose, where it has one, renders under the same rule.
+      - id: bad
+        given: [A role declaring one required slot and one optional slot is served.]
+        when:
+          - The caller invokes the role with only the required slot filled.
+          - Invoke the role with the REQUIRED slot omitted, and with it present but empty.
+        then:
+          - A required slot omitted, or present and empty, is refused instead, so 'renders as nothing' is a statement about optional slots only.
+      - id: edge
+        given: [A role declaring one required slot and one optional slot is served.]
+        when:
+          - The caller invokes the role with only the required slot filled.
+          - Invoke the role with the optional slot present and empty, and with both slots filled.
+        then:
+          - The dispatch is accepted and one launch reaches the daemon.
+          - The task carries the template with NOTHING where the optional value would have been — no placeholder, no braces, no invented text.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "071c6d529c7e874018f5eb08eaed9311db77fc068c558ed3ac49835718edcb27"
+  - id: role-tools
+    title: Configured roles are served as dynamic tools
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Configured roles are served as dynamic tools
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Global and trusted project roles compose task and standing through start
+        then:
+          - Dynamic role descriptions enumerate role slots and actual launch arguments, omit the replaced task argument, and describe dispatch status results.
+          - Configured roles are served as dynamic tools
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Invalid roles and untrusted project roles cannot execute
+        then:
+          - Role tools are read at attach under the daemon accepted configuration, including last-good on a broken edit; the binary consumes that snapshot without a second config read.
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Snapshot remains stable; dynamic tool names never replace fixed tools
+        then:
+          - Role tools are read at attach under the daemon accepted configuration, including last-good on a broken edit; the binary consumes that snapshot without a second config read.
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Repeated calls preserve independent launch IDs
+        then: [Configured roles are served as dynamic tools]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dff6ed71d32cd6ae0e71a06fdb1cccb8868a64b17e8f12c8a00956ca49429ada

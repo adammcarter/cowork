@@ -4,7 +4,7 @@ import CoworkToolKit
 import CoworkTransport
 
 enum AskAnswer {
-  //: @use-case:tools.child.ask_waits_for_parent_answer#code
+  // @use-case:tools.child.ask-waits-for-parent-answer#code
   static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
     let id = try context.childID()
     let question = try WriteArguments.text(arguments, "question")
@@ -18,9 +18,9 @@ enum AskAnswer {
     )
   }
 
-  //: @use-case:end tools.child.ask_waits_for_parent_answer#code
+  // @use-case:end tools.child.ask-waits-for-parent-answer#code
 
-  //: @use-case:tools.child.waiting_question_heartbeats#code
+  // @use-case:tools.child.waiting-question-heartbeats#code
   private static func wait<C: Clock>(
     _ clock: C,
     id: DispatchID,
@@ -66,5 +66,5 @@ enum AskAnswer {
       try await clock.sleep(for: .milliseconds(250))
     }
   }
-  //: @use-case:end tools.child.waiting_question_heartbeats#code
+  // @use-case:end tools.child.waiting-question-heartbeats#code
 }

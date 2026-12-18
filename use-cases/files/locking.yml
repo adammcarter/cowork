@@ -1,90 +1,72 @@
-schema_version: 1
-feature:
-  id: files.locking
-  name: "A lock file is trusted before it is held"
-  summary: >-
-    One daemon per configuration, decided by a lock file. A lock is only worth holding if the file under it is the one cowork made: owned by the running account, a regular file rather than a link to somewhere else, private, and in a private directory. Every check names the rule it failed.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id files.locking): A lock file is trusted before it is held
+# One daemon per configuration, decided by a lock file. A lock is only worth holding if
+# the file under it is the one cowork made: owned by the running account, a regular file
+# rather than a link to somewhere else, private, and in a private directory. Every check
+# names the rule it failed.
+prefix: files.locking
 use_cases:
-  - id: files.locking.a_lock_file_is_pinned_to_a_trusted_inode
-    title: "A lock file is opened only when its account, kind, mode and parent all pass, and a failure names which did not"
-    lifecycle: active
+  - id: a-lock-file-is-pinned-to-a-trusted-inode
+    title: A lock file is opened only when its account, kind, mode and parent all pass, and a failure names which did not
+    description: "Actor: Cowork, claiming the right to serve one configuration."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, files, locking, security]
-    actor: "Cowork, claiming the right to serve one configuration"
-    intent: "Hold a lock on the file cowork made, and never on one somebody else arranged."
-    preconditions:
-      - "A path is chosen for the lock file."
-    trigger: "The lock file is opened."
+    intent: Hold a lock on the file cowork made, and never on one somebody else arranged.
     scenarios:
-      - id: files.locking.a_lock_file_is_pinned_to_a_trusted_inode.golden
-        kind: steps
-        steps:
-          - "Open a lock whose parent is owned and 0700, whose target is a regular file, and read back its mode."
-      - id: files.locking.a_lock_file_is_pinned_to_a_trusted_inode.bad
-        kind: steps
-        steps:
-          - "Open a lock owned by another account; one whose target is a directory or fifo rather than a regular file; one whose parent is not 0700."
-      - id: files.locking.a_lock_file_is_pinned_to_a_trusted_inode.edge
-        kind: steps
-        steps:
-          - "Open a lock whose path is a symlink to a file elsewhere; open one whose parent does not exist yet; open one carrying an extended ACL."
-    observable_outcomes:
-      - "A trusted lock opens, is left at mode 0600, and carries no extended ACL when it is returned."
-      - "A parent that does not exist is created private, at 0700, rather than the open failing."
-      - "Another account's file, a non-regular target, and a parent that is not 0700 each refuse by name, stating the path and the rule that failed."
-      - "A symlink is never followed: the open refuses rather than locking whatever it pointed at."
-      - "A refused open leaves no descriptor behind."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: files.locking.one_exclusive_attempt_never_blocks
-    title: "Claiming the lock answers at once, with nothing on success and the errno on failure"
-    lifecycle: active
+      - id: golden
+        given: [A path is chosen for the lock file.]
+        when:
+          - The lock file is opened.
+          - Open a lock whose parent is owned and 0700, whose target is a regular file, and read back its mode.
+        then:
+          - A trusted lock opens, is left at mode 0600, and carries no extended ACL when it is returned.
+      - id: bad
+        given: [A path is chosen for the lock file.]
+        when:
+          - The lock file is opened.
+          - Open a lock owned by another account; one whose target is a directory or fifo rather than a regular file; one whose parent is not 0700.
+        then:
+          - Another account's file, a non-regular target, and a parent that is not 0700 each refuse by name, stating the path and the rule that failed.
+          - A refused open leaves no descriptor behind.
+      - id: edge
+        given: [A path is chosen for the lock file.]
+        when:
+          - The lock file is opened.
+          - Open a lock whose path is a symlink to a file elsewhere; open one whose parent does not exist yet; open one carrying an extended ACL.
+        then:
+          - A trusted lock opens, is left at mode 0600, and carries no extended ACL when it is returned.
+          - A parent that does not exist is created private, at 0700, rather than the open failing.
+          - "A symlink is never followed: the open refuses rather than locking whatever it pointed at."
+          - A refused open leaves no descriptor behind.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f696a8180edaa423bb12dc201486743eeb9902597dc9aa527758f894fb0976ee
+  - id: one-exclusive-attempt-never-blocks
+    title: Claiming the lock answers at once, with nothing on success and the errno on failure
+    description: "Actor: Cowork, deciding whether it is the daemon."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, files, locking]
-    actor: "Cowork, deciding whether it is the daemon"
-    intent: "Learn whether the lock is free without waiting on whoever holds it."
-    preconditions:
-      - "A lock descriptor is open."
-    trigger: "An exclusive claim is attempted."
+    intent: Learn whether the lock is free without waiting on whoever holds it.
     scenarios:
-      - id: files.locking.one_exclusive_attempt_never_blocks.golden
-        kind: steps
-        steps:
-          - "Claim a free lock."
-      - id: files.locking.one_exclusive_attempt_never_blocks.bad
-        kind: steps
-        steps:
-          - "Claim a lock another descriptor already holds."
-    observable_outcomes:
-      - "A free lock is claimed and the attempt answers with nothing to report."
-      - "A held lock answers with the errno the kernel gave, rather than waiting for the holder to let go."
-      - "Neither outcome blocks: losing the race is an answer, not a wait."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A lock descriptor is open.]
+        when: [An exclusive claim is attempted., Claim a free lock.]
+        then:
+          - A free lock is claimed and the attempt answers with nothing to report.
+          - "Neither outcome blocks: losing the race is an answer, not a wait."
+      - id: bad
+        given: [A lock descriptor is open.]
+        when: [An exclusive claim is attempted., Claim a lock another descriptor already holds.]
+        then:
+          - A held lock answers with the errno the kernel gave, rather than waiting for the holder to let go.
+          - "Neither outcome blocks: losing the race is an answer, not a wait."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0d12e0b923d16575a2185d45d82a1fb8073c3b9e8edb87120333cc09192546a5"

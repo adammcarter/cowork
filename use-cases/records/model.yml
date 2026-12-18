@@ -1,280 +1,235 @@
-schema_version: 1
-feature:
-  id: records.model
-  name: "What cowork remembers about a dispatch"
-  summary: >-
-    A dispatch id is a closed grammar because it becomes a directory name and a word in a shell command. An ending fixes the outcome; a separate durable completion records discharged lifecycle obligations.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id records.model): What cowork remembers about a dispatch
+# A dispatch id is a closed grammar because it becomes a directory name and a word in a
+# shell command. An ending fixes the outcome; a separate durable completion records
+# discharged lifecycle obligations.
+prefix: records.model
 use_cases:
-  - id: records.model.a_minted_id_is_unique_time_ordered_and_parses_back
-    title: "A minted id is d_ plus twenty-six characters from the alphabet, unique, sorts by creation, and parses back to itself"
-    lifecycle: active
+  - id: a-minted-id-is-unique-time-ordered-and-parses-back
+    title: A minted id is d_ plus twenty-six characters from the alphabet, unique, sorts by creation, and parses back to itself
+    description: "Actor: Cowork, minting and reading ids."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided]
-    actor: "Cowork, minting and reading ids"
-    intent: "Mint ids that are safe as directory names and shell words and list in creation order."
-    preconditions:
-      - "A seeded generator and a time."
-    trigger: "An id is minted."
+    intent: Mint ids that are safe as directory names and shell words and list in creation order.
     scenarios:
-      - id: records.model.a_minted_id_is_unique_time_ordered_and_parses_back.golden
-        kind: steps
-        steps:
-          - "Mint an id; mint two at the same time; mint at two times."
-      - id: records.model.a_minted_id_is_unique_time_ordered_and_parses_back.stress
-        kind: steps
-        steps:
-          - "Two hundred seeds: unique and within the alphabet."
-    observable_outcomes:
-      - "The value is d_ and 26 characters; it parses back to itself."
-      - "Two ids minted at once differ; an id minted later sorts later."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.model.anything_outside_the_grammar_is_not_an_id
-    title: "Every hostile string and every near-miss spelling is refused as an id, on parse and on decode"
-    lifecycle: active
+      - id: golden
+        given: [A seeded generator and a time.]
+        when: [An id is minted., Mint an id; mint two at the same time; mint at two times.]
+        then:
+          - The value is d_ and 26 characters; it parses back to itself.
+          - Two ids minted at once differ; an id minted later sorts later.
+      - id: stress
+        given: [A seeded generator and a time.]
+        when: [An id is minted., "Two hundred seeds: unique and within the alphabet."]
+        then:
+          - The value is d_ and 26 characters; it parses back to itself.
+          - Two ids minted at once differ; an id minted later sorts later.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0a64b1e197bf3db8ce309b70c79791bf3cd8b7629cedab8a3ef71996d24f5d5b"
+  - id: anything-outside-the-grammar-is-not-an-id
+    title: Every hostile string and every near-miss spelling is refused as an id, on parse and on decode
+    description: "Actor: Cowork, minting and reading ids."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, security]
-    actor: "Cowork, minting and reading ids"
-    intent: "Never let a caller-supplied string become a directory name."
-    preconditions:
-      - "A spelling arrives from outside."
-    trigger: "It is parsed, or decoded from JSON."
+    intent: Never let a caller-supplied string become a directory name.
     scenarios:
-      - id: records.model.anything_outside_the_grammar_is_not_an_id.golden
-        kind: steps
-        steps:
-          - "Parse the one valid spelling."
-      - id: records.model.anything_outside_the_grammar_is_not_an_id.bad
-        kind: steps
-        steps:
-          - "Every hostile string; too short, too long, lower case, capital prefix, wrong letters, leading space, trailing slash."
-    observable_outcomes:
-      - "The valid spelling parses; everything else is nil."
-      - "A bad id inside JSON is refused on decode; a good one round-trips."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.model.running_is_the_only_state_with_a_future
-    title: "An ending fixes the outcome; completion fixes the lifecycle"
-    lifecycle: active
+      - id: golden
+        given: [A spelling arrives from outside.]
+        when: ["It is parsed, or decoded from JSON.", Parse the one valid spelling.]
+        then:
+          - The valid spelling parses; everything else is nil.
+          - A bad id inside JSON is refused on decode; a good one round-trips.
+      - id: bad
+        given: [A spelling arrives from outside.]
+        when:
+          - It is parsed, or decoded from JSON.
+          - Every hostile string; too short, too long, lower case, capital prefix, wrong letters, leading space, trailing slash.
+        then:
+          - The valid spelling parses; everything else is nil.
+          - A bad id inside JSON is refused on decode; a good one round-trips.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: aa28e99edc900f45710f1a22ed2a3e7d396802102eabc18b1a96673ec76e6afc
+  - id: running-is-the-only-state-with-a-future
+    title: An ending fixes the outcome; completion fixes the lifecycle
+    description: "Actor: Cowork, minting and reading ids."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided]
-    actor: "Cowork, minting and reading ids"
-    intent: "Keep outcome transitions final without inferring that custody and settlement are finished."
-    preconditions:
-      - "The state set exists."
-    trigger: "A transition is asked for."
+    intent: Keep outcome transitions final without inferring that custody and settlement are finished.
     scenarios:
-      - id: records.model.running_is_the_only_state_with_a_future.golden
-        kind: steps
-        steps:
-          - "Check every transition from every state."
-      - id: records.model.running_is_the_only_state_with_a_future.bad
-        kind: steps
-        steps:
-          - "An ending to any state; running to running."
-      - id: records.model.running_is_the_only_state_with_a_future.edge
-        kind: steps
-        steps:
-          - "A cancelled or succeeded record without completion still owes settlement; legacy records never acquire completion on decode."
-    observable_outcomes:
-      - "Running may become each ending; an ending cannot change to another state."
-      - "Queued and launching are the two states before running, and neither is an ending."
-      - "A chosen ending is independent of the optional durable completion fact."
-      - "States retain their lower snake case disk spellings."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.model.the_worker_pid_survives_a_round_trip
-    title: "The launched worker pid is durable and distinct from the session pid"
-    lifecycle: active
+      - id: golden
+        given: [The state set exists.]
+        when: [A transition is asked for., Check every transition from every state.]
+        then:
+          - Running may become each ending; an ending cannot change to another state.
+          - Queued and launching are the two states before running, and neither is an ending.
+          - States retain their lower snake case disk spellings.
+      - id: bad
+        given: [The state set exists.]
+        when: [A transition is asked for., An ending to any state; running to running.]
+        then:
+          - Running may become each ending; an ending cannot change to another state.
+          - States retain their lower snake case disk spellings.
+      - id: edge
+        given: [The state set exists.]
+        when:
+          - A transition is asked for.
+          - A cancelled or succeeded record without completion still owes settlement; legacy records never acquire completion on decode.
+        then:
+          - A chosen ending is independent of the optional durable completion fact.
+          - States retain their lower snake case disk spellings.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e20a0be1153a0b1e3fb2f48cebff301ffabe5c5908f4be137072db9ae13b8017
+  - id: the-worker-pid-survives-a-round-trip
+    title: The launched worker pid is durable and distinct from the session pid
+    description: "Actor: Cowork daemon and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork daemon and its successor"
-    intent: "The launched worker pid is durable and distinct from the session pid"
-    preconditions:
-      - "Isolated daemon seams and record store."
-    trigger: "Launch, depart, or take over the daemon."
+    intent: The launched worker pid is durable and distinct from the session pid
     scenarios:
-      - id: records.model.the_worker_pid_survives_a_round_trip.golden
-        kind: steps
-        steps:
-          - "Launch through the real launcher, read its worker pid from the record and round-trip through JSON and the file store."
-      - id: records.model.the_worker_pid_survives_a_round_trip.bad
-        kind: steps
-        steps:
-          - "A pid write failure cancels the spawned process and refuses the launch."
-      - id: records.model.the_worker_pid_survives_a_round_trip.edge
-        kind: steps
-        steps:
-          - "A record written before the pid field existed decodes with no pid; ending and continuation writes preserve the pid."
-    observable_outcomes:
-      - "The kernel process start seconds and microseconds are captured after spawn and survive JSON and file-store round trips beside the pid."
-      - "Legacy records with a pid but no process start still decode as unproven."
-      - "RecordDescribing exposes the optional worker pid; old records remain readable."
-      - "The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: records.model.completion_survives_a_round_trip
-    title: "Completion is durable and separate from the chosen ending"
-    lifecycle: active
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Launch through the real launcher, read its worker pid from the record and round-trip through JSON and the file store.
+        then:
+          - The kernel process start seconds and microseconds are captured after spawn and survive JSON and file-store round trips beside the pid.
+          - RecordDescribing exposes the optional worker pid; old records remain readable.
+          - The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive.
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - A pid write failure cancels the spawned process and refuses the launch.
+        then:
+          - The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive.
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - A record written before the pid field existed decodes with no pid; ending and continuation writes preserve the pid.
+        then:
+          - Legacy records with a pid but no process start still decode as unproven.
+          - RecordDescribing exposes the optional worker pid; old records remain readable.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a10de50e5fe9b77661bbc7d33d9e4cacd90fab32b8890a0c7d4b2a460aca8785
+  - id: completion-survives-a-round-trip
+    title: Completion is durable and separate from the chosen ending
+    description: "Actor: Cowork and its successor."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression]
-    actor: "Cowork and its successor"
-    intent: "Completion is durable and separate from the chosen ending"
-    preconditions:
-      - "The dispatch stores and lifecycle seams are available."
-    trigger: "Settlement or recovery crosses the named boundary."
+    intent: Completion is durable and separate from the chosen ending
     scenarios:
-      - id: records.model.completion_survives_a_round_trip.golden
-        kind: steps
-        steps:
-          - "Round-trip the completion date, process evidence and unknown notes through JSON and disk."
-      - id: records.model.completion_survives_a_round_trip.edge
-        kind: steps
-        steps:
-          - "An ended legacy JSON record lacking completion decodes unproven; empty and unicode notes survive."
-    observable_outcomes:
-      - "An ending without completion retains unfinished obligations; no decode invents completion."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.model.a_dispatch_is_queued_before_anything_holds_it
-    title: "A dispatch written down but not handed over reads queued, and becomes running only when something has the task"
-    lifecycle: active
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Round-trip the completion date, process evidence and unknown notes through JSON and disk.
+        then:
+          - An ending without completion retains unfinished obligations; no decode invents completion.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - An ended legacy JSON record lacking completion decodes unproven; empty and unicode notes survive.
+        then:
+          - An ending without completion retains unfinished obligations; no decode invents completion.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c9e6db7f3ac822a5580b32725e591f154f95e17686d3b7a60d5ae89f39d5883d
+  - id: a-dispatch-is-queued-before-anything-holds-it
+    title: A dispatch written down but not handed over reads queued, and becomes running only when something has the task
+    description: "Actor: Whoever reconciles a dispatch after cowork died mid-flight."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, records, lifecycle]
-    actor: "Whoever reconciles a dispatch after cowork died mid-flight"
-    intent: "Tell nothing ever started apart from something was running, because the two call for opposite responses."
-    preconditions:
-      - "A record is written before anything is spawned."
-    trigger: "The record is read in that window, or after a crash inside it."
+    intent: Tell nothing ever started apart from something was running, because the two call for opposite responses.
     scenarios:
-      - id: records.model.a_dispatch_is_queued_before_anything_holds_it.golden
-        kind: steps
-        steps:
-          - "Read a freshly created record, then read it again once a spawn has been registered."
-      - id: records.model.a_dispatch_is_queued_before_anything_holds_it.bad
-        kind: steps
-        steps:
-          - "Try to rewind a running dispatch, and to reopen a settled one."
-      - id: records.model.a_dispatch_is_queued_before_anything_holds_it.edge
-        kind: steps
-        steps:
-          - "A durable store reads a queued record back; a historical record with no spawn evidence is not called queued."
-    observable_outcomes:
-      - "A dispatch that has only been written down reads queued, never running."
-      - "It reads running exactly when a spawn identity has been registered, and by no other route."
-      - "A queued dispatch may end failed, and the record never claimed a worker existed."
-      - "A durable store reads the queued record back rather than rejecting the window's evidence."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: records.model.the_launch_window_names_uncertainty
-    title: "launching is its own state; a second authorisation installs nothing, and only failed, cancelled or timed_out may end from it"
-    lifecycle: active
+      - id: golden
+        given: [A record is written before anything is spawned.]
+        when:
+          - The record is read in that window, or after a crash inside it.
+          - Read a freshly created record, then read it again once a spawn has been registered.
+        then:
+          - A dispatch that has only been written down reads queued, never running.
+          - It reads running exactly when a spawn identity has been registered, and by no other route.
+          - A queued dispatch may end failed, and the record never claimed a worker existed.
+      - id: bad
+        given: [A record is written before anything is spawned.]
+        when:
+          - The record is read in that window, or after a crash inside it.
+          - Try to rewind a running dispatch, and to reopen a settled one.
+        then:
+          - It reads running exactly when a spawn identity has been registered, and by no other route.
+          - A queued dispatch may end failed, and the record never claimed a worker existed.
+      - id: edge
+        given: [A record is written before anything is spawned.]
+        when:
+          - The record is read in that window, or after a crash inside it.
+          - A durable store reads a queued record back; a historical record with no spawn evidence is not called queued.
+        then:
+          - It reads running exactly when a spawn identity has been registered, and by no other route.
+          - A queued dispatch may end failed, and the record never claimed a worker existed.
+          - A durable store reads the queued record back rather than rejecting the window's evidence.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7eea079d5aa96334893626ebd1e57ceb2fbf4abfc67a5e9c0fe3894c040b8670"
+  - id: the-launch-window-names-uncertainty
+    title: launching is its own state; a second authorisation installs nothing, and only failed, cancelled or timed_out may end from it
+    description: "Actor: Whoever accounts for a dispatch after cowork died mid-launch."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, records, lifecycle, truthfulness]
-    actor: "Whoever accounts for a dispatch after cowork died mid-launch"
-    intent: "Never be told a worker exists when nobody knows, and never be told none does."
-    preconditions:
-      - "A launch is authorised and the spawn has not reported back."
-    trigger: "The record is read inside that window."
+    intent: Never be told a worker exists when nobody knows, and never be told none does.
     scenarios:
-      - id: records.model.the_launch_window_names_uncertainty.golden
-        kind: steps
-        steps:
-          - "Authorise a launch, read the record, then register the spawn and read it again."
-      - id: records.model.the_launch_window_names_uncertainty.bad
-        kind: steps
-        steps:
-          - "End a launching record each of the ways a dispatch can end."
-      - id: records.model.the_launch_window_names_uncertainty.edge
-        kind: steps
-        steps:
-          - "Authorise the same dispatch twice."
-    observable_outcomes:
-      - "The record reads launching in that window: not queued, which would claim nobody holds the task, and not running, which would claim somebody does."
-      - "It reads running exactly when a spawn has been registered."
-      - "A second authorisation installs nothing and leaves the first window's evidence untouched."
-      - "From that window a dispatch may end failed, cancelled or timed_out, and may not end succeeded, needs_input or blocked."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A launch is authorised and the spawn has not reported back.]
+        when:
+          - The record is read inside that window.
+          - Authorise a launch, read the record, then register the spawn and read it again.
+        then:
+          - "The record reads launching in that window: not queued, which would claim nobody holds the task, and not running, which would claim somebody does."
+          - It reads running exactly when a spawn has been registered.
+      - id: bad
+        given: [A launch is authorised and the spawn has not reported back.]
+        when:
+          - The record is read inside that window.
+          - End a launching record each of the ways a dispatch can end.
+        then:
+          - From that window a dispatch may end failed, cancelled or timed_out, and may not end succeeded, needs_input or blocked.
+      - id: edge
+        given: [A launch is authorised and the spawn has not reported back.]
+        when: [The record is read inside that window., Authorise the same dispatch twice.]
+        then:
+          - A second authorisation installs nothing and leaves the first window's evidence untouched.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d883a1d1c5d68bb24eed2655170e4efc7d71d0e46671b745b0d48cebb8d1912c

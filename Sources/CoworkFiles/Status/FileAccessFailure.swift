@@ -1,4 +1,4 @@
-//: @use-case:files.status.a_refusal_names_the_path_and_rule_never_the_contents#code
+// @use-case:files.status.a-refusal-names-the-path-and-rule-never-the-contents#code
 /// A filesystem refusal names the path and rule, never the file's contents.
 public struct FileAccessFailure: Error, CustomStringConvertible {
   public let path: String
@@ -14,4 +14,4 @@ public struct FileAccessFailure: Error, CustomStringConvertible {
   }
 }
 
-//: @use-case:end files.status.a_refusal_names_the_path_and_rule_never_the_contents#code
+// @use-case:end files.status.a-refusal-names-the-path-and-rule-never-the-contents#code

@@ -1,307 +1,299 @@
-schema_version: 1
-feature:
-  id: workers.parity
-  name: "Worker parity"
-  summary: "Preserve the worker contract before retention and settlement."
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id workers.parity): Worker parity
+# Preserve the worker contract before retention and settlement.
+prefix: workers.parity
 use_cases:
-  - id: workers.parity.credentials_are_redacted_before_retention
-    title: "Credentials are redacted before retention"
-    lifecycle: active
+  - id: credentials-are-redacted-before-retention
+    title: Credentials are redacted before retention
+    description: "Actor: A caller launching a worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, parity]
-    actor: "A caller launching a worker"
-    intent: "Resolved CLI and provider credentials are replaced on both streams before storage."
-    preconditions:
-      - "A configured backend and isolated stores."
-    trigger: "Launch and consume the process stream."
+    intent: Resolved CLI and provider credentials are replaced on both streams before storage.
     scenarios:
-      - id: workers.parity.credentials_are_redacted_before_retention.golden
-        kind: steps
-        steps:
-          - "Resolved CLI and provider credentials are replaced on both streams before storage."
-      - id: workers.parity.credentials_are_redacted_before_retention.bad
-        kind: steps
-        steps:
-          - "Refuse unsupported or malformed evidence without inventing success or a grant."
-      - id: workers.parity.credentials_are_redacted_before_retention.edge
-        kind: steps
-        steps:
-          - "Every split point and tiny retention ceilings; binary and unicode; repeated overlapping credentials."
-      - id: workers.parity.credentials_are_redacted_before_retention.stress
-        kind: steps
-        steps:
-          - "Repeat boundary cases with bounded memory and independent streams."
-    observable_outcomes:
-      - "Resolved CLI and provider credentials are replaced on both streams before storage."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.parity.configured_output_is_extracted
-    title: "Configured output is extracted"
-    lifecycle: active
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Resolved CLI and provider credentials are replaced on both streams before storage.
+        then: [Resolved CLI and provider credentials are replaced on both streams before storage.]
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then: [Resolved CLI and provider credentials are replaced on both streams before storage.]
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Every split point and tiny retention ceilings; binary and unicode; repeated overlapping credentials.
+        then: [Resolved CLI and provider credentials are replaced on both streams before storage.]
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then: [Resolved CLI and provider credentials are replaced on both streams before storage.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: beb22b6a37d6b94179a5f3c26da96500bf1ad0bc2c4db810496cf0146f1f5ce1
+  - id: configured-output-is-extracted
+    title: Configured output is extracted
+    description: "Actor: A caller launching a worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, parity]
-    actor: "A caller launching a worker"
-    intent: "The output rule decides what the ANSWER is; the transcript is always what the worker wrote. stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object."
-    preconditions:
-      - "A configured backend and isolated stores."
-    trigger: "Launch and consume the process stream."
+    intent: The output rule decides what the ANSWER is; the transcript is always what the worker wrote. stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object.
     scenarios:
-      - id: workers.parity.configured_output_is_extracted.golden
-        kind: steps
-        steps:
-          - "The transcript is the worker's own bytes, credential-redacted, written as they arrive — under every output rule, not only raw. A rule names what the answer is, never whether the work may be watched."
-          - "Structured answers are still extracted for the verdict and the result; an extracted answer is not appended to the transcript a second time, because it is already in the bytes it was taken from."
-          - "Raw output remains exact; stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object."
-      - id: workers.parity.configured_output_is_extracted.bad
-        kind: steps
-        steps:
-          - "Refuse unsupported or malformed evidence without inventing success or a grant."
-      - id: workers.parity.configured_output_is_extracted.edge
-        kind: steps
-        steps:
-          - "Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction."
-          - "Codex thread, reasoning and tool noise never replace the final answer; the exact PONG transcript retains thread_id. Split frames and incomplete turns are covered. A stream that never yields a parseable answer still leaves its transcript behind, and a redactor holding a partial secret prefix at exit flushes it into the transcript rather than dropping it. Successful extraction and escaped-credential redaction remain intact."
-      - id: workers.parity.configured_output_is_extracted.stress
-        kind: steps
-        steps:
-          - "Repeat boundary cases with bounded memory and independent streams."
-    observable_outcomes:
-      - "Evidence-backed Claude, Codex, Cursor and Grok transcripts extract answers, boundaries and continuation; OpenCode raw events preserve continuation without inventing a terminal result. Starting another unfinished turn invalidates the prior answer."
-      - "The transcript holds the worker's bytes as they were written, under every output rule. The rule decides the answer, not the transcript."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.parity.declared_results_judge_the_exit
-    title: "Declared results judge the exit"
-    lifecycle: active
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - The transcript is the worker's own bytes, credential-redacted, written as they arrive — under every output rule, not only raw. A rule names what the answer is, never whether the work may be watched.
+          - Structured answers are still extracted for the verdict and the result; an extracted answer is not appended to the transcript a second time, because it is already in the bytes it was taken from.
+          - Raw output remains exact; stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object.
+        then:
+          - Evidence-backed Claude, Codex, Cursor and Grok transcripts extract answers, boundaries and continuation; OpenCode raw events preserve continuation without inventing a terminal result. Starting another unfinished turn invalidates the prior answer.
+          - The transcript holds the worker's bytes as they were written, under every output rule. The rule decides the answer, not the transcript.
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then:
+          - Evidence-backed Claude, Codex, Cursor and Grok transcripts extract answers, boundaries and continuation; OpenCode raw events preserve continuation without inventing a terminal result. Starting another unfinished turn invalidates the prior answer.
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction.
+          - Codex thread, reasoning and tool noise never replace the final answer; the exact PONG transcript retains thread_id. Split frames and incomplete turns are covered. A stream that never yields a parseable answer still leaves its transcript behind, and a redactor holding a partial secret prefix at exit flushes it into the transcript rather than dropping it. Successful extraction and escaped-credential redaction remain intact.
+        then:
+          - Evidence-backed Claude, Codex, Cursor and Grok transcripts extract answers, boundaries and continuation; OpenCode raw events preserve continuation without inventing a terminal result. Starting another unfinished turn invalidates the prior answer.
+          - The transcript holds the worker's bytes as they were written, under every output rule. The rule decides the answer, not the transcript.
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then:
+          - Evidence-backed Claude, Codex, Cursor and Grok transcripts extract answers, boundaries and continuation; OpenCode raw events preserve continuation without inventing a terminal result. Starting another unfinished turn invalidates the prior answer.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f597be4d5616bcaff20df85470ee7a4090c226595fb08b7737230e7ec34ca70f
+  - id: declared-results-judge-the-exit
+    title: Declared results judge the exit
+    description: "Actor: A caller launching a worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, parity]
-    actor: "A caller launching a worker"
-    intent: "Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects."
-    preconditions:
-      - "A configured backend and isolated stores."
-    trigger: "Launch and consume the process stream."
+    intent: Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects.
     scenarios:
-      - id: workers.parity.declared_results_judge_the_exit.golden
-        kind: steps
-        steps:
-          - "Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects."
-      - id: workers.parity.declared_results_judge_the_exit.bad
-        kind: steps
-        steps:
-          - "Refuse unsupported or malformed evidence without inventing success or a grant."
-      - id: workers.parity.declared_results_judge_the_exit.edge
-        kind: steps
-        steps:
-          - "Raw extraction with declared verdict and stream extraction with exit_code remain independent for both grammars. Codex turn.failed, error events and error-ish completed items declare failure, including before turn.completed."
-      - id: workers.parity.declared_results_judge_the_exit.stress
-        kind: steps
-        steps:
-          - "Repeat boundary cases with bounded memory and independent streams."
-    observable_outcomes:
-      - "Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.parity.continuations_survive_output_truncation
-    title: "Continuations survive output truncation"
-    lifecycle: active
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects.
+        then:
+          - Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects.
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then:
+          - Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects.
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Raw extraction with declared verdict and stream extraction with exit_code remain independent for both grammars. Codex turn.failed, error events and error-ish completed items declare failure, including before turn.completed.
+        then:
+          - Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects.
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then:
+          - Declared failure beats exit zero; declared success cannot hide nonzero or signal; absent result is named; stop_reason refuses before side effects.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dcba33f1799df3d567cfed0060ad6263b9d1de5166a561425baf0ba4c6343afd
+  - id: continuations-survive-output-truncation
+    title: Continuations survive output truncation
+    description: "Actor: A caller launching a worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, parity]
-    actor: "A caller launching a worker"
-    intent: "A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention."
-    preconditions:
-      - "A configured backend and isolated stores."
-    trigger: "Launch and consume the process stream."
+    intent: A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention.
     scenarios:
-      - id: workers.parity.continuations_survive_output_truncation.golden
-        kind: steps
-        steps:
-          - "A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention."
-      - id: workers.parity.continuations_survive_output_truncation.bad
-        kind: steps
-        steps:
-          - "Refuse unsupported or malformed evidence without inventing success or a grant."
-      - id: workers.parity.continuations_survive_output_truncation.edge
-        kind: steps
-        steps:
-          - "Huge lines are discarded through newline; malformed, empty, oversized and stderr handles ignored; unterminated final frame accepted."
-      - id: workers.parity.continuations_survive_output_truncation.stress
-        kind: steps
-        steps:
-          - "Repeat boundary cases with bounded memory and independent streams."
-    observable_outcomes:
-      - "A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.parity.unwired_standing_is_refused
-    title: "Unwired standing is refused"
-    lifecycle: active
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention.
+        then:
+          - A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention.
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then:
+          - A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention.
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Huge lines are discarded through newline; malformed, empty, oversized and stderr handles ignored; unterminated final frame accepted.
+        then:
+          - A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention.
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then:
+          - A configured top-level string continuation is persisted privately from bounded stdout frames independently of retention.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f37b3bd599d1982a974a138cad6c74faa93d692351c24b272b9c1a68dbc6bb93
+  - id: unwired-standing-is-refused
+    title: Unwired standing is refused
+    description: "Actor: A caller launching a worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, parity]
-    actor: "A caller launching a worker"
-    intent: "Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence."
-    preconditions:
-      - "A configured backend and isolated stores."
-    trigger: "Launch and consume the process stream."
+    intent: Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
     scenarios:
-      - id: workers.parity.unwired_standing_is_refused.golden
-        kind: steps
-        steps:
-          - "Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence."
-      - id: workers.parity.unwired_standing_is_refused.bad
-        kind: steps
-        steps:
-          - "Refuse unsupported or malformed evidence without inventing success or a grant."
-      - id: workers.parity.unwired_standing_is_refused.edge
-        kind: steps
-        steps:
-          - "Empty text is still requested; missing file, missing or empty arguments, empty path."
-      - id: workers.parity.unwired_standing_is_refused.stress
-        kind: steps
-        steps:
-          - "Repeat boundary cases with bounded memory and independent streams."
-    observable_outcomes:
-      - "Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.parity.the_task_round_trips_privately
-    title: "The task round trips privately"
-    lifecycle: active
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Empty text is still requested; missing file, missing or empty arguments, empty path.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "53d46db73fbd0166bf3722dc1aba3eec5e2b7a39cbde8524bd38c6bd2b75d38b"
+  - id: the-task-round-trips-privately
+    title: The task round trips privately
+    description: "Actor: A caller launching a worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, parity]
-    actor: "A caller launching a worker"
-    intent: "The exact task survives the owner-only record store and later mutations; absent historical task is nil."
-    preconditions:
-      - "A configured backend and isolated stores."
-    trigger: "Launch and consume the process stream."
+    intent: The exact task survives the owner-only record store and later mutations; absent historical task is nil.
     scenarios:
-      - id: workers.parity.the_task_round_trips_privately.golden
-        kind: steps
-        steps:
-          - "The exact task survives the owner-only record store and later mutations; absent historical task is nil."
-      - id: workers.parity.the_task_round_trips_privately.bad
-        kind: steps
-        steps:
-          - "Refuse unsupported or malformed evidence without inventing success or a grant."
-      - id: workers.parity.the_task_round_trips_privately.edge
-        kind: steps
-        steps:
-          - "Unicode, empty and long briefs; no task content in default descriptions."
-      - id: workers.parity.the_task_round_trips_privately.stress
-        kind: steps
-        steps:
-          - "Repeat boundary cases with bounded memory and independent streams."
-    observable_outcomes:
-      - "The exact task survives the owner-only record store and later mutations; absent historical task is nil."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.parity.fallback_cwd_is_not_a_workspace_grant
-    title: "Fallback cwd is not a workspace grant"
-    lifecycle: active
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - The exact task survives the owner-only record store and later mutations; absent historical task is nil.
+        then:
+          - The exact task survives the owner-only record store and later mutations; absent historical task is nil.
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then:
+          - The exact task survives the owner-only record store and later mutations; absent historical task is nil.
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Unicode, empty and long briefs; no task content in default descriptions.
+        then:
+          - The exact task survives the owner-only record store and later mutations; absent historical task is nil.
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then:
+          - The exact task survives the owner-only record store and later mutations; absent historical task is nil.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "8df3f24b8e50cc6b6af12cb68da7de6a9d774a50fd47a15adcd548a9313ca433"
+  - id: fallback-cwd-is-not-a-workspace-grant
+    title: Fallback cwd is not a workspace grant
+    description: "Actor: A caller launching a worker."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, parity]
-    actor: "A caller launching a worker"
-    intent: "Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata."
-    preconditions:
-      - "A configured backend and isolated stores."
-    trigger: "Launch and consume the process stream."
+    intent: Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata.
     scenarios:
-      - id: workers.parity.fallback_cwd_is_not_a_workspace_grant.golden
-        kind: steps
-        steps:
-          - "Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata."
-      - id: workers.parity.fallback_cwd_is_not_a_workspace_grant.bad
-        kind: steps
-        steps:
-          - "Refuse unsupported or malformed evidence without inventing success or a grant."
-      - id: workers.parity.fallback_cwd_is_not_a_workspace_grant.edge
-        kind: steps
-        steps:
-          - "Explicit null and omitted workspace; requested and provisioned grants remain grants."
-      - id: workers.parity.fallback_cwd_is_not_a_workspace_grant.stress
-        kind: steps
-        steps:
-          - "Repeat boundary cases with bounded memory and independent streams."
-    observable_outcomes:
-      - "Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata.
+        then:
+          - Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata.
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then:
+          - Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata.
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Explicit null and omitted workspace; requested and provisioned grants remain grants.
+        then:
+          - Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata.
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then:
+          - Session cwd supplies process workingDirectory without workspace arguments, token values or grant metadata.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3082f25919d1f760f4e19a75c445a6070bbf735d00bef5544acf32dfb1476a6f"

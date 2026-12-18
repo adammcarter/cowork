@@ -1,569 +1,509 @@
-schema_version: 1
-feature:
-  id: registry.cross_process
-  name: "Registry across processes"
-  summary: >-
-    Sessions ask one daemon for durable ledger views and bounded waits over the existing framed wire. Settlement remains daemon-owned, record reads remain durable observations, snapshot offsets name one captured view, and disconnection abandons waits without ending workers.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id registry.cross_process): Registry across processes
+# Sessions ask one daemon for durable ledger views and bounded waits over the existing
+# framed wire. Settlement remains daemon-owned, record reads remain durable
+# observations, snapshot offsets name one captured view, and disconnection abandons
+# waits without ending workers.
+prefix: registry.cross-process
 use_cases:
-  - id: registry.cross_process.answers_cross_the_existing_wire
-    title: "Registry answers cross the existing framed wire"
-    lifecycle: active
+  - id: answers-cross-the-existing-wire
+    title: Registry answers cross the existing framed wire
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Each accepted registry ask receives its matching typed answer."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Each accepted registry ask receives its matching typed answer.
     scenarios:
-      - id: registry.cross_process.answers_cross_the_existing_wire.golden
-        kind: steps
-        steps:
-          - "Round-trip wait, status, list and tags asks and their success/refusal answers through WireCoder, SocketSession and partial MemoryChannel writes."
-      - id: registry.cross_process.answers_cross_the_existing_wire.bad
-        kind: steps
-        steps:
-          - "A failed write is not a successful delivery and is bounded by the existing write deadline."
-      - id: registry.cross_process.answers_cross_the_existing_wire.edge
-        kind: steps
-        steps:
-          - "Zero asks produce zero registry answers; one and many asks preserve request correlation; escaped newline, NUL and Unicode remain one JSON line."
-      - id: registry.cross_process.answers_cross_the_existing_wire.stress
-        kind: steps
-        steps:
-          - "Concurrent replies on many connections remain whole and correlated under short writes."
-    observable_outcomes:
-      - "Each accepted registry ask receives its matching typed answer."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.status_preserves_durable_facts
-    title: "Remote status preserves durable facts and named read failures"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Round-trip wait, status, list and tags asks and their success/refusal answers through WireCoder, SocketSession and partial MemoryChannel writes.
+        then: [Each accepted registry ask receives its matching typed answer.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A failed write is not a successful delivery and is bounded by the existing write deadline.
+        then: [Each accepted registry ask receives its matching typed answer.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero asks produce zero registry answers; one and many asks preserve request correlation; escaped newline, NUL and Unicode remain one JSON line.
+        then: [Each accepted registry ask receives its matching typed answer.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Concurrent replies on many connections remain whole and correlated under short writes.
+        then: [Each accepted registry ask receives its matching typed answer.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7959168e3e1b45a313c82957ee4a43b6e6f73ec66831d99e0bfcef652b2a0a01"
+  - id: status-preserves-durable-facts
+    title: Remote status preserves durable facts and named read failures
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "A remote status reports exactly what the durable reader established."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: A remote status reports exactly what the durable reader established.
     scenarios:
-      - id: registry.cross_process.status_preserves_durable_facts.golden
-        kind: steps
-        steps:
-          - "Read running, ended-but-uncompleted, completed, lost and settlement-fault records through daemon status."
-      - id: registry.cross_process.status_preserves_durable_facts.bad
-        kind: steps
-        steps:
-          - "Malformed id is invalidID; valid absent id is notFound; damaged record is a storage failure, never absence."
-      - id: registry.cross_process.status_preserves_durable_facts.edge
-        kind: steps
-        steps:
-          - "An empty id is invalid; zero, one and many retained records do not change lookup semantics; optional persisted metadata remains absent rather than invented."
-      - id: registry.cross_process.status_preserves_durable_facts.stress
-        kind: steps
-        steps:
-          - "Many connections read the same completed record and receive equal persisted facts."
-    observable_outcomes:
-      - "A remote status reports exactly what the durable reader established."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.listing_preserves_exact_filters
-    title: "Remote lists preserve exact ledger filtering"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Read running, ended-but-uncompleted, completed, lost and settlement-fault records through daemon status.
+        then: [A remote status reports exactly what the durable reader established.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Malformed id is invalidID; valid absent id is notFound; damaged record is a storage failure, never absence.
+        then: [A remote status reports exactly what the durable reader established.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - An empty id is invalid; zero, one and many retained records do not change lookup semantics; optional persisted metadata remains absent rather than invented.
+        then: [A remote status reports exactly what the durable reader established.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many connections read the same completed record and receive equal persisted facts.
+        then: [A remote status reports exactly what the durable reader established.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "99d75566ef59ed43b7720720fc45b2a800a12ecbd61dbc7687d0527ed3582a4a"
+  - id: listing-preserves-exact-filters
+    title: Remote lists preserve exact ledger filtering
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Remote filter semantics match LedgerFilter without inventing process-local ownership."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Remote filter semantics match LedgerFilter without inventing process-local ownership.
     scenarios:
-      - id: registry.cross_process.listing_preserves_exact_filters.golden
-        kind: steps
-        steps:
-          - "Combine id, state, backend, session and tag predicates against persisted records; retain unknown-membership record refusals."
-      - id: registry.cross_process.listing_preserves_exact_filters.bad
-        kind: steps
-        steps:
-          - "An invalid typed filter or inaccessible root is refused; neither becomes an unrestricted empty success."
-      - id: registry.cross_process.listing_preserves_exact_filters.edge
-        kind: steps
-        steps:
-          - "No matches, one match and many matches; null or omitted optional filters are unrestricted, empty string is exact empty; canonically equivalent Unicode spellings remain byte-exact."
-      - id: registry.cross_process.listing_preserves_exact_filters.stress
-        kind: steps
-        steps:
-          - "Many callers capture filtered inventories while unrelated records settle; each returned record satisfies the supplied predicates."
-    observable_outcomes:
-      - "Remote filter semantics match LedgerFilter without inventing process-local ownership."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.tags_preserve_running_counts
-    title: "Remote tags count distinct labels on running records"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Combine id, state, backend, session and tag predicates against persisted records; retain unknown-membership record refusals.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - An invalid typed filter or inaccessible root is refused; neither becomes an unrestricted empty success.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - No matches, one match and many matches; null or omitted optional filters are unrestricted, empty string is exact empty; canonically equivalent Unicode spellings remain byte-exact.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many callers capture filtered inventories while unrelated records settle; each returned record satisfies the supplied predicates.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e1f6d556397d247c1ca84f94868a698a9a76dc51831ca6a953fdcc9ca8c691e3
+  - id: tags-preserve-running-counts
+    title: Remote tags count distinct labels on running records
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Remote tags preserve the ledger tag aggregate and damaged-record evidence."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Remote tags preserve the ledger tag aggregate and damaged-record evidence.
     scenarios:
-      - id: registry.cross_process.tags_preserve_running_counts.golden
-        kind: steps
-        steps:
-          - "Return exact labels counted once per running dispatch under the requested persisted filter."
-      - id: registry.cross_process.tags_preserve_running_counts.bad
-        kind: steps
-        steps:
-          - "Root read failure is a named refusal; damaged candidates remain explicit unknowns alongside readable tags."
-      - id: registry.cross_process.tags_preserve_running_counts.edge
-        kind: steps
-        steps:
-          - "Zero, one and many labels; absent and empty tag collections both contribute none; duplicate labels count once per record; empty label and Unicode labels retain exact spelling."
-      - id: registry.cross_process.tags_preserve_running_counts.stress
-        kind: steps
-        steps:
-          - "Many sessions read a large shared tag inventory without a second mutable tag index."
-    observable_outcomes:
-      - "Remote tags preserve the ledger tag aggregate and damaged-record evidence."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.pages_stay_with_their_snapshot
-    title: "Remote page offsets belong to an identified connection snapshot"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Return exact labels counted once per running dispatch under the requested persisted filter.
+        then: [Remote tags preserve the ledger tag aggregate and damaged-record evidence.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Root read failure is a named refusal; damaged candidates remain explicit unknowns alongside readable tags.
+        then: [Remote tags preserve the ledger tag aggregate and damaged-record evidence.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero, one and many labels; absent and empty tag collections both contribute none; duplicate labels count once per record; empty label and Unicode labels retain exact spelling.
+        then: [Remote tags preserve the ledger tag aggregate and damaged-record evidence.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many sessions read a large shared tag inventory without a second mutable tag index.
+        then: [Remote tags preserve the ledger tag aggregate and damaged-record evidence.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dfe85b5835c695ca5bcca996230379d8a9d5980f418f27661fcbd8832c49b674
+  - id: pages-stay-with-their-snapshot
+    title: Remote page offsets belong to an identified connection snapshot
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Paging never applies an old offset to a freshly captured inventory."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Paging never applies an old offset to a freshly captured inventory.
     scenarios:
-      - id: registry.cross_process.pages_stay_with_their_snapshot.golden
-        kind: steps
-        steps:
-          - "Start a list and obtain a snapshot token and next offset; change the store, then traverse later pages of that same snapshot without duplicates or omissions."
-      - id: registry.cross_process.pages_stay_with_their_snapshot.bad
-        kind: steps
-        steps:
-          - "Unknown, replaced or foreign-connection tokens and offsets without a token are refused; negative or out-of-range offsets and nonpositive limits are refused."
-      - id: registry.cross_process.pages_stay_with_their_snapshot.edge
-        kind: steps
-        steps:
-          - "Zero, one and many records; exact terminal offset returns an empty terminal page; null token starts a new snapshot, empty token is invalid; a new capture replaces the connection previous snapshot."
-      - id: registry.cross_process.pages_stay_with_their_snapshot.stress
-        kind: steps
-        steps:
-          - "Many connections independently traverse snapshots while writes continue; closing connections releases their snapshots."
-    observable_outcomes:
-      - "Paging never applies an old offset to a freshly captured inventory."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.daemon_settlement_releases_remote_waits
-    title: "Daemon settlement releases remote waits after durable completion"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Start a list and obtain a snapshot token and next offset; change the store, then traverse later pages of that same snapshot without duplicates or omissions.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Unknown, replaced or foreign-connection tokens and offsets without a token are refused; negative or out-of-range offsets and nonpositive limits are refused.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero, one and many records; exact terminal offset returns an empty terminal page; null token starts a new snapshot, empty token is invalid; a new capture replaces the connection previous snapshot.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many connections independently traverse snapshots while writes continue; closing connections releases their snapshots.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6f5b4c2e37bc51fe17427ba8bc96b50eacd6bfd9e47b659343ea015d2a9adcfd"
+  - id: daemon-settlement-releases-remote-waits
+    title: Daemon settlement releases remote waits after durable completion
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "A remote wait ends only when the existing completion gate permits it."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: A remote wait ends only when the existing completion gate permits it.
     scenarios:
-      - id: registry.cross_process.daemon_settlement_releases_remote_waits.golden
-        kind: steps
-        steps:
-          - "Start work through the daemon, park a remote wait, and settle through the existing launch handle; receive its durable ending without a second ask."
-      - id: registry.cross_process.daemon_settlement_releases_remote_waits.bad
-        kind: steps
-        steps:
-          - "Ending without Completion is not a completed answer; settlement failure remains a fault; unreadable and absent records stay distinct."
-      - id: registry.cross_process.daemon_settlement_releases_remote_waits.edge
-        kind: steps
-        steps:
-          - "Settlement before, during and after wait registration; each ending state; zero-bound read and repeated bound expiry preserve Waiting semantics."
-      - id: registry.cross_process.daemon_settlement_releases_remote_waits.stress
-        kind: steps
-        steps:
-          - "Repeated settlement races never lose a registration or answer one wait twice."
-    observable_outcomes:
-      - "A remote wait ends only when the existing completion gate permits it."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.session_reader_observes_durable_completion
-    title: "A separate session process can read the settled record"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Start work through the daemon, park a remote wait, and settle through the existing launch handle; receive its durable ending without a second ask.
+        then: [A remote wait ends only when the existing completion gate permits it.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Ending without Completion is not a completed answer; settlement failure remains a fault; unreadable and absent records stay distinct.
+        then: [A remote wait ends only when the existing completion gate permits it.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Settlement before, during and after wait registration; each ending state; zero-bound read and repeated bound expiry preserve Waiting semantics.
+        then: [A remote wait ends only when the existing completion gate permits it.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Repeated settlement races never lose a registration or answer one wait twice.
+        then: [A remote wait ends only when the existing completion gate permits it.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "47b28c0f57f936da81d52a84e951052b1d9e7b2e6557c11c029b0c9486c38d36"
+  - id: session-reader-observes-durable-completion
+    title: A separate session process can read the settled record
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Cross-process completion is proved with distinct processes and a shared on-disk store."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Cross-process completion is proved with distinct processes and a shared on-disk store.
     scenarios:
-      - id: registry.cross_process.session_reader_observes_durable_completion.golden
-        kind: steps
-        steps:
-          - "An actual session process asks over a Unix socket; after daemon settlement releases its wait, a separately constructed FileRecordStore in that process reads Completion and the same ending."
-      - id: registry.cross_process.session_reader_observes_durable_completion.bad
-        kind: steps
-        steps:
-          - "A read that fails after the reply is reported as a later read failure, never replaced by a cached successful record."
-      - id: registry.cross_process.session_reader_observes_durable_completion.edge
-        kind: steps
-        steps:
-          - "Read before settlement, after an ending but before Completion, and after Completion; deletion after reply is a separate observation rather than an atomicity guarantee."
-      - id: registry.cross_process.session_reader_observes_durable_completion.stress
-        kind: steps
-        steps:
-          - "Multiple session processes wait and read the same completed record through independent store instances."
-    observable_outcomes:
-      - "Cross-process completion is proved with distinct processes and a shared on-disk store."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.connections_share_one_dispatch_wait
-    title: "Waiters across connections all receive one settlement"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - An actual session process asks over a Unix socket; after daemon settlement releases its wait, a separately constructed FileRecordStore in that process reads Completion and the same ending.
+        then:
+          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A read that fails after the reply is reported as a later read failure, never replaced by a cached successful record.
+        then:
+          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Read before settlement, after an ending but before Completion, and after Completion; deletion after reply is a separate observation rather than an atomicity guarantee.
+        then:
+          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Multiple session processes wait and read the same completed record through independent store instances.
+        then:
+          - Cross-process completion is proved with distinct processes and a shared on-disk store.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dfc5f2ac0a8c7063bffc1cdbad6e8e0621453ae8c8c70efd9b8fa67da744c0fa
+  - id: connections-share-one-dispatch-wait
+    title: Waiters across connections all receive one settlement
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Connections share settlement visibility without sharing reply ownership."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Connections share settlement visibility without sharing reply ownership.
     scenarios:
-      - id: registry.cross_process.connections_share_one_dispatch_wait.golden
-        kind: steps
-        steps:
-          - "One and many connections wait on one dispatch; one settlement releases every wait exactly once."
-      - id: registry.cross_process.connections_share_one_dispatch_wait.bad
-        kind: steps
-        steps:
-          - "Settlement of another dispatch releases none of these waits."
-      - id: registry.cross_process.connections_share_one_dispatch_wait.edge
-        kind: steps
-        steps:
-          - "Zero waiters; overlapping connections with the same session identity; reconnect after settlement reads completion immediately; request ids may coincide on different connections."
-      - id: registry.cross_process.connections_share_one_dispatch_wait.stress
-        kind: steps
-        steps:
-          - "A thousand waiters over many connections are released with no leaked registrations; measure threads while parked and after cleanup under COWORK_STRESS=1."
-    observable_outcomes:
-      - "Connections share settlement visibility without sharing reply ownership."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.disconnect_cancels_only_connection_waits
-    title: "A disconnect releases only that connection waits"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - One and many connections wait on one dispatch; one settlement releases every wait exactly once.
+        then: [Connections share settlement visibility without sharing reply ownership.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Settlement of another dispatch releases none of these waits.
+        then: [Connections share settlement visibility without sharing reply ownership.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero waiters; overlapping connections with the same session identity; reconnect after settlement reads completion immediately; request ids may coincide on different connections.
+        then: [Connections share settlement visibility without sharing reply ownership.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A thousand waiters over many connections are released with no leaked registrations; measure threads while parked and after cleanup under COWORK_STRESS=1.
+        then: [Connections share settlement visibility without sharing reply ownership.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bc30a0bfb725c907b904492a29c1d74f88416f5ae20a6d1a69ee1af5d221b05f
+  - id: disconnect-cancels-only-connection-waits
+    title: A disconnect releases only that connection waits
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Leaving a connection does not cancel workers or other readers."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Leaving a connection does not cancel workers or other readers.
     scenarios:
-      - id: registry.cross_process.disconnect_cancels_only_connection_waits.golden
-        kind: steps
-        steps:
-          - "Disconnect one connection mid-wait; its wait registrations are cancelled promptly, while another connection remains waiting until settlement."
-      - id: registry.cross_process.disconnect_cancels_only_connection_waits.bad
-        kind: steps
-        steps:
-          - "A disconnect during a suspended record lookup cannot hold connection teardown until the lookup finishes."
-      - id: registry.cross_process.disconnect_cancels_only_connection_waits.edge
-        kind: steps
-        steps:
-          - "Disconnect before registration, after answer, and twice; zero, one and many pending waits; reconnect has no abandoned replies."
-      - id: registry.cross_process.disconnect_cancels_only_connection_waits.stress
-        kind: steps
-        steps:
-          - "Repeated connect/wait/disconnect cycles leave no connection tasks, wait registrations or snapshot references behind."
-    observable_outcomes:
-      - "Leaving a connection does not cancel workers or other readers."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.wait_bounds_survive_daemon_drain
-    title: "A wait bound still runs while the daemon drains"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Disconnect one connection mid-wait; its wait registrations are cancelled promptly, while another connection remains waiting until settlement.
+        then: [Leaving a connection does not cancel workers or other readers.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A disconnect during a suspended record lookup cannot hold connection teardown until the lookup finishes.
+        then: [Leaving a connection does not cancel workers or other readers.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Disconnect before registration, after answer, and twice; zero, one and many pending waits; reconnect has no abandoned replies.
+        then: [Leaving a connection does not cancel workers or other readers.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Repeated connect/wait/disconnect cycles leave no connection tasks, wait registrations or snapshot references behind.
+        then: [Leaving a connection does not cancel workers or other readers.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4c6c317f2138f516bfad1eb1afd35ec9e5157163a1b161b6d64b8293cd7d4730"
+  - id: wait-bounds-survive-daemon-drain
+    title: A wait bound still runs while the daemon drains
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Drain does not suspend the clock or claim completion early."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Drain does not suspend the clock or claim completion early.
     scenarios:
-      - id: registry.cross_process.wait_bounds_survive_daemon_drain.golden
-        kind: steps
-        steps:
-          - "Hold worker settlement during daemon drain, advance ManualClock past an existing wait bound, and receive boundElapsed while drain remains pending."
-      - id: registry.cross_process.wait_bounds_survive_daemon_drain.bad
-        kind: steps
-        steps:
-          - "A drain ending without Completion cannot become ended; final connection closure cancels any remaining waits."
-      - id: registry.cross_process.wait_bounds_survive_daemon_drain.edge
-        kind: steps
-        steps:
-          - "Zero bound during drain; settlement wins before the deadline; deadline wins before settlement; repeated expiry retains its count semantics."
-      - id: registry.cross_process.wait_bounds_survive_daemon_drain.stress
-        kind: steps
-        steps:
-          - "Many connection deadlines expire during a held drain, then release settlement and join all daemon tasks."
-    observable_outcomes:
-      - "Drain does not suspend the clock or claim completion early."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.malformed_asks_are_refused_without_disconnect
-    title: "Malformed registry asks are refused without losing the connection"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Hold worker settlement during daemon drain, advance ManualClock past an existing wait bound, and receive boundElapsed while drain remains pending.
+        then: [Drain does not suspend the clock or claim completion early.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A drain ending without Completion cannot become ended; final connection closure cancels any remaining waits.
+        then: [Drain does not suspend the clock or claim completion early.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero bound during drain; settlement wins before the deadline; deadline wins before settlement; repeated expiry retains its count semantics.
+        then: [Drain does not suspend the clock or claim completion early.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many connection deadlines expire during a held drain, then release settlement and join all daemon tasks.
+        then: [Drain does not suspend the clock or claim completion early.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "847f80c281dca0e5b61c54f1749adbfc838f253c2d1b5e9d9add8f46c73bc7a8"
+  - id: malformed-asks-are-refused-without-disconnect
+    title: Malformed registry asks are refused without losing the connection
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Hostile wire input cannot silently change the requested operation."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Hostile wire input cannot silently change the requested operation.
     scenarios:
-      - id: registry.cross_process.malformed_asks_are_refused_without_disconnect.golden
-        kind: steps
-        steps:
-          - "Send a malformed registry ask followed by a valid status ask; receive a named refusal and then the valid answer."
-      - id: registry.cross_process.malformed_asks_are_refused_without_disconnect.bad
-        kind: steps
-        steps:
-          - "Refuse unknown verbs, wrong field types, missing required fields, ambiguous operation shapes, invalid ids, invalid bounds and invalid page parameters; no registry mutation or worker signal occurs."
-      - id: registry.cross_process.malformed_asks_are_refused_without_disconnect.edge
-        kind: steps
-        steps:
-          - "Empty versus null required values; negative and extreme integer bounds; invalid UTF-8, oversized and partial lines; unexpected fields cannot silently erase a requested restriction."
-      - id: registry.cross_process.malformed_asks_are_refused_without_disconnect.stress
-        kind: steps
-        steps:
-          - "Repeated bad frames retain only bounded refusal diagnostics and do not prevent other connections from receiving answers."
-    observable_outcomes:
-      - "Hostile wire input cannot silently change the requested operation."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.echoed_diagnostics_are_bounded
-    title: "Echoed diagnostic input never exceeds the excerpt bound"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Send a malformed registry ask followed by a valid status ask; receive a named refusal and then the valid answer.
+        then: [Hostile wire input cannot silently change the requested operation.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Refuse unknown verbs, wrong field types, missing required fields, ambiguous operation shapes, invalid ids, invalid bounds and invalid page parameters; no registry mutation or worker signal occurs.
+        then: [Hostile wire input cannot silently change the requested operation.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Empty versus null required values; negative and extreme integer bounds; invalid UTF-8, oversized and partial lines; unexpected fields cannot silently erase a requested restriction.
+        then: [Hostile wire input cannot silently change the requested operation.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Repeated bad frames retain only bounded refusal diagnostics and do not prevent other connections from receiving answers.
+        then: [Hostile wire input cannot silently change the requested operation.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0a75f45c3b89236404150b79b4933eceb1785fe98f49ea6d48e2cf9ac49f4ec3"
+  - id: echoed-diagnostics-are-bounded
+    title: Echoed diagnostic input never exceeds the excerpt bound
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.
     scenarios:
-      - id: registry.cross_process.echoed_diagnostics_are_bounded.golden
-        kind: steps
-        steps:
-          - "Malformed ask, bad snapshot token and storage fault diagnostic echoes all use ClientExcerpt."
-      - id: registry.cross_process.echoed_diagnostics_are_bounded.bad
-        kind: steps
-        steps:
-          - "A large hostile value cannot be reflected verbatim into a refusal or retained as an unbounded last-refusal payload."
-      - id: registry.cross_process.echoed_diagnostics_are_bounded.edge
-        kind: steps
-        steps:
-          - "Empty, 255-, 256- and 257-byte values; multibyte scalar at the cut; escaped controls; visible truncation marker counts inside the 256-byte ceiling."
-      - id: registry.cross_process.echoed_diagnostics_are_bounded.stress
-        kind: steps
-        steps:
-          - "Many large malformed asks keep bounded retained diagnostics and complete valid requests afterwards."
-    observable_outcomes:
-      - "Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: registry.cross_process.oversized_answers_are_named_refusals
-    title: "An answer exceeding the wire ceiling is refused explicitly"
-    lifecycle: active
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Malformed ask, bad snapshot token and storage fault diagnostic echoes all use ClientExcerpt.
+        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A large hostile value cannot be reflected verbatim into a refusal or retained as an unbounded last-refusal payload.
+        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Empty, 255-, 256- and 257-byte values; multibyte scalar at the cut; escaped controls; visible truncation marker counts inside the 256-byte ceiling.
+        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many large malformed asks keep bounded retained diagnostics and complete valid requests afterwards.
+        then: [Refusals expose at most a 256-byte UTF-8 excerpt of any echoed untrusted value.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "14376dba005152f02f122c66eb2d9687a61eb2338dc64257c4730a4c42572669"
+  - id: oversized-answers-are-named-refusals
+    title: An answer exceeding the wire ceiling is refused explicitly
+    description: "Actor: A session connected to the records-owning daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, registry, cross-process]
-    actor: "A session connected to the records-owning daemon"
-    intent: "A remote reader never receives a silently truncated or unframeable result."
-    preconditions:
-      - "The daemon, connection and record seams are configured for the named scenario."
-    trigger: "The session sends the registry ask or the named lifecycle event occurs."
+    intent: A remote reader never receives a silently truncated or unframeable result.
     scenarios:
-      - id: registry.cross_process.oversized_answers_are_named_refusals.golden
-        kind: steps
-        steps:
-          - "Encode status, wait, list and tags results within the existing LineFrames ceiling and decode them whole."
-      - id: registry.cross_process.oversized_answers_are_named_refusals.bad
-        kind: steps
-        steps:
-          - "A result exceeding the frame ceiling receives a small correlated answer-too-large refusal; never truncate persisted fields or silently drop records or refusals."
-      - id: registry.cross_process.oversized_answers_are_named_refusals.edge
-        kind: steps
-        steps:
-          - "Zero, one and many records; one oversized record or tag; exact ceiling boundary; a subsequent smaller request succeeds on the same connection."
-      - id: registry.cross_process.oversized_answers_are_named_refusals.stress
-        kind: steps
-        steps:
-          - "Concurrent oversized responses remain bounded on the wire and leave other connections usable."
-    observable_outcomes:
-      - "A remote reader never receives a silently truncated or unframeable result."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Encode status, wait, list and tags results within the existing LineFrames ceiling and decode them whole.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A result exceeding the frame ceiling receives a small correlated answer-too-large refusal; never truncate persisted fields or silently drop records or refusals.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero, one and many records; one oversized record or tag; exact ceiling boundary; a subsequent smaller request succeeds on the same connection.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Concurrent oversized responses remain bounded on the wire and leave other connections usable.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "18de87ff4052c9361494178b0783bca441e73d1bfc6994d127d02c8a4ce734c1"

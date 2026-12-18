@@ -1,0 +1,539 @@
+# Feature (old id binary.monitor): monitor
+# Watching a dispatch from the command line, to its ending
+prefix: binary.monitor
+use_cases:
+  - id: a-denial-is-its-own-event
+    title: A worker's denial is its own monitor event, carrying the tool and the reason
+    description: |-
+      monitor. A worker's denial is emitted by cowork monitor as its own event, never folded into an ordinary message.
+
+      Actor: Somebody watching a dispatch from a terminal.
+    value_tier: critical
+    intent: See a blocked worker the moment it is blocked, without reading its transcript.
+    scenarios:
+      - id: golden
+        given:
+          - A records root holding a dispatch whose conversation carries messages of both kinds.
+        when:
+          - cowork monitor follows the dispatch.
+          - Monitor a dispatch whose journal holds one denial and one ordinary message.
+        then:
+          - The denial is emitted as event denied, with the dispatch id, the tool and the reason.
+          - An ordinary message is still emitted as worker-message; nothing collapses the two.
+      - id: edge
+        given:
+          - A records root holding a dispatch whose conversation carries messages of both kinds.
+        when:
+          - cowork monitor follows the dispatch.
+          - A denial whose tool and reason carry hostile text is framed like every other foreign value.
+          - A second poll does not re-emit a denial already emitted.
+        then: ["Each denial is emitted once, however many polls observe it."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "42d973ff6e23cc06a6857ebfc31d5dd1fa816a8f5b2e9789152fbd0ba1d97fcb"
+  - id: arrivals-move-only-on-the-channel-that-spoke
+    title: A channel's arrival count moves when that channel received bytes, and never when the other one did
+    description: |-
+      per-channel arrivals. Progress states each channel separately: a channel's arrival count moves when that channel received bytes and never when the other one did, so a worker speaking only on stderr is never read as silence.
+
+      Actor: A reader deciding whether a worker has gone quiet on one channel.
+    value_tier: critical
+    intent: Tell a silent channel from a busy one, and see work on whichever descriptor it lands on.
+    scenarios:
+      - id: golden
+        given: [A dispatch is being watched with the output progress class selected.]
+        when:
+          - The worker writes to exactly one of its two channels and the monitor reaches a progress tick.
+          - "A worker writes to stdout alone: stdout reports its bytes and one arrival, stderr reports zero bytes and zero arrivals."
+        then:
+          - The speaking channel's arrival count moves, because bytes really arrived there.
+          - The silent channel's arrival count is still zero, because nothing arrived there — a counter that reports the other channel's arrivals is worse than none.
+          - Both arms are asserted, because an arm that only watched the silent channel would pass on a build that published zero everywhere.
+      - id: edge
+        given: [A dispatch is being watched with the output progress class selected.]
+        when:
+          - The worker writes to exactly one of its two channels and the monitor reaches a progress tick.
+          - With the channels swapped, a worker that writes only to stderr is seen, and the line names stderr as the channel it came on.
+        then:
+          - The speaking channel's arrival count moves, because bytes really arrived there.
+          - Both channels are stated on every progress tick, so a stderr-only worker is never reported as having written nothing.
+          - Both arms are asserted, because an arm that only watched the silent channel would pass on a build that published zero everywhere.
+      - id: bad
+        given: [A dispatch is being watched with the output progress class selected.]
+        when:
+          - The worker writes to exactly one of its two channels and the monitor reaches a progress tick.
+          - A tick on which neither channel grew adds no arrival to either, so the count means arrival and not tick.
+        then:
+          - The silent channel's arrival count is still zero, because nothing arrived there — a counter that reports the other channel's arrivals is worse than none.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ab308f6294563b36e95a5f93195933b8a575b78fb95717ed796d65d306a9d7d8
+  - id: a-diagnostic-names-the-records-root-it-searched
+    title: A token that will not resolve names the records root as well as the token
+    description: "Actor: An agent running a monitor command it was given earlier."
+    value_tier: critical
+    intent: Tell a records root it got wrong from a dispatch that has since ended.
+    scenarios:
+      - id: bad
+        given: [A monitor command names a token the records root it was given cannot resolve.]
+        when:
+          - The caller runs the command.
+          - Watch a token no index holds, under a real records root, and read every byte emitted and the status it exited with.
+        then:
+          - It emits at least one line, because silence from a watch reads exactly like work still in progress.
+          - It names which token could not be resolved, so a caller holding several copied commands can tell which one died.
+          - It names which records root it looked in, so a root the caller got wrong is distinguishable from a dispatch that has ended.
+          - The token and the root are stated inside framed values, never as lines of the monitor's own, because both are text the caller supplied.
+          - It exits 66, a records fault — never a code that could read as an ending.
+      - id: edge
+        given: [A monitor command names a token the records root it was given cannot resolve.]
+        when:
+          - The caller runs the command.
+          - Watch the same token under a records root that does not exist at all.
+        then:
+          - It emits at least one line, because silence from a watch reads exactly like work still in progress.
+          - It names which records root it looked in, so a root the caller got wrong is distinguishable from a dispatch that has ended.
+          - The token and the root are stated inside framed values, never as lines of the monitor's own, because both are text the caller supplied.
+          - It exits 66, a records fault — never a code that could read as an ending.
+      - id: golden
+        given: [A monitor command names a token the records root it was given cannot resolve.]
+        when:
+          - The caller runs the command.
+          - Watch a token that does resolve, and read the stream for the same diagnostic.
+        then: [A token that resolves emits no such diagnostic at all.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge, golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "76b2fba048538d688f1d381e24e67ab598087b0f09fc61bfc48cfa6a9f096480"
+  - id: the-ending-names-the-call-that-reads-the-output
+    title: The ending names the call that reads the transcript, and the monitor names no shell command this build has not got
+    description: "Actor: An agent reading the monitor's stdout as instruction."
+    value_tier: critical
+    intent: Act on what the monitor told it to do next, and have that work.
+    scenarios:
+      - id: golden
+        given: [A dispatch has ended and the monitor is writing its terminal block.]
+        when:
+          - The caller reads the last lines of the stream.
+          - Run a dispatch to its ending under the watch and read the ending and everything after it.
+        then:
+          - The ending names the call that reads the output, so the absence below is a statement about a stream that said something rather than about silence.
+          - That call is the MCP `dispatch_output` tool with its required arguments, in the same single-line JSON grammar the status contract mints.
+          - The directive is carried in a framed value of the ending's own line, in both renderings, so it cannot be forged by anything a worker wrote.
+      - id: bad
+        given: [A dispatch has ended and the monitor is writing its terminal block.]
+        when:
+          - The caller reads the last lines of the stream.
+          - For every tool this build serves, check that `cowork <tool>` appears nowhere in what the monitor said.
+        then:
+          - "`cowork <tool>` appears for no served tool — not output, not reply, not any of the others; the only shell command the monitor ever mints is its own `monitor`."
+      - id: edge
+        given: [A dispatch has ended and the monitor is writing its terminal block.]
+        when:
+          - The caller reads the last lines of the stream.
+          - Read the same stream in both renderings, and with each progress selection.
+        then:
+          - That call is the MCP `dispatch_output` tool with its required arguments, in the same single-line JSON grammar the status contract mints.
+          - The directive is carried in a framed value of the ending's own line, in both renderings, so it cannot be forged by anything a worker wrote.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7e171b4be6ac2798644b2cc77f71a70e1011cd125a74c455cbba8d5a840a99f1"
+  - id: every-ending-reaches-the-caller
+    title: Every ending is said out loud under every selection, and the exit status says whether the work succeeded
+    description: |-
+      every ending reaches the caller. Every terminal state is emitted whatever selection the caller made, and the exit status carries the verdict, because silence reads exactly like still-running.
+
+      Actor: An agent watching work it cannot see, from a shell or a script.
+    value_tier: critical
+    intent: Learn that the work ended, whatever way it ended, and branch on whether it succeeded.
+    scenarios:
+      - id: golden
+        given: [A dispatch reaches a terminal state and its record settles.]
+        when:
+          - The monitor sees the settled record and returns to its caller.
+          - Every terminal state in the model produces an ending line naming that state.
+        then:
+          - Each terminal state produces a line, not only the successful one — a monitor blind to a quarter of endings is indistinguishable from one watching work still in progress.
+          - The ending line carries the state it reached.
+          - A line saying the state does not discharge the status half, and the status does not discharge the line half; both are asserted for every ending.
+          - The existing 75 for an expired bound and 66 for an unreadable record are untouched, so no existing meaning is reused for a new one.
+      - id: bad
+        given: [A dispatch reaches a terminal state and its record settles.]
+        when:
+          - The monitor sees the settled record and returns to its caller.
+          - Succeeded exits 0; every other ending exits 1, asserted one ending at a time.
+        then:
+          - The exit status carries the verdict, so a shell branch on the monitor means what it reads like.
+          - A line saying the state does not discharge the status half, and the status does not discharge the line half; both are asserted for every ending.
+          - The existing 75 for an expired bound and 66 for an unreadable record are untouched, so no existing meaning is reused for a new one.
+      - id: edge
+        given: [A dispatch reaches a terminal state and its record settles.]
+        when:
+          - The monitor sees the settled record and returns to its caller.
+          - No spelling of the selection flag, and neither rendering, silences the ending or changes the status.
+        then:
+          - The exit status carries the verdict, so a shell branch on the monitor means what it reads like.
+          - The existing 75 for an expired bound and 66 for an unreadable record are untouched, so no existing meaning is reused for a new one.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dd3a779c0e00fae7b8fac24e357cd1cce2cad7ff495ec20e4a0c0ffa52b36ef0
+  - id: the-header-is-a-closed-set
+    title: The header names the dispatch, the backend and the bound, and is a closed set so nothing else can creep in
+    description: |-
+      the header is a closed set. The monitor's header names the dispatch, the backend read off the record, and whether a bound is in force — and those three are the whole of it.
+
+      Actor: An agent that has just attached to a running dispatch.
+    value_tier: core
+    intent: Know what this stream is about before reading any of it.
+    scenarios:
+      - id: golden
+        given: [The monitor has resolved a dispatch and opened its record.]
+        when:
+          - The monitor sees that dispatch for the first time.
+          - Watch a dispatch and read every line emitted before any state is reported.
+        then:
+          - The dispatch identifier is stated.
+          - The backend is stated, read off the record rather than invented.
+          - Those three keys are the WHOLE header — a build that added a fourth is caught, whatever the fourth said, because the monitor has read nothing that would entitle it to a claim about how this backend behaves.
+      - id: edge
+        given: [The monitor has resolved a dispatch and opened its record.]
+        when:
+          - The monitor sees that dispatch for the first time.
+          - Watch with a bound and without one; the header states which, in both directions.
+        then: ["Whether a bound is in force is stated, in both directions."]
+      - id: bad
+        given: [The monitor has resolved a dispatch and opened its record.]
+        when:
+          - The monitor sees that dispatch for the first time.
+          - Watch several dispatches at once; each is headed exactly once, however many polls it takes to end.
+        then: ["The header is emitted once per dispatch, not once per poll."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c203d390316e9e797c791617a21a19c95154253c23c663a263a4d337703b809e
+  - id: no-foreign-text-can-forge-a-line
+    title: A worker's words, a backend name and an unresolvable identifier are all framed, so none can write a line of cowork's own
+    description: |-
+      no foreign text forges a line. Nothing a worker wrote, no backend name, and no identifier a caller planted can open a line in the monitor's own format, in either the prose or the JSONL rendering.
+
+      Actor: An agent reading a monitor's stream as instruction, having been told never to filter it.
+    value_tier: critical
+    intent: Trust that every line in the stream was written by cowork.
+    scenarios:
+      - id: golden
+        given:
+          - A record whose backend name, whose worker messages, or whose token index entry carries a line feed, a carriage return and a forged monitor key.
+        when:
+          - The monitor renders that value.
+          - The caller still gets to see the backend, the worker's message and the identifier that could not be resolved, so the defence is not achieved by hiding the fact.
+        then:
+          - The value still arrives, on the line that says whose it is — a defence that dropped it would pass every prohibition and lose the feature.
+      - id: bad
+        given:
+          - A record whose backend name, whose worker messages, or whose token index entry carries a line feed, a carriage return and a forged monitor key.
+        when:
+          - The monitor renders that value.
+          - A backend name holding a forged ending occupies exactly one line and introduces no second.
+        then:
+          - "Every line the monitor emits is one line, whatever the foreign value contained: a carriage return is caught as surely as a line feed."
+          - Every line parses as one object in cowork's own frame, in the JSONL rendering and in the prose rendering alike.
+          - The hostile scalars appear as escapes inside a value rather than as bytes that end a line.
+          - No forged state, ending or verdict line appears, so a caller branching on the ending cannot be made to branch on the attacker's.
+      - id: edge
+        given:
+          - A record whose backend name, whose worker messages, or whose token index entry carries a line feed, a carriage return and a forged monitor key.
+        when:
+          - The monitor renders that value.
+          - An identifier the records root cannot resolve is stated on one framed line and exits 66, a records fault, not a code that reads as an ending.
+        then:
+          - "Every line the monitor emits is one line, whatever the foreign value contained: a carriage return is caught as surely as a line feed."
+          - Every line parses as one object in cowork's own frame, in the JSONL rendering and in the prose rendering alike.
+          - The hostile scalars appear as escapes inside a value rather than as bytes that end a line.
+          - The value still arrives, on the line that says whose it is — a defence that dropped it would pass every prohibition and lose the feature.
+      - id: stress
+        given:
+          - A record whose backend name, whose worker messages, or whose token index entry carries a line feed, a carriage return and a forged monitor key.
+        when:
+          - The monitor renders that value.
+          - Every hostile string the suite knows is carried through both renderings and none of them ends a line.
+        then:
+          - "Every line the monitor emits is one line, whatever the foreign value contained: a carriage return is caught as surely as a line feed."
+          - Every line parses as one object in cowork's own frame, in the JSONL rendering and in the prose rendering alike.
+          - The hostile scalars appear as escapes inside a value rather than as bytes that end a line.
+          - No forged state, ending or verdict line appears, so a caller branching on the ending cannot be made to branch on the attacker's.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f782cd55966ff3be9d7b2fa121f47e1901bda64ef91b4df7abf49cd54d598016
+  - id: observes-questions-and-messages
+    title: Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+    description: |-
+      status. Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+
+      Actor: An attached MCP client.
+    value_tier: critical
+    intent: Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+        then:
+          - Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Reject malformed requests and missing records; never invent unavailable evidence.
+        then:
+          - Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Preserve empty, unicode and hostile bytes; no secret continuation handles in projections.
+        then:
+          - Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated requests retain bounded observations and do not duplicate side effects.
+          - When attaching to an unanswered question with a backlog of waiting heartbeats, emit the question text and reply directive before replaying messages; emit the question only once.
+        then:
+          - Monitor emits legacy event/t messages and exact question reply calls; bounded questions exit 76, expiry 75, completion remains durable.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "770a37dc035d3101594b09f9415fac897cd40a2a1ab576632304b4b2439728f0"
+  - id: progress-speaks-at-the-cadence-the-caller-asked-for
+    title: How often the monitor speaks is the caller's to choose, and a minute is only the default
+    description: "Actor: A program watching a dispatch — a panel, a status bar, a script."
+    value_tier: core
+    intent: Learn what is happening at the rate the thing being built needs.
+    scenarios:
+      - id: golden
+        given:
+          - A dispatch is running and two monitors watch it, one asking for a short cadence and one taking the default.
+        when:
+          - Time passes on the watching clock.
+          - Watch one running dispatch twice over the same records, once at a short cadence and once at the default, turning the same number of ticks on a clock the test owns, and count the progress lines each stream carries.
+        then:
+          - The monitor asked for a short cadence states progress several times over the same span.
+          - The monitor taking the default states progress once — the opening tick — and not again inside that span, so a build that ignored the request cannot pass.
+      - id: edge
+        given:
+          - A dispatch is running and two monitors watch it, one asking for a short cadence and one taking the default.
+        when:
+          - Time passes on the watching clock.
+          - Read the header and the running state in both streams.
+        then: ["Both state the header and the running state, because those are not progress."]
+      - id: bad
+        given:
+          - A dispatch is running and two monitors watch it, one asking for a short cadence and one taking the default.
+        when:
+          - Time passes on the watching clock.
+          - Ask for a cadence of zero seconds, and for one without a unit.
+        then:
+          - A cadence that is not a positive number of seconds is refused before the watch starts.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0fd4b6b35c66c9b30cf273ebdc008d944ab1048ffd39a7a9fa670482c099eb01"
+  - id: a-quiet-worker-is-not-a-store-fault
+    title: A worker that has written nothing is normal and said so; a transcript cowork cannot read is cowork's own fault and said so
+    description: |-
+      quiet worker versus store fault. A worker that has written nothing is said to be normal; a transcript cowork cannot read is said to be cowork's own fault. The monitor never spells one as the other.
+
+      Actor: An agent watching a worker that is thinking before it speaks.
+    value_tier: critical
+    intent: Tell a normal quiet start from cowork's own plumbing having failed.
+    scenarios:
+      - id: golden
+        given: [A dispatch is running and is being watched with the output progress class selected.]
+        when:
+          - The monitor reaches a progress tick.
+          - A worker that has written nothing on either channel produces a line saying so in cowork's own words, and no fault.
+        then:
+          - The normal case is SAID rather than left to silence — a reader should not have to interpret an omission.
+          - The quiet-start line never claims a fault, because the reads are healthy and cowork knows it.
+      - id: bad
+        given: [A dispatch is running and is being watched with the output progress class selected.]
+        when:
+          - The monitor reaches a progress tick.
+          - A transcript the monitor cannot read produces a fault line naming cowork's own read, the channel, and the error.
+        then:
+          - The fault line names cowork's own transcript read as what failed, and makes no claim about the worker.
+          - Neither line calls the worker quiet on the strength of a read that failed, because quiet is a claim about the WORKER and the only evidence for it is bytes read.
+      - id: edge
+        given: [A dispatch is running and is being watched with the output progress class selected.]
+        when:
+          - The monitor reaches a progress tick.
+          - A failed read leaves the arrival count where it was rather than inventing an arrival or a zero, and the watch continues to its ending.
+        then:
+          - A read that failed is reported rather than thrown away, and rather than aborting the watch before its ending.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ab26ffa1d67bc53aaccab26a69a454158024954c5d29aa6d3e59cca59600daf4
+  - id: a-selection-narrows-progress-to-the-classes-asked-for
+    title: Asking for one class of progress gets that class and not the others
+    description: "Actor: A program that wants one kind of fact."
+    value_tier: core
+    intent: Receive the class asked for without the others.
+    scenarios:
+      - id: golden
+        given:
+          - A dispatch is running, has written bytes on a channel, and is watched with one class selected.
+        when:
+          - Progress is due.
+          - Watch with only the output class selected and read the stream while the dispatch is still running.
+        then:
+          - The class that was asked for arrives, so the row cannot pass against a build that silenced everything.
+          - Selecting output alone carries per-channel arrival counts and never the mirror's own vocabulary — no echoed worker text.
+      - id: edge
+        given:
+          - A dispatch is running, has written bytes on a channel, and is watched with one class selected.
+        when:
+          - Progress is due.
+          - Watch the same dispatch with only the state class, and again with only the mirror class.
+        then:
+          - The class that was asked for arrives, so the row cannot pass against a build that silenced everything.
+          - Selecting state alone carries the running state and neither the counts nor the echoed text.
+          - Selecting mirror alone carries the echoed worker text and neither the running state nor the counts.
+      - id: bad
+        given:
+          - A dispatch is running, has written bytes on a channel, and is watched with one class selected.
+        when: [Progress is due., Ask for a class name this build does not serve.]
+        then:
+          - A class name this build does not serve is refused rather than dropped, because a typo that silently selected nothing looks exactly like a worker that went quiet.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f38e7b77ec8d985adc0b65f70583e625bf44eb3a34e71f4cea1ae9b996a793f7
+  - id: validates-watch-options
+    title: Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
+    description: |-
+      validates watch options. Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - ID, records, zero-second bound and jsonl parse together.
+        then:
+          - With no --records, monitor and history use the daemon's own default root (COWORK_RECORDS, then ~/.cowork/records); an explicit --records still wins.
+          - Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Bad include, nonpositive every, missing selector and every repeated scalar option are refused.
+        then:
+          - Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Tokens and session are mutually exclusive; duration units are required.
+        then:
+          - Monitor accepts legacy tokens/session, records, for, every, include and emit flags and rejects ambiguous or invalid inputs.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "13a333baea8c9d6a4e67efa2dfdf976a085909d4b2b7e45c139e58257c4ba07a"
+  - id: watches-durable-completion
+    title: Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
+    description: |-
+      watches durable completion. Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - An ending without completion stays pending; later completion emits one ending and exits zero.
+        then:
+          - Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - A zero bound on incomplete work returns 75 and emits no false ending.
+        then:
+          - Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Progress selection none never suppresses the final ending.
+        then:
+          - Monitor reads named IDs or legacy token indexes and session history; awaits durable completion, reports output and endings, bounds return 75, missing token 66.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ea890c6e837adb56a867c448f4424efc7000e8c0f1fa56f9b1a6ed3e4cb776ba

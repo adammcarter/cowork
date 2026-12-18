@@ -1,92 +1,78 @@
-schema_version: 1
-feature:
-  id: backends.snapshot
-  name: "Which configuration an answer came from"
-  summary: >-
-    Every answer that quotes configuration names the snapshot it came from, with the same digest a dispatch record stores as its backend fingerprint — one derivation, so a caller compares rather than translates. And a server running a snapshot the file on disk no longer holds says so, rather than letting somebody edit a file and wonder why nothing changed.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id backends.snapshot): Which configuration an answer came from
+# Every answer that quotes configuration names the snapshot it came from, with the same
+# digest a dispatch record stores as its backend fingerprint — one derivation, so a
+# caller compares rather than translates. And a server running a snapshot the file on
+# disk no longer holds says so, rather than letting somebody edit a file and wonder why
+# nothing changed.
+prefix: backends.snapshot
 use_cases:
-  - id: backends.snapshot.a_revision_identifies_the_configuration_it_answered_from
-    title: "One revision per row identifies the configuration the answer came from"
-    lifecycle: active
+  - id: a-revision-identifies-the-configuration-it-answered-from
+    title: One revision per row identifies the configuration the answer came from
+    description: "Actor: A caller holding a dispatch record and a backend listing."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, backends, snapshot]
-    actor: "A caller holding a dispatch record and a backend listing"
-    intent: "Tell whether the row that authorised a dispatch is the row being listed now."
-    preconditions:
-      - "Two configurations differing in exactly one field of one row."
-    trigger: "A caller lists backends, and reads a dispatch record's fingerprint."
+    intent: Tell whether the row that authorised a dispatch is the row being listed now.
     scenarios:
-      - id: backends.snapshot.a_revision_identifies_the_configuration_it_answered_from.golden
-        kind: steps
-        steps:
-          - "List both configurations and compare each row's revision with the fingerprint the same row's dispatch record stores."
-      - id: backends.snapshot.a_revision_identifies_the_configuration_it_answered_from.edge
-        kind: steps
-        steps:
-          - "Compare a row that omits a path with one spelling out the identical default, and a credential set against the same credential unset."
-    observable_outcomes:
-      - "Every field that changes what a row would send changes the revision."
-      - "A row that omits a path and a row spelling out the identical default are two different snapshots — the first follows whatever the default becomes and the second does not."
-      - "The resolved credential value never affects the revision, because a secret may not enter a digest; only the reference does."
-      - "The revision a listing serves for a row equals what the same server stores on a dispatch to that row, because there is one derivation and a second opinion would be a lie."
-      - "An endpoint row earns a revision of its own, from the fields that decide what it would send."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: backends.snapshot.a_server_says_whether_its_snapshot_is_still_on_disk
-    title: "A running server says whether the file behind its snapshot still holds those bytes"
-    lifecycle: active
+      - id: golden
+        given: [Two configurations differing in exactly one field of one row.]
+        when:
+          - A caller lists backends, and reads a dispatch record's fingerprint.
+          - List both configurations and compare each row's revision with the fingerprint the same row's dispatch record stores.
+        then:
+          - Every field that changes what a row would send changes the revision.
+          - The revision a listing serves for a row equals what the same server stores on a dispatch to that row, because there is one derivation and a second opinion would be a lie.
+          - An endpoint row earns a revision of its own, from the fields that decide what it would send.
+      - id: edge
+        given: [Two configurations differing in exactly one field of one row.]
+        when:
+          - A caller lists backends, and reads a dispatch record's fingerprint.
+          - Compare a row that omits a path with one spelling out the identical default, and a credential set against the same credential unset.
+        then:
+          - Every field that changes what a row would send changes the revision.
+          - A row that omits a path and a row spelling out the identical default are two different snapshots — the first follows whatever the default becomes and the second does not.
+          - The resolved credential value never affects the revision, because a secret may not enter a digest; only the reference does.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d8137a1e28046c7ac9c9e97cc5c92f540807c7e261cc2943a28933c2e05559ab
+  - id: a-server-says-whether-its-snapshot-is-still-on-disk
+    title: A running server says whether the file behind its snapshot still holds those bytes
+    description: "Actor: Someone who has just edited their configuration file."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, backends, snapshot]
-    actor: "Someone who has just edited their configuration file"
-    intent: "Find out that the server is still running the snapshot from before the edit."
-    preconditions:
-      - "A server started against a configuration file it can still reach."
-    trigger: "A caller lists backends after the file has moved, or has not."
+    intent: Find out that the server is still running the snapshot from before the edit.
     scenarios:
-      - id: backends.snapshot.a_server_says_whether_its_snapshot_is_still_on_disk.golden
-        kind: steps
-        steps:
-          - "List against an untouched file, and against one rewritten with byte-identical content."
-      - id: backends.snapshot.a_server_says_whether_its_snapshot_is_still_on_disk.bad
-        kind: steps
-        steps:
-          - "Edit the file while the server runs, then list; read the state, the revision and what the answer says to do."
-      - id: backends.snapshot.a_server_says_whether_its_snapshot_is_still_on_disk.edge
-        kind: steps
-        steps:
-          - "Make the file unreadable for comparison and list."
-    observable_outcomes:
-      - "The answer states whether the file still holds the bytes this snapshot was read from, beside the revision that quotes it."
-      - "An edit made while the server runs is reported as changed, and the answer says the server is still running the old snapshot."
-      - "A file replaced with byte-identical content reads as unchanged, because the answer is about content and not about the filesystem's bookkeeping."
-      - "The snapshot revision does NOT move across the edit: the server detected and said, and did not reload."
-      - "A file that cannot be read to compare reads as unknown rather than as unchanged, because a check that was not made is not a passing check."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A server started against a configuration file it can still reach.]
+        when:
+          - A caller lists backends after the file has moved, or has not.
+          - List against an untouched file, and against one rewritten with byte-identical content.
+        then:
+          - The answer states whether the file still holds the bytes this snapshot was read from, beside the revision that quotes it.
+          - A file replaced with byte-identical content reads as unchanged, because the answer is about content and not about the filesystem's bookkeeping.
+      - id: bad
+        given: [A server started against a configuration file it can still reach.]
+        when:
+          - A caller lists backends after the file has moved, or has not.
+          - Edit the file while the server runs, then list; read the state, the revision and what the answer says to do.
+        then:
+          - The answer states whether the file still holds the bytes this snapshot was read from, beside the revision that quotes it.
+          - An edit made while the server runs is reported as changed, and the answer says the server is still running the old snapshot.
+          - "The snapshot revision does NOT move across the edit: the server detected and said, and did not reload."
+      - id: edge
+        given: [A server started against a configuration file it can still reach.]
+        when:
+          - A caller lists backends after the file has moved, or has not.
+          - Make the file unreadable for comparison and list.
+        then:
+          - A file that cannot be read to compare reads as unknown rather than as unchanged, because a check that was not made is not a passing check.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b7bc5af896793c119d92d01f8b9759f5489cc57763f902c23483eedd6fe0a29d

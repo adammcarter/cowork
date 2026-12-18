@@ -1,154 +1,147 @@
-schema_version: 1
-feature:
-  id: workers.capture
-  name: "Reading what the worker said"
-  summary: >-
-    Cowork reads a worker's own stream and records what it said. A permission or
-    approval the tool reported as denied becomes a message the caller can see;
-    nothing about a denial is ever inferred from an exit status.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id workers.capture): Reading what the worker said
+# Cowork reads a worker's own stream and records what it said. A permission or approval
+# the tool reported as denied becomes a message the caller can see; nothing about a
+# denial is ever inferred from an exit status.
+prefix: workers.capture
 use_cases:
-  - id: workers.capture.a_reported_denial_becomes_a_worker_message
-    title: "A denial the CLI reported in its stream becomes a worker message of kind denied"
-    lifecycle: active
+  - id: a-reported-denial-becomes-a-worker-message
+    title: A denial the CLI reported in its stream becomes a worker message of kind denied
+    description: "Actor: An orchestrator who is not watching the worker's transcript."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, parity, security, approval]
-    actor: "An orchestrator who is not watching the worker's transcript"
-    intent: "Find out that a worker was blocked, and by what, without reading its output."
-    preconditions:
-      - "A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation."
-    trigger: "The worker's stream reports a permission denial."
+    intent: Find out that a worker was blocked, and by what, without reading its output.
     scenarios:
-      - id: workers.capture.a_reported_denial_becomes_a_worker_message.golden
-        kind: steps
-        steps:
-          - "Feed a claude stream-json run whose result message carries permission_denials."
-          - "Feed a denied tool_result frame carrying is_error and the refusal text."
-          - "Feed codex command_execution items with status declined and backend approval or policy rejection reasons."
-      - id: workers.capture.a_reported_denial_becomes_a_worker_message.bad
-        kind: steps
-        steps:
-          - "A worker that exits non-zero having reported no denial produces no denial message."
-          - "Replay all 22 non-zero command exits from the reported codex dispatch, including the four whose output mentioned approval or permission; none becomes a message or warning and the transcript remains intact."
-          - "Codex failed, completed and in_progress items never become denials from their output, including exact backend refusal prose; unrelated item types are not classified as command refusals."
-          - "A declined codex setup error or failed approval request is not a permission refusal."
-          - "A tool_result carrying is_error for an ordinary failure is not a denial, even when its output quotes permission, approval, sandbox or refusal text."
-      - id: workers.capture.a_reported_denial_becomes_a_worker_message.edge
-        kind: steps
-        steps:
-          - "The same denial named by both a tool_result and the result array is recorded once."
-          - "A denial in Claude permission_denials with no reason text still records its tool."
-          - "Claude permission-rule metadata is matched exactly, by tool-use id, including opaque or block-array reason text; ordinary metadata containing permission is not a denial."
-          - "Codex updated and completed notifications for the same refusal are recorded once, even across separate drains and byte-split input."
-      - id: workers.capture.a_reported_denial_becomes_a_worker_message.stress
-        kind: steps
-        steps:
-          - "Many denials in one stream are all recorded, in order."
-    observable_outcomes:
-      - "Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave."
-      - "The denial counts towards unread messages on dispatch_wait and dispatch_status, and is rendered in messages."
-      - "No exit status or word in executed-command output ever produces a denial message."
-      - "Ordinary failed commands remain in the worker transcript without creating a conversation message or denial warning."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it
-    title: "The transcript is written as the worker writes it, under every output rule"
-    lifecycle: active
+      - id: golden
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - Feed a claude stream-json run whose result message carries permission_denials.
+          - Feed a denied tool_result frame carrying is_error and the refusal text.
+          - Feed codex command_execution items with status declined and backend approval or policy rejection reasons.
+        then:
+          - Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave.
+          - The denial counts towards unread messages on dispatch_wait and dispatch_status, and is rendered in messages.
+      - id: bad
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - A worker that exits non-zero having reported no denial produces no denial message.
+          - Replay all 22 non-zero command exits from the reported codex dispatch, including the four whose output mentioned approval or permission; none becomes a message or warning and the transcript remains intact.
+          - Codex failed, completed and in_progress items never become denials from their output, including exact backend refusal prose; unrelated item types are not classified as command refusals.
+          - A declined codex setup error or failed approval request is not a permission refusal.
+          - A tool_result carrying is_error for an ordinary failure is not a denial, even when its output quotes permission, approval, sandbox or refusal text.
+        then:
+          - No exit status or word in executed-command output ever produces a denial message.
+          - Ordinary failed commands remain in the worker transcript without creating a conversation message or denial warning.
+      - id: edge
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - The same denial named by both a tool_result and the result array is recorded once.
+          - A denial in Claude permission_denials with no reason text still records its tool.
+          - Claude permission-rule metadata is matched exactly, by tool-use id, including opaque or block-array reason text; ordinary metadata containing permission is not a denial.
+          - Codex updated and completed notifications for the same refusal are recorded once, even across separate drains and byte-split input.
+        then:
+          - Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave.
+      - id: stress
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - Many denials in one stream are all recorded, in order.
+        then:
+          - Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6e51e36bf7a13054caa994c9d64a3452a5093999c404a073ea4898d1b62192d1"
+  - id: the-transcript-is-written-as-the-worker-writes-it
+    title: The transcript is written as the worker writes it, under every output rule
+    description: "Actor: Anyone watching a dispatch that is still running."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [workers, capture, output]
-    actor: "Anyone watching a dispatch that is still running"
-    intent: "See what a worker is doing while it does it, not once it has finished."
-    preconditions:
-      - "A configured row and isolated stores."
-    trigger: "The worker writes to stdout over the life of a run."
+    intent: See what a worker is doing while it does it, not once it has finished.
     scenarios:
-      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.golden
-        kind: steps
-        steps:
-          - "A worker emits in chunks; each chunk is readable from the store before the worker has ended, under every output rule and not only raw."
-      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.bad
-        kind: steps
-        steps:
-          - "A stream that never yields a parseable answer still leaves its transcript behind, because the bytes were never being held for one."
-      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.edge
-        kind: steps
-        steps:
-          - "An extracting rule does not hold bytes back waiting for an answer, and does not append the answer it found on top of the bytes it found it in."
-          - "A redactor holding a partial secret prefix when the stream ends flushes it into the transcript rather than dropping it."
-      - id: workers.capture.the_transcript_is_written_as_the_worker_writes_it.stress
-        kind: steps
-        steps:
-          - "Many chunks over a long run all arrive, in order, with nothing buffered until the ending."
-    observable_outcomes:
-      - "Bytes are readable from the store before the dispatch ends, whatever the row's output rule."
-      - "The transcript is the worker's own bytes; an extracted answer never replaces them."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.capture.a_real_backend_streams_its_transcript_live
-    title: "A real configured backend streams its transcript live and leaves its answer behind"
-    lifecycle: active
+      - id: golden
+        given: [A configured row and isolated stores.]
+        when:
+          - The worker writes to stdout over the life of a run.
+          - A worker emits in chunks; each chunk is readable from the store before the worker has ended, under every output rule and not only raw.
+        then:
+          - Bytes are readable from the store before the dispatch ends, whatever the row's output rule.
+      - id: bad
+        given: [A configured row and isolated stores.]
+        when:
+          - The worker writes to stdout over the life of a run.
+          - A stream that never yields a parseable answer still leaves its transcript behind, because the bytes were never being held for one.
+        then: [The transcript is the worker's own bytes; an extracted answer never replaces them.]
+      - id: edge
+        given: [A configured row and isolated stores.]
+        when:
+          - The worker writes to stdout over the life of a run.
+          - An extracting rule does not hold bytes back waiting for an answer, and does not append the answer it found on top of the bytes it found it in.
+          - A redactor holding a partial secret prefix when the stream ends flushes it into the transcript rather than dropping it.
+        then: [The transcript is the worker's own bytes; an extracted answer never replaces them.]
+      - id: stress
+        given: [A configured row and isolated stores.]
+        when:
+          - The worker writes to stdout over the life of a run.
+          - Many chunks over a long run all arrive, in order, with nothing buffered until the ending.
+        then:
+          - Bytes are readable from the store before the dispatch ends, whatever the row's output rule.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ebabcda89baf8e81210bddd2ebab8b28ddc70d0c7ce61954d9defc443f959560
+  - id: a-real-backend-streams-its-transcript-live
+    title: A real configured backend streams its transcript live and leaves its answer behind
+    description: "Actor: Anyone watching a dispatch to a backend they actually configured."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: rare
-    tags: [workers, capture, output, live]
-    actor: "Anyone watching a dispatch to a backend they actually configured"
-    intent: "Know that a real agent CLI — not a fake, not /bin/sh — reaches disk while it is still working."
-    preconditions:
-      - "The machine has the backend installed, authenticated, and declared in the configuration."
-      - "COWORK_LIVE=1, because this dispatch spends real tokens."
-    trigger: "Dispatch a short task to a configured backend and read the store while it runs."
+    intent: Know that a real agent CLI — not a fake, not /bin/sh — reaches disk while it is still working.
     scenarios:
-      - id: workers.capture.a_real_backend_streams_its_transcript_live.golden
-        kind: steps
-        steps:
-          - "Bytes are readable from the store at least once while the dispatch is still running, and the count grows before it ends."
-          - "When it ends, the record carries the extracted answer and the transcript still holds the frames it was taken from."
-      - id: workers.capture.a_real_backend_streams_its_transcript_live.bad
-        kind: steps
-        steps:
-          - "A backend that is not configured, not installed or not authenticated is named as such and the dispatch ends; it does not hang waiting for output that will never come."
-      - id: workers.capture.a_real_backend_streams_its_transcript_live.edge
-        kind: steps
-        steps:
-          - "Every backend the configuration declares is covered, because each speaks its own wire format and buffers on its own terms."
-    observable_outcomes:
-      - "A real backend's bytes reach the store before its dispatch ends."
-      - "Nothing about this depends on how the worker was attached."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given:
+          - The machine has the backend installed, authenticated, and declared in the configuration.
+          - COWORK_LIVE=1, because this dispatch spends real tokens.
+        when:
+          - Dispatch a short task to a configured backend and read the store while it runs.
+          - Bytes are readable from the store at least once while the dispatch is still running, and the count grows before it ends.
+          - When it ends, the record carries the extracted answer and the transcript still holds the frames it was taken from.
+        then:
+          - A real backend's bytes reach the store before its dispatch ends.
+          - Nothing about this depends on how the worker was attached.
+      - id: bad
+        given:
+          - The machine has the backend installed, authenticated, and declared in the configuration.
+          - COWORK_LIVE=1, because this dispatch spends real tokens.
+        when:
+          - Dispatch a short task to a configured backend and read the store while it runs.
+          - A backend that is not configured, not installed or not authenticated is named as such and the dispatch ends; it does not hang waiting for output that will never come.
+        then: [Nothing about this depends on how the worker was attached.]
+      - id: edge
+        given:
+          - The machine has the backend installed, authenticated, and declared in the configuration.
+          - COWORK_LIVE=1, because this dispatch spends real tokens.
+        when:
+          - Dispatch a short task to a configured backend and read the store while it runs.
+          - Every backend the configuration declares is covered, because each speaks its own wire format and buffers on its own terms.
+        then:
+          - A real backend's bytes reach the store before its dispatch ends.
+          - Nothing about this depends on how the worker was attached.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e73e6a66ab14fec272aa9036782a77d79cb1ab20543ccf06b2c3020b034bc355

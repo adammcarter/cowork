@@ -1,0 +1,165 @@
+# Feature (old id tools.rpc): rpc
+# Legacy batches collect responses and notifications receive none
+#
+# Feature (old id tools.rpc): rpc
+# Cancellation removes a call and suppresses its late response
+#
+# Feature (old id tools.rpc): rpc
+# Opted-in calls receive correlated monotonic progress
+#
+# Feature (old id tools.rpc): rpc
+# Responses retain string and integer identifiers without collision
+prefix: tools.rpc
+use_cases:
+  - id: batches-and-notifications-follow-legacy
+    title: Legacy batches collect responses and notifications receive none
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Legacy batches collect responses and notifications receive none
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Mixed batch returns only request responses
+        then: [Legacy batches collect responses and notifications receive none]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Empty batch and invalid members return errors
+        then: [Legacy batches collect responses and notifications receive none]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Notification-only batch emits nothing; unsolicited responses ignored
+        then: [Legacy batches collect responses and notifications receive none]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Batch does not block cancellation or unrelated reads
+        then: [Legacy batches collect responses and notifications receive none]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1bce804a8e79e2067725a9d3032ab05494a258fc62f95603f2f3d899568e7418"
+  - id: cancellation-releases-only-the-call
+    title: Cancellation removes a call and suppresses its late response
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Cancellation removes a call and suppresses its late response
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - MCP notifications/cancelled abandons a wait
+        then: [Cancellation removes a call and suppresses its late response]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Unknown cancellation cannot cancel another call
+        then: [Cancellation removes a call and suppresses its late response]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - $/cancelRequest alias works; initialize cannot be cancelled
+        then: [Cancellation removes a call and suppresses its late response]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated cancellations and immediate id reuse do not lose new requests
+        then: [Cancellation removes a call and suppresses its late response]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "0aeb7ba2acadc2e75ef6b53cc02f7f05f8b800b387e89993fc5f5a5d6ab7702d"
+  - id: progress-is-correlated-and-bounded
+    title: Opted-in calls receive correlated monotonic progress
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Opted-in calls receive correlated monotonic progress
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Report admitted and completed progress with the supplied token
+        then: [Opted-in calls receive correlated monotonic progress]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Invalid progress token refused before daemon ask
+        then: [Opted-in calls receive correlated monotonic progress]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - No token means no notification; cancelled call emits no final progress
+        then: [Opted-in calls receive correlated monotonic progress]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Concurrent calls never exchange progress tokens
+        then: [Opted-in calls receive correlated monotonic progress]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "96a50a691a3184cf32daa767f7eafe750532af357f80b45899154a9298c60c64"
+  - id: tracks-exact-request-ids
+    title: Responses retain string and integer identifiers without collision
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Responses retain string and integer identifiers without collision
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Interleave string and integer ids with out-of-order completions
+        then: [Responses retain string and integer identifiers without collision]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Duplicate in-flight ids refused before execution
+        then: [Responses retain string and integer identifiers without collision]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Null, fractional, huge and oversized string identifiers refused with null id
+        then: [Responses retain string and integer identifiers without collision]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Many simultaneous requests remain independently correlated
+        then: [Responses retain string and integer identifiers without collision]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e775009091a8b3e3631105fafca0da1c6547f9e3310cedc9d2cabedde7fc6fd5

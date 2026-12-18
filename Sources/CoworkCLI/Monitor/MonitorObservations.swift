@@ -6,7 +6,7 @@ struct MonitorObservations {
   var messages: [DispatchID: Int] = [:]
   var questions: [DispatchID: Int] = [:]
 
-  //: @use-case:binary.monitor.observes_questions_and_messages#code
+  // @use-case:binary.monitor.observes-questions-and-messages#code
   mutating func observe(_ record: Record, events: MonitorEvents) async throws -> Bool {
     guard let journal = record.conversation else { return false }
     let asking = try await question(record, journal: journal, events: events)
@@ -16,6 +16,8 @@ struct MonitorObservations {
     messages[record.id] = journal.messages.count
     return asking
   }
+
+  // @use-case:end binary.monitor.observes-questions-and-messages#code
 
   private mutating func question(
     _ record: Record,

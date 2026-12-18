@@ -70,7 +70,7 @@ struct WorkerCapture: Sendable {
     return value
   }
 
-  //: @use-case:workers.capture.the_transcript_is_written_as_the_worker_writes_it#code
+  // @use-case:workers.capture.the-transcript-is-written-as-the-worker-writes-it#code
   mutating func consume(
     _ data: Data,
     stream: WorkerStream,
@@ -92,7 +92,7 @@ struct WorkerCapture: Sendable {
     case .stderr:
       return stderr.consume(data)
     }
-    //: @use-case:end workers.capture.the_transcript_is_written_as_the_worker_writes_it#code
+    // @use-case:end workers.capture.the-transcript-is-written-as-the-worker-writes-it#code
   }
 
   /// A relaunched process starts from fresh parsers and redactors.

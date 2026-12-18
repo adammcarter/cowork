@@ -1,420 +1,314 @@
-schema_version: 1
-feature:
-  id: workers.process
-  name: "Starting a program and hearing it"
-  summary: >-
-    ProcessSpawning is the one seam between cowork and the operating system. The real spawner and the fake pass the same contract.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id workers.process): Starting a program and hearing it
+# ProcessSpawning is the one seam between cowork and the operating system. The real
+# spawner and the fake pass the same contract.
+prefix: workers.process
 use_cases:
-  - id: workers.process.the_program_gets_exactly_what_was_specified
-    title: "Arguments, environment, stdin and working directory arrive exactly as specified, with nothing beyond what sh itself sets"
-    lifecycle: active
+  - id: the-program-gets-exactly-what-was-specified
+    title: Arguments, environment, stdin and working directory arrive exactly as specified, with nothing beyond what sh itself sets
+    description: "Actor: Cowork, running a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, process, security]
-    actor: "Cowork, running a worker"
-    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
-    preconditions:
-      - "A spec with a program to run."
-    trigger: "The process is spawned."
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
     scenarios:
-      - id: workers.process.the_program_gets_exactly_what_was_specified.golden
-        kind: steps
-        steps:
-          - "Spawn the recording harness with hostile arguments, an environment, stdin and a directory."
-      - id: workers.process.the_program_gets_exactly_what_was_specified.edge
-        kind: steps
-        steps:
-          - "An empty argument; a newline in an argument; an empty variable."
-    observable_outcomes:
-      - "The recording matches the spec item for item; no variable beyond the spec and sh's own is present."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.process.both_streams_arrive_and_the_ending_comes_last
-    title: "stdout and stderr arrive on their own streams, the ending comes last, and the stream finishes after it"
-    lifecycle: active
+      - id: golden
+        given: [A spec with a program to run.]
+        when:
+          - The process is spawned.
+          - Spawn the recording harness with hostile arguments, an environment, stdin and a directory.
+        then:
+          - The recording matches the spec item for item; no variable beyond the spec and sh's own is present.
+      - id: edge
+        given: [A spec with a program to run.]
+        when:
+          - The process is spawned.
+          - An empty argument; a newline in an argument; an empty variable.
+        then:
+          - The recording matches the spec item for item; no variable beyond the spec and sh's own is present.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3013c83493e2824ead142d4b3e5cba116161e1f7e1602e1d1dbcd3795a88e608"
+  - id: both-streams-arrive-and-the-ending-comes-last
+    title: stdout and stderr arrive on their own streams, the ending comes last, and the stream finishes after it
+    description: "Actor: Cowork, running a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, process, contract]
-    actor: "Cowork, running a worker"
-    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
-    preconditions:
-      - "A spec with a program to run."
-    trigger: "The process is spawned."
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
     scenarios:
-      - id: workers.process.both_streams_arrive_and_the_ending_comes_last.golden
-        kind: steps
-        steps:
-          - "Spawn a program that writes both and exits 3."
-    observable_outcomes:
-      - "Each stream's bytes arrive on their own; the ending is exited(3) and is last; reading again yields nothing."
-      - "The real spawner and the fake agree."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.process.stdin_is_fed_whole_and_closed
-    title: "No stdin means EOF at once; a megabyte of stdin is delivered whole to a slow reader"
-    lifecycle: active
+      - id: golden
+        given: [A spec with a program to run.]
+        when: [The process is spawned., Spawn a program that writes both and exits 3.]
+        then:
+          - Each stream's bytes arrive on their own; the ending is exited(3) and is last; reading again yields nothing.
+          - The real spawner and the fake agree.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "694b9106c8a74294e395c699673976d4d5b3444eab601e72d0cb1abf1727fe40"
+  - id: stdin-is-fed-whole-and-closed
+    title: No stdin means EOF at once; a megabyte of stdin is delivered whole to a slow reader
+    description: "Actor: Cowork, running a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, process]
-    actor: "Cowork, running a worker"
-    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
-    preconditions:
-      - "A spec with a program to run."
-    trigger: "The process is spawned."
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
     scenarios:
-      - id: workers.process.stdin_is_fed_whole_and_closed.golden
-        kind: steps
-        steps:
-          - "Spawn with no stdin; spawn with a megabyte."
-    observable_outcomes:
-      - "A program that reads stdin does not hang on none; the megabyte arrives entire."
-      - "The stdin writer is nonblocking and is closed before either natural or stopped settlement, even if a descendant holds stdin open."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.process.a_lingering_program_is_stopped
+      - id: golden
+        given: [A spec with a program to run.]
+        when: [The process is spawned., Spawn with no stdin; spawn with a megabyte.]
+        then:
+          - A program that reads stdin does not hang on none; the megabyte arrives entire.
+          - The stdin writer is nonblocking and is closed before either natural or stopped settlement, even if a descendant holds stdin open.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b297f80e5f687e7bfaf8d68243632226034faaa07d0058bec68e4a8cb6ccc252
+  - id: a-lingering-program-is-stopped
     title: "A program that lingers is stopped: TERM, a grace period, then KILL, ending by signal within the grace period"
-    lifecycle: active
+    description: "Actor: Cowork, running a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, process, contract]
-    actor: "Cowork, running a worker"
-    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
-    preconditions:
-      - "A spec with a program to run."
-    trigger: "The process is spawned."
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
     scenarios:
-      - id: workers.process.a_lingering_program_is_stopped.golden
-        kind: steps
-        steps:
-          - "Spawn a program that sleeps thirty seconds and stop it."
-    observable_outcomes:
-      - "The ending is a signal and arrives well within five seconds."
-      - "The real spawner and the fake agree."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.process.a_child_that_goes_away_mid_write_does_not_kill_cowork
-    title: "A child that exits or is stopped while its stdin is still being written does not take cowork down"
-    lifecycle: active
+      - id: golden
+        given: [A spec with a program to run.]
+        when: [The process is spawned., Spawn a program that sleeps thirty seconds and stop it.]
+        then:
+          - The ending is a signal and arrives well within five seconds.
+          - The real spawner and the fake agree.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a2545b5371bd2601ff21dec22dc20eafe9d5df2ebe83be1dd268ad7a74f87cb5
+  - id: a-child-that-goes-away-mid-write-does-not-kill-cowork
+    title: A child that exits or is stopped while its stdin is still being written does not take cowork down
+    description: "Actor: Cowork, running a worker."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, workers, process, security, regression]
-    actor: "Cowork, running a worker"
-    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
-    preconditions:
-      - "A spec with a program to run."
-    trigger: "The process is spawned."
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
     scenarios:
-      - id: workers.process.a_child_that_goes_away_mid_write_does_not_kill_cowork.bad
-        kind: steps
-        steps:
-          - "A program that exits at once while eight megabytes are being fed; a lingering program stopped mid-feed."
-    observable_outcomes:
-      - "Both end cleanly; no signal reaches cowork."
-      - "Measured before the fix: nine runs in ten died of SIGPIPE."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.process.a_missing_program_or_directory_is_refused_by_path
-    title: "A program that is not there, or a directory that is not there, is refused by path and never started"
-    lifecycle: active
+      - id: bad
+        given: [A spec with a program to run.]
+        when:
+          - The process is spawned.
+          - A program that exits at once while eight megabytes are being fed; a lingering program stopped mid-feed.
+        then:
+          - Both end cleanly; no signal reaches cowork.
+          - "Measured before the fix: nine runs in ten died of SIGPIPE."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1824584bf993bbee1973aa89b86828ffa0d9a33dda29e8147d39394add3851a4"
+  - id: a-missing-program-or-directory-is-refused-by-path
+    title: A program that is not there, or a directory that is not there, is refused by path and never started
+    description: "Actor: Cowork, running a worker."
     value_tier: core
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, workers, process, contract]
-    actor: "Cowork, running a worker"
-    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
-    preconditions:
-      - "A spec with a program to run."
-    trigger: "The process is spawned."
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
     scenarios:
-      - id: workers.process.a_missing_program_or_directory_is_refused_by_path.bad
-        kind: steps
-        steps:
-          - "/no/such/program; /no/such/dir."
-    observable_outcomes:
-      - "Each is refused naming the path."
-      - "The real spawner and the fake agree on the missing program."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.process.the_pid_is_the_childs_and_many_run_at_once
-    title: "The pid is the child's and is alive until it exits; twenty processes at once each get their own bytes"
-    lifecycle: active
+      - id: bad
+        given: [A spec with a program to run.]
+        when: [The process is spawned., /no/such/program; /no/such/dir.]
+        then:
+          - Each is refused naming the path.
+          - The real spawner and the fake agree on the missing program.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "30a8249e87bcf28bb3d32fceca36862ca099d6caca822d58130a95ed9cfb766a"
+  - id: the-pid-is-the-childs-and-many-run-at-once
+    title: The pid is the child's and is alive until it exits; twenty processes at once each get their own bytes
+    description: "Actor: Cowork, running a worker."
     value_tier: core
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, process, concurrency]
-    actor: "Cowork, running a worker"
-    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
-    preconditions:
-      - "A spec with a program to run."
-    trigger: "The process is spawned."
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
     scenarios:
-      - id: workers.process.the_pid_is_the_childs_and_many_run_at_once.golden
-        kind: steps
-        steps:
-          - "Spawn one and check its pid."
-      - id: workers.process.the_pid_is_the_childs_and_many_run_at_once.stress
-        kind: steps
-        steps:
-          - "Twenty at once."
-    observable_outcomes:
-      - "The pid is positive and alive; each of twenty gets its own stdout."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.process.descendant_pipes_have_a_drain_bound
-    title: "Descendant pipes have a drain bound"
-    lifecycle: active
+      - id: golden
+        given: [A spec with a program to run.]
+        when: [The process is spawned., Spawn one and check its pid.]
+        then: [The pid is positive and alive; each of twenty gets its own stdout.]
+      - id: stress
+        given: [A spec with a program to run.]
+        when: [The process is spawned., Twenty at once.]
+        then: [The pid is positive and alive; each of twenty gets its own stdout.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "1d11dc103d81f6a1becb2acc788171cdd5d02abb8c662006dc9ce02e746f3484"
+  - id: descendant-pipes-have-a-drain-bound
+    title: Descendant pipes have a drain bound
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Descendant pipes have a drain bound."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Descendant pipes have a drain bound.
     scenarios:
-      - id: workers.process.descendant_pipes_have_a_drain_bound.golden
-        kind: steps
-        steps:
-          - "Spawn /bin/sh -c '/bin/sleep 60 & exit 0'; observe exited(0) without waiting for the descendant."
-      - id: workers.process.descendant_pipes_have_a_drain_bound.edge
-        kind: steps
-        steps:
-          - "Capture output emitted before the leader exit; the ending is last and both read handles close within a 250 ms post-exit drain window."
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Spawn /bin/sh -c '/bin/sleep 60 & exit 0'; observe exited(0) without waiting for the descendant.
+        then:
+          - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Capture output emitted before the leader exit; the ending is last and both read handles close within a 250 ms post-exit drain window.
           - "Delay reader startup until settlement: each pipe preserves its final available chunk, including empty and binary output, without waiting for another write. Hold a small send and preserve a second chunk within the same per-pipe allowance."
-      - id: workers.process.descendant_pipes_have_a_drain_bound.stress
-        kind: steps
-        steps:
-          - "Repeat real worker capture under CPU load; exact stdout and stderr precede the ending."
-    observable_outcomes:
-      - "Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.process.stopping_ends_the_process_group
-    title: "Stopping ends the process group"
-    lifecycle: active
+        then:
+          - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
+      - id: stress
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Repeat real worker capture under CPU load; exact stdout and stderr precede the ending.
+        then:
+          - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "614d44f6afcbc78a7ea6c104abef35708a40e26336c4b2d8dd49ea1917d7787f"
+  - id: stopping-ends-the-process-group
+    title: Stopping ends the process group
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Stopping ends the process group."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Stopping ends the process group.
     scenarios:
-      - id: workers.process.stopping_ends_the_process_group.golden
-        kind: steps
-        steps:
-          - "Stop a leader and its descendant; both receive TERM."
-      - id: workers.process.stopping_ends_the_process_group.edge
-        kind: steps
-        steps:
-          - "Hold the leader on stdin until both readiness records and actual group membership are observed, then release it and stop after its exit; a surviving descendant ignoring TERM receives KILL after the grace period."
-    observable_outcomes:
-      - "Each real launch has its own process group; stop targets the entire group even when the leader has exited."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.process.an_exit_ends_the_process_group
-    title: "An exit ends the process group"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Stop a leader and its descendant; both receive TERM.
+        then:
+          - Each real launch has its own process group; stop targets the entire group even when the leader has exited.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Hold the leader on stdin until both readiness records and actual group membership are observed, then release it and stop after its exit; a surviving descendant ignoring TERM receives KILL after the grace period.
+        then:
+          - Each real launch has its own process group; stop targets the entire group even when the leader has exited.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "2a03eafc78fdefcbd5b2fd24470e89a32289d962f3cdad1b09fc912f2355fad7"
+  - id: an-exit-ends-the-process-group
+    title: An exit ends the process group
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "An exit ends the process group."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: An exit ends the process group.
     scenarios:
-      - id: workers.process.an_exit_ends_the_process_group.golden
-        kind: steps
-        steps:
-          - "Let a leader exit 0 or 3 with a TERM-ignoring descendant in its group."
-      - id: workers.process.an_exit_ends_the_process_group.edge
-        kind: steps
-        steps:
-          - "Exercise descendants retaining output pipes and descendants with both outputs redirected."
-    observable_outcomes:
-      - "Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.process.output_waits_for_its_consumer
-    title: "Output waits for its consumer"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Let a leader exit 0 or 3 with a TERM-ignoring descendant in its group.
+        then:
+          - Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Exercise descendants retaining output pipes and descendants with both outputs redirected.
+        then:
+          - Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "838b42162ca62be1537061cb736886244d55627be78649532ce5c99ecdc39eb1"
+  - id: output-waits-for-its-consumer
+    title: Output waits for its consumer
+    description: "Actor: Cowork and callers sharing durable dispatch state."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, storage]
-    actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Output waits for its consumer."
-    preconditions:
-      - "The corresponding store, waiter or worker is configured."
-    trigger: "The operation races or encounters the named fault."
+    intent: Output waits for its consumer.
     scenarios:
-      - id: workers.process.output_waits_for_its_consumer.golden
-        kind: steps
-        steps:
-          - "Pause consumption while a real worker writes eight MiB to stdout, stderr or both; then resume."
-      - id: workers.process.output_waits_for_its_consumer.edge
-        kind: steps
-        steps:
-          - "Stop a prolific process without consuming its output; stop completes and already-read bytes precede the ending."
-    observable_outcomes:
-      - "A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image
-    title: "The spawn seam refuses a non-absolute process image by name, before the workspace is entered"
-    lifecycle: active
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Pause consumption while a real worker writes eight MiB to stdout, stderr or both; then resume.
+        then:
+          - A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Stop a prolific process without consuming its output; stop completes and already-read bytes precede the ending.
+        then:
+          - A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b74904d71c5a0c8cf28c515c0fd9b3d3f27cc240201850fa92ad6dfd2c1ce776
+  - id: the-spawn-seam-refuses-a-non-absolute-image
+    title: The spawn seam refuses a non-absolute process image by name, before the workspace is entered
+    description: "Actor: Cowork itself, at its one seam onto the operating system."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: rare
-    tags: [decided, parity, security, containment]
-    actor: "Cowork itself, at its one seam onto the operating system"
-    intent: "Never hand the kernel a name whose meaning the working directory decides."
-    preconditions:
-      - "A working directory holds an executable file named after the image."
-    trigger: "A spec naming that image without a leading slash reaches the spawner."
+    intent: Never hand the kernel a name whose meaning the working directory decides.
     scenarios:
-      - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image.bad
-        kind: steps
-        steps:
-          - "Spawn a bare name, a relative path with a slash, a dot-relative path and an empty image, each with a working directory that holds a matching executable."
-      - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image.golden
-        kind: steps
-        steps:
-          - "Spawn the same file by its absolute pathname in the same working directory."
-      - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image.edge
-        kind: steps
-        steps:
-          - "Spawn an absolute pathname that does not exist, and a non-absolute image with a working directory that does not exist."
-    observable_outcomes:
-      - "A non-absolute image is refused by its own name, distinct from the refusal for a missing program, so a reader can tell a configuration fault from an installation one."
-      - "The refusal is stated before the working directory is even checked, so a non-absolute image with a bad directory is still refused as a non-absolute image."
-      - "No child is created for a refused image: the planted file leaves no trace."
-      - "An absolute pathname is unaffected, and a missing absolute program keeps its existing refusal."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: bad
+        given: [A working directory holds an executable file named after the image.]
+        when:
+          - A spec naming that image without a leading slash reaches the spawner.
+          - Spawn a bare name, a relative path with a slash, a dot-relative path and an empty image, each with a working directory that holds a matching executable.
+        then:
+          - A non-absolute image is refused by its own name, distinct from the refusal for a missing program, so a reader can tell a configuration fault from an installation one.
+          - "No child is created for a refused image: the planted file leaves no trace."
+      - id: golden
+        given: [A working directory holds an executable file named after the image.]
+        when:
+          - A spec naming that image without a leading slash reaches the spawner.
+          - Spawn the same file by its absolute pathname in the same working directory.
+        then:
+          - An absolute pathname is unaffected, and a missing absolute program keeps its existing refusal.
+      - id: edge
+        given: [A working directory holds an executable file named after the image.]
+        when:
+          - A spec naming that image without a leading slash reaches the spawner.
+          - Spawn an absolute pathname that does not exist, and a non-absolute image with a working directory that does not exist.
+        then:
+          - The refusal is stated before the working directory is even checked, so a non-absolute image with a bad directory is still refused as a non-absolute image.
+          - An absolute pathname is unaffected, and a missing absolute program keeps its existing refusal.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "379f061147d96dfdd15bdbe9159464e99714633176f5dd3963a7cde69338737f"

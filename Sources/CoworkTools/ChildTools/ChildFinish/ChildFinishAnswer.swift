@@ -3,7 +3,7 @@ import CoworkRecords
 import CoworkToolKit
 import CoworkTransport
 
-//: @use-case:tools.child.child_finish_records_report#code
+// @use-case:tools.child.child-finish-records-report#code
 enum ChildFinishAnswer {
   static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
     let id = try context.childID()
@@ -73,4 +73,4 @@ enum ChildFinishAnswer {
   }
 }
 
-//: @use-case:end tools.child.child_finish_records_report#code
+// @use-case:end tools.child.child-finish-records-report#code

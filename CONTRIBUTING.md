@@ -44,8 +44,9 @@ earlier one fails, so a single run tells you everything that is wrong:
 | `lint` | `swiftlint lint --strict` |
 | `shape` | one top-level type per file |
 | `version` | a tagged commit reports the version it was tagged as |
-| `tests` | `swift test` |
-| `use-cases` | the behaviour matrix, if `uc` is installed — skipped otherwise |
+| `tests` | `swift test`, writing the event stream Use Cases reads |
+| `use-cases verify` | turns that run into a verdict per use case |
+| `use-cases gate` | `use-cases status --gate`: does any use case block? |
 
 `COWORK_STRESS=1 ./scripts/tests/gate.sh` adds the soak suites. They carry the `.soak`
 trait and are otherwise skipped, which is what keeps the normal gate at well
@@ -76,17 +77,26 @@ points at the right binary. Those are driven by Python scripts in `scripts/`
 that launch the real binary in a throwaway directory. They are tests, not
 tooling.
 
-### The use-case matrix
+### Use cases
 
-`use-cases/` holds the behavioural specification: one YAML row per behaviour,
-each bound to the suite that proves it. It is the specification, written before
-the test and the code.
+`use-cases/` holds the behavioural specification, written before the test and
+the code: one file per feature, `use-cases/<group>/<feature>.yml`, and
+`use-cases.yml` at the root says how the tree is read. A use case is proven by
+a test at the matching path, `Tests/<Target>/<group>/<feature>/<Slug>Tests.swift`,
+and each test sits inside a marker pair that names its use case and route:
+`// @use-case:<id>#unit-tests.<name>` before the `@Test` line and
+`// @use-case:end <id>#unit-tests.<name>` after the test.
 
-This needs the `uc` tool, which is not public. **Without it the gate skips both
-use-case checks and everything else still runs**, so you can contribute without
-it. If you do have it: a row is wrong-sized if it cannot go red for one rule,
-each test file is wrapped in the row's `//: @use-case:` marker pair, and
-`use-cases/verifiers/suites.tsv` is the row-to-suite registry.
+`use-cases-bridge.yml` says how the tests run: `swift test` writing Swift
+Testing's event stream, which Use Cases reads into one verdict per use case.
+`use-cases verify --run` does that by itself; the gate does it around its own
+test run, so the suites run once. `use-cases status --gate` then says whether
+anything blocks. Verdicts live in `.use-cases/`, belong to the checkout that
+ran them, and are never committed.
+
+This needs the `use-cases` tool. **Without it the gate skips the use-case
+checks and everything else still runs**, so you can contribute without it.
+`use-cases validate` checks the files and markers without running a test.
 
 ## Commits
 

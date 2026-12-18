@@ -1,51 +1,40 @@
-schema_version: 1
-feature:
-  id: daemon.standing
-  name: "Standing carrier reconciliation"
-  summary: >-
-    A carrier that outlived its dispatch is residue: a later worker must never
-    inherit a dead dispatch's rules. The daemon reconciles the standing tree at
-    startup, before it serves anything, and leaves a live dispatch's carrier
-    exactly where it is.
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id daemon.standing): Standing carrier reconciliation
+# A carrier that outlived its dispatch is residue: a later worker must never inherit a
+# dead dispatch's rules. The daemon reconciles the standing tree at startup, before it
+# serves anything, and leaves a live dispatch's carrier exactly where it is.
+prefix: daemon.standing
 use_cases:
-  - id: daemon.standing.a_carrier_that_outlives_its_dispatch_is_reconciled_and_never_launched_through
-    title: "A carrier left by a dead dispatch is reconciled at startup, and a live dispatch's carrier is left alone"
-    lifecycle: active
+  - id: a-carrier-that-outlives-its-dispatch-is-reconciled-and-never-launched-through
+    title: A carrier left by a dead dispatch is reconciled at startup, and a live dispatch's carrier is left alone
+    description: "Actor: A user whose machine lost a cowork process."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: rare
-    tags: [decided, daemon, standing, durability, parity]
-    actor: "A user whose machine lost a cowork process"
-    intent: "Never have a later worker silently inherit a dead dispatch's rules."
-    preconditions:
-      - "A records root holding standing carriers under <records>/standing/<dispatch-id>/."
-      - "The startup inheritance pass this daemon already runs."
-    trigger: "A daemon starts on a records root that still holds carriers."
+    intent: Never have a later worker silently inherit a dead dispatch's rules.
     scenarios:
-      - id: daemon.standing.a_carrier_that_outlives_its_dispatch_is_reconciled_and_never_launched_through.golden
-        kind: steps
-        steps:
-          - "Start on a root holding a carrier for a completed dispatch and a carrier for a dispatch with no record at all."
-      - id: daemon.standing.a_carrier_that_outlives_its_dispatch_is_reconciled_and_never_launched_through.edge
-        kind: steps
-        steps:
-          - "The same root also holds a carrier for a dispatch that is still running, and a carrier directory that cannot be removed."
-    observable_outcomes:
-      - "Both orphans are gone before anything is served, without any dispatch having been made."
-      - "A running dispatch's carrier is untouched, and still holds its own prose."
-      - "A reconciliation that could not remove residue says so as a note rather than reporting a removal that did not happen."
-      - "Residue is reconciled rather than served: startup still succeeds and ordinary work is not refused because of it."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given:
+          - A records root holding standing carriers under <records>/standing/<dispatch-id>/.
+          - The startup inheritance pass this daemon already runs.
+        when:
+          - A daemon starts on a records root that still holds carriers.
+          - Start on a root holding a carrier for a completed dispatch and a carrier for a dispatch with no record at all.
+        then:
+          - Both orphans are gone before anything is served, without any dispatch having been made.
+          - "Residue is reconciled rather than served: startup still succeeds and ordinary work is not refused because of it."
+      - id: edge
+        given:
+          - A records root holding standing carriers under <records>/standing/<dispatch-id>/.
+          - The startup inheritance pass this daemon already runs.
+        when:
+          - A daemon starts on a records root that still holds carriers.
+          - The same root also holds a carrier for a dispatch that is still running, and a carrier directory that cannot be removed.
+        then:
+          - A running dispatch's carrier is untouched, and still holds its own prose.
+          - A reconciliation that could not remove residue says so as a note rather than reporting a removal that did not happen.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a71d699b767287cc9f88f3775d6235b9d85e59627127c62c24f11f9834abd121

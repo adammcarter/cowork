@@ -1,0 +1,40 @@
+prefix: binary.paths
+use_cases:
+  - id: configuration-precedence
+    title: Resolve explicit config before environment before home; normalize relative paths without following the final config symlink.
+    description: |-
+      configuration precedence. Resolve explicit config before environment before home; normalize relative paths without following the final config symlink.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Resolve explicit config before environment before home; normalize relative paths without following the final config symlink.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Explicit relative config overrides environment; environment records overrides home default.
+        then:
+          - Resolve explicit config before environment before home; normalize relative paths without following the final config symlink.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Empty explicit paths are refused instead of falling back.
+        then:
+          - Resolve explicit config before environment before home; normalize relative paths without following the final config symlink.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - No overrides gives ~/.cowork/config.toml and ~/.cowork/records — cowork's own root, never the legacy `dispatches` tree it may only read; spaces remain path data.
+        then:
+          - Resolve explicit config before environment before home; normalize relative paths without following the final config symlink.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: f76b5b189472317b9f83c77d4f637504c277ddc8274650cf5973217bfa8131c2

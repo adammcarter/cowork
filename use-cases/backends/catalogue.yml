@@ -1,0 +1,155 @@
+# Feature (old id backends.catalogue): catalogue
+# Printed listings preserve exact lines without inventing model IDs
+#
+# Feature (old id backends.catalogue): catalogue
+# Provider catalogue GET uses declared URL and credential
+#
+# Feature (old id backends.catalogue): catalogue
+# JSON RPC listing follows an acknowledged initialize and preserves model metadata
+#
+# Feature (old id backends.catalogue): catalogue
+# Structured catalogues refuse malformed and incomplete bodies
+prefix: backends.catalogue
+use_cases:
+  - id: printed-listing-preserves-transcript
+    title: Printed listings preserve exact lines without inventing model IDs
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: Printed listings preserve exact lines without inventing model IDs
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Run only recipe args; stdin EOF; preserve blank lines and Unicode
+        then: [Printed listings preserve exact lines without inventing model IDs]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Nonzero exit command_failed; invalid UTF8 malformed_body
+        then: [Printed listings preserve exact lines without inventing model IDs]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Empty transcript and trailing newline
+        then: [Printed listings preserve exact lines without inventing model IDs]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models or capability proof., Concurrent independent listings]
+        then: [Printed listings preserve exact lines without inventing model IDs]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "301cf556dc5ca26808df574fb9bcc8cecb5399c48c6cab4b390bea46bedeccf3"
+  - id: provider-listing-uses-declared-endpoint
+    title: Provider catalogue GET uses declared URL and credential
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: Provider catalogue GET uses declared URL and credential
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - GET base plus models path; Bearer credential; exact IDs
+        then: [Provider catalogue GET uses declared URL and credential]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - HTTP status http_error; transport no_answer; redirects refused
+        then: [Provider catalogue GET uses declared URL and credential]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models or capability proof., Empty data and slash or Unicode IDs]
+        then: [Provider catalogue GET uses declared URL and credential]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Concurrent fake HTTP calls without network
+        then: [Provider catalogue GET uses declared URL and credential]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "27ec5e6940c26ba92f91c0a933a2428423b1a2d6aa19a5d5a58be6bc13004bd7"
+  - id: rpc-listing-requires-handshake
+    title: JSON RPC listing follows an acknowledged initialize and preserves model metadata
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: JSON RPC listing follows an acknowledged initialize and preserves model metadata
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Initialize id 0 before model/list id 1; skip notifications; preserve slash IDs and efforts
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Handshake/error no_answer; missing reply no_answer
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Fragmented frames and default model; no jsonrpc version required
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models or capability proof., Many independent conversations]
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7ab3497b6d549cc26342c378699524443acaaae11e656dce0b51d96884503069"
+  - id: structured-listing-refuses-ambiguity
+    title: Structured catalogues refuse malformed and incomplete bodies
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: Structured catalogues refuse malformed and incomplete bodies
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models or capability proof., Complete data list parsed in full]
+        then: [Structured catalogues refuse malformed and incomplete bodies]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - malformed_body for duplicates, wrong types, invalid IDs; incomplete_listing for pagination
+        then: [Structured catalogues refuse malformed and incomplete bodies]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models or capability proof.
+          - Escaped duplicate keys, hostile nesting, empty lists
+        then: [Structured catalogues refuse malformed and incomplete bodies]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models or capability proof., Repeated hostile bodies terminate]
+        then: [Structured catalogues refuse malformed and incomplete bodies]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "677a17d2b9e4812492e44b7414bc94e1a1f9401391d28e3ce405d33517c83156"

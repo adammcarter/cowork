@@ -1,0 +1,171 @@
+# Feature (old id tools.session): session
+# One stdio pair owns one daemon client and its pending calls
+#
+# Feature (old id tools.session): session
+# Initialization negotiates the legacy protocol and issues exactly one daemon hello
+prefix: tools.session
+use_cases:
+  - id: disconnect-closes-one-session
+    title: One stdio pair owns one daemon client and its pending calls
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: One stdio pair owns one daemon client and its pending calls
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when: [The client sends a framed JSON-RPC message., EOF closes client and joins tool tasks]
+        then: [One stdio pair owns one daemon client and its pending calls]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated run cannot open another session
+        then: [One stdio pair owns one daemon client and its pending calls]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Disconnected wait sends no result; second session remains usable
+        then: [One stdio pair owns one daemon client and its pending calls]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Many independent pairs do not share cursors or request ids
+        then: [One stdio pair owns one daemon client and its pending calls]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "50bbc0ae807c4c3a94181f2016b7362bc802a5f54a151ee6da8b65280572de69"
+  - id: initializes-once-and-introduces-the-session
+    title: Initialization negotiates the legacy protocol and issues exactly one daemon hello
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Initialization negotiates the legacy protocol and issues exactly one daemon hello
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Negotiate supported and unknown versions; hello uses supplied process identity
+        then: [Initialization negotiates the legacy protocol and issues exactly one daemon hello]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Malformed initialize and repeated initialize refused
+        then: [Initialization negotiates the legacy protocol and issues exactly one daemon hello]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Calls before initialize retain legacy permissive behavior; ping is empty
+        then: [Initialization negotiates the legacy protocol and issues exactly one daemon hello]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Concurrent initialize requests issue one hello
+        then: [Initialization negotiates the legacy protocol and issues exactly one daemon hello]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "10491b0a04a1bcc766007ab8c4de847505f076e9773fa9268ed9651fe208342b"
+  - id: serves-transcript-resources
+    title: Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+    description: |-
+      status. Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+
+      Actor: An attached MCP client.
+    value_tier: critical
+    intent: Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Reject malformed requests and missing records; never invent unavailable evidence.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Preserve empty, unicode and hostile bytes; no secret continuation handles in projections.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated requests retain bounded observations and do not duplicate side effects.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "89058999d07121e3f1db1116d737ae3e559f5c167376e13d8676e7afbc53ece1"
+  - id: subscribes-to-safe-diagnostics
+    title: Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+    description: |-
+      status. Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+
+      Actor: An attached MCP client.
+    value_tier: critical
+    intent: Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+        then:
+          - Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Reject malformed requests and missing records; never invent unavailable evidence.
+        then:
+          - Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Preserve empty, unicode and hostile bytes; no secret continuation handles in projections.
+        then:
+          - Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated requests retain bounded observations and do not duplicate side effects.
+        then:
+          - Logging subscriptions filter lifecycle diagnostics by severity and never include tasks, credentials, paths or worker output.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: cadd3cb1efeb48fe302a830b4d5e43f6fb6effef08cbe10cefc8a8b735ba7e6e

@@ -1,0 +1,42 @@
+# Feature (old id tools.tags): tags
+# Tags paginate one daemon observation with exact labels and running counts
+prefix: tools.tags
+use_cases:
+  - id: tags-page-one-stable-observation
+    title: Tags paginate one daemon observation with exact labels and running counts
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Tags paginate one daemon observation with exact labels and running counts
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Render tag and workers with legacy cursor/max_rows vocabulary
+        then: [Tags paginate one daemon observation with exact labels and running counts]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Invalid page size and scope mismatch refused
+        then: [Tags paginate one daemon observation with exact labels and running counts]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Empty set ends traversal; final page has no cursor
+        then: [Tags paginate one daemon observation with exact labels and running counts]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Tag continuation never rereads or mixes concurrent observations
+        then: [Tags paginate one daemon observation with exact labels and running counts]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "93960c304c235b335564df85b787c717004c8688227a63d5e880799e0338d4be"

@@ -1,0 +1,78 @@
+prefix: config.surface2
+use_cases:
+  - id: duplicate-roles
+    title: Every duplicate role is refused
+    description: |-
+      Every duplicate role is refused. Every duplicate role is refused
+
+      Actor: A cowork caller.
+    value_tier: critical
+    intent: Every duplicate role is refused
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Unique roles survive]
+        then: [Every duplicate role is refused]
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, All members of each duplicate name group refuse]
+        then: [Every duplicate role is refused]
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Filename ordering and three duplicate members do not select a winner
+        then: [Every duplicate role is refused]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Many independent duplicate groups preserve unrelated roles
+        then: [Every duplicate role is refused]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d71e119737ed4b65d98ff3d4a5c5e17edffa9984e1453938f2cbd04be42c10d4
+  - id: global-role-trust
+    title: Global role descriptors enforce configuration trust
+    description: |-
+      Global role descriptors enforce configuration trust. Global role descriptors enforce configuration trust
+
+      Actor: A cowork caller.
+    value_tier: critical
+    intent: Global role descriptors enforce configuration trust
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Owner-controlled 0644 role is served]
+        then: [Global role descriptors enforce configuration trust]
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Foreign uid, group and world write permissions refuse by name and file
+        then: [Global role descriptors enforce configuration trust]
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Project roles retain their separate trust rule; symlinks and nonregular files refuse
+        then: [Global role descriptors enforce configuration trust]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Multiple independent files preserve good neighbors
+        then: [Global role descriptors enforce configuration trust]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c8fd553b9be998dc031e84781f9059d96cc3dc52eb97fef47b860d14954834ac

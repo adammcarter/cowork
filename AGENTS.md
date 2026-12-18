@@ -4,9 +4,11 @@ Cowork dispatches work to other agents and watches it. It knows FORMATS, never
 products: every concrete program, model, key and server is plugged in through
 `~/.cowork/config.toml`.
 
-## Use-case driven development
+<!-- use-cases:begin v1 -->
+## Use Cases
 
-yes — 2026-09-18
+This repository works use case first. Behaviour is agreed as use cases before tests and code are written, and each change is proven by the Use Cases commands. The use cases are YAML files in each scope's use cases folder: the use_cases_dir its use-cases.yml names, use-cases/ by default. Agents follow the use-case-driven-development skill of the Use Cases plugin. The tool's own guides are listed by: use-cases docs
+<!-- use-cases:end v1 -->
 
 ## Protocol-oriented
 
@@ -47,14 +49,7 @@ What that means in practice, to be expanded as the code grows:
 
 Every module is a direct target under Sources, with its tests under Tests.
 
-**A test folder is named for the use-case row it proves, not the source folder
-it exercises.** `Sources/CoworkTransport/Socket/` is proven by
-`Tests/CoworkTransportTests/Address/`, because those rows are `wire.address.*`.
-The usual rule is that tests mirror sources; here the matrix is the
-specification, so a row id walks straight to its tests and back to the code
-through the markers. One source folder's behaviour is also routinely proven
-across several test folders, and sometimes two targets, which a mirrored layout
-could not express at all. This is a decision, not drift.
+**A test folder mirrors the use case's file.** A use case in `use-cases/<group>/<feature>.yml` is proven by `Tests/<Target>/<group>/<feature>/<Slug>Tests.swift`, in lowercase folders, with the type and `@Suite("<full id>")` derived from the id. The `CoworkRegistryWireTests` target's root is `Tests/CoworkDaemonTests/Registry`, so its use cases sit under `Registry/<group>/<feature>/`. Tests that prove no use case keep their own folders.
 
 **A test double is `Mock<Something>`; a real thing used in a test keeps its own
 name.** `MockSpawner` starts no process and `MockOrderedStorage` records the
@@ -100,8 +95,7 @@ and file operations, never back toward MCP or tools.
 Test targets follow module ownership. CoworkRegistryWireTests keeps the heavy
 registry acceptance suites in a separate process. TestSupport supplies shared
 fakes and fixtures, with MCPProbe and RegistryProbe as executable fixtures.
-The use-cases matrix remains the behavioural specification; its verifier
-registry resolves suite types independently of their target directories.
+The `use-cases/` tree is the behavioural specification. Each test is tied to its use case by a `// @use-case:<id>#unit-tests.<name>` marker pair around it, and `use-cases-bridge.yml` turns `swift test` results into verdicts.
 
 ## Trust boundary
 

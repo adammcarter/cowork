@@ -1,95 +1,124 @@
-schema_version: 1
-feature:
-  id: conversations.questions
-  name: "questions"
-  summary: "Journal numbers and answers are durable"
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id conversations.questions): Outcomes parity
+# Same dispatch and exact pending text rejoin the durable question across store and
+# server recreation
+#
+# Feature (old id conversations.questions): questions
+# Journal numbers and answers are durable
+prefix: conversations.questions
 use_cases:
-  - id: conversations.questions.journal_numbers_and_answers_are_durable
-    title: "Journal numbers and answers are durable"
-    lifecycle: active
+  - id: pending-retry-rejoins
+    title: Same dispatch and exact pending text rejoin the durable question across store and server recreation
+    description: "Actor: A dispatch participant."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, conversations]
-    actor: "A worker or its caller"
-    intent: "Journal numbers and answers are durable"
-    preconditions:
-      - "A record store and conversation service."
-    trigger: "A conversation operation is requested."
+    intent: Same dispatch and exact pending text rejoin the durable question across store and server recreation
     scenarios:
-      - id: conversations.questions.journal_numbers_and_answers_are_durable.golden
-        kind: steps
-        steps:
-          - "Ask, read and answer exact unicode text; another store reads the same answer."
-      - id: conversations.questions.journal_numbers_and_answers_are_durable.bad
-        kind: steps
-        steps:
-          - "Refuse a second outstanding question and stale or duplicate answers."
-      - id: conversations.questions.journal_numbers_and_answers_are_durable.edge
-        kind: steps
-        steps:
-          - "Empty answer is valid; numbering starts at one."
-      - id: conversations.questions.journal_numbers_and_answers_are_durable.stress
-        kind: steps
-        steps:
-          - "Many sequential question and answer pairs retain exact identities."
-    observable_outcomes:
-      - "Ask, read and answer exact unicode text; another store reads the same answer."
-      - "Refuse a second outstanding question and stale or duplicate answers."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-  - id: conversations.questions.questions_release_existing_and_new_waits
-    title: "Questions release existing and new waits"
-    lifecycle: active
+      - id: golden
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Same dispatch and exact pending text rejoin the durable question across store and server recreation
+        then:
+          - Same dispatch and exact pending text rejoin the durable question across store and server recreation
+      - id: bad
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Unknown or ended dispatches, conflicting declarations, invalid reports and unrelated pending question text refuse by name.
+        then:
+          - Same dispatch and exact pending text rejoin the durable question across store and server recreation
+      - id: edge
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Preserve Unicode and empty content; enforce 64 KiB stream/report bounds; retain contradictory exit evidence.
+        then:
+          - Same dispatch and exact pending text rejoin the durable question across store and server recreation
+      - id: stress
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Concurrent retries and recreated stores preserve a single durable identity without cross-dispatch answers.
+        then:
+          - Same dispatch and exact pending text rejoin the durable question across store and server recreation
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "4e29c6de34dc48d03345c4ad76ccc5b0ab5bca08ade1b0b3726461b235099b7e"
+  - id: journal-numbers-and-answers-are-durable
+    title: Journal numbers and answers are durable
+    description: "Actor: A worker or its caller."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, conversations]
-    actor: "A worker or its caller"
-    intent: "Questions release existing and new waits"
-    preconditions:
-      - "A record store and conversation service."
-    trigger: "A conversation operation is requested."
+    intent: Journal numbers and answers are durable
     scenarios:
-      - id: conversations.questions.questions_release_existing_and_new_waits.golden
-        kind: steps
-        steps:
-          - "Publish a question while a wait is parked; a later wait sees it immediately."
-      - id: conversations.questions.questions_release_existing_and_new_waits.bad
-        kind: steps
-        steps:
-          - "Ended records never expose a pending question."
-      - id: conversations.questions.questions_release_existing_and_new_waits.edge
-        kind: steps
-        steps:
-          - "Registration racing publication cannot miss a question."
-      - id: conversations.questions.questions_release_existing_and_new_waits.stress
-        kind: steps
-        steps:
-          - "Many waiters share the published question."
-    observable_outcomes:
-      - "Publish a question while a wait is parked; a later wait sees it immediately."
-      - "Ended records never expose a pending question."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Ask, read and answer exact unicode text; another store reads the same answer.
+        then: ["Ask, read and answer exact unicode text; another store reads the same answer."]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Refuse a second outstanding question and stale or duplicate answers.
+        then: [Refuse a second outstanding question and stale or duplicate answers.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Empty answer is valid; numbering starts at one.
+        then: ["Ask, read and answer exact unicode text; another store reads the same answer."]
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Many sequential question and answer pairs retain exact identities.
+        then: ["Ask, read and answer exact unicode text; another store reads the same answer."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "34892a22ad51799446d8616d5a18dcef0adf9ebf97895a31c4cdef809b42abb3"
+  - id: questions-release-existing-and-new-waits
+    title: Questions release existing and new waits
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Questions release existing and new waits
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Publish a question while a wait is parked; a later wait sees it immediately.
+        then: [Publish a question while a wait is parked; a later wait sees it immediately.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Ended records never expose a pending question.
+        then: [Ended records never expose a pending question.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Registration racing publication cannot miss a question.
+        then: [Publish a question while a wait is parked; a later wait sees it immediately.]
+      - id: stress
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Many waiters share the published question.]
+        then: [Publish a question while a wait is parked; a later wait sees it immediately.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: a56b19bc2f1cf45edbd54e2fdc3ded2c08287b2212a0e74ab48c7fb1b60587e7

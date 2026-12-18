@@ -1,0 +1,42 @@
+# Feature (old id tools.prove): prove
+# Backend prove requires one backend and actual evidence
+prefix: tools.prove
+use_cases:
+  - id: prove-never-invents-evidence
+    title: Backend prove requires one backend and actual evidence
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Backend prove requires one backend and actual evidence
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Daemon reports proof unavailable when no probing service exists
+        then: [Backend prove requires one backend and actual evidence]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Missing or unknown backend never probes all rows or claims success
+        then: [Backend prove requires one backend and actual evidence]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Backend prove requires one backend and actual evidence]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Backend prove requires one backend and actual evidence]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "25625ed7aa549b874a728005e8a1d7f9ad029e09bf24459a814c588362131996"

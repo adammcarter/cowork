@@ -1,4 +1,4 @@
-//: @use-case:files.snapshots.a_difference_ranks_nothing#code
+// @use-case:files.snapshots.a-difference-ranks-nothing#code
 /// One field of a backend row that is not the same in two snapshots, with both
 /// ends of it where both ends may be shown.
 ///
@@ -29,4 +29,4 @@ public struct BackendDifference: Sendable, Codable, Equatable, CustomStringConve
   }
 }
 
-//: @use-case:end files.snapshots.a_difference_ranks_nothing#code
+// @use-case:end files.snapshots.a-difference-ranks-nothing#code

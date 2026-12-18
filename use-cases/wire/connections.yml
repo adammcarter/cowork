@@ -1,446 +1,384 @@
-schema_version: 1
-feature:
-  id: wire.connections
-  name: "The life of one connection"
-  summary: >-
-    A connection is opened by somebody else, lasts as long as they want it to, and ends in one of two ways: they hang up, or the daemon lets go. Both have to be noticed, because a descriptor nobody notices the end of is a descriptor the daemon holds until it runs out of them. Who closes what is a rule rather than a habit: the daemon owns the sockets it accepted and closes them, and a descriptor a caller hands in stays the caller's. A far end that vanishes mid-write is an error to that one sender and must never be a signal that kills a daemon serving six other sessions.
-metadata:
-  owner: cowork
-  lifecycle: active
-
+# Feature (old id wire.connections): The life of one connection
+# A connection is opened by somebody else, lasts as long as they want it to, and ends in
+# one of two ways: they hang up, or the daemon lets go. Both have to be noticed, because
+# a descriptor nobody notices the end of is a descriptor the daemon holds until it runs
+# out of them. Who closes what is a rule rather than a habit: the daemon owns the
+# sockets it accepted and closes them, and a descriptor a caller hands in stays the
+# caller's. A far end that vanishes mid-write is an error to that one sender and must
+# never be a signal that kills a daemon serving six other sessions.
+prefix: wire.connections
 use_cases:
-  - id: wire.connections.a_session_hanging_up_is_noticed
-    title: "A session hanging up is noticed and its end let go"
-    lifecycle: active
+  - id: a-session-hanging-up-is-noticed
+    title: A session hanging up is noticed and its end let go
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, connections]
-    actor: "The cowork daemon"
-    intent: "Let go of a connection whose session has gone, without letting go of its work."
-    preconditions:
-      - "An attached session."
-    trigger: "The session hangs up."
+    intent: Let go of a connection whose session has gone, without letting go of its work.
     scenarios:
-      - id: wire.connections.a_session_hanging_up_is_noticed.golden
-        kind: steps
-        steps:
-          - "A session attaches over a real connection, then closes its end."
-      - id: wire.connections.a_session_hanging_up_is_noticed.edge
-        kind: steps
-        steps:
-          - "A hang-up mid-message; a hang-up with nothing sent; a hang-up while a write is in flight; hanging up twice."
-    observable_outcomes:
-      - "The stream of asks finishes, so whoever was serving the session stops waiting on it."
-      - "A partial message left unfinished at the hang-up is never delivered."
-      - "The connection's end is let go, and letting go twice changes nothing."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.the_daemon_closes_the_connections_it_accepted
-    title: "The daemon closes the connections it accepted"
-    lifecycle: active
+      - id: golden
+        given: [An attached session.]
+        when:
+          - The session hangs up.
+          - A session attaches over a real connection, then closes its end.
+        then:
+          - The stream of asks finishes, so whoever was serving the session stops waiting on it.
+          - The connection's end is let go, and letting go twice changes nothing.
+      - id: edge
+        given: [An attached session.]
+        when:
+          - The session hangs up.
+          - A hang-up mid-message; a hang-up with nothing sent; a hang-up while a write is in flight; hanging up twice.
+        then:
+          - A partial message left unfinished at the hang-up is never delivered.
+          - The connection's end is let go, and letting go twice changes nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "6b133cb43dcff78b600926c95c79aeee7238683da11edc9dbd52a5e7dea9aad9"
+  - id: the-daemon-closes-the-connections-it-accepted
+    title: The daemon closes the connections it accepted
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, connections]
-    actor: "The cowork daemon"
-    intent: "Not run out of descriptors after a few hundred sessions."
-    preconditions:
-      - "A daemon that has accepted a connection."
-    trigger: "The connection is let go."
+    intent: Not run out of descriptors after a few hundred sessions.
     scenarios:
-      - id: wire.connections.the_daemon_closes_the_connections_it_accepted.golden
-        kind: steps
-        steps:
-          - "Accept a real connection, let it go, and check the descriptor is no longer open."
-      - id: wire.connections.the_daemon_closes_the_connections_it_accepted.edge
-        kind: steps
-        steps:
-          - "Letting go twice; letting go after the far end has already gone; many connections accepted and let go in turn."
-    observable_outcomes:
-      - "A connection the daemon accepted is closed when it is let go."
-      - "Letting go twice closes one descriptor once, and never a descriptor that has since been reused."
-      - "Accepting and letting go many times leaves no descriptor behind."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.a_handed_in_descriptor_is_not_closed
-    title: "A descriptor handed in by a caller is not closed by the transport"
-    lifecycle: active
+      - id: golden
+        given: [A daemon that has accepted a connection.]
+        when:
+          - The connection is let go.
+          - Accept a real connection, let it go, and check the descriptor is no longer open.
+        then: [A connection the daemon accepted is closed when it is let go.]
+      - id: edge
+        given: [A daemon that has accepted a connection.]
+        when:
+          - The connection is let go.
+          - Letting go twice; letting go after the far end has already gone; many connections accepted and let go in turn.
+        then:
+          - Letting go twice closes one descriptor once, and never a descriptor that has since been reused.
+          - Accepting and letting go many times leaves no descriptor behind.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: d1afcabeb1941ed77e931ddda306d6df2ad10304bc6152cda28f3ed2f109e175
+  - id: a-handed-in-descriptor-is-not-closed
+    title: A descriptor handed in by a caller is not closed by the transport
+    description: "Actor: A caller managing its own descriptor."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, connections]
-    actor: "A caller managing its own descriptor"
-    intent: "Keep using the descriptor I opened after the wire on it is done."
-    preconditions:
-      - "A descriptor a caller opened and handed in."
-    trigger: "The wire on it is let go."
+    intent: Keep using the descriptor I opened after the wire on it is done.
     scenarios:
-      - id: wire.connections.a_handed_in_descriptor_is_not_closed.bad
-        kind: steps
-        steps:
-          - "Hand in a descriptor, let the wire go, then use the descriptor."
-      - id: wire.connections.a_handed_in_descriptor_is_not_closed.edge
-        kind: steps
-        steps:
-          - "Two wires over one handed-in descriptor; letting go without ever having read or written."
-    observable_outcomes:
-      - "The handed-in descriptor is still open and still usable after the wire is let go."
-      - "Ownership is stated at the point the wire is made, not guessed from how it is used."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.a_peer_that_vanishes_mid_write_is_one_senders_error
-    title: "A peer that vanishes mid-write is an error to that sender alone"
-    lifecycle: active
+      - id: bad
+        given: [A descriptor a caller opened and handed in.]
+        when:
+          - The wire on it is let go.
+          - Hand in a descriptor, let the wire go, then use the descriptor.
+        then:
+          - The handed-in descriptor is still open and still usable after the wire is let go.
+          - Ownership is stated at the point the wire is made, not guessed from how it is used.
+      - id: edge
+        given: [A descriptor a caller opened and handed in.]
+        when:
+          - The wire on it is let go.
+          - Two wires over one handed-in descriptor; letting go without ever having read or written.
+        then: [The handed-in descriptor is still open and still usable after the wire is let go.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ee49164cb853f728cbb45b0fb791a6bf2c22253048b5e9d4337e39ef0418cdb3
+  - id: a-peer-that-vanishes-mid-write-is-one-senders-error
+    title: A peer that vanishes mid-write is an error to that sender alone
+    description: "Actor: Every other session the daemon is serving."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, connections, regression]
-    actor: "Every other session the daemon is serving"
-    intent: "Not have somebody else's dead pipe take the whole cowork down."
-    preconditions:
-      - "A connection whose far end has gone."
-    trigger: "Something is written to it."
+    intent: Not have somebody else's dead pipe take the whole cowork down.
     scenarios:
-      - id: wire.connections.a_peer_that_vanishes_mid_write_is_one_senders_error.bad
-        kind: steps
-        steps:
-          - "Close the far end of a real connection, then write to it."
-      - id: wire.connections.a_peer_that_vanishes_mid_write_is_one_senders_error.edge
-        kind: steps
-        steps:
-          - "A far end that goes mid-message; several senders on the dead connection; another connection serving throughout."
-    observable_outcomes:
-      - "The write fails with a named fault handed to that sender."
-      - "The process is not signalled: nothing else on the machine notices."
-      - "Another connection open at the same time goes on carrying messages."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.many_connections_are_served_at_once
-    title: "Many connections are served at once"
-    lifecycle: active
+      - id: bad
+        given: [A connection whose far end has gone.]
+        when:
+          - Something is written to it.
+          - Close the far end of a real connection, then write to it.
+        then:
+          - The write fails with a named fault handed to that sender.
+          - "The process is not signalled: nothing else on the machine notices."
+      - id: edge
+        given: [A connection whose far end has gone.]
+        when:
+          - Something is written to it.
+          - A far end that goes mid-message; several senders on the dead connection; another connection serving throughout.
+        then:
+          - The write fails with a named fault handed to that sender.
+          - Another connection open at the same time goes on carrying messages.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: bf110a1d66a321a6c5bc7f6d79da2f7e5616bbd04359c775e431855bad3b8eed
+  - id: many-connections-are-served-at-once
+    title: Many connections are served at once
+    description: "Actor: Every session on the machine."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, connections, concurrency]
-    actor: "Every session on the machine"
-    intent: "Share one cowork without queueing behind each other."
-    preconditions:
-      - "A daemon listening."
-    trigger: "Several sessions connect at once."
+    intent: Share one cowork without queueing behind each other.
     scenarios:
-      - id: wire.connections.many_connections_are_served_at_once.stress
-        kind: steps
-        steps:
-          - "Open twenty real connections at once, each saying who it is and asking for something."
-      - id: wire.connections.many_connections_are_served_at_once.edge
-        kind: steps
-        steps:
-          - "A connection that never says who it is beside ones that do; connections opened and closed while others are attaching."
-    observable_outcomes:
-      - "Every connection is accepted and every hello is read, none waiting on another."
-      - "A connection that never says who it is holds up nobody else."
-      - "Each connection's messages stay on that connection and reach no other."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.releasing_the_way_in_stops_new_arrivals
-    title: "Releasing the way in stops new arrivals without disturbing those attached"
-    lifecycle: active
+      - id: stress
+        given: [A daemon listening.]
+        when:
+          - Several sessions connect at once.
+          - Open twenty real connections at once, each saying who it is and asking for something.
+        then:
+          - Every connection is accepted and every hello is read, none waiting on another.
+          - Each connection's messages stay on that connection and reach no other.
+      - id: edge
+        given: [A daemon listening.]
+        when:
+          - Several sessions connect at once.
+          - A connection that never says who it is beside ones that do; connections opened and closed while others are attaching.
+        then:
+          - A connection that never says who it is holds up nobody else.
+          - Each connection's messages stay on that connection and reach no other.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: dd1595248426feb4df8a915fb6d814a25c83ca287d5f6c821afd740bad596583
+  - id: releasing-the-way-in-stops-new-arrivals
+    title: Releasing the way in stops new arrivals without disturbing those attached
+    description: "Actor: A retiring cowork and the sessions still attached to it."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, wire, connections, regression]
-    actor: "A retiring cowork and the sessions still attached to it"
-    intent: "Let a successor take over now, while my running workers finish undisturbed."
-    preconditions:
-      - "A daemon listening with sessions attached."
-    trigger: "The way in is let go."
+    intent: Let a successor take over now, while my running workers finish undisturbed.
     scenarios:
-      - id: wire.connections.releasing_the_way_in_stops_new_arrivals.golden
-        kind: steps
-        steps:
-          - "Attach a session, let go of the way in, then try to connect again and also use the attached session."
-      - id: wire.connections.releasing_the_way_in_stops_new_arrivals.edge
-        kind: steps
-        steps:
-          - "Letting go twice; letting go before anything ever connected; a connection racing the release."
-    observable_outcomes:
-      - "New connections no longer arrive, and the stream of arrivals finishes."
-      - "A session already attached goes on sending and receiving as if nothing had happened."
-      - "The address is free for a successor to take, and letting go twice changes nothing."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed
-    title: "A let-go channel has stopped reading before its descriptor number is freed"
-    lifecycle: active
+      - id: golden
+        given: [A daemon listening with sessions attached.]
+        when:
+          - The way in is let go.
+          - Attach a session, let go of the way in, then try to connect again and also use the attached session.
+        then:
+          - New connections no longer arrive, and the stream of arrivals finishes.
+          - A session already attached goes on sending and receiving as if nothing had happened.
+      - id: edge
+        given: [A daemon listening with sessions attached.]
+        when:
+          - The way in is let go.
+          - Letting go twice; letting go before anything ever connected; a connection racing the release.
+        then:
+          - New connections no longer arrive, and the stream of arrivals finishes.
+          - The address is free for a successor to take, and letting go twice changes nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "17f520ae57bc9d20efc2133bb7100bd48fecdccee1e94d2bd1d931b738ef8e3c"
+  - id: a-let-go-channel-has-stopped-reading-before-its-number-is-freed
+    title: A let-go channel has stopped reading before its descriptor number is freed
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: negative
-    usage_frequency: common
-    tags: [decided, wire, connections, security]
-    actor: "The cowork daemon"
-    intent: "Never let a reader that belongs to a finished connection take bytes off the connection that inherits its descriptor number."
-    preconditions:
-      - "A connection with its reader thread waiting on the descriptor."
-    trigger: "The daemon lets the connection go."
+    intent: Never let a reader that belongs to a finished connection take bytes off the connection that inherits its descriptor number.
     scenarios:
-      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.golden
-        kind: steps
-        steps:
-          - "A channel is reading; it is let go; letting go does not return until its reader has stopped."
-      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.bad
-        kind: steps
-        steps:
+      - id: golden
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
+          - A channel is reading; it is let go; letting go does not return until its reader has stopped.
+        then:
+          - When letting go returns, no thread of that channel is still reading its descriptor.
+          - A reader blocked waiting for bytes is woken at once rather than after its next tick.
+      - id: bad
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
           - "Measured 2026-09-06: the reader was cancelled and the descriptor closed at once; the thread was still inside poll/read for up to another tick, the number was handed to the next connection, and the zombie took its first bytes — a hello that arrived short and lines that never arrived."
-      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.edge
-        kind: steps
-        steps:
-          - "A channel let go before any reader was started; a handed-in descriptor, which is not closed but whose reader still has to stop; a new connection opened immediately after, on the same number."
-      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.concurrent
-        kind: steps
-        steps:
-          - "Overlap two letGo calls on DescriptorChannel and two close calls on SocketSession while the first release is suspended."
-    observable_outcomes:
-      - "When letting go returns, no thread of that channel is still reading its descriptor."
-      - "The descriptor is closed only after the reader has stopped, so a number handed out again is read by its new owner alone."
-      - "A reader blocked waiting for bytes is woken at once rather than after its next tick."
-      - "Every release caller waits for the first release to finish, including the reader stop and owned close; the underlying close runs once."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.accept_failures_retry_or_report
-    title: "Accept resource failures retry and fatal failures are reported"
-    lifecycle: active
+        then:
+          - When letting go returns, no thread of that channel is still reading its descriptor.
+          - The descriptor is closed only after the reader has stopped, so a number handed out again is read by its new owner alone.
+      - id: edge
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
+          - A channel let go before any reader was started; a handed-in descriptor, which is not closed but whose reader still has to stop; a new connection opened immediately after, on the same number.
+        then:
+          - When letting go returns, no thread of that channel is still reading its descriptor.
+          - The descriptor is closed only after the reader has stopped, so a number handed out again is read by its new owner alone.
+      - id: concurrent
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
+          - Overlap two letGo calls on DescriptorChannel and two close calls on SocketSession while the first release is suspended.
+        then:
+          - Every release caller waits for the first release to finish, including the reader stop and owned close; the underlying close runs once.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, concurrent]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7f5cb94b5dee2a16525d382416edb068fafe90a5ea1b4a6ee785e254eeb6e5f0"
+  - id: accept-failures-retry-or-report
+    title: Accept resource failures retry and fatal failures are reported
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, lifecycle, regression]
-    actor: "The cowork daemon"
-    intent: "Accept resource failures retry and fatal failures are reported"
-    preconditions:
-      - "The daemon or its lifecycle dependency is running."
-    trigger: "Inject each transient accept error and advance the manual clock to admit a connection"
+    intent: Accept resource failures retry and fatal failures are reported
     scenarios:
-      - id: wire.connections.accept_failures_retry_or_report.golden
-        kind: steps
-        steps:
-          - "Inject each transient accept error and advance the manual clock to admit a connection"
-      - id: wire.connections.accept_failures_retry_or_report.bad
-        kind: steps
-        steps:
-          - "A fatal accept error closes arrivals and is reported to the daemon"
-      - id: wire.connections.accept_failures_retry_or_report.edge
-        kind: steps
-        steps:
-          - "Release while paused cancels and joins the accept loop; EINTR retries immediately"
-    observable_outcomes:
-      - "EMFILE, ENFILE, ENOMEM and ENOBUFS suspend for a short clock-driven pause before retrying."
-      - "A fatal error finishes arrivals with a named refusal; it cannot silently strand the serving lease."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.a_connection_from_another_account_is_refused
-    title: "A connection from another account is refused"
-    lifecycle: active
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Inject each transient accept error and advance the manual clock to admit a connection
+          - Inject each transient accept error and advance the manual clock to admit a connection
+        then:
+          - EMFILE, ENFILE, ENOMEM and ENOBUFS suspend for a short clock-driven pause before retrying.
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Inject each transient accept error and advance the manual clock to admit a connection
+          - A fatal accept error closes arrivals and is reported to the daemon
+        then:
+          - A fatal error finishes arrivals with a named refusal; it cannot silently strand the serving lease.
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Inject each transient accept error and advance the manual clock to admit a connection
+          - Release while paused cancels and joins the accept loop; EINTR retries immediately
+        then:
+          - EMFILE, ENFILE, ENOMEM and ENOBUFS suspend for a short clock-driven pause before retrying.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "5eec7fe2a5d84d2561359025fdb1f38e656ad95a69fae30a81eb6d0b8217cb29"
+  - id: a-connection-from-another-account-is-refused
+    title: A connection from another account is refused
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "A connection from another account is refused"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: A connection from another account is refused
     scenarios:
-      - id: wire.connections.a_connection_from_another_account_is_refused.golden
-        kind: steps
-        steps:
-          - "The kernel identifies a same-account peer and its channel is delivered."
-      - id: wire.connections.a_connection_from_another_account_is_refused.bad
-        kind: steps
-        steps:
-          - "Foreign uid and peer-credential syscall errors close the descriptor before delivery."
-      - id: wire.connections.a_connection_from_another_account_is_refused.edge
-        kind: steps
-        steps:
-          - "The refusal count and last named refusal are available to the daemon without stopping acceptance."
-      - id: wire.connections.a_connection_from_another_account_is_refused.stress
-        kind: steps
-        steps:
-          - "Repeated refusals keep only a count and last reason."
-    observable_outcomes:
-      - "Only geteuid peers reach session admission; named counted refusals are surfaced."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.an_unfinished_hello_has_a_deadline
-    title: "An unfinished hello has a deadline"
-    lifecycle: active
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - The kernel identifies a same-account peer and its channel is delivered.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Foreign uid and peer-credential syscall errors close the descriptor before delivery.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - The refusal count and last named refusal are available to the daemon without stopping acceptance.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Repeated refusals keep only a count and last reason.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "7f2f99255a918d943f0cd15d6efe71635f7c11756567b4bc95b391129360b275"
+  - id: an-unfinished-hello-has-a-deadline
+    title: An unfinished hello has a deadline
+    description: "Actor: The cowork daemon."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, regression, boundary]
-    actor: "The cowork daemon"
-    intent: "An unfinished hello has a deadline"
-    preconditions:
-      - "Cowork is running as the owner account."
-    trigger: "The named boundary is exercised."
+    intent: An unfinished hello has a deadline
     scenarios:
-      - id: wire.connections.an_unfinished_hello_has_a_deadline.golden
-        kind: steps
-        steps:
-          - "A complete first line before thirty seconds decodes and cancels the hello timer."
-      - id: wire.connections.an_unfinished_hello_has_a_deadline.bad
-        kind: steps
-        steps:
-          - "Silence or an incomplete first line at thirty seconds closes the connection and refuses hello."
-      - id: wire.connections.an_unfinished_hello_has_a_deadline.edge
-        kind: steps
-        steps:
-          - "The bound starts once and partial bytes never extend it; a completed hello can remain connected beyond thirty seconds."
-      - id: wire.connections.an_unfinished_hello_has_a_deadline.stress
-        kind: steps
-        steps:
-          - "Many silent clients expire independently without holding a thread."
-    observable_outcomes:
-      - "An unadmitted silent peer cannot retain a connection forever."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: wire.connections.unadmitted_connections_have_a_limit
-    title: "Unadmitted connections have a limit"
-    lifecycle: active
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A complete first line before thirty seconds decodes and cancels the hello timer.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Silence or an incomplete first line at thirty seconds closes the connection and refuses hello.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - The bound starts once and partial bytes never extend it; a completed hello can remain connected beyond thirty seconds.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Many silent clients expire independently without holding a thread.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "56b4bc5c8fd46278ca6172cd5c77ec71cc8e6359c29d34933201d58760506361"
+  - id: unadmitted-connections-have-a-limit
+    title: Unadmitted connections have a limit
+    description: "Actor: A socket peer."
     value_tier: critical
-    journey_role: failure
-    usage_frequency: common
-    tags: [decided, wire, backpressure]
-    actor: "A socket peer"
-    intent: "Make progress within bounded transport memory."
-    preconditions:
-      - "A connected transport with configured queue limits."
-    trigger: "The consumer stalls while a peer floods."
+    intent: Make progress within bounded transport memory.
     scenarios:
-      - id: wire.connections.unadmitted_connections_have_a_limit.golden
-        kind: steps
-        steps:
-          - "Admission or closure frees a slot and acceptance continues."
-      - id: wire.connections.unadmitted_connections_have_a_limit.bad
-        kind: steps
-        steps:
-          - "Excess connections are refused as theAdmissionQueueIsFull; no descriptor leak."
-      - id: wire.connections.unadmitted_connections_have_a_limit.edge
-        kind: steps
-        steps:
-          - "Capacity 0, 1, many and boundary-1, boundary, boundary+1; release while queued."
-      - id: wire.connections.unadmitted_connections_have_a_limit.stress
-        kind: steps
-        steps:
-          - "Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait."
-    observable_outcomes:
-      - "At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Admission or closure frees a slot and acceptance continues.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Excess connections are refused as theAdmissionQueueIsFull; no descriptor leak.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Capacity 0, 1, many and boundary-1, boundary, boundary+1; release while queued.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "3fd342c58de9b8f643a5c31ba539807620ed0a95220bfb03e7cc5f575ce13ed2"

@@ -1,0 +1,39 @@
+# Feature (old id config.allowed_models): CLI model limits
+# Optional global CLI model allow lists compose with project profiles.
+prefix: config.allowed-models
+use_cases:
+  - id: a-cli-model-allow-list-is-validated
+    title: A CLI model allow list is validated
+    description: "Actor: A configuration author."
+    value_tier: critical
+    intent: Limit one CLI row across all projects without changing other rows.
+    scenarios:
+      - id: golden
+        given: [A version 1 configuration contains a CLI row.]
+        when:
+          - Load the configuration.
+          - Load a nonempty list of distinct model strings and retain their order.
+        then:
+          - Valid lists load; malformed lists are refused with actionable configuration diagnostics.
+      - id: bad
+        given: [A version 1 configuration contains a CLI row.]
+        when:
+          - Load the configuration.
+          - Refuse scalar and mixed-type values, empty lists, duplicate or empty model strings, and a list without model_args; name the key and fault.
+        then:
+          - Valid lists load; malformed lists are refused with actionable configuration diagnostics.
+      - id: edge
+        given: [A version 1 configuration contains a CLI row.]
+        when:
+          - Load the configuration.
+          - Omitting the key preserves unrestricted model choices and bare-row dispatch.
+        then:
+          - Valid lists load; malformed lists are refused with actionable configuration diagnostics.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b66b4d0899cc25fbfbefe575dc8e67c769829797ef67db94a39f9430a293e6b4

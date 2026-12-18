@@ -1,6 +1,6 @@
 import CoworkToolKit
 
-//: @use-case:tools.discovery.write_registry_composes_sixteen_names#start-schema
+// @use-case:tools.discovery.write-registry-composes-sixteen-names#start-schema
 enum StartSchema {
   static let value = WriteSchema.make(
     name: "dispatch_start",
@@ -68,4 +68,4 @@ enum StartSchema {
   )
 }
 
-//: @use-case:end tools.discovery.write_registry_composes_sixteen_names#start-schema
+// @use-case:end tools.discovery.write-registry-composes-sixteen-names#start-schema

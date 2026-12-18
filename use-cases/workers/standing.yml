@@ -1,169 +1,134 @@
-schema_version: 1
-feature:
-  id: workers.standing
-  name: "Standing carriers"
-  summary: >-
-    Standing prose reaches a CLI worker through a carrier file cowork owns. The
-    carrier lives under cowork's own records root, one per dispatch, and the
-    worker is handed its absolute path. Cowork never reads the prose and never
-    writes it into the user's tree; settlement says in one word what became of
-    the carrier.
-metadata:
-  owner: cowork
-  lifecycle: active
+# Feature (old id workers.standing): Standing carriers
+# Standing prose reaches a CLI worker through a carrier file cowork owns. The carrier
+# lives under cowork's own records root, one per dispatch, and the worker is handed its
+# absolute path. Cowork never reads the prose and never writes it into the user's tree;
+# settlement says in one word what became of the carrier.
+prefix: workers.standing
 use_cases:
-  - id: workers.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree
-    title: "The carrier is written under cowork's own records, never into the workspace"
-    lifecycle: active
+  - id: the-carrier-lives-in-coworks-own-records-and-never-in-the-users-tree
+    title: The carrier is written under cowork's own records, never into the workspace
+    description: "Actor: An orchestrator dispatching into a repository it wants left clean."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, standing, security, parity]
-    actor: "An orchestrator dispatching into a repository it wants left clean"
-    intent: "Give a worker durable rules without leaving anything in the user's tree."
-    preconditions:
-      - "A CLI row declaring both standing_file and standing_args, with the shipped {workspace} anchor."
-      - "A records root, and a granted workspace."
-    trigger: "A dispatch carrying standing prose is launched, with and without a workspace grant."
+    intent: Give a worker durable rules without leaving anything in the user's tree.
     scenarios:
-      - id: workers.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree.golden
-        kind: steps
-        steps:
-          - "Launch with standing prose and a granted workspace, then walk the whole granted directory."
-      - id: workers.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree.edge
-        kind: steps
-        steps:
-          - "Launch the same prose with no workspace at all; a nested template name; a Unicode name."
-    observable_outcomes:
-      - "The carrier is at <records>/standing/<dispatch-id>/<name>, holding cowork's denial rule and then the caller's prose."
-      - "Not one file is written anywhere under the granted workspace, whatever its name."
-      - "The absolute carrier path is the argument that follows the row's standing flag in the spawned argv."
-      - "The carrier's directory is 0700 and the carrier is 0600."
-      - "A {workspace} anchor in standing_file is a name, not a location: an unconfined dispatch writes its carrier and launches rather than being refused."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.standing.the_carrier_path_is_claimed_by_one_dispatch_and_never_shared
-    title: "Two dispatches on one row get two carriers, and neither can read or remove the other's"
-    lifecycle: active
+      - id: golden
+        given:
+          - A CLI row declaring both standing_file and standing_args, with the shipped {workspace} anchor.
+          - A records root, and a granted workspace.
+        when:
+          - A dispatch carrying standing prose is launched, with and without a workspace grant.
+          - Launch with standing prose and a granted workspace, then walk the whole granted directory.
+        then:
+          - The carrier is at <records>/standing/<dispatch-id>/<name>, holding cowork's denial rule and then the caller's prose.
+          - Not one file is written anywhere under the granted workspace, whatever its name.
+          - The absolute carrier path is the argument that follows the row's standing flag in the spawned argv.
+          - The carrier's directory is 0700 and the carrier is 0600.
+      - id: edge
+        given:
+          - A CLI row declaring both standing_file and standing_args, with the shipped {workspace} anchor.
+          - A records root, and a granted workspace.
+        when:
+          - A dispatch carrying standing prose is launched, with and without a workspace grant.
+          - Launch the same prose with no workspace at all; a nested template name; a Unicode name.
+        then:
+          - The carrier is at <records>/standing/<dispatch-id>/<name>, holding cowork's denial rule and then the caller's prose.
+          - "A {workspace} anchor in standing_file is a name, not a location: an unconfined dispatch writes its carrier and launches rather than being refused."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: e7df83b7d0b0685e909ad1f8b9b37984322b6d306abbf3d08222d83b90dd7fae
+  - id: the-carrier-path-is-claimed-by-one-dispatch-and-never-shared
+    title: Two dispatches on one row get two carriers, and neither can read or remove the other's
+    description: "Actor: An orchestrator running several dispatches at once."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, workers, standing, security, parity]
-    actor: "An orchestrator running several dispatches at once"
-    intent: "Have each worker run under its own caller's rules and nobody else's."
-    preconditions:
-      - "One CLI row declaring both standing_file and standing_args, and one records root."
-    trigger: "Two dispatches with different standing prose overlap on the same row."
+    intent: Have each worker run under its own caller's rules and nobody else's.
     scenarios:
-      - id: workers.standing.the_carrier_path_is_claimed_by_one_dispatch_and_never_shared.golden
-        kind: steps
-        steps:
-          - "Launch A, and launch B on the same row while A is still running."
-      - id: workers.standing.the_carrier_path_is_claimed_by_one_dispatch_and_never_shared.stress
-        kind: steps
-        steps:
-          - "Eight dispatches on one row, at once."
-    observable_outcomes:
-      - "The two carriers are different absolute paths, each under its own dispatch's standing directory."
-      - "A's carrier still holds A's own prose byte for byte after B has been launched."
-      - "Each settlement removes only its own carrier; the other survives untouched."
-      - "Every dispatch in the stress arm gets a distinct carrier path holding its own prose."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.standing.cleanup_says_removed_already_absent_or_failed
-    title: "Settlement records what became of the carrier in one of three words, never an assumed removal"
-    lifecycle: active
+      - id: golden
+        given: ["One CLI row declaring both standing_file and standing_args, and one records root."]
+        when:
+          - Two dispatches with different standing prose overlap on the same row.
+          - Launch A, and launch B on the same row while A is still running.
+        then:
+          - The two carriers are different absolute paths, each under its own dispatch's standing directory.
+          - A's carrier still holds A's own prose byte for byte after B has been launched.
+          - Each settlement removes only its own carrier; the other survives untouched.
+      - id: stress
+        given: ["One CLI row declaring both standing_file and standing_args, and one records root."]
+        when:
+          - Two dispatches with different standing prose overlap on the same row.
+          - Eight dispatches on one row, at once.
+        then: [Every dispatch in the stress arm gets a distinct carrier path holding its own prose.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "11233996b29ffc397826d756e6771b7c5b962f084a570aa2313abc542f678a60"
+  - id: cleanup-says-removed-already-absent-or-failed
+    title: Settlement records what became of the carrier in one of three words, never an assumed removal
+    description: "Actor: Somebody reading a dispatch back afterwards."
     value_tier: critical
-    journey_role: edge
-    usage_frequency: common
-    tags: [decided, workers, standing, truthfulness, parity]
-    actor: "Somebody reading a dispatch back afterwards"
-    intent: "Know what actually happened to the carrier, in a word that can be branched on."
-    preconditions:
-      - "A CLI row declaring both standing_file and standing_args."
-    trigger: "A dispatch carrying standing prose settles."
+    intent: Know what actually happened to the carrier, in a word that can be branched on.
     scenarios:
-      - id: workers.standing.cleanup_says_removed_already_absent_or_failed.golden
-        kind: steps
-        steps:
-          - "Settle a dispatch whose worker left the carrier where cowork put it."
-      - id: workers.standing.cleanup_says_removed_already_absent_or_failed.edge
-        kind: steps
-        steps:
-          - "The worker removes the carrier itself; the worker replaces it with a file of its own; the carrier cannot be unlinked."
-    observable_outcomes:
-      - "An untouched carrier settles as removed, and the prose is gone from disk."
-      - "A carrier the worker deleted settles as already_absent — neither a removal cowork performed nor an attempt that failed."
-      - "A pathname the worker replaced settles as already_absent, and the worker's file survives byte for byte: cowork removes the identity it created, never the name."
-      - "A carrier cowork could not unlink settles as failed, and the dispatch still completes rather than faulting."
-      - "A row that cannot carry standing text has no cleanup word at all; a row that can gets a carrier holding cowork's rule, and it is removed like any other."
-      - "The three words are distinct in the record and in the status answer, so nothing collapses two observations into one."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: workers.standing.an_interactive_session_keeps_its_rules_until_the_session_settles
-    title: "A live session's carrier survives every turn and goes when the session settles"
-    lifecycle: active
+      - id: golden
+        given: [A CLI row declaring both standing_file and standing_args.]
+        when:
+          - A dispatch carrying standing prose settles.
+          - Settle a dispatch whose worker left the carrier where cowork put it.
+        then:
+          - An untouched carrier settles as removed, and the prose is gone from disk.
+          - A row that cannot carry standing text has no cleanup word at all; a row that can gets a carrier holding cowork's rule, and it is removed like any other.
+          - The three words are distinct in the record and in the status answer, so nothing collapses two observations into one.
+      - id: edge
+        given: [A CLI row declaring both standing_file and standing_args.]
+        when:
+          - A dispatch carrying standing prose settles.
+          - The worker removes the carrier itself; the worker replaces it with a file of its own; the carrier cannot be unlinked.
+        then:
+          - A carrier the worker deleted settles as already_absent — neither a removal cowork performed nor an attempt that failed.
+          - "A pathname the worker replaced settles as already_absent, and the worker's file survives byte for byte: cowork removes the identity it created, never the name."
+          - A carrier cowork could not unlink settles as failed, and the dispatch still completes rather than faulting.
+          - The three words are distinct in the record and in the status answer, so nothing collapses two observations into one.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: b25e855290c1a7c90ec798ffe18cac67d0332521ed2ea791e565b89c58d9baee
+  - id: an-interactive-session-keeps-its-rules-until-the-session-settles
+    title: A live session's carrier survives every turn and goes when the session settles
+    description: "Actor: A caller holding a conversation with a worker under durable rules."
     value_tier: critical
-    journey_role: golden
-    usage_frequency: common
-    tags: [decided, workers, standing, session, parity]
-    actor: "A caller holding a conversation with a worker under durable rules"
-    intent: "Have the same rules in front of the worker on turn two as on turn one."
-    preconditions:
-      - "A CLI row declaring both standing_file and standing_args, and a session driver."
-    trigger: "A caller dispatches interactively with standing prose and takes a second turn."
+    intent: Have the same rules in front of the worker on turn two as on turn one.
     scenarios:
-      - id: workers.standing.an_interactive_session_keeps_its_rules_until_the_session_settles.golden
-        kind: steps
-        steps:
-          - "Dispatch interactively with standing prose, then take a second turn under the resume-per-turn driver."
-      - id: workers.standing.an_interactive_session_keeps_its_rules_until_the_session_settles.edge
-        kind: steps
-        steps:
-          - "Finish the session and read the record."
-    observable_outcomes:
-      - "An interactive dispatch is not refused standing prose."
-      - "Every turn's argv carries the row's standing flag with the same carrier path after it."
-      - "The carrier still holds the caller's own prose byte for byte after the second turn's process has been spawned."
-      - "The carrier is gone once the session settles, and the settlement says removed."
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: test_result
-          required_verifiers: [suite]
-          minimum_count: 1
-    approval_policy:
-      mode: none
+      - id: golden
+        given: ["A CLI row declaring both standing_file and standing_args, and a session driver."]
+        when:
+          - A caller dispatches interactively with standing prose and takes a second turn.
+          - Dispatch interactively with standing prose, then take a second turn under the resume-per-turn driver.
+        then:
+          - An interactive dispatch is not refused standing prose.
+          - Every turn's argv carries the row's standing flag with the same carrier path after it.
+          - The carrier still holds the caller's own prose byte for byte after the second turn's process has been spawned.
+      - id: edge
+        given: ["A CLI row declaring both standing_file and standing_args, and a session driver."]
+        when:
+          - A caller dispatches interactively with standing prose and takes a second turn.
+          - Finish the session and read the record.
+        then: ["The carrier is gone once the session settles, and the settlement says removed."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: fb6c6669b9cc40d60d5c1589bdfcd9f9e4570c2d892fb6966dccdf96dc6bcefe

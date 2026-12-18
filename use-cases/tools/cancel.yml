@@ -1,0 +1,87 @@
+# Feature (old id tools.cancel): cancel
+# Cancel receives a correlated durable result
+prefix: tools.cancel
+use_cases:
+  - id: cancel-receives-correlated-result
+    title: Cancel receives a correlated durable result
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Cancel receives a correlated durable result
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Owned worker cancellation retains existing lifecycle semantics
+        then: [Cancel receives a correlated durable result]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Unknown or other-session workers receive a named refusal
+        then: [Cancel receives a correlated durable result]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Cancel receives a correlated durable result]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Cancel receives a correlated durable result]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: ae625b2d2372f7163c06289e329a1d7115a627e1c7d3ecda6aa918985ee2257c
+  - id: retries-completed-cancellation
+    title: Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+    description: |-
+      status. Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+
+      Actor: An attached MCP client.
+    value_tier: critical
+    intent: Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+        then:
+          - Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Reject malformed requests and missing records; never invent unavailable evidence.
+        then:
+          - Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Preserve empty, unicode and hostile bytes; no secret continuation handles in projections.
+        then:
+          - Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated requests retain bounded observations and do not duplicate side effects.
+        then:
+          - Completed cancellation retries return the existing ending without signal authority; live cancellation remains owned.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: c2b77cfdda5f792d03bce9464b4b5378ae4536802907b1f6e5283dcce12264f4

@@ -1,0 +1,43 @@
+# Feature (old id tools.framing): framing
+# Malformed bounded newline frames are refused and following frames work
+prefix: tools.framing
+use_cases:
+  - id: hostile-frames-do-not-kill-the-session
+    title: Malformed bounded newline frames are refused and following frames work
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Malformed bounded newline frames are refused and following frames work
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Fragmented UTF-8 frame completes correctly
+        then: [Malformed bounded newline frames are refused and following frames work]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Invalid JSON, UTF-8, deep nesting, wrong versions and oversized frames refused
+        then: [Malformed bounded newline frames are refused and following frames work]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Empty padding ignored; oversized unterminated line discarded until newline
+          - The in-memory byte pair preserves buffered-before-live input order and drains accepted bytes before EOF during reader startup
+        then: [Malformed bounded newline frames are refused and following frames work]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Hostile frame flood followed by ping remains responsive
+        then: [Malformed bounded newline frames are refused and following frames work]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-18"
+      behaviour: "84937937de1f2fa6ebffc38b3b4aa8c6ce5cf3e1c2d3b1cddf871560a90b12dc"
