@@ -201,7 +201,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
 private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
   /// The sentence the SDK session adds to each `id` argument, and nothing
   /// else it changes in a tool list (every-parent-tool-accepts-a-task-id).
-  static let taskIDNote = "A task id is accepted too, and stands for the dispatch its task watches."
+  static let taskIDNote = "That is d_ and 26 letters and digits, the dispatch-id of a cowork "
+    + "answer. The task id cowork answered a launch with is accepted too, and stands for the "
+    + "dispatch its task watches; a host's own id for its background task is neither."
 
   /// The read tools a parent session serves, in the order it lists them.
   static let readTools: [JSON] = [
@@ -274,7 +276,13 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     (["name": "dispatch_status", "arguments": ["id": "not a dispatch id"]], [
       "content": [
         [
-          "text": "refused: dispatch.invalid_id: id must be a dispatch identifier",
+          "text": .string([
+            "refused: dispatch.invalid_id: id must be a dispatch identifier",
+            "id takes a dispatch id, d_ and 26 letters and digits, as in the dispatch-id field "
+              + "of a cowork answer, or the task id cowork answered a launch with.",
+            "A host's own id for its background task is neither, and cowork never sees it; "
+              + "dispatch_list with scope session lists this session's dispatch ids.",
+          ].joined(separator: "\n")),
           "type": "text",
         ],
       ],
