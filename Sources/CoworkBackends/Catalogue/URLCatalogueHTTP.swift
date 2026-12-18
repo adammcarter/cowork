@@ -1,10 +1,14 @@
 import Foundation
 
-public func catalogueHTTP() -> any CatalogueHTTP {
-  URLCatalogueHTTP()
+/// The real catalogue client. `observing` is told as body bytes arrive; left
+/// alone, nobody is.
+public func catalogueHTTP(observing: (any CatalogueBodyObserving)? = nil) -> any CatalogueHTTP {
+  URLCatalogueHTTP(observing: observing)
 }
 
 struct URLCatalogueHTTP: CatalogueHTTP {
+  var observing: (any CatalogueBodyObserving)?
+
   func get(_ request: URLRequest, bytes: Int) async throws -> CatalogueHTTPReply {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForResource = request.timeoutInterval
@@ -32,6 +36,7 @@ struct URLCatalogueHTTP: CatalogueHTTP {
         try Task.checkCancellation()
         guard body.count < bytes else { throw BackendFailure.responseTooLarge }
         body.append(byte)
+        observing?.received(body.count)
       }
       return CatalogueHTTPReply(status: response.statusCode, body: body)
     } catch let failure as BackendFailure { throw failure

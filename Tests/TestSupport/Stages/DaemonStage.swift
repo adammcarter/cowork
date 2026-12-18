@@ -50,7 +50,6 @@ public struct DaemonStage: Sendable {
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     over memory: MemoryRecordStore = MemoryRecordStore(),
     detaching: MockRecordingDetacher? = nil,
-    signals watching: (any SignalWatching)? = nil,
     clocking: (any Clock<Duration>)? = nil,
     wall: (any WallClock)? = nil,
     /// A real way in, for the tests that need one. Left alone, sessions are
@@ -103,7 +102,7 @@ public struct DaemonStage: Sendable {
       executablePath: executablePath,
       locking: lock,
       detaching: detacher,
-      signals: watching ?? signals,
+      signals: signals,
       accepting: accepting ?? acceptor,
       configuration: self.configuration,
       records: records,

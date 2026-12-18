@@ -76,12 +76,8 @@ public struct ToolsRig: Sendable {
   }
 
   /// The answer to `id`, once the session has written it. A test cancelled
-  /// first, as by its time limit, gets `.null`. `within` is kept for the
-  /// callers that still name one; nothing here is timed.
-  public func response(
-    id: JSON,
-    within _: Duration = .default,
-  ) async -> JSON {
+  /// first, as by its time limit, gets `.null`.
+  public func response(id: JSON) async -> JSON {
     await channel.until { _ in
       messages.contains { $0["id"] == id && $0["method"] == nil }
     }
@@ -91,7 +87,6 @@ public struct ToolsRig: Sendable {
   public func request(
     _ method: String,
     params: JSON = [:],
-    within bound: Duration = .default,
   ) async -> JSON {
     let id = JSON.string(UUID().uuidString)
     var params = params
@@ -101,19 +96,17 @@ public struct ToolsRig: Sendable {
       params = .object(fields)
     }
     await send(["jsonrpc": "2.0", "id": id, "method": .string(method), "params": params])
-    return await response(id: id, within: bound)
+    return await response(id: id)
   }
 
   public func call(
     _ tool: String,
     arguments: JSON = [:],
     meta: JSON = [:],
-    within bound: Duration = .default,
   ) async -> JSON {
     await request(
       "tools/call",
       params: ["name": .string(tool), "arguments": arguments, "_meta": meta],
-      within: bound,
     )
   }
 

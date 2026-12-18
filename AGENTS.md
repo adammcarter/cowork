@@ -98,7 +98,7 @@ and file operations, never back toward MCP or tools.
 
 Test targets follow module ownership. CoworkRegistryWireTests keeps the heavy
 registry acceptance suites in a separate process. TestSupport supplies shared
-fakes and fixtures, with MCPProbe and RegistryProbe as executable fixtures.
+fakes and fixtures, with MCPProbe as an executable fixture.
 The `use-cases/` tree is the behavioural specification. Each test is tied to its use case by a `// @use-case:<id>#unit-tests.<name>` marker pair around it, and `use-cases-bridge.yml` turns `swift test` results into verdicts.
 
 ## Trust boundary
