@@ -22,11 +22,16 @@ actor Settler: Settling {
   /// Reads the answer out of a stream no capture saw. Nil for a launch whose
   /// bytes passed through its own capture.
   private var keptStream: (any KeptStreamJudging)?
+  /// What the kept stream said when it was read, kept so a stop's read is the
+  /// only walk of the file: settlement reuses it rather than reading again.
+  private var keptJudgement: KeptJudgement?
   private var reserved: Ending?
   private var durable: Ending?
   private var persisting = false
   private var result: Result<Ending, SettlementFault>?
   private var waiters: [CheckedContinuation<Result<Ending, SettlementFault>, Never>] = []
+  /// Told each time a waiter parks to wait for a settlement still in flight.
+  private let waiterParked: @Sendable () -> Void
 
   init(
     id: DispatchID,
@@ -39,8 +44,10 @@ actor Settler: Settling {
     sealObserver: (any OutputSealObserving)? = nil,
     sealSecrets: Set<String> = [],
     keptStream: (any KeptStreamJudging)? = nil,
+    waiterParked: @escaping @Sendable () -> Void = {},
   ) {
     self.keptStream = keptStream
+    self.waiterParked = waiterParked
     self.sealSecrets = sealSecrets
     self.sealObserver = sealObserver
     self.homes = homes
@@ -77,6 +84,12 @@ actor Settler: Settling {
 
   func decide(_ ending: Ending) async throws(SettlementFault) -> Bool {
     guard reserve(ending) else { return false }
+    // @use-case:workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-read-before-a-stop
+    // An attached pipe has been read up to the stop; a kept stream is read now,
+    // so its denials and continuation land before the ending closes the record.
+    // The stop's own ending stands whatever the stream would have judged.
+    _ = try await judgedFromKeptStream(ending)
+    // @use-case:end workers.detached.a-detached-worker-ends-with-its-answer#kept-stream-read-before-a-stop
     let chosen = try await record(ending)
     reserved = chosen
     return chosen.state == .cancelled || chosen.state == .timedOut || chosen.state == .failed
@@ -139,7 +152,12 @@ actor Settler: Settling {
   /// continuation is kept either way, as an attached worker's would be.
   private func judgedFromKeptStream(_ ending: Ending) async throws(SettlementFault) -> Ending {
     guard let keptStream else { return ending }
+    if let keptJudgement {
+      return durable == nil ? keptJudgement.ending : ending
+    }
     let judged = await keptStream.judge(ending, of: id, keptIn: output)
+    keptJudgement = judged
+    await records.publish(judged.denials, for: id)
     if let continuation = judged.continuation {
       do { try await records.continueWith(continuation, for: id) } catch {
         throw .completion(error)
@@ -212,7 +230,10 @@ actor Settler: Settling {
     if let result {
       return try result.get()
     }
-    let result = await withCheckedContinuation { waiters.append($0) }
+    let result = await withCheckedContinuation { waiter in
+      waiters.append(waiter)
+      waiterParked()
+    }
     return try result.get()
   }
 

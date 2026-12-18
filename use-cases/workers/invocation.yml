@@ -122,7 +122,7 @@ use_cases:
           - The invocation is built.
           - Build codex and claude row shapes with a resume handle, model, effort, workspace and standing text; preserve argv and stdin task delivery.
         then:
-          - The five sanitized backend shapes execute through real fake shells with exact fresh and follow-up argv, stdin, workspace and supported standing/MCP carriers; unsupported choices refuse and undeclared sessions are not fabricated.
+          - The five sanitized backend shapes run as an in-process worker behind the fake spawner that records the exact fresh and follow-up argv, stdin, workspace and supported standing/MCP carriers it was handed; unsupported choices refuse and undeclared sessions are not fabricated.
           - argv is effective base args, then model, effort, workspace, standing and MCP server args, then continuation resume_args with {resume} filled. Session args replace the base under the existing driver rule; an empty resume-per-turn session args list keeps the row base. Task delivery is unchanged.
     validation:
       - id: unit-tests

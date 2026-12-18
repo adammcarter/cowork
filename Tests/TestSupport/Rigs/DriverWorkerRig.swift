@@ -4,6 +4,8 @@ import CoworkWorkers
 import Foundation
 
 /// Real dispatch files and an injectable worker transport, all under a disposable root.
+/// The worker is a fake unless a test hands it a spawner, and the clock is one
+/// nobody turns unless the test does.
 public struct DriverWorkerRig: Sendable {
   public let root: TemporaryRoot
   public let records: FileRecordStore
@@ -13,8 +15,8 @@ public struct DriverWorkerRig: Sendable {
 
   public init(
     row: CLI,
-    spawner: any ProcessSpawning = ProcessSpawner(),
-    clock: any Clock<Duration> = ContinuousClock(),
+    spawner: any ProcessSpawning = MockProgramSpawner(),
+    clock: any Clock<Duration> = ManualClock(),
   ) throws {
     root = try TemporaryRoot()
     records = FileRecordStore(root: root.url)
@@ -39,9 +41,5 @@ public struct DriverWorkerRig: Sendable {
       invocation: InvocationRequest(task: "first 雪\nline", workspace: root.url.path),
       conversation: .streamJSON,
     ), as: "c")
-  }
-
-  public func awaiting() async -> Bool {
-    await eventually { await (try? records.read(id))?.conversation?.phase == .awaiting }
   }
 }

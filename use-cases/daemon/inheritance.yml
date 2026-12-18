@@ -519,7 +519,13 @@ use_cases:
           - A record frozen with verdict declared_result whose kept stdout declares an error result.
         when: [The adopted process exits 0.]
         then: ["The record reads failed, as the declaration says."]
+      - id: denied
+        given:
+          - A successor adopted a worker whose kept stdout reports a command the backend declined by policy.
+        when: [The adopted worker exits.]
+        then:
+          - The denial becomes one conversation message of kind denied before the ending is written, as it would have for the daemon that launched it.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad]
+        covers: [golden, bad, denied]

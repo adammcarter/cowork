@@ -4,7 +4,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.launch.settlement-failures-are-faults")
+@Suite("workers.launch.settlement-failures-are-faults", .timeLimit(.minutes(1)))
 struct SettlementFailuresAreFaultsTests {
   // @use-case:workers.launch.settlement-failures-are-faults#unit-tests.append-failures-reach-every-settlement-observer
   @Test(arguments: [
@@ -34,11 +34,12 @@ struct SettlementFailuresAreFaultsTests {
       ),
       output: store,
     )
-    await run.follow(timeout: nil, clock: ContinuousClock())
+    await run.follow(timeout: nil, clock: ManualClock())
     for _ in 0 ..< 2 {
       await #expect(throws: SettlementFault.output(fault)) { try await run.settled() }
     }
-    #expect(await eventually { await watcher.faults == [.output(fault)] })
+    try #require(await watcher.until { !$0.faults.isEmpty })
+    #expect(await watcher.faults == [.output(fault)])
     #expect(await watcher.endings.isEmpty)
     #expect(await store.sealCalls == 0)
     #expect(await store.records.read(id)?.ending != nil)

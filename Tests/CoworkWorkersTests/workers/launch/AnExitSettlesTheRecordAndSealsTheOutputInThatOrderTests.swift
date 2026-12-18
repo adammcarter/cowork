@@ -7,7 +7,10 @@ import TestSupport
 
 /// Exit 0 settles as succeeded, non-zero as failed with the status; output is
 /// sealed after the ending is written, never before.
-@Suite("workers.launch.an-exit-settles-the-record-and-seals-the-output-in-that-order")
+@Suite(
+  "workers.launch.an-exit-settles-the-record-and-seals-the-output-in-that-order",
+  .timeLimit(.minutes(1)),
+)
 struct AnExitSettlesTheRecordAndSealsTheOutputInThatOrderTests {
   // @use-case:workers.launch.an-exit-settles-the-record-and-seals-the-output-in-that-order#unit-tests.stopping-joins-queued-appends-before-sealing
   @Test(arguments: [
@@ -35,16 +38,19 @@ struct AnExitSettlesTheRecordAndSealsTheOutputInThatOrderTests {
       output: store,
     )
     await run.follow(timeout: timeout ? .seconds(5) : nil, clock: clock)
-    #expect(await eventually { await store.isHolding })
+    try #require(await store.until { $0.isHolding })
     let stopping = Task {
       if timeout {
-        #expect(await eventually { clock.sleeping == 1 })
-        clock.advance(by: .seconds(5))
+        await clock.advance(by: .seconds(5), onceParked: 1)
       } else {
         await run.cancel()
       }
     }
-    try await Task.sleep(for: .milliseconds(100))
+    // The worker has been stopped and said so while its first append is still
+    // held. Sealing now would refuse the held append and the queued stderr,
+    // so the bytes below are the proof that the seal waited for both.
+    let worker = try #require(process as? MockHandle)
+    await worker.whenEnded()
     #expect(await store.sealCalls == 0, "the held append and queued stderr must precede seal")
     await store.release()
     await stopping.value

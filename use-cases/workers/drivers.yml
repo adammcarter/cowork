@@ -48,7 +48,7 @@ use_cases:
         given: [An isolated test configuration and records store; a row whose credential resolves.]
         when:
           - "An explicit workers: detached launch."
-          - Detach a row with no credential; detach a row whose credential resolves and whose worker echoes the value.
+          - Detach a row with no credential; detach a row whose credential resolves and whose worker (an in-process program behind the fake spawner) writes the value into the kernel stream files cowork opened for it. The real detached child is proven by scripts/tests/detached-journey.py.
         then:
           - "Rows with and without a credential detach (v1 parity: the row's own choice of secret never costs it detachment)."
           - The sealed stdout and stderr of a credentialed detached worker carry [cowork-redacted-credential] where the value was, and the value nowhere; the same for a fronted provider's key.

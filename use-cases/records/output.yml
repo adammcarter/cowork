@@ -577,3 +577,30 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "99ec1660bf744830cc078c04324c6db9a28590728a2a30016315f5a518f7aec0"
+  - id: a-stream-reads-back-in-bounded-chunks
+    title: A kept stream reads back in bounded chunks
+    description: "Actor: a reader of a kept stream that may be far larger than memory should hold, such as the settlement of a detached worker whose stream the kernel wrote."
+    value_tier: core
+    intent: Read any part of a kept stream by offset and length, so a huge transcript can be walked from its start without ever being loaded whole.
+    scenarios:
+      - id: golden
+        given: [A dispatch whose stdout holds more bytes than one chunk.]
+        when:
+          - It is read from offset 0 in chunks of a fixed size, each read starting where the last ended.
+        then:
+          - Every chunk is at most the size asked for, and the chunks joined are exactly the bytes a whole read returns.
+      - id: bad
+        given:
+          - A dispatch that wrote nothing to a stream, and a read that starts at or past the end of what is kept.
+        when: [A ranged read is asked for.]
+        then:
+          - It answers empty, never an error and never bytes from another stream, so a reader stops at the end.
+      - id: edge
+        given: ["A stream the live ceiling has trimmed, so its oldest bytes are gone."]
+        when: [It is read in chunks from offset 0.]
+        then:
+          - Offsets count from the oldest byte still kept, and the chunks joined equal what a whole read returns now.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

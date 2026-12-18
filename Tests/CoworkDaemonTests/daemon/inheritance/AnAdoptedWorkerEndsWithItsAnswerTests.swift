@@ -36,10 +36,36 @@ struct AnAdoptedWorkerEndsWithItsAnswerTests {
     #expect(ending.state == .failed)
     #expect(ending.answer == "it broke")
   }
+
   // @use-case:end daemon.inheritance.an-adopted-worker-ends-with-its-answer#unit-tests.a-declared-error-fails-the-adopted-dispatch
+
+  // @use-case:daemon.inheritance.an-adopted-worker-ends-with-its-answer#unit-tests.a-denial-in-the-kept-stream-becomes-a-message
+  @Test func `a denial in an adopted worker's kept stream becomes one denied message`(
+  ) async throws {
+    let store = MockHeldStorage()
+    let record = try await adopted(verdict: "exit_code", in: store)
+    try await store.append(Data((declined + codexTurn).utf8), to: .stdout, of: record.id)
+
+    _ = try await follow(record, in: store).settled()
+
+    let messages = await store.read(record.id)?.conversation?.messages ?? []
+    #expect(messages.count == 1)
+    #expect(messages.first?.kind == .denied)
+    #expect(messages.first?.tool == "echo hello")
+  }
+  // @use-case:end daemon.inheritance.an-adopted-worker-ends-with-its-answer#unit-tests.a-denial-in-the-kept-stream-becomes-a-message
 }
 
 private extension AnAdoptedWorkerEndsWithItsAnswerTests {
+  /// A codex command the backend declined by policy.
+  var declined: String {
+    #"{"type":"item.completed","item":{"id":"item_2","type":"command_execution","#
+      + #""status":"declined","command":"echo hello","#
+      + #""aggregated_output":"approval policy disallowed sandbox approval prompt","#
+      + #""exit_code":-1}}"#
+      + "\n"
+  }
+
   var codexTurn: String {
     [
       #"{"type":"thread.started","thread_id":"thread-1"}"#,

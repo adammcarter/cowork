@@ -12,7 +12,7 @@ public struct SessionDriverRig: Sendable {
   public init(
     row: CLI,
     spawner: any ProcessSpawning,
-    clock: any Clock<Duration> = ContinuousClock(),
+    clock: any Clock<Duration> = ManualClock(),
     homes: (any IsolatedHomeProviding)? = nil,
   ) {
     output = MemoryOutputStore(records: records)
@@ -30,12 +30,17 @@ public struct SessionDriverRig: Sendable {
     )
   }
 
-  public func launch() async throws -> any LaunchHandle {
+  /// Launches the row's session with the task "first", in `workspace` when
+  /// one is given.
+  public func launch(
+    task: String = "first",
+    workspace: String? = nil,
+  ) async throws -> any LaunchHandle {
     try await launcher.launch(LaunchRequest(
       id: id,
       intent: "session driver",
       origin: Origin(session: "session"),
-      invocation: InvocationRequest(task: "first"),
+      invocation: InvocationRequest(task: task, workspace: workspace),
       conversation: .streamJSON,
     ), as: "c")
   }
