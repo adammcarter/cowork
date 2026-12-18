@@ -7,11 +7,12 @@ package enum Settlements {
     output: any OutputStoring,
     sealSecrets: Set<String> = [],
     keptStream: (any KeptStreamJudging)? = nil,
+    spawner: any ProcessSpawning = ProcessSpawner(),
   ) -> any Settling {
     let cleanup = workspaceCleanup(
       records: records,
       workspaces: RecordedWorkspaces(),
-      spawner: ProcessSpawner(),
+      spawner: spawner,
     )
     return Settler(
       id: id,

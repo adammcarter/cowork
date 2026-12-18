@@ -20,7 +20,9 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
+    // Each launch is reserved before it spawns, so three spawns are three held.
+    try #require(await stage.spawner.until { $0.handles.count == 3 })
+    #expect(await stage.daemon.attachments.liveCount == 3)
     for number in 1 ... 3 {
       await stage.daemon.attachments.launchComplete(DaemonStage.id(number))
     }
@@ -40,12 +42,14 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
+    #expect(await stage.daemon.attachments.liveCount == 1)
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
 
     await stage.finish(0)
 
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 0 })
+    try #require(await stage.held.holds(exactly: 0))
+    #expect(await stage.daemon.attachments.liveCount == 0)
     #expect(await stage.stillRunning().isEmpty)
     await stage.stop(running)
   }
@@ -59,11 +63,14 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     await session.ask(.cancel(DaemonStage.id(1)))
 
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 0 })
+    // A cancel is served in line: the ask after it is answered only once it is done.
+    try #require(await session.served())
+    #expect(await stage.daemon.attachments.liveCount == 0)
     #expect(try await stage.records.read(DaemonStage.id(1))?.ending?.state == .cancelled)
     await stage.stop(running)
   }
@@ -78,13 +85,14 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     let other = await stage.attach(stage.hello(session: "s_other"))
     await other.greeted()
     await one.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
 
     await other.ask(.cancel(DaemonStage.id(1)))
 
-    #expect(await eventually(within: .milliseconds(200)) {
-      await stage.daemon.attachments.liveCount == 0
-    } == false)
+    // Served in line, so once the next ask is answered the cancel has done all it will.
+    try #require(await other.served())
+    #expect(await stage.daemon.attachments.liveCount == 1)
+    #expect(await stage.spawner.handles[0].stopped == false)
     #expect(await stage.daemon.attachments.live(for: "s_one") == [DaemonStage.id(1)])
     await stage.stop(running)
   }
@@ -100,9 +108,16 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
 
     await session.ask(.start(stage.request(1), row: "no-such-row"))
 
-    #expect(await eventually(within: .milliseconds(200)) {
-      await stage.daemon.attachments.liveCount > 0
-    } == false)
+    // The refusal is said on the connection once the reservation is let go.
+    try #require(await session.until { $0.greetings.count == 2 })
+    guard case let .refused(message, _) = await session.greeting else {
+      Issue.record("a launch the configuration refuses is refused by name")
+      await stage.stop(running)
+      return
+    }
+    #expect(message.hasPrefix("cowork launch refused"))
+    #expect(await stage.daemon.attachments.liveCount == 0)
+    #expect(await stage.spawner.specs.isEmpty)
     #expect(await stage.stillRunning().isEmpty)
     await stage.stop(running)
   }

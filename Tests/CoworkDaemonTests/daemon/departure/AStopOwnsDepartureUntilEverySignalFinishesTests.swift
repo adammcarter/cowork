@@ -25,14 +25,18 @@ struct AStopOwnsDepartureUntilEverySignalFinishesTests {
     for number in 1 ... 2 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await launches.handles.count == 2 })
+    try #require(await launches.until { $0.handles.count == 2 })
     await rig.daemon.attachments.retire(because: "upgrade")
     await rig.signals.deliverStop()
-    #expect(await eventually { await cancel.entered })
+    try #require(await stage.ended(1))
+    try #require(await stage.ended(2))
     #expect(try await stage.records.running().isEmpty, "both endings precede signals")
-    stage.clock.advance(by: .seconds(2))
+    for handle in await launches.handles {
+      #expect(await handle.cancelled == false, "the first signal is still held")
+    }
     #expect(
-      await eventually(within: .milliseconds(150)) { await departed.hasGone } == false,
+      await turning(stage.clock, by: .seconds(1), ticks: 24, until: { await departed.hasGone })
+        == false,
       "no departure with a signal outstanding",
     )
     await cancel.release()

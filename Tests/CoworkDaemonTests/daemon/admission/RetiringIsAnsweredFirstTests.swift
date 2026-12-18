@@ -47,11 +47,15 @@ struct RetiringIsAnsweredFirstTests {
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
 
     await session.ask(.start(stage.request(1), row: "c"))
-    // Nothing to await for a thing that must not happen; give it every chance.
-    #expect(await eventually(within: .milliseconds(200)) {
-      await stage.daemon.attachments.liveCount > 0
-    } == false)
+    // The start is refused by name on the connection, and nothing after it.
+    try #require(await session.until { $0.greetings.count == 2 })
 
+    #expect(await session.greeting == .refused(
+      message: "cowork launch refused: daemon.retiring",
+      status: 75,
+    ))
+    #expect(await stage.daemon.attachments.liveCount == 0)
+    #expect(await stage.spawner.specs.isEmpty)
     #expect(try await stage.records.list().isEmpty, "nothing was even recorded")
     await stage.stop(running)
   }

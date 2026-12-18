@@ -12,17 +12,19 @@ use_cases:
       - id: golden
         given: [A spec with a program to run.]
         when:
-          - The process is spawned.
-          - Spawn the recording harness with hostile arguments, an environment, stdin and a directory.
+          - The spec is handed to the spawner, with what starts the program replaced by a recorder.
+          - Hostile arguments, an environment, stdin and a directory.
         then:
-          - The recording matches the spec item for item; no variable beyond the spec and sh's own is present.
+          - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
+          - That a real child then receives exactly that, with no variable beyond the spec and sh's own, is the operating system's part and is not proven by swift test. python3 scripts/tests/e2e/run.py launch starts real workers from real specs, but nothing yet records a real child's arguments and environment item for item.
       - id: edge
         given: [A spec with a program to run.]
         when:
-          - The process is spawned.
+          - The spec is handed to the spawner, with what starts the program replaced by a recorder.
           - An empty argument; a newline in an argument; an empty variable.
         then:
-          - The recording matches the spec item for item; no variable beyond the spec and sh's own is present.
+          - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
+          - That a real child then receives exactly that, with no variable beyond the spec and sh's own, is the operating system's part and is not proven by swift test. python3 scripts/tests/e2e/run.py launch starts real workers from real specs, but nothing yet records a real child's arguments and environment item for item.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -39,10 +41,12 @@ use_cases:
     scenarios:
       - id: golden
         given: [A spec with a program to run.]
-        when: [The process is spawned., Spawn a program that writes both and exits 3.]
+        when:
+          - A run writes to both streams and exits 3.
+          - Once on the output path a running process reads its child through, fed from in-process pipes; once on the fake.
         then:
           - Each stream's bytes arrive on their own; the ending is exited(3) and is last; reading again yields nothing.
-          - The real spawner and the fake agree.
+          - The real output path and the fake agree. A real child's two streams are proven end to end by python3 scripts/tests/e2e/run.py launch and python3 scripts/tests/detached-journey.py.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -59,10 +63,13 @@ use_cases:
     scenarios:
       - id: golden
         given: [A spec with a program to run.]
-        when: [The process is spawned., Spawn with no stdin; spawn with a megabyte.]
+        when:
+          - A run's stdin is fed through the parts a running process feeds its child through, with the test reading where the child would.
+          - No stdin; a megabyte to a reader on its own thread; eight megabytes nobody reads, then the run settles naturally or by a stop.
         then:
-          - A program that reads stdin does not hang on none; the megabyte arrives entire.
-          - The stdin writer is nonblocking and is closed before either natural or stopped settlement, even if a descendant holds stdin open.
+          - A reader of stdin does not hang on none; the megabyte arrives entire.
+          - The stdin writer is nonblocking and is closed before either natural or stopped settlement, even while a descendant holds stdin open.
+          - A real worker receiving its task is proven end to end by python3 scripts/tests/e2e/run.py launch.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -79,10 +86,10 @@ use_cases:
     scenarios:
       - id: golden
         given: [A spec with a program to run.]
-        when: [The process is spawned., Spawn a program that sleeps thirty seconds and stop it.]
+        when: ["A fake that lingers thirty seconds is stopped, on a clock nobody turns."]
         then:
-          - The ending is a signal and arrives well within five seconds.
-          - The real spawner and the fake agree.
+          - The fake ends by signal at once, without its linger being waited out, as a real stop ends a real run.
+          - The real stop's TERM, grace and KILL are proven under workers.process.stopping-ends-the-process-group, on a made-up process table and a clock the test turns. A real lingering worker is stopped end to end by python3 scripts/tests/e2e/run.py cancel.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -100,11 +107,11 @@ use_cases:
       - id: bad
         given: [A spec with a program to run.]
         when:
-          - The process is spawned.
-          - A program that exits at once while eight megabytes are being fed; a lingering program stopped mid-feed.
+          - The test stands as the child, on the parts a running process feeds its child through.
+          - It closes its end of stdin while eight megabytes are being fed; a run is stopped while its writer waits on a full pipe.
         then:
-          - Both end cleanly; no signal reaches cowork.
-          - "Measured before the fix: nine runs in ten died of SIGPIPE."
+          - Both end cleanly; no SIGPIPE reaches cowork, which here would end the test process itself.
+          - "Measured before the fix, on real children: nine runs in ten died of SIGPIPE."
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -121,10 +128,12 @@ use_cases:
     scenarios:
       - id: bad
         given: [A spec with a program to run.]
-        when: [The process is spawned., /no/such/program; /no/such/dir.]
+        when:
+          - The spec is handed to the spawner, with what starts the program replaced by a recorder.
+          - /no/such/program; /no/such/dir.
         then:
-          - Each is refused naming the path.
-          - The real spawner and the fake agree on the missing program.
+          - Each is refused naming the path, and nothing is handed on to start.
+          - The real spawner's checks and the fake agree on the missing program.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -141,16 +150,28 @@ use_cases:
     scenarios:
       - id: golden
         given: [A spec with a program to run.]
-        when: [The process is spawned., Spawn one and check its pid.]
-        then: [The pid is positive and alive; each of twenty gets its own stdout.]
+        when: ["A worker is started for real, outside swift test."]
+        then:
+          - Its pid is the worker's own and is alive while it runs. Proven end to end by python3 scripts/tests/detached-journey.py, which checks the started worker leads its own session; swift test starts no real process.
       - id: stress
         given: [A spec with a program to run.]
-        when: [The process is spawned., Twenty at once.]
-        then: [The pid is positive and alive; each of twenty gets its own stdout.]
+        when: ["Twenty workers are started for real at once, outside swift test."]
+        then:
+          - Each of twenty gets its own stdout. No journey or end-to-end case starts twenty at once yet, so this is unproven until one does.
     validation:
-      - id: unit-tests
-        type: { kind: unit }
+      - id: real-run
+        type: { kind: e2e }
         covers: [golden, stress]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/detached-journey.py"
+            - Check the worker's pid leads its own session and is alive until the worker ends.
+            - "Twenty at once: no runner case yet; start twenty with the end-to-end runner and check each output is its own."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -165,7 +186,7 @@ use_cases:
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Spawn /bin/sh -c '/bin/sleep 60 & exit 0'; observe exited(0) without waiting for the descendant.
+          - A run's leader exits 0 while a descendant still holds both output pipes, on in-process pipes and a clock the test turns; exited(0) is seen without waiting for the descendant.
         then:
           - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
       - id: edge
@@ -180,7 +201,7 @@ use_cases:
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Repeat real worker capture under CPU load; exact stdout and stderr precede the ending.
+          - Repeat with and without output said before the exit; the exact bytes precede the ending. Real worker capture under load is proven end to end by python3 scripts/tests/e2e/run.py launch.
         then:
           - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
     validation:
@@ -201,16 +222,18 @@ use_cases:
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Stop a leader and its descendant; both receive TERM.
+          - Stop a leader and its descendant on a made-up process table; TERM goes to the whole group.
         then:
-          - Each real launch has its own process group; stop targets the entire group even when the leader has exited.
+          - Stop targets the entire group even when the leader has exited.
+          - That each real launch gets its own process group, and that a real group ends, is proven end to end by python3 scripts/tests/e2e/run.py cancel and python3 scripts/tests/detached-journey.py; swift test starts no real process.
       - id: edge
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Hold the leader on stdin until both readiness records and actual group membership are observed, then release it and stop after its exit; a surviving descendant ignoring TERM receives KILL after the grace period.
+          - Stop after the leader has exited; a surviving descendant ignoring TERM receives KILL once the grace has run out on a clock the test turns, and a group that heeds TERM is never killed.
         then:
-          - Each real launch has its own process group; stop targets the entire group even when the leader has exited.
+          - Stop targets the entire group even when the leader has exited.
+          - That each real launch gets its own process group, and that a real group ends, is proven end to end by python3 scripts/tests/e2e/run.py cancel and python3 scripts/tests/detached-journey.py; swift test starts no real process.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -229,14 +252,14 @@ use_cases:
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Let a leader exit 0 or 3 with a TERM-ignoring descendant in its group.
+          - Let a leader exit 0 or 3 with a TERM-ignoring descendant in its group, on a made-up process table and in-process pipes.
         then:
           - Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved.
       - id: edge
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Exercise descendants retaining output pipes and descendants with both outputs redirected.
+          - Exercise a descendant retaining the output pipes and one that closed them; and a run being stopped, whose group is left to its stop.
         then:
           - Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved.
     validation:
@@ -257,14 +280,14 @@ use_cases:
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Pause consumption while a real worker writes eight MiB to stdout, stderr or both; then resume.
+          - Pause consumption while the test, standing as the child, pours eight MiB into stdout, stderr or both, on in-process pipes; the run says when a read has to wait for its consumer; then resume.
         then:
           - A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks.
       - id: edge
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Stop a prolific process without consuming its output; stop completes and already-read bytes precede the ending.
+          - Stop a run pouring output without consuming it; the stop completes and already-read bytes precede the ending.
         then:
           - A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks.
     validation:
@@ -288,14 +311,14 @@ use_cases:
           - Spawn a bare name, a relative path with a slash, a dot-relative path and an empty image, each with a working directory that holds a matching executable.
         then:
           - A non-absolute image is refused by its own name, distinct from the refusal for a missing program, so a reader can tell a configuration fault from an installation one.
-          - "No child is created for a refused image: the planted file leaves no trace."
+          - "No child is created for a refused image: nothing is handed on to start."
       - id: golden
         given: [A working directory holds an executable file named after the image.]
         when:
           - A spec naming that image without a leading slash reaches the spawner.
-          - Spawn the same file by its absolute pathname in the same working directory.
+          - Hand the spawner the same file by its absolute pathname in the same working directory, with what starts the program replaced by a recorder.
         then:
-          - An absolute pathname is unaffected, and a missing absolute program keeps its existing refusal.
+          - An absolute pathname is handed on unchanged, and a missing absolute program keeps its existing refusal.
       - id: edge
         given: [A working directory holds an executable file named after the image.]
         when:

@@ -25,7 +25,8 @@ struct ATaskNoteSurvivesADaemonRestartTests {
     #expect(noted.progress == .working)
     #expect(noted.session == "s_one")
     await first.finish(0)
-    #expect(await eventually { await memory.read(DaemonStage.id(1))?.completion != nil })
+    await first.records.completed(DaemonStage.id(1))
+    try #require(await memory.read(DaemonStage.id(1))?.completion != nil)
     await first.stop(running)
 
     let second = try DaemonStage(over: memory, taskNotes: FileTaskNoteStore(root: kept.url))
@@ -213,7 +214,7 @@ private extension ATaskNoteSurvivesADaemonRestartTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     return (running, session)
   }

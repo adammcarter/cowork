@@ -4,7 +4,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.launch.late-waiters-wait-for-persistence")
+@Suite("workers.launch.late-waiters-wait-for-persistence", .timeLimit(.minutes(1)))
 struct LateWaitersWaitForPersistenceTests {
   // @use-case:workers.launch.late-waiters-wait-for-persistence#unit-tests.a-waiter-arriving-during-persistence-remains-suspended
   @Test(arguments: ["end", "seal"])
@@ -14,20 +14,27 @@ struct LateWaitersWaitForPersistenceTests {
     let id = WaitStage.mint()
     try await store.create(WaitStage.record(id))
     await store.hold(operation)
+    let parked = Tally()
     let settler = Settler(
       id: id,
       records: store,
       output: store,
       files: MemoryLaunchFiles(),
       watching: watcher,
+      waiterParked: { parked.add("parked") },
     )
     let ending = Ending(state: .succeeded, at: Date())
     let settling = Task { await settler.settle(ending) }
-    #expect(await eventually { await store.isHolding })
+    try #require(await store.until { $0.isHolding })
     let observed = Observed<Ending>()
     let waiting = Task { try await observed.put(settler.settled()) }
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(await observed.value == nil, "late waiter must not read an in-flight cached ending")
+    let answeredEarly = await finishesFirst {
+      await observed.until { $0.value != nil }
+    } before: {
+      await parked.reach("parked", 1)
+    }
+    #expect(!answeredEarly, "late waiter must not read an in-flight cached ending")
+    #expect(await observed.value == nil)
     #expect(await watcher.endings.isEmpty)
     await store.release()
     await settling.value

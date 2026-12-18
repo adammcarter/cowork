@@ -5,10 +5,17 @@ import TestSupport
 @testable import CoworkWorkers
 
 /// The one seam onto the operating system never hands the kernel a name whose
-/// meaning the caller's working directory decides.
-@Suite("workers.process.the-spawn-seam-refuses-a-non-absolute-image")
+/// meaning the caller's working directory decides. The real spawner's checks
+/// run against a real working directory with a real planted file; what would
+/// start the program is a fake that records what it was handed, so "nothing
+/// runs" is "nothing was handed on".
+@Suite("workers.process.the-spawn-seam-refuses-a-non-absolute-image", .timeLimit(.minutes(1)))
 struct TheSpawnSeamRefusesANonAbsoluteImageTests {
-  let spawner: any ProcessSpawning = ProcessSpawner()
+  let starter = MockSpawner()
+
+  var spawner: any ProcessSpawning {
+    ProcessSpawner(starting: starter)
+  }
 
   // @use-case:workers.process.the-spawn-seam-refuses-a-non-absolute-image#unit-tests.a-non-absolute-image-is-refused-by-its-own-name-and-nothing-runs
   @Test(arguments: ["impostor", "./impostor", "../work/impostor", "sub/impostor", ""])
@@ -19,7 +26,7 @@ struct TheSpawnSeamRefusesANonAbsoluteImageTests {
     await #expect(throws: SpawnFailure.imageNotAbsolute(image)) {
       try await spawner.spawn(stage.spec(image))
     }
-    #expect(!stage.canaryExists, "the planted file ran")
+    #expect(await starter.specs.isEmpty, "the planted file was handed on to run")
   }
 
   // @use-case:end workers.process.the-spawn-seam-refuses-a-non-absolute-image#unit-tests.a-non-absolute-image-is-refused-by-its-own-name-and-nothing-runs
@@ -39,9 +46,9 @@ struct TheSpawnSeamRefusesANonAbsoluteImageTests {
   // @use-case:workers.process.the-spawn-seam-refuses-a-non-absolute-image#unit-tests.the-same-file-by-its-absolute-pathname-is-unaffected
   @Test func `the same file by its absolute pathname is unaffected`() async throws {
     let stage = try Stage()
-    let handle = try await spawner.spawn(stage.spec(stage.plantedPath))
-    for await _ in handle.events {}
-    #expect(stage.canaryExists)
+    let spec = stage.spec(stage.plantedPath)
+    _ = try await spawner.spawn(spec)
+    #expect(await starter.specs == [spec])
   }
 
   // @use-case:end workers.process.the-spawn-seam-refuses-a-non-absolute-image#unit-tests.the-same-file-by-its-absolute-pathname-is-unaffected
@@ -52,25 +59,23 @@ struct TheSpawnSeamRefusesANonAbsoluteImageTests {
     await #expect(throws: SpawnFailure.noSuchExecutable("/no/such/program")) {
       try await spawner.spawn(stage.spec("/no/such/program"))
     }
+    #expect(await starter.specs.isEmpty)
   }
   // @use-case:end workers.process.the-spawn-seam-refuses-a-non-absolute-image#unit-tests.a-missing-absolute-program-keeps-its-existing-refusal
 }
 
 private extension TheSpawnSeamRefusesANonAbsoluteImageTests {
-  /// A working directory carrying an ordinary executable named `impostor`,
-  /// which writes a canary beside itself when it runs.
+  /// A working directory carrying an ordinary executable named `impostor`.
   struct Stage {
     let root: TemporaryRoot
     let plantedPath: String
-    let canary: String
 
     init() throws {
       root = try TemporaryRoot()
       let workspace = root.url.appending(path: "work")
       try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
       plantedPath = workspace.appending(path: "impostor").path
-      canary = workspace.appending(path: "canary").path
-      try "#!/bin/sh\necho ran > '\(canary)'\n"
+      try "#!/bin/sh\nexit 0\n"
         .write(toFile: plantedPath, atomically: true, encoding: .utf8)
       try FileManager.default.setAttributes(
         [.posixPermissions: 0o700],
@@ -86,10 +91,6 @@ private extension TheSpawnSeamRefusesANonAbsoluteImageTests {
 
     var workspace: String {
       root.url.appending(path: "work").path
-    }
-
-    var canaryExists: Bool {
-      FileManager.default.fileExists(atPath: canary)
     }
 
     func spec(_ image: String, workingDirectory: String? = nil) -> ProcessSpec {

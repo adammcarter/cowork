@@ -5,7 +5,7 @@ import TestSupport
 
 /// Everything the worker writes is appended to its stream while it runs, and
 /// the record stays running throughout.
-@Suite("workers.launch.output-reaches-the-store-as-it-arrives")
+@Suite("workers.launch.output-reaches-the-store-as-it-arrives", .timeLimit(.minutes(1)))
 struct OutputReachesTheStoreAsItArrivesTests {
   // @use-case:workers.launch.output-reaches-the-store-as-it-arrives#unit-tests.each-chunk-is-in-the-store-on-its-stream-before-the-worker-ends
   @Test func `each chunk is in the store on its stream before the worker ends`() async throws {
@@ -13,10 +13,9 @@ struct OutputReachesTheStoreAsItArrivesTests {
       stdout: Data("out".utf8), stderr: Data("err".utf8), lingers: .seconds(5),
     ))
     let handle = try await stage.launch()
-    #expect(await eventually {
-      let stdout = await stage.output.read(.stdout, of: stage.id).bytes
-      let stderr = await stage.output.read(.stderr, of: stage.id).bytes
-      return stdout == Data("out".utf8) && stderr == Data("err".utf8)
+    try #require(await stage.output.until { output in
+      output.read(.stdout, of: stage.id).bytes == Data("out".utf8)
+        && output.read(.stderr, of: stage.id).bytes == Data("err".utf8)
     })
     #expect(await stage.output.read(.stdout, of: stage.id).bytes == Data("out".utf8))
     #expect(await stage.output.read(.stderr, of: stage.id).bytes == Data("err".utf8))

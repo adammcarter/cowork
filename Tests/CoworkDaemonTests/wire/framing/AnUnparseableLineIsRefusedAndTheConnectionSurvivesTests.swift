@@ -8,7 +8,10 @@ import TestSupport
 /// Refusing a LINE is never refusing the CONNECTION. A session that sends one
 /// bad message still has an hour-long worker running, and taking its cowork
 /// away over a stray byte would cost it that worker.
-@Suite("wire.framing.an-unparseable-line-is-refused-and-the-connection-survives")
+@Suite(
+  "wire.framing.an-unparseable-line-is-refused-and-the-connection-survives",
+  .timeLimit(.minutes(1)),
+)
 struct AnUnparseableLineIsRefusedAndTheConnectionSurvivesTests {
   // @use-case:wire.framing.an-unparseable-line-is-refused-and-the-connection-survives#unit-tests.a-line-that-is-not-something-cowork-says-is-refused-by-name
   @Test(arguments: [
@@ -81,17 +84,23 @@ struct AnUnparseableLineIsRefusedAndTheConnectionSurvivesTests {
     3,
   ]) func `EOF drains queued asks after releasing a blocked refusal`(_ count: Int) async throws {
     let channel = MemoryChannel(room: .none)
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let watcher = MockCountWatcher()
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      watching: watcher,
+      failures: MemoryFailureReporter(),
+    )
     let asks = await session.asks()
     channel.arrive(Array("rubbish\n".utf8))
-    #expect(await eventually { channel.waitedForRoom > 0 })
+    #expect(await channel.until { $0.waitedForRoom > 0 })
 
     let expected = (1 ..< (count + 1)).map { SessionAsk.cancel(DaemonStage.id($0)) }
     for ask in expected {
       try channel.arrive(WireCoder().encode(ask) + [UInt8(ascii: "\n")])
     }
     channel.arrive(Array("unfinished".utf8))
-    #expect(await eventually { await session.pendingFrameCount == count })
+    #expect(await watcher.until(SocketSession.heldKey, is: count))
     channel.hangUp()
 
     var delivered: [SessionAsk] = []

@@ -95,15 +95,19 @@ struct LineageIsTheFirstConfiguredNameTheSessionStatesTests {
     let first = await stage.attach(hello)
     await first.greeted()
     await first.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    // Spawned only once the dispatch is reserved, so held from here on.
+    await stage.spawner.spawned(1)
+    try #require(await stage.spawner.handles.count == 1)
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     let record = try #require(try await stage.records.read(DaemonStage.id(1)))
     #expect(record.origin.session == "conversation-1")
     #expect(record.origin.session == hello.origin.session, "the session scopes by the same label")
 
     await first.hangUp()
-    #expect(await eventually { await first.closes == 1 })
+    await first.closed()
+    #expect(await first.closes == 1)
     let again = await stage.attach(stage.hello(session: nil, pid: 901, lineage: "conversation-1"))
     await again.greeted()
     #expect(await again.greeting == .serving(notes: [], resuming: [DaemonStage.id(1)]))

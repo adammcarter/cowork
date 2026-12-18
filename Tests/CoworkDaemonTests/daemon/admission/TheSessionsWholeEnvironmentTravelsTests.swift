@@ -44,7 +44,7 @@ struct TheSessionsWholeEnvironmentTravelsTests {
     await session.greeted()
 
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.spawner.specs.count == 1 })
+    try #require(await stage.spawner.until { $0.specs.count == 1 })
 
     #expect(await stage.spawner.specs[0].environment["SESSION_KEY"] == "from-their-shell")
     await stage.stop(running)
@@ -69,9 +69,9 @@ struct TheSessionsWholeEnvironmentTravelsTests {
     await other.greeted()
 
     await one.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.spawner.specs.count == 1 })
+    try #require(await stage.spawner.until { $0.specs.count == 1 })
     await other.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await stage.spawner.specs.count == 2 })
+    try #require(await stage.spawner.until { $0.specs.count == 2 })
 
     let keys = await stage.spawner.specs.map { $0.environment["SESSION_KEY"] }
     #expect(keys == ["theirs", "mine"])

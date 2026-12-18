@@ -65,9 +65,10 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
       await session.greeted()
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 4 })
+    try #require(await stage.spawned(3))
+    #expect(await stage.daemon.attachments.liveCount == 4)
 
-    #expect(await Self.deliverStop(adopter, watcher, until: departed))
+    try #require(await Self.deliverStop(adopter, watcher, until: departed))
 
     #expect(await running.value == .stopped)
     #expect(await stage.stillRunning().isEmpty, "nothing orphaned")
@@ -93,10 +94,12 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     await rig.acceptor.hand(stalled)
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await launches.handles.count == 1 })
+    try #require(await launches.until { $0.handles.count == 1 })
 
     running.cancel()
-    #expect(await eventually { await cancellation.entered })
+    // The ending is written before any worker is signalled, and the signal is
+    // held: nothing past it can have happened yet.
+    try #require(await stage.ended(1))
     #expect(await rig.daemon.attachments.stopping)
     #expect(await departed.hasGone == false)
     #expect(await rig.acceptor.releases == 0, "lease stays until cancellation joins")
@@ -136,7 +139,8 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawned(1))
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     await stage.signals.deliverStop()
     await stage.signals.deliverStop()
@@ -156,7 +160,8 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawned(1))
+    #expect(await stage.daemon.attachments.liveCount == 1)
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
 
     #expect(await stage.stop(running) == .stopped, "stopping does not wait")
@@ -169,22 +174,25 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
 
 private extension AStopEndsEveryWorkerAndOrphansNoneTests {
   static func watching(_ adopter: Adopter) -> any SignalWatching {
-    adopter == .real ? SignalWatcher(watching: SIGTERM) : MockHandSignals()
+    adopter == .real ? MockWatchedSignals(SignalWatcher(watching: SIGTERM)) : MockHandSignals()
   }
 
-  /// Delivers until the daemon has gone. The real watch is installed by the
-  /// daemon's own task, and a signal delivered before it exists is one nobody
-  /// counted — so it is sent again rather than raced. Stopping twice is
-  /// stopping once, which is itself a rule this suite proves.
+  /// Delivers one stop and answers once the daemon has gone. The real watch is
+  /// installed by the daemon's own task, and a signal delivered before it
+  /// exists is one nobody counted, so the real one is sent only once the watch
+  /// says it is in place.
   static func deliverStop(
     _ adopter: Adopter, _ watcher: any SignalWatching, until departed: Departed,
   ) async -> Bool {
-    await eventually {
-      switch adopter {
-      case .real: kill(getpid(), SIGTERM)
-      case .fake: await (watcher as? MockHandSignals)?.deliverStop()
+    switch adopter {
+    case .real:
+      guard let watched = watcher as? MockWatchedSignals, await watched.watched() else {
+        return false
       }
-      return await departed.hasGone
+      kill(getpid(), SIGTERM)
+    case .fake:
+      await (watcher as? MockHandSignals)?.deliverStop()
     }
+    return await departed.until { $0.hasGone }
   }
 }

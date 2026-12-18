@@ -42,10 +42,10 @@ use_cases:
         given: ["A loaded row, a request, a record store, an output store and a spawner."]
         when:
           - A dispatch is launched.
-          - Launch on the fake spawner and read the spec it was handed; launch on the real spawner with the recording harness.
+          - Launch on the fake spawner and read the spec it was handed; launch the whole Launcher on the fake spawner and read what it handed over.
         then:
           - argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item.
-          - The recording harness confirms the same on a real process.
+          - The whole launch hands the spawner exactly that spec; a real process receiving a launch is proven by scripts/tests/e2e/run.py (use-cases/e2e/launch.yml).
       - id: edge
         given: ["A loaded row, a request, a record store, an output store and a spawner."]
         when:
@@ -53,7 +53,7 @@ use_cases:
           - A task with newlines and shell syntax; a workspace with spaces.
         then:
           - argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item.
-          - The recording harness confirms the same on a real process.
+          - The whole launch hands the spawner exactly that spec; a real process receiving a launch is proven by scripts/tests/e2e/run.py (use-cases/e2e/launch.yml).
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -250,7 +250,7 @@ use_cases:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
           - A dispatch is launched with a task larger than a pipe holds.
-          - A real program that exits 0 without reading eight megabytes of stdin.
+          - A worker that exits 0 without reading a task four times the size of its pipe (an in-process program over a modelled 4 KiB pipe; no journey yet proves this against a real pipe).
         then:
           - The dispatch whose task went unread ends failed with the reason task_not_taken, never succeeded off its exit code.
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
@@ -259,7 +259,7 @@ use_cases:
           - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
         when:
           - A dispatch is launched with a task larger than a pipe holds.
-          - A real program that reads the same eight megabytes whole and exits 0.
+          - A worker that reads the same task whole and exits 0.
         then:
           - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
           - A worker that read the whole task and exited 0 ends succeeded, so the rule is not a way to fail everything.
@@ -669,10 +669,10 @@ use_cases:
           - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
         when:
           - A dispatch to that row is launched.
-          - Load a real configuration naming a planted executable, replace that file with a working impostor that writes a canary, and launch.
+          - Load a real configuration naming a planted executable, replace that file with different bytes, and launch on the fake spawner.
         then:
           - The dispatch ends failed with the reason executable_replaced naming the path, and it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
-          - "No child is created and the canary is absent afterwards: the impostor did not run, rather than running and being objected to."
+          - "The spawner is never asked to start anything: the impostor did not run, rather than running and being objected to. No journey yet proves this against a real process."
       - id: golden
         given:
           - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
@@ -712,10 +712,10 @@ use_cases:
           - A row names its executable as a bare or relative value.
         when:
           - A dispatch to that row, granted that workspace.
-          - Launch a row whose executable is a bare name, granting a workspace that holds an executable file of exactly that name which writes a canary.
+          - Launch a row whose executable is a bare name, granting a workspace that holds an executable file of exactly that name, on the fake spawner.
           - Launch a row whose executable is a relative path with a slash in it, pointing at the same planted file.
         then:
-          - "The file the workspace was carrying is never executed: the canary is absent afterwards, so the impostor did not run rather than running and being objected to."
+          - "The file the workspace was carrying is never executed: the spawner is never asked to start it, so the impostor did not run rather than running and being objected to. No journey yet proves this against a real process."
           - A bare or relative image is refused as the caller's CONFIGURATION to fix, by a name that says so, and before any workspace is provisioned or file written.
       - id: golden
         given:

@@ -24,7 +24,7 @@ struct AMessageSentMidReplyLandsAfterItTests {
     // then this proves nothing.
     channel.hold(after: 4096)
     async let replied: Void = wire.send(reply)
-    #expect(await eventually { channel.pushed.count == 4096 }, "the reply is half written")
+    #expect(await channel.until { $0.pushed.count == 4096 }, "the reply is half written")
     async let notified: Void = wire.send(Array("NOTIFICATION".utf8))
     #expect(await channel.until { $0.waitingForRoom == 1 }, "the reply holds the wire")
     channel.letThrough()
@@ -60,7 +60,7 @@ struct AMessageSentMidReplyLandsAfterItTests {
     let wire = ConnectionWire(over: channel)
 
     async let first: Void = wire.send(Array("first".utf8))
-    #expect(await eventually { channel.waitedForRoom > 0 }, "the first write is waiting")
+    #expect(await channel.until { $0.waitedForRoom > 0 }, "the first write is waiting")
     async let second: Void = wire.send(Array("second".utf8))
     channel.makeRoom()
     _ = try await (first, second)
@@ -94,7 +94,7 @@ private extension AMessageSentMidReplyLandsAfterItTests {
 
     channel.hold(after: 4096)
     async let replied: Void = naive.send(reply)
-    _ = await eventually { channel.pushed.count == 4096 }
+    _ = await channel.until { $0.pushed.count == 4096 }
     async let notified: Void = naive.send(Array("NOTIFICATION".utf8))
     // Unserialised, both writers spin on the held channel; enough pushes have
     // gone by that the notification has had its turns at it.

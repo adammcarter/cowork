@@ -12,9 +12,10 @@ use_cases:
         given: [Isolated native records and shell fixtures.]
         when:
           - Launch explicit detached work and end its owner.
-          - Launch a real shell with stdin bytes and separate stdout and stderr; verify session and group equal its pid.
+          - "Launch explicit detached work through the real launcher and file stores with the worker a fake: the stdin file holds the task, and what the test writes to the kept stdout and stderr, as the kernel would, is what the record keeps."
         then:
-          - Only explicit detached launches use setsid and kernel redirection to private no-follow stream files; stdin reads the task file.
+          - Only explicit detached launches hand on private no-follow stream files; stdin reads the task file.
+          - That the real worker gets its own session and group (setsid) and the kernel redirection is proven end to end by python3 scripts/tests/detached-journey.py, which checks the started worker leads its own session; swift test starts no real process.
       - id: bad
         given: [Isolated native records and shell fixtures.]
         when:

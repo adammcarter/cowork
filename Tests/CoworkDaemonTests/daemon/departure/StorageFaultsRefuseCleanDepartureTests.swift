@@ -25,12 +25,14 @@ struct StorageFaultsRefuseCleanDepartureTests {
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await launches.handles.count == 3 })
+    try #require(await launches.until { $0.handles.count == 3 })
     for number in failed {
       await store.failEnding(DaemonStage.id(number))
     }
     await rig.signals.deliverStop()
-    #expect(await eventually { await cancellation.entered })
+    // Every ending is attempted before any worker is signalled, and the
+    // signal is held, so departure cannot have come yet.
+    try #require(await store.until { $0.endingCalls == 3 })
     #expect(await departed.hasGone == false, "successful claims still owe signal joins")
     #expect(await store.endingCalls == 3, "all ending writes precede signalling")
     await cancellation.release()
@@ -58,7 +60,9 @@ struct StorageFaultsRefuseCleanDepartureTests {
     await store.fail(ending: true)
     let daemon = make(stage, store)
     let running = Task { await daemon.run() }
-    #expect(await eventually { await daemon.attachments.liveCount == 1 })
+    // Adoption is over before the way in opens.
+    await stage.journal.reached("accept")
+    #expect(await daemon.attachments.liveCount == 1)
     await stage.signals.deliverStop()
     let departure = await running.value
     #expect(
@@ -72,17 +76,27 @@ struct StorageFaultsRefuseCleanDepartureTests {
 
   // @use-case:daemon.departure.storage-faults-refuse-clean-departure#unit-tests.an-unsealed-worker-cannot-disappear-as-cleanly-settled
   @Test func `an unsealed worker cannot disappear as cleanly settled`() async throws {
-    let stage = try DaemonStage(script: .init(lingers: .milliseconds(150)))
+    let stage = try DaemonStage()
+    let lingering = ManualClock()
+    let spawner = MockSpawner(fallback: .init(lingers: .milliseconds(150)), clock: lingering)
     let store = MockHeldStorage()
     await store.fail(seal: true)
-    let daemon = make(stage, store)
+    let daemon = make(stage, store, spawner: spawner)
     let running = Task { await daemon.run() }
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await store.sealCalls == 1 })
-    try await Task.sleep(for: .milliseconds(30))
-    #expect(await daemon.attachments.liveCount == 1, "faulted settlement must remain accounted for")
+    try #require(await spawner.until { $0.handles.count == 1 })
+    await lingering.advance(by: .milliseconds(150), onceParked: 1)
+    try #require(await store.until { $0.sealCalls == 1 })
+    // However long the daemon is given after the refused seal, the dispatch
+    // stays held.
+    #expect(
+      await turning(stage.clock, by: .seconds(1), ticks: 24, until: {
+        await daemon.attachments.liveCount == 0
+      }) == false,
+      "faulted settlement must remain accounted for",
+    )
     await stage.signals.deliverStop()
     #expect(await isStorageRefusal(running.value))
     #expect(await store.output.read(.stdout, of: DaemonStage.id(1)).sealed == false)
@@ -98,7 +112,11 @@ private extension StorageFaultsRefuseCleanDepartureTests {
     return false
   }
 
-  func make(_ stage: DaemonStage, _ store: MockHeldStorage) -> Daemon {
+  func make(
+    _ stage: DaemonStage,
+    _ store: MockHeldStorage,
+    spawner: MockSpawner? = nil,
+  ) -> Daemon {
     Daemon(
       configurationPath: stage.configurationPath,
       recordsPath: DaemonStage.recordsPath,
@@ -113,7 +131,7 @@ private extension StorageFaultsRefuseCleanDepartureTests {
       launchers: LauncherFactory(
         records: store,
         output: store,
-        spawner: stage.spawner,
+        spawner: spawner ?? stage.spawner,
         coworkExecutable: DaemonStage.ownPath,
       ),
       credentialFile: CredentialFile(besides: stage.configurationPath),

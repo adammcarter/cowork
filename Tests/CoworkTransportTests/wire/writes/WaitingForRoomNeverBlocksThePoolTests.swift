@@ -9,7 +9,7 @@ import TestSupport
 /// spends one of the cooperative pool's handful of threads for as long as the
 /// far end is slow. At seven sessions that is the whole machine — which is why
 /// the serialisation is a queue rather than an actor.
-@Suite("wire.writes.waiting-for-room-never-blocks-the-pool")
+@Suite("wire.writes.waiting-for-room-never-blocks-the-pool", .timeLimit(.minutes(1)))
 struct WaitingForRoomNeverBlocksThePoolTests {
   // @use-case:wire.writes.waiting-for-room-never-blocks-the-pool#unit-tests.every-push-and-every-wait-happens-inside-the-serialiser
   @Test func `every push and every wait happens inside the serialiser`() async throws {
@@ -42,7 +42,7 @@ struct WaitingForRoomNeverBlocksThePoolTests {
     )
 
     async let sent: Void = wire.send(Array("waiting".utf8))
-    #expect(await eventually { channel.waitedForRoom > 0 })
+    #expect(await channel.until { $0.waitedForRoom > 0 })
     channel.makeRoom()
     try await sent
 
@@ -68,7 +68,7 @@ struct WaitingForRoomNeverBlocksThePoolTests {
         }
       }
     }
-    #expect(await eventually { stuck.allSatisfy { $0.waitedForRoom > 0 } }, "all twelve are stuck")
+    #expect(await allWaiting(stuck), "all twelve are stuck")
 
     let unrelated = Task { (1 ... 1000).reduce(0) { count, _ in count + 1 } }
     #expect(await unrelated.value == 1000, "other work runs while every connection waits")
@@ -93,10 +93,7 @@ struct WaitingForRoomNeverBlocksThePoolTests {
         }
       }
     }
-    #expect(
-      await eventually { stuck.allSatisfy { $0.waitedForRoom > 0 } },
-      "all hundred are waiting",
-    )
+    #expect(await allWaiting(stuck), "all hundred are waiting")
     let during = ThreadCount.current
 
     for channel in stuck {
@@ -122,7 +119,7 @@ struct WaitingForRoomNeverBlocksThePoolTests {
         claiming.addTask {
           _ = await turns.inOrder {
             busy.enter()
-            try? await Task.sleep(for: .microseconds(500))
+            await Task.yield()
             busy.leave()
             return nil
           }
@@ -146,7 +143,7 @@ struct WaitingForRoomNeverBlocksThePoolTests {
         claiming.addTask {
           _ = await turns.inOrder {
             journal.note("begin \(number)")
-            try? await Task.sleep(for: .milliseconds(2))
+            await Task.yield()
             journal.note("end \(number)")
             return nil
           }
@@ -167,6 +164,15 @@ struct WaitingForRoomNeverBlocksThePoolTests {
 // MARK: - Helpers
 
 private extension WaitingForRoomNeverBlocksThePoolTests {
+  /// Whether every one of these channels has been waited on for room, each
+  /// awaited in turn: a count that only grows stays where it was found.
+  func allWaiting(_ channels: [MemoryChannel]) async -> Bool {
+    for channel in channels {
+      guard await channel.until({ $0.waitedForRoom > 0 }) else { return false }
+    }
+    return true
+  }
+
   /// Counts any moment two pieces of work were inside the serialiser at once.
   final class Overlaps: Sendable {
     private struct Count {

@@ -5,27 +5,29 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("records.output.a-held-pipe-is-a-cutoff-not-an-ending")
+/// The first two run on the parts a running process reads its child through,
+/// wired to in-process pipes: the test says what the child would, and holds a
+/// pipe open where the child's helper would.
+@Suite("records.output.a-held-pipe-is-a-cutoff-not-an-ending", .timeLimit(.minutes(1)))
 struct AHeldPipeIsACutoffNotAnEndingTests {
   // @use-case:records.output.a-held-pipe-is-a-cutoff-not-an-ending#unit-tests.a-helper-holding-stdout-makes-that-channel-a-forced-cutoff
   @Test func `a helper holding stdout makes that channel a forced cutoff`() async throws {
-    let spawner: any ProcessSpawning = ProcessSpawner()
-    let process = try await spawner.spawn(ProcessSpec(
-      executable: "/bin/sh",
-      arguments: [
-        "-c",
-        "echo before; /bin/sleep 60 & exit 0",
-      ],
-      environment: [:],
-    ))
-    defer { _ = kill(-process.pid, SIGKILL) }
-    var bytes = Data()
-    for await event in process.events {
+    let run = try PipedRun()
+    defer { run.close() }
+    await run.start()
+    try run.say(Data("before\n".utf8), on: .stdout)
+
+    // The leader exits; its helper still holds both output pipes.
+    await run.drains.finish(with: .exited(0), group: 0)
+    await run.clock.advance(by: .milliseconds(250), onceParked: 1)
+    await run.drains.settled()
+
+    let bytes = await run.collected().reduce(into: Data()) { bytes, event in
       if case let .output(.stdout, chunk) = event {
         bytes.append(chunk)
       }
     }
-    let endings = await process.streamEndings()
+    let endings = await run.drains.endings()
     #expect(endings[.stdout] == .forcedCutoff, "cowork stopped listening; nobody saw an eof")
     #expect(endings[.stdout]?.isCompleteSuffix == false)
     #expect(bytes == Data("before\n".utf8), "what it said before exiting is still kept")
@@ -35,20 +37,20 @@ struct AHeldPipeIsACutoffNotAnEndingTests {
 
   // @use-case:records.output.a-held-pipe-is-a-cutoff-not-an-ending#unit-tests.a-channel-that-reached-end-of-file-in-the-same-run-still-reads-eof
   @Test func `a channel that reached end of file in the same run still reads eof`() async throws {
-    let spawner: any ProcessSpawning = ProcessSpawner()
-    let process = try await spawner.spawn(ProcessSpec(
-      executable: "/bin/sh",
-      arguments: [
-        "-c",
-        // stdout is closed before the helper exists, so its end-of-file is
-        // the leader's own; the helper inherits stderr and holds it open.
-        "echo out; exec 1>&-; /bin/sleep 60 & exit 0",
-      ],
-      environment: [:],
-    ))
-    defer { _ = kill(-process.pid, SIGKILL) }
-    for await _ in process.events {}
-    let endings = await process.streamEndings()
+    let run = try PipedRun()
+    defer { run.close() }
+    await run.start()
+    // stdout is closed before the helper exists, so its end of file is the
+    // leader's own; the helper inherits stderr and holds it open.
+    try run.say(Data("out\n".utf8), on: .stdout)
+    try run.stdout.fileHandleForWriting.close()
+    await run.readerEnded(.stdout)
+
+    await run.drains.finish(with: .exited(0), group: 0)
+    await run.clock.advance(by: .milliseconds(250), onceParked: 1)
+    await run.drains.settled()
+
+    let endings = await run.drains.endings()
     #expect(endings[.stdout] == .eof)
     #expect(endings[.stderr] == .forcedCutoff)
   }

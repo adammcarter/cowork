@@ -213,7 +213,7 @@ struct PagesStayWithTheirSnapshotTests {
       offset: offsets[variant],
       limit: variant == 3 ? 0 : 1,
     ))
-    #expect(await eventually(within: .seconds(30)) { await session.answers.count == 1 })
+    await session.answered(1)
     if case .listed = await session.answer(for: "r")?
       .result
     {
@@ -293,6 +293,7 @@ private extension PagesStayWithTheirSnapshotTests {
     }
     #expect(ids == (0 ..< 100).map(DaemonStage.id))
     await session.hangUp()
-    #expect(await eventually { await session.closes == 1 })
+    await session.closed()
+    #expect(await session.closes == 1)
   }
 }

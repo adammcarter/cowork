@@ -36,9 +36,8 @@ struct TheFileIsRereadForEverySessionTests {
         stage.request(number, task: "prompt", workspace: root.url.path),
         row: "c",
       ))
-      #expect(await eventually {
-        await (try? output.read(.stdout, of: DaemonStage.id(number)))?.sealed == true
-      })
+      try #require(await Self.settled(number, on: session))
+      #expect(try await output.read(.stdout, of: DaemonStage.id(number)).sealed)
       #expect(try await records.read(DaemonStage.id(number))?.state == .succeeded)
       let brief = DenialRule.ahead(of: "prompt")
       let expected = (number == 1 ? "before:" : "after:") + brief
@@ -54,9 +53,8 @@ struct TheFileIsRereadForEverySessionTests {
       stage.request(4, task: "prompt", workspace: root.url.path),
       row: "c",
     ))
-    #expect(await eventually {
-      await (try? output.read(.stdout, of: DaemonStage.id(4)))?.sealed == true
-    })
+    try #require(await Self.settled(4, on: sessions[0]))
+    #expect(try await output.read(.stdout, of: DaemonStage.id(4)).sealed)
     #expect(try await output.read(.stdout, of: DaemonStage.id(4))
       .bytes == Data(("before:" + DenialRule.ahead(of: "prompt")).utf8))
     try await Self.checkSnapshots(sessions, records: records)
@@ -176,6 +174,18 @@ struct TheFileIsRereadForEverySessionTests {
 // MARK: - Helpers
 
 private extension TheFileIsRereadForEverySessionTests {
+  /// True once the daemon has answered a wait on dispatch `number`, which it
+  /// does once the record is complete: after the output was sealed.
+  static func settled(_ number: Int, on session: MemorySession) async -> Bool {
+    let request = "settled-\(number)"
+    await session.ask(.wait(
+      request: request,
+      id: DaemonStage.id(number).value,
+      milliseconds: 600_000,
+    ))
+    return await session.answer(for: request) != nil
+  }
+
   static func checkSnapshots(
     _ sessions: [MemorySession], records: any RecordStoring,
   ) async throws {
@@ -208,7 +218,6 @@ private extension TheFileIsRereadForEverySessionTests {
       to: roleDirectory.appending(path: "review.role"), atomically: true, encoding: .utf8,
     )
     let before = Self.before.replacingOccurrences(of: "cli.before", with: "cli.c")
-      .replacingOccurrences(of: "/bin/c", with: "/usr/bin/printf")
       .replacingOccurrences(of: "[\"-p\", \"{task}\"]", with: "[\"before:%s\", \"{task}\"]")
       + "\n[profile.selected]\ncli = [\"c\"]"
     try "profiles = [\"selected\"]".write(
@@ -239,6 +248,8 @@ private extension TheFileIsRereadForEverySessionTests {
       credentialFile: CredentialFile(besides: root.configuration),
       clock: stage.clock,
       failures: MemoryFailureReporter(),
+      // A printf-shaped row: what it prints is what the configuration said.
+      spawner: MockPrintingSpawner(),
     )
   }
 

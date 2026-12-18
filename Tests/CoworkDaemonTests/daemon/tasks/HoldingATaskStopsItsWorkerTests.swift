@@ -18,8 +18,9 @@ struct HoldingATaskStopsItsWorkerTests {
     let (running, _) = try await Self.serving(stage)
     let other = try await Self.attached(stage, as: "s_two")
 
+    // The stop is served in line and answered only once the worker is let go.
     let stopped = try await Self.asking(.stopTask(request: "s1", task: Self.task), on: other)
-    let ended = await eventually { await stage.daemon.attachments.liveCount == 0 }
+    let ended = await stage.daemon.attachments.liveCount == 0
     let record = try await stage.records.read(DaemonStage.id(1))
     await stage.stop(running)
 
@@ -76,9 +77,8 @@ struct HoldingATaskStopsItsWorkerTests {
     let (running, _) = try await Self.serving(stage)
     let other = try await Self.attached(stage, as: "s_two")
     await stage.finish(0)
-    #expect(await eventually {
-      await (try? stage.records.read(DaemonStage.id(1)))??.completion != nil
-    })
+    await stage.records.completed(DaemonStage.id(1))
+    try #require(await stage.records.read(DaemonStage.id(1))?.completion != nil)
 
     let stopped = try await Self.asking(.stopTask(request: "s1", task: Self.task), on: other)
     await stage.stop(running)
@@ -104,7 +104,7 @@ private extension HoldingATaskStopsItsWorkerTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     return (running, session)
   }

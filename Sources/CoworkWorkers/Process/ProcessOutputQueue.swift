@@ -12,6 +12,13 @@ actor ProcessOutputQueue: ProcessOutputSending {
   private var receivers: [CheckedContinuation<ProcessEvent?, Never>] = []
   private var draining = false
   private var finished = false
+  /// Told each time a send has to wait for the consumer: the moment output is
+  /// backpressured. Nothing by default.
+  private let onWaiting: @Sendable () -> Void
+
+  init(onWaiting: @escaping @Sendable () -> Void = {}) {
+    self.onWaiting = onWaiting
+  }
 
   func send(_ data: Data, from stream: WorkerStream) async -> Bool {
     guard !finished else { return false }
@@ -22,6 +29,7 @@ actor ProcessOutputQueue: ProcessOutputSending {
     }
     return await withCheckedContinuation {
       pending.append(PendingProcessOutput(event: event, continuation: $0))
+      onWaiting()
     }
   }
 

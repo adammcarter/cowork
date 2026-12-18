@@ -8,7 +8,7 @@ prefix: wire.readiness
 use_cases:
   - id: one-loop-serves-every-descriptor
     title: One readiness loop serves every descriptor
-    description: "Actor: The cowork daemon."
+    description: "Actor: The cowork daemon. Waits on a real child's exit are proven against the OS by scripts/tests/detached-journey.py (processObserved); no automated test now proves that several process-exit waiters share one EVFILT_PROC registration."
     value_tier: critical
     intent: Hold any number of idle connections without spending a thread on each.
     scenarios:
@@ -31,7 +31,6 @@ use_cases:
           - A connection waits for bytes, or for room to write.
           - Park multiple waits on the same descriptor and filter, then deliver one event; cancel or forget one subscriber while another remains. Close and reuse the descriptor number while a stale wait is parked.
         then:
-          - Concurrent process-exit subscribers share one EVFILT_PROC registration and all receive the same exit status; cancelling one does not strand another.
           - One event resumes all current subscribers of the same registration, independent cancellation leaves the others parked, and reused descriptor numbers never wake a stale registration.
     validation:
       - id: unit-tests

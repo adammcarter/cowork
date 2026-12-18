@@ -1,4 +1,3 @@
-import Synchronization
 import Testing
 import TestSupport
 @testable import CoworkDaemon
@@ -9,7 +8,10 @@ import TestSupport
 /// on that number then takes the new connection's first bytes: measured
 /// 2026-09-06 as a hello that arrived short and lines that never arrived. So
 /// letting go waits for the reader to stop, and only then closes.
-@Suite("wire.connections.a-let-go-channel-has-stopped-reading-before-its-number-is-freed")
+@Suite(
+  "wire.connections.a-let-go-channel-has-stopped-reading-before-its-number-is-freed",
+  .timeLimit(.minutes(1)),
+)
 struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
   // @use-case:wire.connections.a-let-go-channel-has-stopped-reading-before-its-number-is-freed#unit-tests.each-overlapping-let-go-waits-until-the-reader-has-left
   @Test func `each overlapping letGo waits until the reader has left`() async {
@@ -31,21 +33,37 @@ struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
   // @use-case:end wire.connections.a-let-go-channel-has-stopped-reading-before-its-number-is-freed#unit-tests.each-overlapping-let-go-waits-until-the-reader-has-left
 
   // @use-case:wire.connections.a-let-go-channel-has-stopped-reading-before-its-number-is-freed#unit-tests.each-overlapping-session-close-waits-for-the-underlying-release
-  @Test func `each overlapping session close waits for the underlying release`() async {
+  @Test func `each overlapping session close waits for the underlying release`() async throws {
     let channel = HeldRelease()
-    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
+    let watcher = MockCountWatcher()
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      watching: watcher,
+      failures: MemoryFailureReporter(),
+    )
     let first = Task { await session.close() }
-    #expect(await eventually { await channel.started })
-    let finished = Mutex(false)
+    try #require(await channel.until { $0.started })
+    let returned = Observed<Bool>()
     let second = Task {
       await session.close()
-      finished.withLock { $0 = true }
+      let finished = await channel.finished
+      await returned.put(finished)
     }
-    try? await Task.sleep(for: .milliseconds(40))
-    #expect(!finished.withLock { $0 })
+
+    // Joined, not returned: the second close is waiting on the first's
+    // release. A close that returned early would win this race instead.
+    let joined = await finishesFirst {
+      await watcher.until(SocketSession.releasingKey, is: 2)
+    }
+    before: {
+      await returned.until { $0.value != nil }
+    }
+    #expect(joined, "the second close waits on the release already under way")
     await channel.finish()
     await first.value
     await second.value
+    #expect(await returned.value == true, "and returns only once that release has finished")
     #expect(await channel.releases == 1)
   }
 
@@ -75,10 +93,7 @@ struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
     await channel.letGo()
 
     #expect(await channel.readerHasStopped)
-    #expect(
-      await !pair.sawTheirEnd(gone: pair.theirs, within: .milliseconds(200)),
-      "and the caller's descriptor is still open",
-    )
+    #expect(pair.theirEndIsStillOpen(pair.theirs), "and the caller's descriptor is still open")
   }
 
   // @use-case:end wire.connections.a-let-go-channel-has-stopped-reading-before-its-number-is-freed#unit-tests.a-handed-in-descriptor-is-not-closed-but-its-reader-still-stops
@@ -117,8 +132,10 @@ struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
 }
 
 private extension ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
-  actor HeldRelease: ByteChannel {
+  actor HeldRelease: ByteChannel, Changing {
+    nonisolated let changes = Tally()
     var started = false
+    var finished = false
     var releases = 0
     private var held: CheckedContinuation<Void, Never>?
 
@@ -136,10 +153,12 @@ private extension ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
       await withCheckedContinuation {
         held = $0
         started = true
+        changes.add("changed")
       }
     }
 
     func finish() {
+      finished = true
       held?.resume()
       held = nil
     }

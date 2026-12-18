@@ -83,8 +83,12 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
     let running = stage.start()
     await stage.journal.reached("accept")
 
-    await stage.acceptor.hand(MemorySession(.hangsUp))
-    try await Task.sleep(for: .milliseconds(50))
+    let refused = MemorySession(.hangsUp)
+    await stage.acceptor.hand(refused)
+    // Its connection is closed once its hello fails, and only after that:
+    // anything it could have reached would have been reached by then.
+    await refused.closed()
+    try #require(await refused.closes == 1)
 
     #expect(await stage.daemon.attachments.liveCount == 0)
     #expect(await stage.stillRunning().isEmpty)

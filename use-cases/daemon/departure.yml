@@ -51,7 +51,7 @@ use_cases:
         given: ["A retired daemon with no connection, no session and nothing else happening."]
         when:
           - The last worker settles an hour later.
-          - Retire, settle the last worker with nothing else touching the daemon, and let the clock run — on the real clock and on the manual one.
+          - Retire, settle the last worker with nothing else touching the daemon, and turn the manual clock the watch sleeps on.
         then:
           - The daemon leaves without any connection, session or ask waking it — the watch alone notices.
       - id: edge
@@ -357,7 +357,7 @@ use_cases:
         given: [The dispatch stores and lifecycle seams are available.]
         when:
           - Settlement or recovery crosses the named boundary.
-          - Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
         then:
           - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
     validation:
@@ -392,7 +392,7 @@ use_cases:
         given: [The dispatch stores and lifecycle seams are available.]
         when:
           - Settlement or recovery crosses the named boundary.
-          - Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
         then:
           - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
     validation:
@@ -427,7 +427,7 @@ use_cases:
         given: [The dispatch stores and lifecycle seams are available.]
         when:
           - Settlement or recovery crosses the named boundary.
-          - Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
         then:
           - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
     validation:
@@ -462,7 +462,7 @@ use_cases:
         given: [The dispatch stores and lifecycle seams are available.]
         when:
           - Settlement or recovery crosses the named boundary.
-          - Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
         then:
           - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
     validation:
@@ -497,7 +497,7 @@ use_cases:
         given: [The dispatch stores and lifecycle seams are available.]
         when:
           - Settlement or recovery crosses the named boundary.
-          - Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
         then:
           - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
     validation:

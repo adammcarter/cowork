@@ -4,7 +4,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.launch.launch-file-cleanup-survives-its-writer")
+@Suite("workers.launch.launch-file-cleanup-survives-its-writer", .timeLimit(.minutes(1)))
 struct LaunchFileCleanupSurvivesItsWriterTests {
   // @use-case:workers.launch.launch-file-cleanup-survives-its-writer#unit-tests.fresh-writer
   @Test(arguments: ["original", "missing", "replacement", "symlink", "ancestor"])
@@ -63,7 +63,7 @@ struct LaunchFileCleanupSurvivesItsWriterTests {
     let target = root.url.appending(path: "config.json")
     let writer: any LaunchFileWriting = LaunchFileWriter(records: records)
     let writing = Task { try await writer.write("ours", to: target.path, for: id) }
-    #expect(await eventually { await records.isHolding })
+    try #require(await records.until { $0.isHolding })
     #expect(!FileManager.default.fileExists(atPath: target.path))
     await records.release()
     try await writing.value

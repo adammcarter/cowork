@@ -12,13 +12,21 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
   /// Read the moment the leader exists, because after it is reaped nothing can
   /// tell its number apart from the next process to be given it.
   private let born: ProcessStartTime?
+  private let stopping: GroupStop
 
   init(
     _ spec: ProcessSpec,
     surveying: any ContainmentSurveying,
     identifying: any ProcessIdentifying,
+    signalling: any ProcessSignalling,
+    clock: any Clock<Duration>,
   ) async throws {
     self.surveying = surveying
+    stopping = GroupStop(
+      signalling: signalling,
+      clock: clock,
+      givesUpWhenCancelled: true,
+    )
     let process = Process()
     process.executableURL = URL(fileURLWithPath: spec.executable)
     process.arguments = spec.arguments
@@ -41,6 +49,8 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
       stdout: stdout.fileHandleForReading,
       stderr: stderr.fileHandleForReading,
       input: input,
+      clock: clock,
+      signalling: signalling,
     )
     let events = AsyncStream(unfolding: { await output.next() })
     await drains.start()
@@ -90,14 +100,7 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
     await input.close()
     // Foundation launches the child as its process-group leader. The group
     // survives that leader, so do not use process.isRunning as a guard here.
-    _ = kill(-pid, SIGTERM)
-    let deadline = ContinuousClock.now + gracePeriod
-    while kill(-pid, 0) == 0, ContinuousClock.now < deadline {
-      do { try await Task.sleep(for: .milliseconds(20)) } catch { break }
-    }
-    if kill(-pid, 0) == 0 {
-      kill(-pid, SIGKILL)
-    }
+    await stopping.stop(group: pid, gracePeriod: gracePeriod)
     // Reader and stdin tasks must have left their descriptors before returning.
     await drains.settled()
   }

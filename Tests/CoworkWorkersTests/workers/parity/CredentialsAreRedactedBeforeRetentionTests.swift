@@ -5,7 +5,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.parity.credentials-are-redacted-before-retention")
+@Suite("workers.parity.credentials-are-redacted-before-retention", .timeLimit(.minutes(1)))
 struct CredentialsAreRedactedBeforeRetentionTests {
   // @use-case:workers.parity.credentials-are-redacted-before-retention#unit-tests.every-split-is-redacted-before-either-retention-boundary
   @Test(arguments: 1 ..< 24, [1, 8, 64, 4096])
@@ -105,23 +105,26 @@ struct CredentialsAreRedactedBeforeRetentionTests {
   // @use-case:end workers.parity.credentials-are-redacted-before-retention#unit-tests.many-chunks-never-expose-a-credential-at-a-live-boundary
 
   // @use-case:workers.parity.credentials-are-redacted-before-retention#unit-tests.a-real-process-writes-only-redacted-bytes-to-durable-streams
-  @Test func `a real process writes only redacted bytes to durable streams`() async throws {
+  @Test func `a worker writes only redacted bytes to durable streams`() async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)
     let output = FileOutputStore(root: root.url)
     var row = LaunchStage.minimalRow()
-    row.executable = "/bin/sh"
-    row.args = [
-      "-c",
-      "printf 'head credential-ab'; sleep 0.05; printf 'cdefghijklmnop tail'; "
-        + "printf 'head %s tail' \"$WORKER_KEY\" >&2",
-    ]
     row.credential = CredentialReference(variable: "WORKER_KEY")
+    // The credential split across two writes on stdout, and read back from
+    // the worker's own environment onto stderr.
+    let spawner = MockProgramSpawner { process in
+      await process.say(Data("head credential-ab".utf8))
+      await process.say(Data("cdefghijklmnop tail".utf8))
+      let key = process.spec.environment["WORKER_KEY"] ?? ""
+      await process.say(Data("head \(key) tail".utf8), on: .stderr)
+      return .exited(0)
+    }
     let launcher = Launcher(
       configuration: MockScriptedConfiguration.oneRow(row),
       records: records,
       output: output,
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: EnvironmentCredentials(["WORKER_KEY": "credential-abcdefghijklmnop"]),
       coworkExecutable: "/unused",
     )

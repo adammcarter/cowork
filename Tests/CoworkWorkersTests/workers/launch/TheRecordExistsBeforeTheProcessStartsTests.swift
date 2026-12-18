@@ -7,34 +7,32 @@ import TestSupport
 
 /// The record first, so a refusal has somewhere to land and nothing is ever
 /// left running on paper that is not running in fact.
-@Suite("workers.launch.the-record-exists-before-the-process-starts")
+@Suite("workers.launch.the-record-exists-before-the-process-starts", .timeLimit(.minutes(1)))
 struct TheRecordExistsBeforeTheProcessStartsTests {
   // @use-case:workers.launch.the-record-exists-before-the-process-starts#unit-tests.the-output-ledger-is-owned-before-a-real-worker-can-emit-bytes
   @Test func `the output ledger is owned before a real worker can emit bytes`() async throws {
     let root = try TemporaryRoot()
     let stage = LaunchStage()
     let ledger = root.url.appending(path: "dispatches/\(stage.id.value)/output.json")
-    var row = LaunchStage.minimalRow()
-    row.executable = "/bin/sh"
-    row.args = [
-      "-c",
-      "test -f \"$1\" || exit 42; printf 123456789012345678901234567890",
-      "ledger-test",
-      ledger.path,
-      "{task}",
-    ]
+    // The worker looks for the ledger the moment it is spawned, as the first
+    // thing a real one could do, then writes thirty bytes.
+    let spawner = MockProgramSpawner { process in
+      guard FileManager.default.fileExists(atPath: ledger.path) else { return .exited(42) }
+      await process.say(Data("123456789012345678901234567890".utf8))
+      return .exited(0)
+    }
     let store = try FileOutputStore(root: root.url, ceilings: OutputCeilings(liveBytesTotal: 20))
     let launcher = Launcher(
       configuration: Configuration(
         schemaVersion: 1,
         general: General(attachment: .attached),
         clis: [
-          "c": row,
+          "c": LaunchStage.minimalRow(),
         ],
       ),
       records: FileRecordStore(root: root.url),
       output: store,
-      spawner: ProcessSpawner(),
+      spawner: spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/cowork",
       files: MemoryLaunchFiles(),

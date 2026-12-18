@@ -68,16 +68,23 @@ public final class SocketPair: Sendable {
   /// then "is it still open" answers yes about somebody else's connection.
   /// A read of zero bytes is the kernel saying the peer has gone, and nothing
   /// else says it.
-  public func sawTheirEnd(
-    gone descriptor: Int32,
-    within bound: Duration = .default,
-  ) async -> Bool {
-    let waiter = waiter
-    return await within(bound) {
-      guard await Readiness.shared.readable(descriptor, as: waiter) == .ready else { return false }
-      var byte: UInt8 = 0
-      return Darwin.recv(descriptor, &byte, 1, MSG_PEEK) == 0
-    } ?? false
+  ///
+  /// Waits on `Readiness` and nothing else, for as long as it takes: a wait
+  /// the test's time limit ends by cancelling it, which answers false.
+  public func sawTheirEnd(gone descriptor: Int32) async -> Bool {
+    guard await Readiness.shared.readable(descriptor, as: waiter) == .ready else { return false }
+    var byte: UInt8 = 0
+    return Darwin.recv(descriptor, &byte, 1, MSG_PEEK) == 0
+  }
+
+  /// Whether the OTHER end is still there NOW, asked without waiting: a peek
+  /// that finds nothing to read and no hang-up. A close is over by the time
+  /// the call that closes returns, so asked straight after one, this is the
+  /// answer and no amount of waiting would change it.
+  public func theirEndIsStillOpen(_ descriptor: Int32) -> Bool {
+    var byte: UInt8 = 0
+    let peeked = Darwin.recv(descriptor, &byte, 1, MSG_PEEK | MSG_DONTWAIT)
+    return peeked > 0 || (peeked < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
   }
 
   /// Says something from the session's end, whole.

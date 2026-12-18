@@ -7,7 +7,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("backends.parity.provider-dispatch")
+@Suite("backends.parity.provider-dispatch", .timeLimit(.minutes(1)))
 struct ProviderDispatchTests {
   // @use-case:backends.parity.provider-dispatch#unit-tests.sends-and-redacts
   @Test func `sends and redacts`() async throws {
@@ -125,8 +125,12 @@ struct ProviderDispatchTests {
 
   // @use-case:backends.parity.provider-dispatch#unit-tests.proof-deadline-does-not-terminate-task
   @Test func `proof deadline does not terminate task`() async throws {
+    let clock = ManualClock()
+    let asked = Tally()
+    let answering = Suspension()
     let http = MockCatalogueHTTP { _ in
-      try await Task.sleep(for: .milliseconds(30))
+      asked.add("asked")
+      await answering.wait()
       return CatalogueHTTPReply(
         status: 200,
         body: Data(#"{"choices":[{"message":{"content":"late answer"}}]}"#.utf8),
@@ -135,15 +139,23 @@ struct ProviderDispatchTests {
     let relay = providerRelay(
       http: http,
       credentials: EnvironmentCredentials([:]),
+      clock: clock,
       bounds: BackendBounds(proofTime: .milliseconds(1)),
     )
-    let result = try await relay.perform(
+    async let result = relay.perform(
       Provider(kind: .openAICompatible, baseURL: "https://example.invalid"),
       model: "m",
       task: "q",
       standing: nil,
     )
-    #expect(result.answer == Data("late answer".utf8))
+    await asked.reach("asked", 1)
+    try #require(asked.count("asked") == 1)
+    // The request is in flight and nothing times it: the dial goes a whole
+    // proof bound past, and the answer that comes after still stands.
+    #expect(clock.sleeping == 0)
+    clock.advance(by: .seconds(60))
+    await answering.release()
+    #expect(try await result.answer == Data("late answer".utf8))
   }
 
   // @use-case:end backends.parity.provider-dispatch#unit-tests.proof-deadline-does-not-terminate-task
@@ -152,8 +164,9 @@ struct ProviderDispatchTests {
   @Test func `observation expiry leaves provider running`() async throws {
     let records = MemoryRecordStore()
     let config = BackendFixtures.provider()
+    let answering = Suspension()
     let http = MockCatalogueHTTP { _ in
-      try await Task.sleep(for: .milliseconds(100))
+      await answering.wait()
       return CatalogueHTTPReply(
         status: 200,
         body: Data(#"{"choices":[{"message":{"content":"late"}}]}"#.utf8),
@@ -175,9 +188,11 @@ struct ProviderDispatchTests {
       origin: Origin(session: "s"),
       invocation: InvocationRequest(task: "q", model: "m"),
     ), as: "p")
-    let waits: any Waiting = Waits(records: records)
+    let waits: any Waiting = Waits(records: records, clock: ManualClock(), rereading: ManualClock())
     #expect(await waits.wait(for: id, bound: .zero) == .boundElapsed(after: .zero, waitsRunOut: 1))
     #expect(await records.read(id)?.completion == nil)
+    // Only now does the provider answer: the expired observation left it running.
+    await answering.release()
     #expect(try await handle.settled().state == .succeeded)
   }
 
@@ -200,8 +215,9 @@ struct ProviderDispatchTests {
       standing: nil,
     ) }
     let relay = providerRelay(
-      http: MockCatalogueHTTP { _ in try await Task.sleep(for: .seconds(100))
-        return CatalogueHTTPReply(status: 200, body: Data())
+      http: MockCatalogueHTTP { _ in
+        await Tally.untilCancelled()
+        throw CancellationError()
       },
       credentials: EnvironmentCredentials([:]),
     )

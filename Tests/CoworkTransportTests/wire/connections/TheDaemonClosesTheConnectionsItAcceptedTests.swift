@@ -10,7 +10,7 @@ import TestSupport
 /// descriptor number is still open: a number that has been closed may since
 /// have been handed out again, and then the question answers yes about somebody
 /// else's connection.
-@Suite("wire.connections.the-daemon-closes-the-connections-it-accepted")
+@Suite("wire.connections.the-daemon-closes-the-connections-it-accepted", .timeLimit(.minutes(1)))
 struct TheDaemonClosesTheConnectionsItAcceptedTests {
   // @use-case:wire.connections.the-daemon-closes-the-connections-it-accepted#unit-tests.a-connection-the-daemon-accepted-is-closed-when-it-is-let-go
   @Test func `a connection the daemon accepted is closed when it is let go`() async {

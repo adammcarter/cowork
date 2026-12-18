@@ -4,7 +4,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.launch.stop-causes-precede-competing-exits")
+@Suite("workers.launch.stop-causes-precede-competing-exits", .timeLimit(.minutes(1)))
 struct StopCausesPrecedeCompetingExitsTests {
   // @use-case:workers.launch.stop-causes-precede-competing-exits#unit-tests.stop-reserves-its-cause-before-the-induced-event-is-handled
   @Test(arguments: [
@@ -24,24 +24,25 @@ struct StopCausesPrecedeCompetingExitsTests {
     let process = MockCompetingStopHandle(ending: event)
     let clock = ManualClock()
     let watcher = MockSettlementProbe()
+    let parked = Tally()
     let settler = Settler(
       id: id,
       records: store,
       output: store,
       files: MemoryLaunchFiles(),
       watching: watcher,
+      waiterParked: { parked.add("parked") },
     )
     let run = Run(id: id, handle: process, settler: settler, output: store)
     await run.follow(timeout: timeout ? .seconds(5) : nil, clock: clock)
     let stopping = Task {
       if timeout {
-        #expect(await eventually { clock.sleeping == 1 })
-        clock.advance(by: .seconds(5))
+        await clock.advance(by: .seconds(5), onceParked: 1)
       } else {
         await run.cancel()
       }
     }
-    #expect(await eventually { await process.stopping })
+    try #require(await process.until { $0.stopping })
     #expect(await store.records.read(id)?.ending?.state == (timeout ? .timedOut : .cancelled))
     #expect(await store.records.read(id)?.completion == nil)
     let cancelled = Observed<Bool>()
@@ -54,8 +55,15 @@ struct StopCausesPrecedeCompetingExitsTests {
       _ = try await run.settled()
       await settled.put(true)
     }
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(await cancelled.value == nil, "a second cancel joins the stop already in flight")
+    // The waiter parking is the last thing a correct run does while the
+    // group is still stopping; a second cancel that did not join would
+    // already have answered by then, or race it.
+    let answeredEarly = await finishesFirst {
+      await cancelled.until { $0.value != nil }
+    } before: {
+      await parked.reach("parked", 1)
+    }
+    #expect(!answeredEarly, "a second cancel joins the stop already in flight")
     #expect(await settled.value == nil, "settled must wait for process-group cleanup")
     #expect(await watcher.endings.isEmpty, "watchers cannot certify a still-stopping group")
     await process.release()

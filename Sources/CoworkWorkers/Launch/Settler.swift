@@ -31,6 +31,8 @@ actor Settler: Settling {
   private var persisting = false
   private var result: Result<Ending, SettlementFault>?
   private var waiters: [CheckedContinuation<Result<Ending, SettlementFault>, Never>] = []
+  /// Told each time a waiter parks to wait for a settlement still in flight.
+  private let waiterParked: @Sendable () -> Void
 
   init(
     id: DispatchID,
@@ -43,8 +45,10 @@ actor Settler: Settling {
     sealObserver: (any OutputSealObserving)? = nil,
     sealSecrets: Set<String> = [],
     keptStream: (any KeptStreamJudging)? = nil,
+    waiterParked: @escaping @Sendable () -> Void = {},
   ) {
     self.keptStream = keptStream
+    self.waiterParked = waiterParked
     self.sealSecrets = sealSecrets
     self.sealObserver = sealObserver
     self.homes = homes
@@ -236,7 +240,10 @@ actor Settler: Settling {
     if let result {
       return try result.get()
     }
-    let result = await withCheckedContinuation { waiters.append($0) }
+    let result = await withCheckedContinuation { waiter in
+      waiters.append(waiter)
+      waiterParked()
+    }
     return try result.get()
   }
 

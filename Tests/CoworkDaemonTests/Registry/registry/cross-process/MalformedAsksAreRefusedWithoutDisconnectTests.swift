@@ -3,7 +3,10 @@ import CoworkTransport
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.malformed-asks-are-refused-without-disconnect")
+@Suite(
+  "registry.cross-process.malformed-asks-are-refused-without-disconnect",
+  .timeLimit(.minutes(1)),
+)
 struct MalformedAsksAreRefusedWithoutDisconnectTests {
   // @use-case:registry.cross-process.malformed-asks-are-refused-without-disconnect#unit-tests.refuse-then-recover
   @Test(arguments: [
@@ -33,8 +36,10 @@ struct MalformedAsksAreRefusedWithoutDisconnectTests {
     return nil as SessionAsk?
     }
     channel.arrive(Array(bad.utf8) + [10])
-    #expect(await eventually { await session.refusalCount == 1 })
-    #expect(await eventually { channel.lines.count == 1 })
+    // The refusal is counted before its answer is written, so the answer on
+    // the wire is enough to read the count.
+    try #require(await channel.until { $0.lines.count == 1 })
+    #expect(await session.refusalCount == 1)
     if let line = channel.lines.first {
       if case let .failed(said) = try WireCoder().decode(SessionAnswer.self, from: line).result,
          said.word.text.hasPrefix("frame.")
@@ -70,7 +75,7 @@ struct MalformedAsksAreRefusedWithoutDisconnectTests {
       255,
       10,
     ])
-    #expect(await eventually(within: .seconds(30)) { channel.lines.count == 1 })
+    try #require(await channel.until { $0.lines.count == 1 })
     #expect(await session.refusalCount == 1)
     let bytes = try WireCoder().encode(SessionAsk.status(
       request: "after",

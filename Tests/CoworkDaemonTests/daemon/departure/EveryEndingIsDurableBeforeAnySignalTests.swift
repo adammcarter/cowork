@@ -20,7 +20,8 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
+    try #require(await stage.spawned(3))
+    #expect(await stage.daemon.attachments.liveCount == 3)
 
     #expect(await stage.stop(running) == .stopped)
 
@@ -41,7 +42,8 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
+    try #require(await stage.spawned(3))
+    #expect(await stage.daemon.attachments.liveCount == 3)
 
     #expect(await stage.stop(running) == .stopped)
 
@@ -66,7 +68,8 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     let session = await stage.attach(stage.hello())
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.spawned(1))
+    #expect(await stage.daemon.attachments.liveCount == 1)
 
     #expect(await stage.stop(running) == .stopped)
 
@@ -86,10 +89,11 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     await session.ask(.start(stage.request(2), row: "c"))
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    try #require(await stage.spawned(2))
+    #expect(await stage.daemon.attachments.liveCount == 2)
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await stage.finish(0)
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    try #require(await stage.completed(1))
     let first = try await stage.records.read(DaemonStage.id(1))?.ending
 
     #expect(await stage.stop(running) == .stopped)
