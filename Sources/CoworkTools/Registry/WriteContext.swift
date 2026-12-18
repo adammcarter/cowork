@@ -53,7 +53,7 @@ struct WriteContext: FailureRefusing {
   func childID() throws -> DispatchID {
     guard let worker,
           let id = DispatchID(worker)
-    else { throw ToolFailure(message: "worker.identity_missing: COWORK_DISPATCH_ID") }
+    else { throw SessionFailure.workerIdentityMissing }
     return id
   }
 

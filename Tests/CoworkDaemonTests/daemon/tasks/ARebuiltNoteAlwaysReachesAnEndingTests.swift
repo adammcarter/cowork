@@ -83,7 +83,11 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
       on: session,
     )
     let otherwise = try await Self.asking(
-      .endTask(request: "e3", task: Self.task, progress: .failed("no")),
+      .endTask(
+        request: "e3",
+        task: Self.task,
+        progress: .completed(.noSuchDispatch(DaemonStage.id(1))),
+      ),
       on: session,
     )
     let working = try await Self.asking(
@@ -301,7 +305,7 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
         session: "s_one",
         createdAt: Date(timeIntervalSince1970: 0),
       ))
-      let endings: [TaskProgress] = [.cancelled, .failed("broken")]
+      let endings: [TaskProgress] = [.cancelled, .completed(.noSuchDispatch(DaemonStage.id(1)))]
       let won = await withTaskGroup(of: Int.self) { group in
         for ending in endings {
           group.addTask {

@@ -256,6 +256,7 @@ use_cases:
           - Each says the one fixed word listed for it, and a word a client already received before this change is unchanged.
           - A failure that only passes another along says the inner failure's word; one that adds which stage failed says its own.
           - A failure type or a case with no sample fails the build or the walk; none is skipped.
+          - "A word has one owning type where two places mean the same failure: a worker started or called without its own dispatch id says worker.identity_missing from SessionFailure alone, on the command line and from every worker tool, its detail on stderr."
       - id: the-answer-is-the-word
         given: [A session attached to a daemon that fails in each way in turn.]
         when: ["A tool call, a resource read or a task cancel meets each failure."]

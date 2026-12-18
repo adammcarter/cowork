@@ -19,8 +19,6 @@ enum TaskAnswer {
       nil
     case .cancelled:
       ToolResult(message: "task.cancelled")
-    case let .failed(reason):
-      ToolResult(failure: "fault", message: reason)
     case let .completed(result):
       try await answer(result, dispatch: note.dispatch, daemon: daemon)
     }

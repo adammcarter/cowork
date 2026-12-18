@@ -11,7 +11,8 @@ public enum SessionFailure: FailureNaming, Equatable {
   case daemonUnreachable
   /// The watch on a dispatch ended; the dispatch was not stopped.
   case daemonLost(DispatchID)
-  /// A worker's tool was called without the worker's own id.
+  /// A worker's session or tool was started without the worker's own id: the
+  /// one owner of worker.identity_missing.
   case workerIdentityMissing
   /// The daemon answered with something the session did not ask for.
   case unexpectedAnswer
@@ -35,8 +36,11 @@ public enum SessionFailure: FailureNaming, Equatable {
   }
 
   public var detail: String? {
-    guard case let .introductionFailed(said) = self else { return nil }
-    return said
+    switch self {
+    case let .introductionFailed(said): said
+    case .workerIdentityMissing: "COWORK_DISPATCH_ID is not set"
+    default: nil
+    }
   }
 }
 

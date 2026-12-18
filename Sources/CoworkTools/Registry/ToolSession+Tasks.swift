@@ -24,7 +24,7 @@ extension ToolSession {
     switch note.progress {
     case .working: return .working(since: note.createdAt)
     case .cancelled: return .cancelled(since: note.createdAt)
-    case .completed, .failed:
+    case .completed:
       do {
         guard let answer = try await TaskAnswer.answer(note, daemon: daemon) else {
           return .working(since: note.createdAt)

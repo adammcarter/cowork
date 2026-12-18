@@ -187,6 +187,43 @@ struct NoFailureDetailReachesTheClientTests {
 
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.an-error-with-no-word-is-unworded
 
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-missing-worker-identity-has-one-owner
+  @Test
+  func `one failure type alone says a worker's identity is missing`() {
+    let owners = FailureCatalogue.all.filter { catalogued in
+      catalogued.samples(detail: "detail").contains {
+        $0.failure.word.text == "worker.identity_missing"
+      }
+    }
+
+    #expect(owners.map(\.typeName) == ["SessionFailure"])
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-missing-worker-identity-has-one-owner
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-worker-tool-without-its-identity-says-the-owners-word
+  @Test(arguments: ["tell_parent", "ask_parent", "finish"])
+  func `a worker's tool with no identity says the owner's word and nothing after it`(
+    name: String,
+  ) async throws {
+    let failures = MemoryFailureReporter()
+    let daemon = MemoryToolDaemon()
+    let tool = try #require(
+      childTools(daemon: daemon, environment: [:], failures: failures).first { $0.name == name },
+    )
+
+    let answer = await tool.call(arguments: Self.childArguments[name] ?? [:])
+
+    #expect(answer.value["content"][0]["text"].string
+      == SessionFailure.workerIdentityMissing.said.spoken)
+    #expect(await daemon.recordedAsks.isEmpty)
+    #expect(await failures.lines.contains {
+      $0.hasPrefix("cowork: notice worker.identity_missing ") && $0.contains("COWORK_DISPATCH_ID")
+    })
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-worker-tool-without-its-identity-says-the-owners-word
+
   // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-cancelled-call-says-task-cancelled
   @Test
   func `a call cancelled mid-ask says task.cancelled and writes nothing down`() async {
@@ -215,6 +252,14 @@ private extension NoFailureDetailReachesTheClientTests {
   ]
 
   static let task = "YW5vdGhlci1ob3N0LXRhc2s"
+
+  /// Arguments each worker tool would accept, so only its missing identity
+  /// can refuse it.
+  static let childArguments: [String: JSON] = [
+    "tell_parent": ["level": "info", "message": "hello"],
+    "ask_parent": ["question": "Which file?"],
+    "finish": ["outcome": "succeeded", "summary": "done", "deliverables": []],
+  ]
 
   /// An error that has no word, whose description is the hostile text.
   struct HostileError: Error, CustomStringConvertible {
