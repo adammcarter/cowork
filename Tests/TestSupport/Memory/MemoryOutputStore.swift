@@ -69,6 +69,18 @@ public actor MemoryOutputStore: KernelOutputStoring {
     )
   }
 
+  public func read(
+    _ stream: WorkerStream,
+    of id: DispatchID,
+    from offset: Int,
+    maximumBytes: Int,
+  ) -> Data {
+    let bytes = kept[id]?.bytes[stream] ?? Data()
+    guard offset >= 0, maximumBytes > 0, offset < bytes.count else { return Data() }
+    let start = bytes.startIndex + offset
+    return Data(bytes[start ..< min(start + maximumBytes, bytes.endIndex)])
+  }
+
   public func recordEnding(
     _ ending: StreamEnding,
     for stream: WorkerStream,
