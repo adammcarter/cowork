@@ -19,6 +19,14 @@ public final class MockProcessExits: ProcessExitWatching {
     return nil
   }
 
+  /// Returns true once `count` watches have been asked for, or false once the
+  /// waiting test is cancelled first, as by its time limit.
+  @discardableResult
+  public func until(watches count: Int) async -> Bool {
+    await asked.reach("watched", count)
+    return asked.count("watched") >= count
+  }
+
   /// Every registration a watch on `pid` was asked for, oldest first.
   public func registrations(of pid: Int32) -> [UInt64] {
     watches.withLock { $0.filter { $0.pid == pid }.map(\.registration) }

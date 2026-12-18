@@ -268,6 +268,7 @@ struct OneLoopServesEveryDescriptorTests {
 
     let again = Task { await readiness.exit(of: Self.pid, as: Waiter()) }
     #expect(await watcher.until(Readiness.waitingKey, is: 1))
+    #expect(await exits.until(watches: 2))
     let registrations = exits.registrations(of: Self.pid)
     #expect(registrations.count == 2, "a wait after the last one left asks for a new watch")
     let (old, new) = try (#require(registrations.first), #require(registrations.last))
