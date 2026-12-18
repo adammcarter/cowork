@@ -20,14 +20,40 @@ public actor MemorySession: SessionConnection {
   public private(set) var greetings: [Greeting] = []
   public private(set) var closes = 0
   public private(set) var answers: [SessionAnswer] = []
+  /// What the daemon has said and done to this connection, counted where a
+  /// test can wait on it: "greetings", "closes" and "answers".
+  private let counts = Tally()
 
+  /// The answer to `request`, once the daemon has given it, or nil if this
+  /// task is cancelled first.
   public func answer(for request: String) async -> SessionAnswer? {
-    _ = await eventually { await self.answers.contains { $0.request == request } }
+    while !Task.isCancelled {
+      if let found = answers.first(where: { $0.request == request }) {
+        return found
+      }
+      await counts.reach("answers", answers.count + 1)
+    }
     return answers.first { $0.request == request }
   }
 
   public func reply(_ answer: SessionAnswer) {
     answers.append(answer)
+    counts.add("answers")
+  }
+
+  /// Returns once the daemon has greeted this connection `count` times.
+  public func greeted(_ count: Int = 1) async {
+    await counts.reach("greetings", count)
+  }
+
+  /// Returns once the daemon has closed this connection `count` times.
+  public func closed(_ count: Int = 1) async {
+    await counts.reach("closes", count)
+  }
+
+  /// Returns once the daemon has answered `count` asks on this connection.
+  public func answered(_ count: Int) async {
+    await counts.reach("answers", count)
   }
 
   private let opening: Opening
@@ -59,6 +85,7 @@ public actor MemorySession: SessionConnection {
 
   public func say(_ greeting: Greeting) {
     greetings.append(greeting)
+    counts.add("greetings")
   }
 
   public func asks() -> AsyncStream<SessionAsk> {
@@ -92,6 +119,7 @@ public actor MemorySession: SessionConnection {
 
   public func close() {
     closes += 1
+    counts.add("closes")
   }
 
   /// The last thing the daemon said, which is the answer to whether it is

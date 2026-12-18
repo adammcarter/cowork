@@ -1,13 +1,14 @@
 import CoworkConfig
 import CoworkRecords
 import CoworkWorkers
+import Darwin
 import Foundation
 import Testing
 import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.adoption-keeps-the-launch-deadline")
+@Suite("daemon.inheritance.adoption-keeps-the-launch-deadline", .timeLimit(.minutes(1)))
 struct AdoptionKeepsTheLaunchDeadlineTests {
   // @use-case:daemon.inheritance.adoption-keeps-the-launch-deadline#unit-tests.a-natural-exit-cancels-the-deadline-sleeper-and-preserves-the-first-ending
   @Test func `a natural exit cancels the deadline sleeper and preserves the first ending`(
@@ -38,7 +39,12 @@ struct AdoptionKeepsTheLaunchDeadlineTests {
   @Test func `an old record with no deadline remains unbounded until cancellation`() async throws {
     let stage = try DaemonStage()
     let clock = ManualClock()
-    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    let processes = MockProcessTable()
+    _ = try await MockInheritedWorkers(
+      [stage.leftRunning(1)],
+      records: stage.records,
+      processes: processes,
+    )
     let record = try #require(try await stage.records.read(DaemonStage.id(1)))
     let pid = try #require(record.pid)
     let handle: any LaunchHandle = AdoptedLaunch(
@@ -46,17 +52,23 @@ struct AdoptionKeepsTheLaunchDeadlineTests {
       pid: pid,
       records: stage.records,
       output: stage.output,
-      observing: Readiness.shared,
+      observing: processes,
+      identifying: processes,
+      signalling: processes,
       clock: clock,
       wall: clock,
     )
     let settled = Task { try await handle.settled() }
+    await processes.observing(atLeast: 1)
     clock.advance(by: .seconds(100_000))
     #expect(clock.sleeping == 0)
     #expect(try await stage.records.read(record.id)?.ending == nil)
-    await handle.cancel()
+
+    let cancelling = Task { await handle.cancel() }
+    await processes.delivered(SIGTERM, to: pid)
+    try #require(processes.wasDelivered(SIGTERM, to: pid))
+    await cancelling.value
     #expect(try await settled.value.state == .cancelled)
-    await inherited.stop()
   }
 
   // @use-case:end daemon.inheritance.adoption-keeps-the-launch-deadline#unit-tests.an-old-record-with-no-deadline-remains-unbounded-until-cancellation
@@ -93,9 +105,11 @@ struct AdoptionKeepsTheLaunchDeadlineTests {
   @Test(arguments: [-60.0, 0.2])
   func `surviving workers obey their recorded deadline`(_ remaining: Double) async throws {
     let stage = try DaemonStage()
-    let deadline = Date().addingTimeInterval(remaining)
+    let clock = ManualClock()
+    let processes = MockProcessTable()
+    let deadline = clock.date.addingTimeInterval(remaining)
     let draft = try withDeadline(stage.leftRunning(1), deadline)
-    let inherited = try await InheritedWorkers([draft], records: stage.records)
+    _ = try await MockInheritedWorkers([draft], records: stage.records, processes: processes)
     let record = try #require(try await stage.records.read(draft.id))
     let pid = try #require(record.pid)
     let handle: any LaunchHandle = AdoptedLaunch(
@@ -103,16 +117,24 @@ struct AdoptionKeepsTheLaunchDeadlineTests {
       pid: pid,
       records: stage.records,
       output: stage.output,
-      observing: Readiness.shared,
+      observing: processes,
+      identifying: processes,
+      signalling: processes,
+      clock: clock,
+      wall: clock,
     )
     let settled = Task { try await handle.settled() }
-    #expect(await eventually {
-      await (try? stage.records.read(record.id))?.ending?.state == .timedOut
-    })
-    await handle.cancel()
+    if remaining > 0 {
+      // Past it, not onto it: a Date a fifth of a second ahead rounds either way.
+      await clock.advance(by: .seconds(remaining + 1), onceParked: 1)
+    }
+
+    await stage.records.completed(record.id)
+    try #require(try await stage.records.read(record.id)?.completion != nil)
     let ending = try await settled.value
     #expect(ending.state == .timedOut)
-    await inherited.stop()
+    #expect(try await stage.records.read(record.id)?.ending?.state == .timedOut)
+    #expect(processes.wasDelivered(SIGTERM, to: pid))
   }
 
   // @use-case:end daemon.inheritance.adoption-keeps-the-launch-deadline#unit-tests.surviving-workers-obey-their-recorded-deadline

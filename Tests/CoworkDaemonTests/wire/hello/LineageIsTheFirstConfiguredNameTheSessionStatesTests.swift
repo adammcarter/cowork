@@ -8,7 +8,10 @@ import TestSupport
 /// A host that names its own session in an environment variable lets the same
 /// conversation keep one label across a reconnect. Which variables those are
 /// is the configuration's to say: cowork's source names no product.
-@Suite("wire.hello.lineage-is-the-first-configured-name-the-session-states")
+@Suite(
+  "wire.hello.lineage-is-the-first-configured-name-the-session-states",
+  .timeLimit(.minutes(1)),
+)
 struct LineageIsTheFirstConfiguredNameTheSessionStatesTests {
   // @use-case:wire.hello.lineage-is-the-first-configured-name-the-session-states#unit-tests.the-first-configured-name-the-session-states-is-its-label
   @Test(arguments: [
@@ -90,7 +93,7 @@ struct LineageIsTheFirstConfiguredNameTheSessionStatesTests {
     let running = stage.start()
     let hello = stage.hello(session: nil, lineage: "conversation-1")
     let first = await stage.attach(hello)
-    #expect(await eventually { await first.greeting != nil })
+    await first.greeted()
     await first.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
@@ -102,7 +105,7 @@ struct LineageIsTheFirstConfiguredNameTheSessionStatesTests {
     await first.hangUp()
     #expect(await eventually { await first.closes == 1 })
     let again = await stage.attach(stage.hello(session: nil, pid: 901, lineage: "conversation-1"))
-    #expect(await eventually { await again.greeting != nil })
+    await again.greeted()
     #expect(await again.greeting == .serving(notes: [], resuming: [DaemonStage.id(1)]))
     await stage.stop(running)
   }

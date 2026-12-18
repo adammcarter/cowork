@@ -5,20 +5,20 @@ import TestSupport
 
 /// One cowork, shared by every session on the machine, without any of them
 /// sharing each other's work.
-@Suite("daemon.sessions.many-sessions-are-served-at-once")
+@Suite("daemon.sessions.many-sessions-are-served-at-once", .timeLimit(.minutes(1)))
 struct ManySessionsAreServedAtOnceTests {
   // @use-case:daemon.sessions.many-sessions-are-served-at-once#unit-tests.twenty-sessions-at-once-each-hold-exactly-their-own-worker
   @Test func `twenty sessions at once each hold exactly their own worker`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     var sessions: [(Int, MemorySession)] = []
     for number in 1 ... 20 {
       await sessions.append((number, stage.attach(stage.hello(session: "s_\(number)"))))
     }
     for (number, session) in sessions {
-      #expect(await eventually { await session.greeting != nil })
+      await session.greeted()
       await session.ask(.start(stage.request(number), row: "c"))
     }
     #expect(await eventually { await stage.daemon.attachments.liveCount == 20 })
@@ -42,7 +42,7 @@ struct ManySessionsAreServedAtOnceTests {
     let running = stage.start()
     let first = await stage.attach(stage.hello(session: "s_one", pid: 1))
     let second = await stage.attach(stage.hello(session: "s_one", pid: 2))
-    #expect(await eventually { await second.greeting != nil })
+    await second.greeted()
 
     await first.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })

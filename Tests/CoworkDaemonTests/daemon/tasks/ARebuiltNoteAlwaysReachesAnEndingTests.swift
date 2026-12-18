@@ -9,7 +9,7 @@ import TestSupport
 /// A host polls a task it does not recognise as ended forever. So every note,
 /// one rebuilt after a restart included, reaches an ending, and once it has
 /// one it never reads working again.
-@Suite("daemon.tasks.a-rebuilt-note-always-reaches-an-ending")
+@Suite("daemon.tasks.a-rebuilt-note-always-reaches-an-ending", .timeLimit(.minutes(1)))
 struct ARebuiltNoteAlwaysReachesAnEndingTests {
   // @use-case:daemon.tasks.a-rebuilt-note-always-reaches-an-ending#unit-tests.a-note-whose-dispatch-is-gone-reads-completed
   @Test func `a note whose dispatch is not on record reads completed`() async throws {
@@ -380,7 +380,6 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
   static func asking(_ ask: SessionAsk, on session: MemorySession) async throws -> RegistryResult {
     let request = try #require(RegistryInput.request(ask))
     await session.ask(ask)
-    #expect(await eventually { await session.answer(for: request) != nil })
     return try #require(await session.answer(for: request)).result
   }
 
@@ -400,7 +399,7 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
   ) async throws -> (Task<Departure, Never>, MemorySession) {
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))

@@ -72,6 +72,7 @@ extension Daemon {
       output: output,
       observing: observing,
       identifying: identifying,
+      signalling: signalling,
       clock: clock,
       wall: wall,
       sealSecrets: sealSecrets,

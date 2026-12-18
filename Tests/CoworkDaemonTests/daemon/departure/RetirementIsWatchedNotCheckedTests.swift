@@ -11,7 +11,7 @@ import TestSupport
 ///
 /// Proved on the real clock and on the dial alike, so the daemon tests that run
 /// in a millisecond are proving something true of the clock a daemon runs on.
-@Suite("daemon.departure.retirement-is-watched-not-checked")
+@Suite("daemon.departure.retirement-is-watched-not-checked", .timeLimit(.minutes(1)))
 struct RetirementIsWatchedNotCheckedTests {
   enum Adopter: CaseIterable, CustomTestStringConvertible {
     case real
@@ -29,7 +29,7 @@ struct RetirementIsWatchedNotCheckedTests {
   ) async throws {
     let stage = try Self.stage(adopter)
     let (running, departed) = stage.startWatched()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     // No connection, no session, no ask. Only time.
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
@@ -49,7 +49,7 @@ struct RetirementIsWatchedNotCheckedTests {
   @Test func `a clock that has not moved wakes nothing`() async throws {
     let stage = try DaemonStage()
     let (running, departed) = stage.startWatched()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
     await stage.daemon.attachments.retire(because: "asked to")
 
     // The daemon is retired and holds nothing; only the dial keeps it here.
@@ -66,7 +66,7 @@ struct RetirementIsWatchedNotCheckedTests {
     let stage = try DaemonStage()
     let (running, departed) = stage.startWatched()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))

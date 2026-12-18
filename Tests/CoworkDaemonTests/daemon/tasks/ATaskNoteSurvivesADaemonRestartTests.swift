@@ -8,7 +8,7 @@ import TestSupport
 /// A host polls a task it was handed until the task says it ended. The note of
 /// what that task watches is kept beside the records, so a daemon that restarts
 /// in between still knows what the host is asking about.
-@Suite("daemon.tasks.a-task-note-survives-a-daemon-restart")
+@Suite("daemon.tasks.a-task-note-survives-a-daemon-restart", .timeLimit(.minutes(1)))
 struct ATaskNoteSurvivesADaemonRestartTests {
   // @use-case:daemon.tasks.a-task-note-survives-a-daemon-restart#unit-tests.a-noted-task-reads-back-after-the-daemon-restarts
   @Test func `a noted task reads back after the daemon restarts`() async throws {
@@ -30,7 +30,7 @@ struct ATaskNoteSurvivesADaemonRestartTests {
     let second = try DaemonStage(over: memory, taskNotes: FileTaskNoteStore(root: kept.url))
     let again = second.start()
     let back = await second.attach(second.hello(session: "s_two", pid: 901))
-    #expect(await eventually { await back.greeting != nil })
+    await back.greeted()
     let read = try #require(try await Self.note(Self.asking(
       .readTask(request: "r1", task: Self.task),
       on: back,
@@ -191,7 +191,6 @@ private extension ATaskNoteSurvivesADaemonRestartTests {
   static func asking(_ ask: SessionAsk, on session: MemorySession) async throws -> RegistryResult {
     let request = try #require(RegistryInput.request(ask))
     await session.ask(ask)
-    #expect(await eventually { await session.answer(for: request) != nil })
     return try #require(await session.answer(for: request)).result
   }
 
@@ -211,7 +210,7 @@ private extension ATaskNoteSurvivesADaemonRestartTests {
   ) async throws -> (Task<Departure, Never>, MemorySession) {
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     await stage.daemon.attachments.launchComplete(DaemonStage.id(1))

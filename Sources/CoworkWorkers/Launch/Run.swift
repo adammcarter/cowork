@@ -68,7 +68,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
       sessionTimers = SessionTimers(selection: session, clock: clock)
       sessionTimers?.start { [weak self] reason in await self?.expire(reason) }
     }
-    followResults()
+    followResults(clock: clock)
     follower = Task { await consume() }
     if let timeout {
       timer = Task {

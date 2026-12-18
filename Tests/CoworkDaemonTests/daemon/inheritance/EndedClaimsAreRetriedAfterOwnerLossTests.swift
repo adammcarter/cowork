@@ -6,7 +6,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.ended-claims-are-retried-after-owner-loss")
+@Suite("daemon.inheritance.ended-claims-are-retried-after-owner-loss", .timeLimit(.minutes(1)))
 struct EndedClaimsAreRetriedAfterOwnerLossTests {
   // @use-case:daemon.inheritance.ended-claims-are-retried-after-owner-loss#unit-tests.a-skipped-ending-is-still-recoverable
   @Test func `a skipped ending is still recoverable`() async throws {
@@ -27,7 +27,7 @@ struct EndedClaimsAreRetriedAfterOwnerLossTests {
     let rig = DaemonRig(stage: stage, observing: observer)
     let (running, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     #expect(SystemProcessIdentity().startTime(of: process.pid) == birth)
     #expect(try await stage.records.read(record.id)?.completion == nil)
     #expect(await stage.output.read(.stdout, of: record.id).sealed == false)

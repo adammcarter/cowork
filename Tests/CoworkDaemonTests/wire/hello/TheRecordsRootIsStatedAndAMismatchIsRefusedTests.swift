@@ -8,7 +8,7 @@ import TestSupport
 /// refused BY NAME rather than having its work filed somewhere it will never
 /// look for it — a refusal is a sentence somebody can act on, and silence is an
 /// afternoon spent looking in the wrong directory.
-@Suite("wire.hello.the-records-root-is-stated-and-a-mismatch-is-refused")
+@Suite("wire.hello.the-records-root-is-stated-and-a-mismatch-is-refused", .timeLimit(.minutes(1)))
 struct TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
   // @use-case:wire.hello.the-records-root-is-stated-and-a-mismatch-is-refused#unit-tests.a-session-stating-a-root-the-daemon-does-not-serve-is-refused-by-name
   @Test func `a session stating a root the daemon does not serve is refused by name`()
@@ -35,7 +35,7 @@ struct TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
     let running = stage.start()
 
     let session = await stage.attach(stage.hello(recordsPath: "/elsewhere"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting?.exitStatus == 78)
     #expect(await stage.daemon.attachments.liveCount == 0, "and nothing is launched")
@@ -70,7 +70,7 @@ struct TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
     let running = stage.start()
 
     let session = await stage.attach(stage.hello(recordsPath: expecting))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting?.exitStatus == 78, "\(what)")
     await stage.stop(running)

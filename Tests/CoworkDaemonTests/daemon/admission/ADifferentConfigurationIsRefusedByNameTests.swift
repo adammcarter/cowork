@@ -3,7 +3,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.admission.a-different-configuration-is-refused-by-name")
+@Suite("daemon.admission.a-different-configuration-is-refused-by-name", .timeLimit(.minutes(1)))
 struct ADifferentConfigurationIsRefusedByNameTests {
   // @use-case:daemon.admission.a-different-configuration-is-refused-by-name#unit-tests.a-foreign-configuration-is-refused-before-launcher-or-retirement
   @Test(arguments: [DaemonStage.build, "forged-new-build"])
@@ -23,7 +23,7 @@ struct ADifferentConfigurationIsRefusedByNameTests {
       executablePath: DaemonStage.ownPath,
     )
     let session = await stage.attach(hello)
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     if case let .refused(message, status) = await session.greeting {
       #expect(message.contains(foreign))
       #expect(message.contains(stage.configurationPath))
@@ -34,7 +34,7 @@ struct ADifferentConfigurationIsRefusedByNameTests {
     #expect(await stage.daemon.attachments.said(by: "foreign") == nil)
     #expect(await stage.daemon.attachments.retiring == nil)
     let matching = await stage.attach(stage.hello())
-    #expect(await eventually { await matching.greeting != nil })
+    await matching.greeted()
     #expect(await matching.greeting == .serving(notes: [], resuming: []))
     await stage.stop(task)
   }

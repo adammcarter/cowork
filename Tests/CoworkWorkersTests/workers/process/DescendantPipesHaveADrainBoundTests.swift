@@ -5,7 +5,7 @@ import Testing
 import TestSupport
 @testable import CoworkWorkers
 
-@Suite("workers.process.descendant-pipes-have-a-drain-bound")
+@Suite("workers.process.descendant-pipes-have-a-drain-bound", .timeLimit(.minutes(1)))
 struct DescendantPipesHaveADrainBoundTests {
   // @use-case:workers.process.descendant-pipes-have-a-drain-bound#unit-tests.a-suspended-small-send-leaves-room-to-preserve-the-next-pipe-chunk
   @Test(arguments: [
@@ -47,11 +47,13 @@ struct DescendantPipesHaveADrainBoundTests {
     let stdin = Pipe()
     let output = ProcessOutputQueue()
     let input = try StdinDelivery(writer: StdinWriter(stdin.fileHandleForWriting))
+    let clock = ManualClock()
     let drains = try Drains(
       output: output,
       stdout: stdout.fileHandleForReading,
       stderr: stderr.fileHandleForReading,
       input: input,
+      clock: clock,
     )
     let bytes = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0) })
     try stdout.fileHandleForWriting.write(contentsOf: bytes)
@@ -59,6 +61,10 @@ struct DescendantPipesHaveADrainBoundTests {
     // Keep writers open and withhold reader startup, the extreme schedule in
     // which the exit deadline gets its actor turn before either reader does.
     await drains.finish(with: .exited(3), group: 0)
+    // Neither pipe has closed, so only the drain allowance ends the run.
+    await clock.advance(by: .milliseconds(249), onceParked: 1)
+    #expect(clock.sleeping == 1, "the allowance is not over a millisecond early")
+    clock.advance(by: .milliseconds(1))
     await drains.settled()
     await drains.start()
     var captured: [WorkerStream: Data] = [:]

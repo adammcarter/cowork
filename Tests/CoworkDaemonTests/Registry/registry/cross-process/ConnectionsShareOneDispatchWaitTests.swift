@@ -5,7 +5,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("registry.cross-process.connections-share-one-dispatch-wait")
+@Suite("registry.cross-process.connections-share-one-dispatch-wait", .timeLimit(.minutes(1)))
 struct ConnectionsShareOneDispatchWaitTests {
   // @use-case:registry.cross-process.connections-share-one-dispatch-wait#unit-tests.shared-settlement
   @Test func `shared settlement`() async throws {
@@ -31,7 +31,7 @@ private extension ConnectionsShareOneDispatchWaitTests {
       await sessions.append(rig.attach())
     }
     let first = try #require(sessions.first)
-    #expect(await eventually { await first.greeting != nil })
+    await first.greeted()
     let id = DaemonStage.id(1)
     try await stage.records.create(WaitStage.record(id))
     let before = ThreadCount.current

@@ -6,7 +6,7 @@ import Foundation
 import Testing
 import TestSupport
 
-@Suite("registry.cross-process.tags-preserve-running-counts")
+@Suite("registry.cross-process.tags-preserve-running-counts", .timeLimit(.minutes(1)))
 struct TagsPreserveRunningCountsTests {
   // @use-case:registry.cross-process.tags-preserve-running-counts#unit-tests.running-labels
   @Test(arguments: [
@@ -19,7 +19,7 @@ struct TagsPreserveRunningCountsTests {
     let rig = DaemonRig(stage: stage, records: records)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for index in 0 ..< count {
       var record = WaitStage.record(DaemonStage.id(index))
       record.tags = [
@@ -60,7 +60,7 @@ struct TagsPreserveRunningCountsTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let ready = await rig.attach()
-    #expect(await eventually { await ready.greeting != nil })
+    await ready.greeted()
     for index in 0 ..< 200 {
       var record = WaitStage.record(DaemonStage.id(index))
       record.tags = [
@@ -112,7 +112,7 @@ struct TagsPreserveRunningCountsTests {
     let rig = DaemonRig(stage: stage, records: store)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let failure = RecordStoreFailure.unreadable(nil, "inventory denied")
     if inaccessible {
       await store.failInventory(failure)
