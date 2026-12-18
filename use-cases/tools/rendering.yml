@@ -271,6 +271,7 @@ use_cases:
         then:
           - No byte of the detail is in anything sent to the client.
           - An error that has no word is answered as failure.unworded, never by its description.
+          - A session's greeting names a record the daemon refused to adopt, and connections it refused, by word and id only; their text goes to the daemon's own stderr.
       - id: stored-text-is-not-served
         given:
           - A dispatch whose launch was refused and one whose settlement faulted after this change, each for a reason holding a path.
@@ -278,6 +279,7 @@ use_cases:
         then:
           - The launch refusal's reason and the settlement fault read as words, and the text is in none of them.
           - A record written before this change still reads, and is served as it was stored.
+          - A replaced executable reads executable_replaced alike on dispatch_start, a launch asked for as a task, dispatch_status and the stored reason; the record keeps the path alone beside it as its detail.
     validation:
       - id: unit-tests
         type: { kind: unit }

@@ -422,7 +422,7 @@ def replaced(journey):
     record = journey.record(others[0])
     assert record['ending']['state'] == 'failed', record['ending']
     assert record['ending']['reason'] == 'executable_replaced', record['ending']
-    assert str(program) in record['ending'].get('detail', ''), record['ending']
+    assert record['ending'].get('detail') == str(program), record['ending']
     assert 'pid' not in record or not record['pid'], record.get('pid')
     # One refused row ends its own dispatch and nothing else.
     after = client.start('other')

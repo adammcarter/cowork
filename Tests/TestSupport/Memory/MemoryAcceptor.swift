@@ -13,6 +13,9 @@ public actor MemoryAcceptor: Accepting {
   /// Connections handed in after the way in was let go, which must reach
   /// nobody.
   public private(set) var refusedAfterRelease = 0
+  /// The connections refused since the way in was taken, as a socket would
+  /// count them.
+  public private(set) var connectionRefusal: SocketRefusal?
 
   private var waiting: [any SessionConnection] = []
   private var arriving: AsyncStream<any SessionConnection>.Continuation?
@@ -47,6 +50,11 @@ public actor MemoryAcceptor: Accepting {
     } else {
       waiting.append(connection)
     }
+  }
+
+  /// Connections were refused before they became sessions.
+  public func refuseConnections(_ refusal: SocketRefusal) {
+    connectionRefusal = refusal
   }
 
   public func release() async {

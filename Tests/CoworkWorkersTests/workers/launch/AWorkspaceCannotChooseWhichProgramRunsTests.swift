@@ -30,7 +30,7 @@ struct AWorkspaceCannotChooseWhichProgramRunsTests {
       Issue.record("a bare image was launched")
     } catch {
       #expect(error == .choice(.plan(.executableNotAbsolute("claude"))))
-      #expect(error.settlementReason.contains("executable.not_absolute"))
+      #expect(error.word.text == "executable.not_absolute")
     }
     #expect(await workspace.spawner.specs.isEmpty)
   }

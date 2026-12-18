@@ -30,7 +30,7 @@ struct AReplacedExecutableIsRefusedBeforeTheSpawnTests {
     #expect(ending.state == .failed)
     // The reason is the refusal's word; the path it names is kept beside it.
     #expect(ending.reason == "executable_replaced")
-    #expect(ending.detail?.contains(program.path) == true)
+    #expect(ending.detail == program.path)
     #expect(await stage.spawner.specs.isEmpty, "the impostor was handed to the spawner")
   }
 

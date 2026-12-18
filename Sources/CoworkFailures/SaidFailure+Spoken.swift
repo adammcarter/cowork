@@ -1,5 +1,3 @@
-import CoworkFailures
-
 // @use-case:tools.rendering.no-failure-detail-reaches-the-client#spoken
 public extension SaidFailure {
   /// The one line a failure says to a client: whose it is, its word, and the

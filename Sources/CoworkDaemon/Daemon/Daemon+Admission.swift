@@ -72,9 +72,12 @@ extension Daemon {
   /// or under the last one that loaded, said plainly.
   private func attend(_ hello: SessionHello, on connection: any SessionConnection) async {
     var notes = await attachments.inheritanceRefusals
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#connection-note-worded
     if let refusal = await accepting.connectionRefusal {
-      notes.append(refusal.description)
+      await failures.report(refusal)
+      notes.append("cowork: refused connections — " + refusal.said.spoken)
     }
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#connection-note-worded
     var source: any ConfigurationDescribing
     switch await lastGood.reread() {
     case let .loaded(fresh):

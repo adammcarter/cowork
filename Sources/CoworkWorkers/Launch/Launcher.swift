@@ -180,7 +180,7 @@ private extension Launcher {
       state: .failed,
       at: Date(),
       reason: refusal.word.text,
-      detail: refusal.settlementReason,
+      detail: refusal.detail,
     )
     // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#refused-launch-stored
     await settler.settle(

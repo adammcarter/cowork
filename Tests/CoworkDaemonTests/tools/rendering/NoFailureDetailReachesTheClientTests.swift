@@ -1,6 +1,7 @@
 import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
+import CoworkTransport
 import Foundation
 import Testing
 import TestSupport
@@ -44,7 +45,43 @@ struct NoFailureDetailReachesTheClientTests {
       id: nil,
     ))))
   }
+
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.an-old-task-note-reads-as-its-word
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-greeting-note-says-words
+  @Test
+  func `a greeting's notes name refused records and connections by word, their text on stderr`(
+  ) async throws {
+    let memory = MemoryRecordStore()
+    let unreadable = RecordStoreFailure.unreadable(DaemonStage.id(3), Self.hostile)
+    let refused = SocketRefusal.connectionRefused(reason: Self.hostile, count: 2)
+    await memory.refuseInventory([unreadable])
+    let stage = try DaemonStage(over: memory)
+    await stage.acceptor.refuseConnections(refused)
+    let running = stage.start()
+    let session = await stage.attach(stage.hello())
+    await session.greeted()
+
+    guard case let .serving(notes, _) = await session.greeting else {
+      Issue.record("refusals are notes, not a refusal")
+      await stage.stop(running)
+      return
+    }
+    #expect(notes == [
+      "cowork: refused to adopt a record — " + unreadable.said.spoken,
+      "cowork: refused connections — " + refused.said.spoken,
+    ])
+    for note in notes {
+      for fragment in Self.fragments + ["CoworkRecords", "DispatchID"] {
+        #expect(!note.contains(fragment), "the greeting carries \(fragment): \(note)")
+      }
+    }
+    let lines = await stage.failures.lines
+    #expect(lines.contains(FailureLine.of(unreadable)))
+    #expect(lines.contains(FailureLine.of(refused)))
+    await stage.stop(running)
+  }
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-greeting-note-says-words
 }
 
 extension NoFailureDetailReachesTheClientTests {

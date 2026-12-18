@@ -14,12 +14,3 @@ public enum LaunchRefusal: Error, Equatable, Sendable {
   /// The file at the row's executable is not the one the snapshot admitted.
   case executableReplaced(String)
 }
-
-public extension LaunchRefusal {
-  /// The one line the dispatch's ending carries: the refusal's word, then its
-  /// detail, in the vocabulary a caller branches on rather than in Swift's
-  /// spelling of an enum case.
-  var settlementReason: String {
-    detail.map { "\(word.text): \($0)" } ?? word.text
-  }
-}

@@ -111,6 +111,8 @@ struct AFailureCrossesAsAWordAndAnIdTests {
     let rig = DaemonRig(stage: stage)
     let (running, _) = rig.start()
     let session = await rig.attach()
+    // Served, so inheritance has read the inventory before it turns unreadable.
+    await session.greeted()
     try await stage.records.create(stage.leftRunning(1))
     try await stage.records.create(stage.leftRunning(2))
     let unreadable = DaemonStage.id(3)

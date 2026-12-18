@@ -46,6 +46,54 @@ extension NoFailureDetailReachesTheClientTests {
 
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.stored-text-is-not-served
 
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-replaced-executable-reads-alike-everywhere
+  @Test
+  func `a replaced executable reads executable_replaced alike on every surface`(
+  ) async throws {
+    let root = try TemporaryRoot()
+    let program = root.url.appending(path: "worker").path(percentEncoded: false)
+    try Self.plant(program, impostor: false)
+    let stage = try DaemonStage(afterwards: .loads(Self.admitting(program)))
+    try Self.plant(program, impostor: true)
+    let rig = try await WriteToolsRig.open(stage: stage)
+    let writes = writeTools(daemon: rig.client, session: "s_one")
+    let start = try #require(writes.first { $0.name == "dispatch_start" } as? any TaskAdmitting)
+
+    let called = await start.call(arguments: Self.impostorLaunch)
+    guard case let .answered(asTask) = await start.admit(arguments: Self.impostorLaunch) else {
+      Issue.record("the refused launch was admitted as a task")
+      await rig.close()
+      return
+    }
+    let ids = try await stage.records.list().map(\.id)
+    let reads = readTools(daemon: rig.client, session: "s_one")
+    var statuses: [ToolResult] = []
+    for id in ids {
+      await statuses.append(Self.call("dispatch_status", in: reads, ["id": .string(id.value)]))
+    }
+    var endings: [Ending] = []
+    for id in ids {
+      try await endings.append(#require(stage.records.read(id)?.ending))
+    }
+
+    let texts = [called, asTask].map { $0.value["content"][0]["text"].string ?? "" }
+    #expect(ids.count == 2)
+    #expect(Set(texts) == Set(ids.map { "fault: executable_replaced id=" + $0.value }), "\(texts)")
+    #expect(statuses.allSatisfy {
+      $0.value["structuredContent"]["reason"] == "executable_replaced"
+    })
+    #expect(endings.allSatisfy { $0.reason == "executable_replaced" })
+    #expect(endings.allSatisfy { $0.detail == program }, "the path alone is kept beside the word")
+    for answer in [called, asTask] + statuses {
+      let text = Self.storedText(answer)
+      #expect(!text.contains(program), "a client read the replaced file's path: \(text)")
+      #expect(!text.contains("executableReplaced"), "a client read Swift's spelling: \(text)")
+    }
+    await rig.close()
+  }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-replaced-executable-reads-alike-everywhere
+
   // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.an-old-record-is-served-as-stored
   @Test
   func `a record written before words were stored still reads, and is served as it was stored`(
@@ -72,6 +120,9 @@ private extension NoFailureDetailReachesTheClientTests {
   static let oldReason = "spawn failed: /Users/someone/bin/worker: Permission denied"
   static let oldFault = "output could not be completed: unwritable(/Users/someone/out)"
   static let storedTask = "c3RvcmVkLXRleHQtdGFzaw"
+  static let impostorLaunch: JSON = [
+    "backend": "c", "task": "Work", "intent": "Refuse the impostor", "workspace": .null,
+  ]
 
   /// What a client reads of one dispatch: its status, a list page, its
   /// output and a task's answer watching it.
@@ -95,6 +146,31 @@ private extension NoFailureDetailReachesTheClientTests {
     try Data("KEY=value\n".utf8).write(to: URL(fileURLWithPath: path))
     try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
     return path
+  }
+
+  /// The admitted image at `path`, or an impostor with other bytes at a new
+  /// inode, as a package upgrade leaves it. Neither is ever run.
+  static func plant(_ path: String, impostor: Bool) throws {
+    try? FileManager.default.removeItem(atPath: path)
+    try Data((impostor ? "impostor image\n" : "admitted image\n").utf8)
+      .write(to: URL(fileURLWithPath: path))
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+  }
+
+  /// A configuration loaded the way a real one is, so its row records which
+  /// file was at `program` when it was admitted.
+  static func admitting(_ program: String) throws -> any ConfigurationDescribing {
+    try #require(V1Loader().load([
+      "schema": .integer(1),
+      "cli": .table(["c": .table([
+        "executable": .string(program),
+        "args": .array([.string("{task}")]),
+        "task_delivery": .string("argv"),
+        "approval": .string("auto"),
+        "output": .string("raw"),
+        "verdict": .string("exit_code"),
+      ])]),
+    ]).configuration)
   }
 
   static func everyRead(of id: DispatchID, through rig: WriteToolsRig) async throws -> StoredReads {

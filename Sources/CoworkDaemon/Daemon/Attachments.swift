@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkTransport
 import CoworkWorkers
@@ -18,7 +19,9 @@ public actor Attachments {
   public private(set) var inheritanceRefusals: [String] = []
 
   func refusedInheritance(_ refusals: [RecordStoreFailure]) {
-    inheritanceRefusals = refusals.map { "cowork refused to adopt record: \($0)" }
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#greeting-note-worded
+    inheritanceRefusals = refusals.map { "cowork: refused to adopt a record — " + $0.said.spoken }
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#greeting-note-worded
   }
 
   func noteInheritance(_ message: String) {
