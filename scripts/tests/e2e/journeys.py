@@ -640,6 +640,29 @@ def daemon_restart(session, installation, options):
     (session.folder / 'stop.json').write_text(json.dumps(dict(
         stop_exit=stopped.returncode, stop_said=(stopped.stdout + stopped.stderr)[-400:],
         daemons_while_idle=while_idle, daemons_after_call=after_call), indent=1))
+    # A deliberate stop under live detached work: the host's poll of the task is the next call, so a
+    # daemon comes back while the worker runs, adopts it, and the task ends with its answer.
+    live = 'Run the shell command sleep 30, then reply with the product of 19 and 21, just the number.'
+    session.prompt(start_prompt(options, live, 'e2e stop live', workers='detached')
+                   + ' If you are later told the task ended, reply with one line: TOLD <what you were told>.')
+    live_dispatch, live_pid = wait_running(session, installation, live)
+    live_task = task_of(calls(session, 'dispatch_start')[-1][1])
+    time.sleep(2)
+    live_stopped = installation.stop_daemon()
+    live_stopped_at = time.time()
+    came_back = None
+    while alive(live_pid) and time.time() - live_stopped_at < options.timeout:
+        if came_back is None and serving_daemons(installation):
+            came_back = dict(after_seconds=round(time.time() - live_stopped_at, 1), daemons=serving_daemons(installation),
+                             worker_alive=alive(live_pid))
+        time.sleep(0.5)
+    session.wait_for(lambda: ended(session, live_task) is not None, 120)
+    live_told = ended(session, live_task)
+    live_record = wait_ended(installation, live_dispatch, 60)
+    keep_record(session, installation, live_dispatch, 'record-stop-live.json')
+    (session.folder / 'stop-live.json').write_text(json.dumps(dict(
+        stop_exit=live_stopped.returncode, came_back=came_back, task_status=live_told and result(live_told).get('status'),
+        answer=field(result(live_told), 'answer'), ending=live_record.get('ending')), indent=1))
     checks = []
     # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.told-the-daemon-was-lost
     words = (text(result(told)) + ' ' + json.dumps(result(told))).lower() if told else ''
@@ -670,6 +693,18 @@ def daemon_restart(session, installation, options):
                         dict(stop_exit=stopped.returncode, daemons_while_idle=while_idle, daemons_after_call=after_call,
                              listed_refused=listed and refused(listed[1]), pid_file_after_call=installation.daemon_pid())))
     # @use-case:end e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.a-stop-stays-stopped
+    # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.a-poll-brings-back-the-daemon-for-live-work
+    live_ending = live_record.get('ending') or {}
+    checks.append(Check('a deliberate stop under live detached work: the task poll brings a daemon back while the worker runs, '
+                        'and the work ends succeeded with its answer',
+                        live_stopped.returncode == 0 and came_back is not None and came_back['worker_alive']
+                        and live_ending.get('state') == 'succeeded' and live_ending.get('answer') == '399'
+                        and live_told is not None and field(result(live_told), 'answer') == '399',
+                        dict(stop_exit=live_stopped.returncode, came_back=came_back, ending_state=live_ending.get('state'),
+                             ending_answer=live_ending.get('answer'),
+                             task_status=live_told and result(live_told).get('status'),
+                             told_answer=field(result(live_told), 'answer'))))
+    # @use-case:end e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.a-poll-brings-back-the-daemon-for-live-work
     return checks
 
 

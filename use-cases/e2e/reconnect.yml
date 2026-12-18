@@ -41,11 +41,13 @@ use_cases:
         when:
           - The daemon is killed while it runs.
           - Later, with the session still open, the daemon is stopped with cowork stop.
+          - Then, with a new detached task running, the daemon is stopped with cowork stop again.
         then:
           - Claude is woken with the finished answer, not told the work was cancelled.
           - The worker keeps running.
           - A later dispatch_status, through a new daemon, reads the dispatch ended with its answer.
           - After the stop no daemon serves the installation until Claude next asks for something; that call starts one and is answered.
+          - Claude Code's poll of the live task brings a daemon back while the worker runs; that daemon adopts the worker, and the task ends succeeded with its answer, which Claude is woken with.
     validation:
       - id: real-run
         type: { kind: e2e }
