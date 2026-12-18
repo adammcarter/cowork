@@ -25,9 +25,9 @@ use_cases:
         given: [A real connected socket.]
         when:
           - A reply many times the socket buffer is sent.
-          - A far end that reads slowly; a message of multi-byte characters; many large messages one after another.
+          - A far end that reads nothing until the sender has had to wait for room; a message of multi-byte characters; many large messages one after another.
         then:
-          - "A far end reading slowly costs correctness nothing: the sender waits for room and finishes."
+          - "A far end that is not reading costs correctness nothing: the sender waits for room and finishes once it reads."
     validation:
       - id: unit-tests
         type: { kind: unit }

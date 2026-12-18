@@ -5,7 +5,7 @@ import TestSupport
 
 /// The kernel takes what it has room for and says so. Treating that number as
 /// "sent" is how half a message goes out and the sender is told it went.
-@Suite("wire.writes.a-partly-accepted-write-is-finished")
+@Suite("wire.writes.a-partly-accepted-write-is-finished", .timeLimit(.minutes(1)))
 struct APartlyAcceptedWriteIsFinishedTests {
   // @use-case:wire.writes.a-partly-accepted-write-is-finished#unit-tests.a-channel-that-runs-out-of-room-mid-message-is-waited-for-and-finished
   @Test func `a channel that runs out of room mid-message is waited for and finished`()
@@ -16,7 +16,7 @@ struct APartlyAcceptedWriteIsFinishedTests {
 
     channel.makeRoom(.none)
     async let sent: Void = ConnectionWire(over: channel).send(message)
-    #expect(await eventually { channel.waitedForRoom > 0 }, "no room is a wait")
+    #expect(await channel.until { $0.waitedForRoom > 0 }, "no room is a wait")
     channel.makeRoom(.atMost(8))
     try await sent
 
@@ -38,7 +38,7 @@ struct APartlyAcceptedWriteIsFinishedTests {
 
     if opening > 0 {
       async let sent: Void = ConnectionWire(over: channel).send(message)
-      #expect(await eventually { channel.waitedForRoom > 0 })
+      #expect(await channel.until { $0.waitedForRoom > 0 })
       channel.makeRoom(.atMost(4))
       try await sent
     } else {
@@ -55,7 +55,7 @@ struct APartlyAcceptedWriteIsFinishedTests {
     let channel = MemoryChannel(room: .none)
 
     async let sent: Void = ConnectionWire(over: channel).send(Array("waiting".utf8))
-    #expect(await eventually { channel.waitedForRoom > 3 }, "it waits rather than failing")
+    #expect(await channel.until { $0.waitedForRoom > 3 }, "it waits rather than failing")
     #expect(channel.pushed.isEmpty, "and nothing partial has gone out")
     channel.makeRoom()
     try await sent
@@ -74,7 +74,7 @@ struct APartlyAcceptedWriteIsFinishedTests {
     // write looks like from here: no bytes, no fault, try again.
     channel.makeRoom(.atMost(0))
     async let sent: Void = ConnectionWire(over: channel).send(message)
-    #expect(await eventually { channel.waitedForRoom > 0 })
+    #expect(await channel.until { $0.waitedForRoom > 0 })
     channel.makeRoom(.atMost(4))
     try await sent
 
@@ -93,21 +93,22 @@ struct APartlyAcceptedWriteIsFinishedTests {
     async throws
   {
     let pair = SocketPair()
-    let channel = DescriptorChannel(descriptor: pair.mine)
+    let channel = MockCountedChannel(over: DescriptorChannel(descriptor: pair.mine))
     let wire = ConnectionWire(over: channel)
-    // Far larger than any socket buffer, and nobody is reading for the first
-    // moment of it, so the kernel has no room and says so — repeatedly.
+    // Far larger than any socket buffer, and nobody reads until the kernel has
+    // said it has no room, so the sender is made to wait at least once.
     let message = String(repeating: "R", count: 512 * 1024)
-    let listening = Overheard(on: pair.theirs)
+    let listening = WholeLines(on: pair.theirs)
 
     async let arrived: [String] = {
-      try? await Task.sleep(for: .milliseconds(200))
-      return await listening.lines(1, within: 15)
+      await channel.waited(1)
+      return await listening.lines(1)
     }()
     try await wire.send(Array(message.utf8))
     let said = await arrived
     await channel.letGo()
 
+    #expect(channel.waitedForRoom > 0, "the kernel said it had no room")
     #expect(said == [message], "every byte, after however many waits it took")
   }
   // @use-case:end wire.writes.a-partly-accepted-write-is-finished#unit-tests.a-real-socket-with-no-room-is-waited-for-never-reported-as-an-error
