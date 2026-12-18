@@ -21,7 +21,7 @@ public actor MockBinaryConnection: BinaryConnecting {
     daemon = MockBinaryDaemon(greeting: greeting)
   }
 
-  public func open(_ hello: SessionHello) -> (any DaemonCalling)? {
+  public func open(_ hello: SessionHello) -> (any DaemonLink)? {
     if absences > 0 {
       absences -= 1
       return nil

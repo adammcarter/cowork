@@ -2,7 +2,7 @@ import CoworkDaemon
 import CoworkTools
 import CoworkTransport
 
-public struct SessionConnector: Sendable {
+public struct SessionConnector: DaemonConnecting {
   let host: any BinaryConnecting
   let delay: Duration
   let attempts: Int
@@ -19,7 +19,7 @@ public struct SessionConnector: Sendable {
     self.clock = clock
   }
 
-  public func connect(_ hello: SessionHello) async throws -> any DaemonCalling {
+  public func connect(_ hello: SessionHello) async throws -> any DaemonLink {
     var started = false
     for _ in 0 ..< attempts {
       try Task.checkCancellation()
