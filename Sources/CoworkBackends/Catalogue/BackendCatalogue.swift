@@ -22,7 +22,7 @@ public struct BackendCatalogue: Codable, Equatable, Sendable {
 }
 
 extension BackendCatalogue {
-  //: @use-case:backends.allowed_models.catalogues_offer_only_admitted_models#filter
+  // @use-case:backends.allowed-models.catalogues-offer-only-admitted-models#filter
   func selected(by configuration: any ConfigurationDescribing) -> BackendCatalogue {
     guard configuration.restrictsModels || configuration.clis[backend]?.allowedModels != nil
     else { return self }
@@ -38,4 +38,5 @@ extension BackendCatalogue {
       fault: fault,
     )
   }
+  // @use-case:end backends.allowed-models.catalogues-offer-only-admitted-models#filter
 }

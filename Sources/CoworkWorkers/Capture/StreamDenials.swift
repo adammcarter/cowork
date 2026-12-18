@@ -1,6 +1,6 @@
 import Foundation
 
-//: @use-case:workers.capture.a_reported_denial_becomes_a_worker_message#classifier
+// @use-case:workers.capture.a-reported-denial-becomes-a-worker-message#classifier
 /// Reads the two shipped stream grammars for denials the worker reported.
 ///
 /// Claude's stream-json says it twice: a tool result carrying `is_error` and
@@ -121,4 +121,4 @@ struct StreamDenials: Sendable {
   }
 }
 
-//: @use-case:end workers.capture.a_reported_denial_becomes_a_worker_message#classifier
+// @use-case:end workers.capture.a-reported-denial-becomes-a-worker-message#classifier

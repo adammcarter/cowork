@@ -1,6 +1,6 @@
 import CoworkToolKit
 
-//: @use-case:tools.discovery.write_registry_composes_sixteen_names#resume-schema
+// @use-case:tools.discovery.write-registry-composes-sixteen-names#resume-schema
 enum ResumeSchema {
   static let value = WriteSchema.make(
     name: "dispatch_resume",
@@ -42,4 +42,4 @@ enum ResumeSchema {
   )
 }
 
-//: @use-case:end tools.discovery.write_registry_composes_sixteen_names#resume-schema
+// @use-case:end tools.discovery.write-registry-composes-sixteen-names#resume-schema

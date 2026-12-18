@@ -1,6 +1,6 @@
 import CoworkToolKit
 
-//: @use-case:tools.child.child_finish_records_report#schema
+// @use-case:tools.child.child-finish-records-report#schema
 enum ChildFinishSchema {
   static let value = WriteSchema.make(
     name: "finish",
@@ -43,4 +43,4 @@ enum ChildFinishSchema {
   )
 }
 
-//: @use-case:end tools.child.child_finish_records_report#schema
+// @use-case:end tools.child.child-finish-records-report#schema

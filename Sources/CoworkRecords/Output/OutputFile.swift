@@ -13,7 +13,7 @@ struct OutputFile {
     self.inspecting = inspecting
   }
 
-  //: @use-case:records.output.output_goes_beside_a_record_and_nowhere_else#code
+  // @use-case:records.output.output-goes-beside-a-record-and-nowhere-else#code
   func open(writing: Bool = false) throws -> FileHandle {
     let mode = writing ? O_WRONLY | O_CREAT | O_APPEND : O_RDONLY
     let descriptor = Darwin.open(url.path, mode | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
@@ -47,6 +47,8 @@ struct OutputFile {
       throw error
     }
   }
+
+  // @use-case:end records.output.output-goes-beside-a-record-and-nowhere-else#code
 
   func append(_ data: Data) throws {
     let handle = try open(writing: true)

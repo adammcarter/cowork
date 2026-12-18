@@ -10,7 +10,7 @@ struct FileOutputFollower: OutputFollowing {
     self.inspecting = inspecting
   }
 
-  //: @use-case:binary.live_mirror#code
+  // @use-case:binary.live-mirror#code
   func tail(
     _ stream: WorkerStream,
     of id: DispatchID,
@@ -47,6 +47,8 @@ struct FileOutputFollower: OutputFollowing {
       throw OutputStoreFailure.unreadable(id, "cannot follow \(target.url.path): \(error)")
     }
   }
+
+  // @use-case:end binary.live-mirror#code
 
   private func readLedger(at url: URL, of id: DispatchID) throws -> OutputLedger? {
     let decoder = JSONDecoder()

@@ -11,7 +11,7 @@ public struct SecureLockFile {
     self.inspecting = inspecting
   }
 
-  //: @use-case:files.locking.a_lock_file_is_pinned_to_a_trusted_inode#code
+  // @use-case:files.locking.a-lock-file-is-pinned-to-a-trusted-inode#code
   public func open() throws -> Int32 {
     let url = URL(filePath: path)
     let parent = url.deletingLastPathComponent()
@@ -38,6 +38,8 @@ public struct SecureLockFile {
       throw error
     }
   }
+
+  // @use-case:end files.locking.a-lock-file-is-pinned-to-a-trusted-inode#code
 
   private func trust(_ descriptor: Int32, at path: String, directory: Bool) throws {
     let status = try inspecting.status(of: descriptor)

@@ -4,7 +4,7 @@ import Foundation
 public struct KernelFilePublication: FilePublishing {
   public init() {}
 
-  //: @use-case:files.publishing.a_written_inode_is_published_through_a_held_directory#code
+  // @use-case:files.publishing.a-written-inode-is-published-through-a-held-directory#code
   public func publish(
     _ temporary: String,
     in directory: Int32,
@@ -21,4 +21,5 @@ public struct KernelFilePublication: FilePublishing {
       throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
   }
+  // @use-case:end files.publishing.a-written-inode-is-published-through-a-held-directory#code
 }
