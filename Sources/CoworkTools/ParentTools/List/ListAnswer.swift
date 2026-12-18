@@ -33,15 +33,14 @@ enum ListAnswer {
     return .object(fields)
   }
 
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#list-refusal-without-detail
   /// A damaged candidate as a tagged entry: a fixed code a caller can branch on,
-  /// the identifier when there is one, and a BOUNDED rendering of the underlying
-  /// words when the words are the system's.
+  /// and the identifier when there is one.
   ///
-  /// A record whose stored state is a two-megabyte invalid value produces a
-  /// two-megabyte decoder description, and a raw one under a page budget is how
-  /// a page becomes an error that hides every dispatch behind it. The detail is
-  /// present as well as bounded: a code with nothing beside it says a record is
-  /// damaged and nothing at all about which damage.
+  /// The underlying words are the system's: a decoder's description of a
+  /// damaged record, which can quote the record's bytes and run to megabytes.
+  /// They stay with the daemon; the code and the id say which record and what
+  /// kind of damage, and that is all a page carries.
   static func refusal(_ failure: RecordStoreFailure) -> JSON {
     var fields: [String: JSON] = ["code": .string(code(failure))]
     switch failure {
@@ -49,14 +48,15 @@ enum ListAnswer {
          let .alreadyCompleted(id), let .stillRunning(id), let .uncompleted(id),
          let .custodyHeld(id):
       fields["id"] = .string(id.value)
-    case let .unreadable(id, message), let .unwritable(id, message):
+    case let .unreadable(id, _), let .unwritable(id, _):
       if let id {
         fields["id"] = .string(id.value)
       }
-      fields["detail"] = RenderedField(message, within: StatusAnswer.shortFieldBytes).display
     }
     return .object(fields)
   }
+
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#list-refusal-without-detail
 
   private static func code(_ failure: RecordStoreFailure) -> String {
     switch failure {

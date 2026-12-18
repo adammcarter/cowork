@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFailures
 
 /// Discovery and admission consult the same loaded driver predicate.
 public func sessionWarnings(_ row: any CLIDescribing) -> [String] {
@@ -9,6 +10,8 @@ public func sessionWarnings(_ row: any CLIDescribing) -> [String] {
     if case let .invalidChoice(reason) = error {
       return [reason]
     }
-    return ["\(error)"]
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#session-warning-worded
+    return [error.word.text]
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#session-warning-worded
   }
 }

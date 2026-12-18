@@ -113,7 +113,7 @@ public struct Daemon: Sendable, FailureSaying {
     self.accepting = accepting
     self.clock = clock
     self.wall = wall
-    lastGood = LastGood(reading: configuration)
+    lastGood = LastGood(reading: configuration, failures: failures)
     self.records = records
     self.taskNotes = taskNotes ?? FileTaskNoteStore(root: URL(filePath: recordsPath))
     suppliedOutput = output != nil

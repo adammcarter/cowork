@@ -66,9 +66,9 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
   // @use-case:tools.listing.no-row-can-be-hidden-by-its-own-size#unit-tests.a-damaged-record-is-a-tagged-bounded-row-and-never-a-raw-error
   @Test func `a damaged record is a tagged bounded row and never a raw error`() async throws {
     // A record whose stored state is a two-megabyte invalid value produces a
-    // two-megabyte decoder description. A code with nothing beside it says a
-    // record is damaged and nothing about which damage; the raw words say
-    // everything and cost the page.
+    // two-megabyte decoder description. The code says the record is damaged
+    // and the id says which one; the decoder's words are the system's, and
+    // they stay with the daemon.
     let sprawling = "keyNotFound(CodingKeys(stringValue: \""
       + String(repeating: "x", count: 2_000_000) + "\"))"
     let rig = ToolsRig()
@@ -86,9 +86,8 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
     #expect(refusals.count == 2)
     #expect(refusals[0]["code"] == "unreadable")
     #expect(refusals[0]["id"] == .string(Self.id(2).value))
-    let detail = try #require(refusals[0]["detail"].string)
-    #expect(detail.utf8.count <= 256 + Self.frameBytes)
-    #expect(detail.contains("keyNotFound"), "the detail says nothing about which damage")
+    #expect(refusals[0]["detail"] == .null)
+    #expect(!"\(content)".contains("keyNotFound"), "the decoder's words reached the client")
     #expect(refusals[1]["code"] == "notFound")
     #expect(refusals[1]["detail"] == .null)
     await rig.close()

@@ -27,17 +27,21 @@ struct AReaderRefusedRowStillGetsItsRowTests {
 
   // @use-case:end backends.capabilities.a-reader-refused-row-still-gets-its-row#unit-tests.the-rows-still-come-back-once-the-reader-refuses-today-s-file
 
-  // @use-case:backends.capabilities.a-reader-refused-row-still-gets-its-row#unit-tests.the-reader-s-own-reason-is-carried-and-no-filesystem-word-stands-in
-  @Test func `the reader's own reason is carried, and no filesystem word stands in`()
+  // @use-case:backends.capabilities.a-reader-refused-row-still-gets-its-row#unit-tests.the-reader-s-refusal-is-carried-as-its-word-and-its-sentence-goes-to-stderr
+  @Test func `the reader's refusal is carried as its word, and its sentence goes to stderr`()
     async throws
   {
-    let listing = try await afterTheReaderRefuses()
-    let reason = try #require(listing.configurationReason)
-    #expect(reason.contains(Self.refusal))
+    let rig = try await refusing()
+    let listing = try await rig.list()
+    await rig.close()
+
+    #expect(listing.configurationReason == "configuration.unloadable")
     #expect(listing.snapshotOnDisk == SnapshotOnDisk.changed.rawValue)
+    let lines = await rig.stage.failures.lines
+    #expect(lines.contains { $0.contains("configuration.unloadable") && $0.contains(Self.refusal) })
   }
 
-  // @use-case:end backends.capabilities.a-reader-refused-row-still-gets-its-row#unit-tests.the-reader-s-own-reason-is-carried-and-no-filesystem-word-stands-in
+  // @use-case:end backends.capabilities.a-reader-refused-row-still-gets-its-row#unit-tests.the-reader-s-refusal-is-carried-as-its-word-and-its-sentence-goes-to-stderr
 
   // @use-case:backends.capabilities.a-reader-refused-row-still-gets-its-row#unit-tests.a-refusal-never-rewrites-a-row-s-own-preflight
   @Test func `a refusal never rewrites a row's own preflight`() async throws {

@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkToolKit
 import CoworkTransport
 
@@ -10,19 +11,13 @@ enum RegistryFailure {
       )
     case .answerTooLarge: ToolResult(failure: "fault", message: "answerTooLarge")
     case let .malformed(reason): ToolResult(message: reason)
-    case let .refused(.storage(failure)): ToolResult(
-        failure: "fault",
-        message: String(describing: failure),
-      )
-    case let .refused(failure): ToolResult(message: String(describing: failure))
-    case let .conversationRefused(.storage(failure)): ToolResult(
-        failure: "fault",
-        message: String(describing: failure),
-      )
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#legacy-refusal-said
+    case let .refused(failure): ToolResult(said: failure.said)
     case let .conversationRefused(.backendChanged(transition, moved)): ToolResult(
         lines: BackendChangeRefusal.lines(transition, moved),
       )
-    case let .conversationRefused(failure): ToolResult(message: String(describing: failure))
+    case let .conversationRefused(failure): ToolResult(said: failure.said)
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#legacy-refusal-said
     default: ToolResult(failure: "fault", message: "Unexpected daemon answer")
     }
   }
