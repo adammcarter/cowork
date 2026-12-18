@@ -11,6 +11,12 @@ public struct DaemonRig: Sendable {
   public let daemon: Daemon
   public let signals = MockHandSignals()
   public let acceptor = MemoryAcceptor()
+  /// Where the daemon writes what a failure knows: the stage's own, so a rig
+  /// built inside another rig is read through the stage it was given.
+  public var failures: MemoryFailureReporter {
+    stage.failures
+  }
+
   public let recordsPath: String
   private let build: String
 
@@ -55,6 +61,7 @@ public struct DaemonRig: Sendable {
       clock: stage.clock,
       wall: stage.clock,
       watchingEvery: .seconds(1),
+      failures: stage.failures,
     )
   }
 

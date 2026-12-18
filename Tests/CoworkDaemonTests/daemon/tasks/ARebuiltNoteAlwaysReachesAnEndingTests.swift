@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import Foundation
@@ -264,6 +265,7 @@ struct ARebuiltNoteAlwaysReachesAnEndingTests {
       records: records,
       questions: MockStatedQuestions(),
       wall: ManualClock(),
+      failures: MemoryFailureReporter(),
     )
     let id = DaemonStage.id(4)
     try await records.create(Self.record(id))
@@ -329,6 +331,7 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
       records: records,
       questions: questions,
       wall: ManualClock(),
+      failures: MemoryFailureReporter(),
     )
   }
 
@@ -390,8 +393,8 @@ private extension ARebuiltNoteAlwaysReachesAnEndingTests {
   }
 
   static func refusal(_ result: RegistryResult) -> String? {
-    guard case let .unavailable(word) = result else { return nil }
-    return word
+    guard case let .failed(said) = result else { return nil }
+    return said.word.text
   }
 
   /// A daemon serving one attached session that has started one worker.

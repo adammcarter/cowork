@@ -29,7 +29,8 @@ struct EchoedDiagnosticsAreBoundedTests {
       }
     }
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let reporter = MemoryFailureReporter()
+    let session = SocketSession(over: channel, failures: reporter)
     _ = await session.asks()
     let raw = try JSONSerialization.data(withJSONObject: ["status": [
       "request": hostile,
@@ -46,11 +47,14 @@ struct EchoedDiagnosticsAreBoundedTests {
     if let line = channel.lines.first {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
       #expect(answer.request.utf8.count <= 256)
-      if case let .malformed(message) = answer.result {
-        #expect(message.utf8.count <= 320)
+      if case let .failed(said) = answer.result {
+        #expect(said.word == .refused("frame.not_cowork"))
       } else {
         Issue.record("Missing malformed reply")
       }
+      let reported = await reporter.lines
+      #expect(reported.count == 1)
+      #expect(reported.allSatisfy { $0.utf8.count < hostile.utf8.count && !$0.contains("\n") })
     }
     await session.close()
   }
@@ -86,7 +90,7 @@ struct EchoedDiagnosticsAreBoundedTests {
       .waited(.settlementFault(.completion(failure))),
     ]
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     for result in results {
       try await session.reply(SessionAnswer(request: "r", result: result))
     }
@@ -120,7 +124,7 @@ struct EchoedDiagnosticsAreBoundedTests {
   // @use-case:registry.cross-process.echoed-diagnostics-are-bounded#unit-tests.repeated-refusals-stay-small
   @Test(.soak) func `repeated refusals stay small`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     _ = await session.asks()
     for _ in 0 ..< 1000 {
       channel.arrive(Array(String(repeating: "bad", count: 1000).utf8) + [10])

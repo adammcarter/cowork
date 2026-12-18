@@ -32,7 +32,7 @@ extension ReadContext {
       snapshot = try await cursors.read(key, tool: "tags", fingerprint: arguments.fingerprint)
     } else {
       let result = try await ask { .tags(request: $0, filter: filter) }
-      guard case let .tags(tags, refusals) = result else { return RegistryFailure.result(result) }
+      guard case let .tags(tags, refusals) = result else { return WriteResult.refusal(result) }
       snapshot = ReadCursor(
         tool: "tags",
         fingerprint: arguments.fingerprint,

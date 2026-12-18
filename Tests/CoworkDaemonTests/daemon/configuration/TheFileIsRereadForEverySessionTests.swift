@@ -238,6 +238,7 @@ private extension TheFileIsRereadForEverySessionTests {
       records: records,
       credentialFile: CredentialFile(besides: root.configuration),
       clock: stage.clock,
+      failures: MemoryFailureReporter(),
     )
   }
 

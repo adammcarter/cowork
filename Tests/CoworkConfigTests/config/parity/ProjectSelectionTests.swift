@@ -75,12 +75,13 @@ struct ProjectSelectionTests {
       launch: stage.request(800),
       row: "hidden",
     ))
-    guard case let .unavailable(reason) = refused else { Issue.record("Masked launch admitted")
+    guard case let .failed(said) = refused else { Issue.record("Masked launch admitted")
       await client.close()
       _ = await stage.stop(running)
       return
     }
-    #expect(!reason.contains("hidden"))
+    #expect(said.word == .refused("launch.invalid_choice"))
+    #expect(said.id == nil)
     #expect(await stage.spawner.handles.isEmpty)
     await client.close()
     pair.theyHangUp()

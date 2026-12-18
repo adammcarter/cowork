@@ -31,7 +31,7 @@ struct ASessionHangingUpIsNoticedTests {
     async
   {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     channel.arrive(Array("{\"cancel\":".utf8))
 
     channel.hangUp()
@@ -49,7 +49,7 @@ struct ASessionHangingUpIsNoticedTests {
   // @use-case:wire.connections.a-session-hanging-up-is-noticed#unit-tests.a-hang-up-with-nothing-sent-at-all-finishes-the-hello
   @Test func `a hang-up with nothing sent at all finishes the hello`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
 
     channel.hangUp()
 
@@ -63,7 +63,7 @@ struct ASessionHangingUpIsNoticedTests {
   // @use-case:wire.connections.a-session-hanging-up-is-noticed#unit-tests.letting-go-twice-changes-nothing
   @Test func `letting go twice changes nothing`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
 
     await session.close()
     await session.close()

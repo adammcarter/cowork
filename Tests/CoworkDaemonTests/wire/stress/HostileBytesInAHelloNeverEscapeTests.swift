@@ -35,7 +35,7 @@ struct HostileBytesInAHelloNeverEscapeTests {
   @Test(.soak) func `a newline inside a value never becomes a second message`() async throws {
     let pair = SocketPair()
     let channel = DescriptorChannel(descriptor: pair.mine)
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     let said = Self.hello(carrying: "one\ntwo\r\nthree\n")
 
     async let first = session.hello()
@@ -69,7 +69,7 @@ struct HostileBytesInAHelloNeverEscapeTests {
     for hostile in Hostile.strings {
       let pair = SocketPair()
       let channel = DescriptorChannel(descriptor: pair.mine)
-      let session = SocketSession(over: channel)
+      let session = SocketSession(over: channel, failures: MemoryFailureReporter())
       let greeting = Greeting.refused(message: "no: \(hostile)", status: 3)
       let listening = Overheard(on: pair.theirs)
 
@@ -116,7 +116,7 @@ private extension HostileBytesInAHelloNeverEscapeTests {
     let pair = SocketPair()
     let line = try StatedHello.line(said)
     let channel = DescriptorChannel(descriptor: pair.mine)
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
 
     async let heard = session.hello()
     await pair.theySay(line)

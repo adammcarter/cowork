@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkTools
 import CoworkTransport
 
@@ -22,7 +23,7 @@ public actor MockBinaryDaemon: DaemonCalling {
       acknowledgements += 1
       shown.append("\(id.value)#\(count)")
     }
-    return .malformed("fake")
+    return .failed(DaemonRefusal.requestMalformed("fake").said)
   }
 
   public func close() {}

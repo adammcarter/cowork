@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkTransport
 
@@ -8,19 +9,21 @@ extension Daemon {
   /// session is compared here. A cancel by dispatch id keeps asking whether
   /// the session owns the work.
   func stopTask(_ task: String) async -> RegistryResult {
-    guard let id = TaskID(task) else { return .unavailable("task.malformed_id") }
+    guard let id = TaskID(task) else { return await say(DaemonRefusal.taskMalformedID) }
     let note: TaskNote
     do {
-      guard let found = try await taskNotes.read(id) else { return .unavailable("task.unknown") }
+      guard let found = try await taskNotes.read(id) else {
+        return await say(DaemonRefusal.taskUnknown)
+      }
       note = found
     } catch {
-      return .unavailable("task.unreadable")
+      return await say(DaemonRefusal.taskUnreadable(error.detail ?? error.word.text))
     }
     if let ended = await endedRecord(note.dispatch) {
       return ended
     }
     guard await attachments.holding(note.dispatch) != nil else {
-      return .unavailable("cancel.not_live: no live worker for this task")
+      return await say(DaemonRefusal.cancelNotLive)
     }
     return await stopHeld(note.dispatch)
   }

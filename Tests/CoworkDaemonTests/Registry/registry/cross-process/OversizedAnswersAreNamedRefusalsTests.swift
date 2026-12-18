@@ -30,14 +30,14 @@ struct OversizedAnswersAreNamedRefusalsTests {
       .tags([LedgerTag(value: text, workers: 1)], refusals: []),
     ]
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     try await session.reply(SessionAnswer(request: "large", result: results[kind]))
     try await session.reply(SessionAnswer(request: "small", result: .refused(.invalidID)))
     #expect(channel.lines.count == 2)
     if let line = channel.lines.first {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
       #expect(answer.request == "large")
-      if case .answerTooLarge = answer.result {
+      if case let .failed(said) = answer.result, said.word == .fault("answerTooLarge") {
         // The named result is the assertion.
       } else {
         Issue.record("Missing answer-too-large refusal")
@@ -78,7 +78,7 @@ struct OversizedAnswersAreNamedRefusalsTests {
       result: .waited(.askedItsCaller(Question(number: 1, text: text))),
     )
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     try await session.reply(answer)
     #expect(channel.lines.count == 1)
     if let line = channel.lines.first {
@@ -93,7 +93,7 @@ struct OversizedAnswersAreNamedRefusalsTests {
           Issue.record("A frameable result was changed")
         }
       } else {
-        if case .answerTooLarge = received.result {
+        if case let .failed(said) = received.result, said.word == .fault("answerTooLarge") {
           // The named result is the assertion.
         } else {
           Issue.record("Oversized frame accepted")

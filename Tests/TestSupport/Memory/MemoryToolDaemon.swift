@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTools
@@ -59,7 +60,7 @@ public actor MemoryToolDaemon: DaemonCalling {
       return conversationResult()
     default:
       askNames.append("unexpected mutation")
-      return result ?? .malformed("Unexpected mutation")
+      return result ?? .failed(DaemonRefusal.requestMalformed("Unexpected mutation").said)
     }
   }
 

@@ -31,6 +31,8 @@ public struct DaemonStage: Sendable {
   /// Where the configuration and the daemon's own files live for this test.
   public let root: TemporaryRoot
   public let configurationPath: String
+  /// Where the daemon writes what a failure knows.
+  public let failures = MemoryFailureReporter()
 
   /// The build this daemon is, and where its own binary lives.
   public static let build = "sha-this-daemon"
@@ -110,6 +112,7 @@ public struct DaemonStage: Sendable {
       wall: wall ?? clock,
       keeping: keeping,
       watchingEvery: watchingEvery,
+      failures: failures,
     )
   }
 

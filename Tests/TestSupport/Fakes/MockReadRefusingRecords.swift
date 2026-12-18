@@ -3,9 +3,14 @@ import CoworkRecords
 /// A readable inventory whose individual record reads fail during settlement.
 public struct MockReadRefusingRecords: RecordStoring {
   private let records: any RecordStoring
+  private let reason: String
 
-  public init(_ records: any RecordStoring) {
+  public init(
+    _ records: any RecordStoring,
+    saying reason: String = "read refused",
+  ) {
     self.records = records
+    self.reason = reason
   }
 
   public func converse(
@@ -15,7 +20,7 @@ public struct MockReadRefusingRecords: RecordStoring {
   }
 
   public func read(_ id: DispatchID) throws(RecordStoreFailure) -> Record? {
-    throw .unreadable(id, "read refused")
+    throw .unreadable(id, reason)
   }
 
   public func create(_ record: Record) async throws(RecordStoreFailure) {

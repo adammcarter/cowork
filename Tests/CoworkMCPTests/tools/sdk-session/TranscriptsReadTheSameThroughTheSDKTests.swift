@@ -1,5 +1,7 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
 import CoworkToolKit
 import Foundation
 import Testing
@@ -129,7 +131,10 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-missing
   @Test(arguments: zip(
-    [RegistryResult.refused(.notFound(ToolsRig.record.id)), .malformed("daemon fault")],
+    [
+      RegistryResult.failed(LedgerFailure.notFound(ToolsRig.record.id).said),
+      .failed(DaemonRefusal.requestMalformed("daemon fault").said),
+    ],
     Self.missing,
   ))
   func `a missing or unreadable transcript is refused with its code and words`(

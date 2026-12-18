@@ -30,9 +30,11 @@ struct OnlyAllowedCliModelsAreAdmittedTests {
       launch: Self.request(model: nil),
     ))
     let answer = await connection.answer(for: "resume")
-    if case let .unavailable(reason) = answer?.result {
+    if case let .failed(said)? = answer?.result {
+      #expect(said.word.kind == .refused, "\(said)")
+      let reported = await stage.failures.lines.joined(separator: "\n")
       for expected in ["claude", AllowedModelsFixture.opus] + AllowedModelsFixture.allowed {
-        #expect(reason.contains(expected))
+        #expect(reported.contains(expected))
       }
     } else {
       Issue.record("Resume lost its admission diagnostic: \(String(describing: answer?.result))")

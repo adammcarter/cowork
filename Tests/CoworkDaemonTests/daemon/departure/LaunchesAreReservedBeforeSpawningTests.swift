@@ -64,7 +64,8 @@ struct LaunchesAreReservedBeforeSpawningTests {
     #expect(await eventually { await gate.entered })
     await second.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await second.greetings.count == 2 })
-    #expect(await second.greeting?.plainWords.contains("already holds dispatch") == true)
+    #expect(await second.greeting?.plainWords
+      .contains("launch refused: dispatch.already_held") == true)
     #expect(await rig.daemon.attachments.liveCount == 1)
     await gate.release()
     await rig.stop(task)

@@ -25,7 +25,7 @@ struct MalformedAsksAreRefusedWithoutDisconnectTests {
     #"{"tags":{"request":"r","filter":{"backend":3}}}"#,
   ]) func `refuse then recover`(_ bad: String) async throws {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     let stream = await session.asks()
     let taking = Task<SessionAsk?, Never> { for await ask in stream {
       return ask
@@ -36,7 +36,9 @@ struct MalformedAsksAreRefusedWithoutDisconnectTests {
     #expect(await eventually { await session.refusalCount == 1 })
     #expect(await eventually { channel.lines.count == 1 })
     if let line = channel.lines.first {
-      if case .malformed = try WireCoder().decode(SessionAnswer.self, from: line).result {
+      if case let .failed(said) = try WireCoder().decode(SessionAnswer.self, from: line).result,
+         said.word.text.hasPrefix("frame.")
+      {
         // The named result is the assertion.
       } else {
         Issue.record("No named malformed answer")
@@ -57,7 +59,7 @@ struct MalformedAsksAreRefusedWithoutDisconnectTests {
     true,
   ]) func `invalid frames then partial ask`(_ tooLarge: Bool) async throws {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     let stream = await session.asks()
     let reading = Task<SessionAsk?, Never> { for await ask in stream {
       return ask

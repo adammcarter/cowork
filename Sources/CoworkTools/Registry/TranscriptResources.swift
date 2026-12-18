@@ -101,7 +101,7 @@ actor TranscriptResources: ResourceServing {
     switch result {
     case let .output(page):
       return ["contents": .array(Self.contents(page, uri: uri, address: address))]
-    case .refused(.notFound):
+    case let .failed(said) where said.word == LedgerFailure.notFound(address.id).word:
       throw ResourceRefusal(code: -32002, message: "No such transcript")
     default:
       throw Self.transcriptUnavailable
@@ -121,7 +121,7 @@ actor TranscriptResources: ResourceServing {
     switch await tasks.dispatch(watchedBy: task) {
     case let .dispatch(id):
       return TranscriptAddress(id: id, stream: parts.stream)
-    case .refused(.unavailable("task.unknown")):
+    case let .refused(.failed(said)) where said.word == DaemonRefusal.taskUnknown.word:
       throw ResourceRefusal(code: -32002, message: "task.unknown")
     case .refused, .unreachable:
       throw Self.transcriptUnavailable

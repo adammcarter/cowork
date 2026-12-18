@@ -33,7 +33,7 @@ struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
   // @use-case:wire.connections.a-let-go-channel-has-stopped-reading-before-its-number-is-freed#unit-tests.each-overlapping-session-close-waits-for-the-underlying-release
   @Test func `each overlapping session close waits for the underlying release`() async {
     let channel = HeldRelease()
-    let session = SocketSession(over: channel)
+    let session = SocketSession(over: channel, failures: MemoryFailureReporter())
     let first = Task { await session.close() }
     #expect(await eventually { await channel.started })
     let finished = Mutex(false)

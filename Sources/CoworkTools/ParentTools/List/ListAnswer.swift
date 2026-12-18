@@ -82,7 +82,7 @@ extension ReadContext {
       .list(request: $0, filter: filter, token: key ?? "keyset:", offset: nil, limit: size)
     }
     guard case let .listed(token, records, offset, refusals) = result
-    else { return RegistryFailure.result(result) }
+    else { return WriteResult.refusal(result) }
     let next = offset == nil ? nil : token
     return ToolResult(fields: ListAnswer.fields(
       records: records,

@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -23,7 +24,7 @@ import Foundation
 /// Every seam it touches is a protocol, so every rule below is provable without
 /// a socket, a shim or a second process: the lock, the detach, the stop signal,
 /// where sessions arrive from, the clock, the configuration and the launcher.
-public struct Daemon: Sendable {
+public struct Daemon: Sendable, FailureSaying {
   /// Everything this daemon owes an ending to. Public because it is what a
   /// person — and a test — reads to know what the daemon is holding.
   public let attachments: Attachments
@@ -61,6 +62,9 @@ public struct Daemon: Sendable {
   /// finish an hour after the session that retired it hung up, and nothing else
   /// would be awake to notice.
   let watchingEvery: Duration
+  /// Where a failure's detail is written: the daemon's stderr, the log beside
+  /// its socket.
+  let failures: any FailureReporting
 
   public init(
     configurationPath: String,
@@ -85,7 +89,9 @@ public struct Daemon: Sendable {
     wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
+    failures: any FailureReporting = StandardErrorFailures(),
   ) {
+    self.failures = failures
     attachments = Attachments(clock: clock)
     let conversationService = conversations(records: records)
     self.conversationService = conversationService

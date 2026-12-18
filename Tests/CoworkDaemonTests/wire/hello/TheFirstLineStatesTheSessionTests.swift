@@ -73,7 +73,7 @@ struct TheFirstLineStatesTheSessionTests {
     channel.hangUp()
 
     await #expect(throws: AttachRefusal.hungUpBeforeSayingWhoItWas) {
-      try await SocketSession(over: channel).hello()
+      try await SocketSession(over: channel, failures: MemoryFailureReporter()).hello()
     }
   }
   // @use-case:end wire.hello.the-first-line-states-the-session#unit-tests.a-connection-that-hangs-up-before-its-first-newline-becomes-no-session

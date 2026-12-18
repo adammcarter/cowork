@@ -17,7 +17,7 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
       + [UInt8(ascii: "\n")])
 
     await #expect(throws: AttachRefusal.saidSomethingThatIsNotAHello) {
-      try await SocketSession(over: channel).hello()
+      try await SocketSession(over: channel, failures: MemoryFailureReporter()).hello()
     }
     #expect(channel.pushed.isEmpty, "and nothing is said back")
   }
@@ -38,7 +38,7 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
     channel.arrive(Array("\(line)\n".utf8))
 
     await #expect(throws: AttachRefusal.saidSomethingThatIsNotAHello, "\(what)") {
-      try await SocketSession(over: channel).hello()
+      try await SocketSession(over: channel, failures: MemoryFailureReporter()).hello()
     }
   }
 
@@ -64,7 +64,9 @@ struct AFirstLineThatIsNotAHelloIsRefusedTests {
       channel.arrive(Array("\(hostile)\n".utf8))
       channel.hangUp()
 
-      guard await (try? SocketSession(over: channel).hello()) == nil else {
+      guard await (try? SocketSession(over: channel, failures: MemoryFailureReporter()).hello()) ==
+        nil
+      else {
         Issue.record("a hostile first line was read as a hello: \(hostile.debugDescription)")
         return
       }

@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import Foundation
 import Testing
@@ -201,8 +202,8 @@ private extension ATaskNoteSurvivesADaemonRestartTests {
   }
 
   static func refusal(_ result: RegistryResult) -> String? {
-    guard case let .unavailable(word) = result else { return nil }
-    return word
+    guard case let .failed(said) = result else { return nil }
+    return said.word.text
   }
 
   /// A daemon serving one attached session that has started one worker.

@@ -119,6 +119,7 @@ private extension StorageFaultsRefuseCleanDepartureTests {
       credentialFile: CredentialFile(besides: stage.configurationPath),
       clock: stage.clock,
       wall: stage.clock,
+      failures: MemoryFailureReporter(),
     )
   }
 }

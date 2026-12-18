@@ -102,7 +102,9 @@ struct DaemonSettlementReleasesRemoteWaitsTests {
     case (0, .waited(.noSuchDispatch(id))): break
     case (1, .waited(.boundElapsed(after: .zero, waitsRunOut: 1))): break
     case (2, .waited(.ended)): break
-    case (3, .waited(.settlementFault)): break
+    case let (3, .failed(said))
+      where said.word.kind == .fault && said.word.text.hasPrefix("settlement."):
+      #expect(await rig.failures.lines.contains { $0.contains("seal failure") })
     default: Issue.record("Wrong completion observation: \(String(describing: result))")
     }
     await rig.stop(task)
