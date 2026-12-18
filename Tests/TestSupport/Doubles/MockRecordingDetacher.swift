@@ -14,6 +14,8 @@ public actor MockRecordingDetacher: Detaching {
   public private(set) var directoriesLeft = 0
   /// Every path it was asked to write the serving process to, in order.
   public private(set) var pidPaths: [String] = []
+  /// Every path it was asked to take the note back from, in order.
+  public private(set) var withdrawnPaths: [String] = []
 
   private let session: Int32
   private let destination: String
@@ -63,5 +65,14 @@ public actor MockRecordingDetacher: Detaching {
     }
     await journal?.note("pid")
     return serving
+  }
+
+  public func withdrawServingProcess(at path: String) async {
+    withdrawnPaths.append(path)
+    let written = try? String(contentsOfFile: path, encoding: .utf8)
+    if written?.trimmingCharacters(in: .whitespacesAndNewlines) == "\(serving)" {
+      try? FileManager.default.removeItem(atPath: path)
+    }
+    await journal?.note("unpid")
   }
 }

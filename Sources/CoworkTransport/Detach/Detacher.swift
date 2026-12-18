@@ -71,4 +71,17 @@ public struct Detacher: Detaching {
     }
     return serving
   }
+
+  // @use-case:daemon.detachment.the-serving-note-goes-with-the-daemon#withdraw-only-this-process
+  public func withdrawServingProcess(at path: String) {
+    guard
+      let written = try? String(contentsOfFile: path, encoding: .utf8),
+      written.trimmingCharacters(in: .whitespacesAndNewlines) == "\(getpid())"
+    else {
+      return
+    }
+
+    unlink(path)
+  }
+  // @use-case:end daemon.detachment.the-serving-note-goes-with-the-daemon#withdraw-only-this-process
 }
