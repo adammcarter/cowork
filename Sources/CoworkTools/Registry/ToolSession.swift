@@ -44,12 +44,12 @@ struct ToolSession: SessionHosting {
     resources.templates
   }
 
-  func list(_ params: JSON, id: RPCID) async -> JSON {
-    await resources.list(params, id: id)
+  func list(cursor: JSON?) async throws(ResourceRefusal) -> JSON {
+    try await resources.list(cursor: cursor)
   }
 
-  func read(_ params: JSON, id: RPCID) async -> JSON {
-    await resources.read(params, id: id)
+  func read(uri: JSON) async throws(ResourceRefusal) -> JSON {
+    try await resources.read(uri: uri)
   }
 
   func sample() async -> [any DiagnosticReporting] {

@@ -5,7 +5,7 @@ internal import MCP
 /// One session answered by the SDK's `Server`, serving cowork's own handlers.
 actor SDKSession: ToolServing {
   private let transport: ChannelTransport
-  private let host: any SessionHosting
+  let host: any SessionHosting
   private let handlers: [any ToolHandling]
   private var introduction: Task<Void, any Error>?
   private var ran = false
@@ -29,7 +29,10 @@ actor SDKSession: ToolServing {
         name: host.serverInfo["name"].string ?? "cowork",
         version: host.serverInfo["version"].string ?? "",
       ),
-      capabilities: Server.Capabilities(tools: Server.Capabilities.Tools()),
+      capabilities: Server.Capabilities(
+        resources: Server.Capabilities.Resources(),
+        tools: Server.Capabilities.Tools(),
+      ),
       configuration: Server.Configuration(protocolVersions: Version.stateless),
     )
     for handler in handlers {
@@ -41,6 +44,8 @@ actor SDKSession: ToolServing {
         )
       }
     }
+
+    await serveResources(on: server)
 
     _ = introduce()
     do {
@@ -80,7 +85,7 @@ actor SDKSession: ToolServing {
 
   /// The daemon is attached once, when the session starts, and every call
   /// waits on that one attachment.
-  private func introduce() -> Task<Void, any Error> {
+  func introduce() -> Task<Void, any Error> {
     if let introduction {
       return introduction
     }

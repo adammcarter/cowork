@@ -29,77 +29,93 @@ actor TranscriptResources: ResourceServing {
     ]]]
   }
 
-  func list(_ params: JSON, id: RPCID) async -> JSON {
-    do {
-      var cursor: ReadCursor?
-      if let value = params.object?["cursor"] {
-        guard let key = value.string else { return invalid(id) }
+  func list(cursor value: JSON?) async throws(ResourceRefusal) -> JSON {
+    var cursor: ReadCursor?
+    if let value {
+      guard let key = value.string else { throw Self.invalid }
+      do {
         cursor = try await cursors.read(key, tool: "resources", fingerprint: .string(session))
+      } catch {
+        throw Self.invalid
       }
-      let result = try await daemon.call(.list(
+    }
+    let result: RegistryResult
+    do {
+      result = try await daemon.call(.list(
         request: UUID().uuidString,
         filter: LedgerFilter(session: session),
         token: cursor?.token,
         offset: cursor?.offset,
         limit: 25,
       ))
-      guard case let .listed(token, records, offset, refusals) = result, refusals.isEmpty
-      else { return RPCReply.error(-32603, "Transcript inventory unavailable", id: id.json) }
-      var fields: [String: JSON] = ["resources": .array(records.flatMap { record in
-        [WorkerStream.stdout, .stderr].map { stream in
-          [
-            "uri": .string(Self.uri(record.id, stream)),
-            "name": .string(record.id.value + "/" + stream.rawValue),
-            "mimeType": "text/plain; charset=utf-8",
-          ]
-        }
-      })]
-      if let offset {
-        guard offset > (cursor?.offset ?? 0), !token.isEmpty else {
-          return RPCReply.error(-32603, "Transcript inventory did not advance", id: id.json)
-        }
-        fields["nextCursor"] = await .string(cursors.retain(ReadCursor(
-          tool: "resources",
-          fingerprint: .string(session),
-          token: token,
-          offset: offset,
-        )))
+    } catch is ToolFailure {
+      throw Self.invalid
+    } catch {
+      throw Self.inventoryUnavailable
+    }
+    guard case let .listed(token, records, offset, refusals) = result, refusals.isEmpty
+    else { throw Self.inventoryUnavailable }
+    var fields: [String: JSON] = ["resources": .array(records.flatMap { record in
+      [WorkerStream.stdout, .stderr].map { stream in
+        [
+          "uri": .string(Self.uri(record.id, stream)),
+          "name": .string(record.id.value + "/" + stream.rawValue),
+          "mimeType": "text/plain; charset=utf-8",
+        ]
       }
-      return RPCReply.result(.object(fields), id: id.json)
-    } catch is ToolFailure { return invalid(id) } catch { return RPCReply.error(
-      -32603,
-      "Transcript inventory unavailable",
-      id: id.json,
-    ) }
+    })]
+    if let offset {
+      guard offset > (cursor?.offset ?? 0), !token.isEmpty else {
+        throw ResourceRefusal(code: -32603, message: "Transcript inventory did not advance")
+      }
+      fields["nextCursor"] = await .string(cursors.retain(ReadCursor(
+        tool: "resources",
+        fingerprint: .string(session),
+        token: token,
+        offset: offset,
+      )))
+    }
+    return .object(fields)
   }
 
-  func read(_ params: JSON, id: RPCID) async -> JSON {
-    guard let uri = params["uri"].string,
-          let address = TranscriptAddress(uri) else { return invalid(id) }
+  func read(uri value: JSON) async throws(ResourceRefusal) -> JSON {
+    guard let uri = value.string, let address = TranscriptAddress(uri) else { throw Self.invalid }
+    let result: RegistryResult
     do {
-      let result = try await daemon.call(.output(
+      result = try await daemon.call(.output(
         request: UUID().uuidString,
         id: address.id,
         stream: address.stream == .stdout ? .stdout : .stderr,
         offset: nil,
         limit: 65536,
       ))
-      switch result {
-      case let .output(page):
-        return RPCReply.result(
-          ["contents": .array(Self.contents(page, uri: uri, address: address))],
-          id: id.json,
-        )
-      case .refused(.notFound):
-        return RPCReply.error(-32002, "No such transcript", id: id.json)
-      default: return RPCReply.error(-32603, "Transcript unavailable", id: id.json)
-      }
-    } catch { return RPCReply.error(-32603, "Transcript unavailable", id: id.json) }
+    } catch {
+      throw Self.transcriptUnavailable
+    }
+    switch result {
+    case let .output(page):
+      return ["contents": .array(Self.contents(page, uri: uri, address: address))]
+    case .refused(.notFound):
+      throw ResourceRefusal(code: -32002, message: "No such transcript")
+    default:
+      throw Self.transcriptUnavailable
+    }
   }
 
-  private func invalid(_ id: RPCID) -> JSON {
-    RPCReply.error(-32602, "Invalid transcript URI or resource cursor", id: id.json)
-  }
+  private static let invalid = ResourceRefusal(
+    code: -32602,
+    message: "Invalid transcript URI or resource cursor",
+  )
+
+  private static let inventoryUnavailable = ResourceRefusal(
+    code: -32603,
+    message: "Transcript inventory unavailable",
+  )
+
+  private static let transcriptUnavailable = ResourceRefusal(
+    code: -32603,
+    message: "Transcript unavailable",
+  )
 
   private static func uri(_ id: DispatchID, _ stream: WorkerStream) -> String {
     "cowork://dispatch/" + id.value + "/" + stream.rawValue

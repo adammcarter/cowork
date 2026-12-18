@@ -34,3 +34,38 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+  - id: transcripts-read-the-same-through-the-sdk
+    title: A dispatch's transcript reads through the official SDK exactly as through the hand-rolled server
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio --sdk`."
+    value_tier: critical
+    intent: Serve transcript resources through the official MCP SDK with the same addresses, session scope, size cap, header, payload and refusals the hand-rolled server gives.
+    scenarios:
+      - id: golden
+        given:
+          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        when:
+          - The client lists the resource templates, lists the resources page by page with each server's own cursor, and reads a transcript.
+        then:
+          - The template is the same single cowork://dispatch/{id}/{channel} template.
+          - The listing names only this session's dispatches, stdout and stderr for each, 25 dispatches a page, and each server's cursor turns to the same next page.
+          - A read asks the daemon for the first 64 KiB of that one stream and answers with the same header part and the same payload part, text when it is UTF-8 and base64 otherwise.
+      - id: bad
+        given:
+          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        when:
+          - The client sends a forged cursor, a cursor whose next page does not advance, a listing the daemon cannot answer, an address that is not a transcript (another scheme, a malformed id, an unknown stream, an extra segment, a percent-encoded slash, a dot segment), a missing or non-string uri or cursor, a transcript the daemon does not have, or a read the daemon cannot answer.
+        then:
+          - "Each is refused with the same JSON-RPC code and, where cowork reads the request, the same words: -32602 for a bad cursor or address, -32002 for a missing transcript, -32603 when the daemon cannot answer or the listing does not advance."
+          - A member of the wrong shape is refused -32602 in the SDK's own words, because the SDK reads it before cowork does.
+          - An address or member that is not valid asks the daemon nothing.
+      - id: edge
+        given: [A session served through the SDK.]
+        when:
+          - The transcript is empty, cut short, unsealed, not UTF-8, or holds escape codes, NUL, a line separator or a right-to-left override; or the client asks to subscribe.
+        then:
+          - The bytes arrive unchanged, the header says the transcript is not whole when it is cut or unsealed and names the dispatch_output call that reads on.
+          - Resources are advertised without subscriptions or list-change notices; resources/subscribe is refused as the hand-rolled server refuses it, and a 2026-07-28 subscriptions/listen naming a transcript is acknowledged with nothing honoured and asks the daemon nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
