@@ -9,7 +9,7 @@ import TestSupport
 /// own pid, working directory and environment are the daemon's, and a record
 /// stamped from them would say every dispatch on the machine came from one
 /// place.
-@Suite("daemon.admission.a-record-is-stamped-with-what-the-session-said")
+@Suite("daemon.admission.a-record-is-stamped-with-what-the-session-said", .timeLimit(.minutes(1)))
 struct ARecordIsStampedWithWhatTheSessionSaidTests {
   // @use-case:daemon.admission.a-record-is-stamped-with-what-the-session-said#unit-tests.two-sessions-with-different-lineage-each-get-their-own
   @Test func `two sessions with different lineage each get their own`() async throws {
@@ -17,7 +17,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     let running = stage.start()
     let one = await stage.attach(stage.hello(session: "s_one", pid: 111))
     let other = await stage.attach(stage.hello(session: "s_other", pid: 222))
-    #expect(await eventually { await other.greeting != nil })
+    await other.greeted()
 
     await one.ask(.start(stage.request(1), row: "c"))
     await other.ask(.start(stage.request(2), row: "c"))
@@ -41,7 +41,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(session: "s_one"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     await session.ask(.start(
       stage.request(1, origin: Origin(session: "s_other", host: "a lie")), row: "c",
@@ -67,7 +67,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(session: nil, pid: 4242))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     #expect(await eventually { await (try? stage.origin(of: 1)) != nil })
@@ -85,7 +85,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(at: "/work/theirs"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     await session.ask(.start(stage.request(1, workspace: nil), row: "c"))
     #expect(await eventually { await stage.spawner.specs.count == 1 })
@@ -101,7 +101,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello(at: "/work/theirs"))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     await session.ask(.start(stage.request(1, workspace: "/granted"), row: "c"))
     #expect(await eventually { await stage.spawner.specs.count == 1 })

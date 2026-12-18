@@ -10,7 +10,7 @@ import TestSupport
 /// The real runner may already lead its process group, so it cannot take a
 /// session. In that state the real adopter must refuse by name; a successful
 /// adopter must lead its own session, and the success assertions below all apply.
-@Suite("daemon.detachment.it-gets-a-session-of-its-own", .serialized)
+@Suite("daemon.detachment.it-gets-a-session-of-its-own", .serialized, .timeLimit(.minutes(1)))
 struct ItGetsASessionOfItsOwnTests {
   // @use-case:daemon.detachment.it-gets-a-session-of-its-own#unit-tests.it-answers-the-session-it-is-in-and-asking-twice-answers-the-same
   @Test(arguments: Adopter.allCases)
@@ -38,7 +38,7 @@ struct ItGetsASessionOfItsOwnTests {
   @Test func `the daemon detaches before it adopts anything or accepts anybody`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     #expect(await stage.detacher.sessionsTaken == 1)
     #expect(await stage.journal.before("detach", "list"), "before adopting")
@@ -52,7 +52,7 @@ struct ItGetsASessionOfItsOwnTests {
   @Test func `a detacher that says nothing about its session is not one`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
 
     // Not merely that it was asked: what it answered has to be a session, so a
     // detacher that quietly did nothing cannot pass for one that detached.

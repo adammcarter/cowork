@@ -27,8 +27,12 @@ public struct DaemonRig: Sendable {
     backends: (any BackendServing)? = nil,
     build: String = DaemonStage.build,
     naming: any BuildNaming = ExecutableDigest(),
-    identifying: any ProcessIdentifying = SystemProcessIdentity(),
-    observing: any ProcessObserving = Readiness.shared,
+    identifying: (any ProcessIdentifying)? = nil,
+    observing: (any ProcessObserving)? = nil,
+    /// A made-up process table that answers who a pid is, when it goes and
+    /// what a signal does, in place of the kernel. Left alone, the kernel. An
+    /// identity or observation given explicitly still wins over the table's.
+    processes: MockProcessTable? = nil,
   ) {
     self.stage = stage
     self.build = build
@@ -50,8 +54,9 @@ public struct DaemonRig: Sendable {
       output: output ?? stage.output,
       backends: backends,
       naming: naming,
-      identifying: identifying,
-      observing: observing,
+      identifying: identifying ?? processes ?? SystemProcessIdentity(),
+      observing: observing ?? processes ?? Readiness.shared,
+      signalling: processes ?? SystemProcessSignals(),
       clock: stage.clock,
       wall: stage.clock,
       watchingEvery: .seconds(1),

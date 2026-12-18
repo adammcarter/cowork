@@ -4,7 +4,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("registry.cross-process.disconnect-cancels-only-connection-waits")
+@Suite("registry.cross-process.disconnect-cancels-only-connection-waits", .timeLimit(.minutes(1)))
 struct DisconnectCancelsOnlyConnectionWaitsTests {
   // @use-case:registry.cross-process.disconnect-cancels-only-connection-waits#unit-tests.other-connection-and-worker-survive
   @Test func `other connection and worker survive`() async throws {
@@ -43,7 +43,7 @@ struct DisconnectCancelsOnlyConnectionWaitsTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let ready = await rig.attach()
-    #expect(await eventually { await ready.greeting != nil })
+    await ready.greeted()
     let id = DaemonStage.id(1)
     try await stage.records.create(WaitStage.record(id))
     for index in 0 ..< 100 {
@@ -70,7 +70,7 @@ struct DisconnectCancelsOnlyConnectionWaitsTests {
     let rig = DaemonRig(stage: stage, records: held)
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let id = DaemonStage.id(1)
     try await held.create(WaitStage.record(id))
     await held.hold("read")

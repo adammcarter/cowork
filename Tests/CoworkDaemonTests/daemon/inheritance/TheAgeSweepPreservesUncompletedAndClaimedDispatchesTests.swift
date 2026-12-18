@@ -5,7 +5,10 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.the-age-sweep-preserves-uncompleted-and-claimed-dispatches")
+@Suite(
+  "daemon.inheritance.the-age-sweep-preserves-uncompleted-and-claimed-dispatches",
+  .timeLimit(.minutes(1)),
+)
 struct TheAgeSweepPreservesUncompletedAndClaimedDispatchesTests {
   // @use-case:daemon.inheritance.the-age-sweep-preserves-uncompleted-and-claimed-dispatches#unit-tests.retention-requires-completion-and-released-custody
   @Test func `retention requires completion and released custody`() async throws {
@@ -37,7 +40,7 @@ struct TheAgeSweepPreservesUncompletedAndClaimedDispatchesTests {
     )
     let (running, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     #expect(try await records.read(DaemonStage.id(1)) != nil)
     #expect(try await records.read(DaemonStage.id(2))?.completion != nil)
     #expect(try await records.read(DaemonStage.id(3))?.completion != nil)

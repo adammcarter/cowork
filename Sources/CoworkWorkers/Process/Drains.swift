@@ -19,12 +19,18 @@ actor Drains {
   private var completion: Task<Void, Never>?
   private var completed = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
+  private let clock: any Clock<Duration>
 
-  init(output: ProcessOutputQueue, stdout: FileHandle, stderr: FileHandle, input: StdinDelivery)
-    throws
-  {
+  init(
+    output: ProcessOutputQueue,
+    stdout: FileHandle,
+    stderr: FileHandle,
+    input: StdinDelivery,
+    clock: any Clock<Duration> = ContinuousClock(),
+  ) throws {
     self.output = output
     self.input = input
+    self.clock = clock
     readers = try [
       .stdout: ProcessPipeReader(stdout),
       .stderr: ProcessPipeReader(stderr),
@@ -58,8 +64,8 @@ actor Drains {
     if open.isEmpty {
       complete()
     } else {
-      timer = Task {
-        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+      timer = Task { [clock] in
+        do { try await clock.sleep(for: .milliseconds(250)) } catch { return }
         complete()
       }
     }

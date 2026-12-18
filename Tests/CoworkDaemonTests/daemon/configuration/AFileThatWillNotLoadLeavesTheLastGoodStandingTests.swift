@@ -8,7 +8,10 @@ import TestSupport
 /// that swapped its snapshot for a broken file, or died of one, would take
 /// every attached session's backends away over an edit somebody is halfway
 /// through typing.
-@Suite("daemon.configuration.a-file-that-will-not-load-leaves-the-last-good-standing")
+@Suite(
+  "daemon.configuration.a-file-that-will-not-load-leaves-the-last-good-standing",
+  .timeLimit(.minutes(1)),
+)
 struct AFileThatWillNotLoadLeavesTheLastGoodStandingTests {
   // @use-case:daemon.configuration.a-file-that-will-not-load-leaves-the-last-good-standing#unit-tests.a-session-attaching-while-the-file-is-broken-is-served-under-the-last-good-one
   @Test func `a session attaching while the file is broken is served under the last good one`()
@@ -24,9 +27,9 @@ struct AFileThatWillNotLoadLeavesTheLastGoodStandingTests {
     let running = stage.start()
 
     let broken = await stage.attach(stage.hello(session: "s_one"))
-    #expect(await eventually { await broken.greeting != nil })
+    await broken.greeted()
     let fixed = await stage.attach(stage.hello(session: "s_other"))
-    #expect(await eventually { await fixed.greeting != nil })
+    await fixed.greeted()
 
     let made = await stage.launchers.made.map { Set($0.0.clis.keys) }
     #expect(made == [["good"], ["fixed"]], "the last good one, then today's again")
@@ -45,7 +48,7 @@ struct AFileThatWillNotLoadLeavesTheLastGoodStandingTests {
 
     for number in 1 ... 3 {
       let session = await stage.attach(stage.hello(session: "s_\(number)"))
-      #expect(await eventually { await session.greeting != nil })
+      await session.greeted()
       guard case .serving = await session.greeting else {
         Issue.record("a broken file must not stop a session being served")
         return

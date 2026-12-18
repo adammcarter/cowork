@@ -6,18 +6,17 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.uncompleted-endings-are-reconciled")
+@Suite("daemon.inheritance.uncompleted-endings-are-reconciled", .timeLimit(.minutes(1)))
 struct UncompletedEndingsAreReconciledTests {
   // @use-case:daemon.inheritance.uncompleted-endings-are-reconciled#unit-tests.verified-process
   @Test(arguments: [DispatchState.cancelled, .succeeded, .failed])
   func `verified process`(state: DispatchState) async throws {
-    let stage = try DaemonStage()
-    let process = try await ProcessSpawner().spawn(ProcessSpec(
-      executable: "/bin/sleep", arguments: ["600"], environment: [:],
-    ))
-    let birth = try #require(SystemProcessIdentity().startTime(of: process.pid))
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(processes: processes)
+    let pid = processes.start()
+    let birth = try #require(processes.startTime(of: pid))
     var record = stage.leftRunning(1)
-    record.pid = process.pid
+    record.pid = pid
     record.processStartTime = birth
     record.ending = Ending(state: state, at: Date(), reason: "the predecessor chose")
     record.launchFiles = []
@@ -27,22 +26,20 @@ struct UncompletedEndingsAreReconciledTests {
     // The manifest must precede the ending, as it does for a real launch.
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     if state != .cancelled {
-      #expect(SystemProcessIdentity().startTime(of: process.pid) == birth)
+      #expect(processes.startTime(of: pid) == birth)
       #expect(await stage.daemon.attachments.holding(record.id)?.handle != nil)
       #expect(try await stage.records.read(record.id)?.completion == nil)
-      await process.stop(gracePeriod: .zero)
+      processes.exit(pid, code: 0)
     }
-    #expect(await eventually {
-      await (try? stage.records.read(id))?.completion != nil
-    })
-    #expect(SystemProcessIdentity().startTime(of: process.pid) == nil)
+    await stage.records.completed(id)
+    try #require(try await stage.records.read(id)?.completion != nil)
+    #expect(processes.startTime(of: pid) == nil)
     #expect(try await stage.records.read(record.id)?.ending == record.ending)
     #expect(try await stage.records.read(record.id)?.completion?.processObserved == true)
     #expect(await stage.output.read(.stdout, of: record.id).sealed)
     #expect(await stage.spawner.specs.isEmpty)
-    await process.stop(gracePeriod: .zero)
     await stage.stop(running)
   }
 
@@ -59,7 +56,7 @@ struct UncompletedEndingsAreReconciledTests {
     try await stage.records.create(record)
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let completed = try await stage.records.read(record.id)?.completion
     #expect(completed?.processObserved == false)
     #expect(completed?.notes.contains { $0.contains("identity") } == true)

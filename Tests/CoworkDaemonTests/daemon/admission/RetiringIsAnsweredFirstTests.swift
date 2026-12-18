@@ -7,7 +7,7 @@ import TestSupport
 /// serving same-build sessions while draining would extend its own drain
 /// indefinitely — every new session's work is another dispatch the new build
 /// has to wait for — and the whole point of retiring is that it ends.
-@Suite("daemon.admission.retiring-is-answered-first")
+@Suite("daemon.admission.retiring-is-answered-first", .timeLimit(.minutes(1)))
 struct RetiringIsAnsweredFirstTests {
   enum Caller: CaseIterable, CustomTestStringConvertible {
     case sameBuild
@@ -26,11 +26,11 @@ struct RetiringIsAnsweredFirstTests {
   ) async throws {
     let stage = try DaemonStage()
     let running = stage.start()
-    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.journal.reached("accept")
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
 
     let session = await stage.attach(Self.hello(caller, on: stage))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await session.greeting == .retiring(reason: "a newer cowork is installed"))
     await stage.stop(running)
@@ -43,7 +43,7 @@ struct RetiringIsAnsweredFirstTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
 
     await session.ask(.start(stage.request(1), row: "c"))

@@ -40,6 +40,7 @@ public struct Daemon: Sendable {
   let naming: any BuildNaming
   let identifying: any ProcessIdentifying
   let observing: any ProcessObserving
+  let signalling: any ProcessSignalling
   private let locking: any Locking
   private let detaching: any Detaching
   let signals: any SignalWatching
@@ -81,6 +82,7 @@ public struct Daemon: Sendable {
     naming: any BuildNaming = ExecutableDigest(),
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     observing: any ProcessObserving = Readiness.shared,
+    signalling: any ProcessSignalling = SystemProcessSignals(),
     clock: any Clock<Duration> = ContinuousClock(),
     wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
@@ -98,6 +100,7 @@ public struct Daemon: Sendable {
     self.naming = naming
     self.identifying = identifying
     self.observing = observing
+    self.signalling = signalling
     self.locking = locking
     self.detaching = detaching
     self.signals = signals

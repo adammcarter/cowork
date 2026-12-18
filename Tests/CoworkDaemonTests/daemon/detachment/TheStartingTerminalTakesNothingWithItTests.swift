@@ -9,7 +9,7 @@ import TestSupport
 /// provable form of that is an ORDER: nothing the daemon ever holds is started
 /// before it has left the session it was started in, so there is never a worker
 /// in that terminal's session to take.
-@Suite("daemon.detachment.the-starting-terminal-takes-nothing-with-it")
+@Suite("daemon.detachment.the-starting-terminal-takes-nothing-with-it", .timeLimit(.minutes(1)))
 struct TheStartingTerminalTakesNothingWithItTests {
   // @use-case:daemon.detachment.the-starting-terminal-takes-nothing-with-it#unit-tests.setsid-refusal-is-a-startup-failure-before-admission
   @Test func `setsid refusal is a startup failure before admission`() async throws {
@@ -44,12 +44,17 @@ struct TheStartingTerminalTakesNothingWithItTests {
   @Test func `nothing the daemon holds was started before it left the starting session`()
     async throws
   {
-    let stage = try DaemonStage()
-    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
-    defer { Task { await inherited.stop() } }
+    let processes = MockProcessTable()
+    let stage = try DaemonStage(processes: processes)
+    _ = try await MockInheritedWorkers(
+      [stage.leftRunning(1)],
+      records: stage.records,
+      processes: processes,
+    )
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    await session.greeted()
+    #expect(await stage.daemon.attachments.liveCount == 1)
     await session.ask(.start(stage.request(2), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
 
@@ -65,7 +70,7 @@ struct TheStartingTerminalTakesNothingWithItTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 

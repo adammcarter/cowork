@@ -433,7 +433,7 @@ private extension TranscriptsReadTheSameThroughTheSDKTests {
 
   static func reads(of rig: ToolsRig) async -> [Read] {
     await rig.daemon.recordedAsks.compactMap { ask in
-      guard case let .output(_, id, stream, offset, limit) = ask else { return nil }
+      guard case let .output(_, id, stream, offset, limit, _) = ask else { return nil }
       return Read(id: id.value, stream: stream.rawValue, offset: offset, limit: limit)
     }
   }

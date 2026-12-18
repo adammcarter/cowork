@@ -9,14 +9,14 @@ import TestSupport
 /// signal would otherwise have produced. All the endings, then all the signals:
 /// a worker that wedges on the way out must not leave the ones behind it
 /// unclaimed.
-@Suite("daemon.departure.every-ending-is-durable-before-any-signal")
+@Suite("daemon.departure.every-ending-is-durable-before-any-signal", .timeLimit(.minutes(1)))
 struct EveryEndingIsDurableBeforeAnySignalTests {
   // @use-case:daemon.departure.every-ending-is-durable-before-any-signal#unit-tests.no-worker-is-signalled-before-its-own-ending-is-written
   @Test func `no worker is signalled before its own ending is written`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
@@ -37,7 +37,7 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     for number in 1 ... 3 {
       await session.ask(.start(stage.request(number), row: "c"))
     }
@@ -64,7 +64,7 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
@@ -83,7 +83,7 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     let stage = try DaemonStage()
     let running = stage.start()
     let session = await stage.attach(stage.hello())
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await session.ask(.start(stage.request(1), row: "c"))
     await session.ask(.start(stage.request(2), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })

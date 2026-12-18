@@ -8,7 +8,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.singleness.a-records-root-has-one-serving-daemon")
+@Suite("daemon.singleness.a-records-root-has-one-serving-daemon", .timeLimit(.minutes(1)))
 struct ARecordsRootHasOneServingDaemonTests {
   // @use-case:daemon.singleness.a-records-root-has-one-serving-daemon#unit-tests.two-configurations-sharing-records-refuse-the-second-daemon
   @Test func `two configurations sharing records refuse the second daemon`() async throws {
@@ -23,7 +23,7 @@ struct ARecordsRootHasOneServingDaemonTests {
     )
     let (one, _) = first.start()
     let session = await first.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     let (two, _) = second.start()
     #expect(await two.value == .alreadyServed)
     #expect(await stage.detacher.sessionsTaken == 1)

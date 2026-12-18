@@ -6,28 +6,29 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.inheritance.process-birth-identity-gates-adoption")
+@Suite("daemon.inheritance.process-birth-identity-gates-adoption", .timeLimit(.minutes(1)))
 struct ProcessBirthIdentityGatesAdoptionTests {
   // @use-case:daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.a-pid-whose-identity-changes-after-adoption-is-never-signalled
   @Test func `a pid whose identity changes after adoption is never signalled`() async throws {
     let stage = try DaemonStage()
-    let process = try await ProcessSpawner().spawn(ProcessSpec(
-      executable: "/bin/sleep", arguments: ["600"], environment: [:],
-    ))
+    let processes = MockProcessTable()
+    let pid = processes.start()
     let birth = ProcessStartTime(seconds: 100, microseconds: 1)
     let identity = MockStatedProcessIdentity(birth)
     var record = stage.leftRunning(1)
-    record.pid = process.pid
+    record.pid = pid
     record.processStartTime = birth
     try await stage.records.create(record)
-    let observer = RecordingObservation()
-    let rig = DaemonRig(stage: stage, identifying: identity, observing: observer)
+    let rig = DaemonRig(stage: stage, identifying: identity, processes: processes)
     let (task, _) = rig.start()
-    #expect(await eventually { await observer.pids == [process.pid] })
+    await processes.observing(atLeast: 1)
+
     await identity.change(to: ProcessStartTime(seconds: 200, microseconds: 1))
     await rig.stop(task)
-    #expect(kill(process.pid, 0) == 0, "a later occupant is not the adopted worker")
-    await process.stop(gracePeriod: .zero)
+
+    #expect(processes.isAlive(pid), "a later occupant is not the adopted worker")
+    #expect(!processes.wasDelivered(SIGTERM, to: pid))
+    #expect(!processes.wasDelivered(SIGKILL, to: pid))
   }
 
   // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.a-pid-whose-identity-changes-after-adoption-is-never-signalled
@@ -38,28 +39,29 @@ struct ProcessBirthIdentityGatesAdoptionTests {
     _ scenario: String,
   ) async throws {
     let stage = try DaemonStage()
-    let process = try await ProcessSpawner().spawn(ProcessSpec(
-      executable: "/bin/sleep", arguments: ["600"], environment: [:],
-    ))
+    let processes = MockProcessTable()
     let birth = ProcessStartTime(seconds: 100, microseconds: 123_456)
+    let pid = processes.start(birth: birth)
     var record = stage.leftRunning(1)
-    record.pid = process.pid
+    record.pid = pid
     record.processStartTime = scenario == "legacy" ? nil : birth
     try await stage.records.create(record)
     let current = scenario == "unavailable" ? nil : scenario == "mismatched"
       ? ProcessStartTime(seconds: 100, microseconds: 123_457) : birth
-    let observer = RecordingObservation()
     let rig = DaemonRig(
-      stage: stage, identifying: MockStatedProcessIdentity(current), observing: observer,
+      stage: stage,
+      identifying: MockStatedProcessIdentity(current),
+      processes: processes,
     )
     let (task, _) = rig.start()
     let session = await rig.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     if scenario == "matching" {
-      #expect(await eventually { await observer.pids == [process.pid] })
+      await processes.observing(atLeast: 1)
+      #expect(processes.observations == 1)
       #expect(await rig.daemon.attachments.liveCount == 1)
     } else {
-      #expect(await observer.pids.isEmpty, "unproven pids must never be observed")
+      #expect(processes.observations == 0, "unproven pids must never be observed")
       #expect(await rig.daemon.attachments.live(for: "s_one").isEmpty)
       #expect(try await stage.records.read(record.id)?.ending?.state == .lost)
       #expect(try await stage.records.read(record.id)?.completion?.processObserved == false)
@@ -68,9 +70,14 @@ struct ProcessBirthIdentityGatesAdoptionTests {
         #expect(notes.contains { $0.contains(record.id.value) && $0.contains("unproven") })
       }
     }
-    await rig.stop(task)
-    #expect((kill(process.pid, 0) == 0) == (scenario != "matching"))
-    await process.stop(gracePeriod: .zero)
+    let stopping = Task { await rig.stop(task) }
+    if scenario == "matching" {
+      await processes.delivered(SIGTERM, to: pid)
+      try #require(processes.wasDelivered(SIGTERM, to: pid))
+    }
+    await stopping.value
+    #expect(processes.isAlive(pid) == (scenario != "matching"))
+    #expect(processes.wasDelivered(SIGTERM, to: pid) == (scenario == "matching"))
   }
   // @use-case:end daemon.inheritance.process-birth-identity-gates-adoption#unit-tests.only-proven-process-identities-can-be-observed-and-signalled
 }

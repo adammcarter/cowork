@@ -7,7 +7,7 @@ import TestSupport
 /// already builds in the wild without it. One that never had the field must
 /// still attach — and, having said nothing about where it lives, is a stray
 /// rather than the install, which is the safe reading of not knowing.
-@Suite("wire.hello.a-hello-written-before-a-field-existed-still-decodes")
+@Suite("wire.hello.a-hello-written-before-a-field-existed-still-decodes", .timeLimit(.minutes(1)))
 struct AHelloWrittenBeforeAFieldExistedStillDecodesTests {
   // @use-case:wire.hello.a-hello-written-before-a-field-existed-still-decodes#unit-tests.a-hello-without-a-path-decodes-and-the-path-reads-as-absent
   @Test(arguments: [
@@ -53,7 +53,7 @@ struct AHelloWrittenBeforeAFieldExistedStillDecodesTests {
     let session = await stage.attach(
       stage.hello(build: "sha-something-older", executablePath: nil),
     )
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     guard case let .refused(message, _) = await session.greeting else {
       Issue.record("a build that names no path must not retire anything")
@@ -75,7 +75,7 @@ struct AHelloWrittenBeforeAFieldExistedStillDecodesTests {
     let running = stage.start()
 
     let session = await stage.attach(stage.hello(build: "sha-other", executablePath: ""))
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
 
     #expect(await stage.daemon.attachments.retiring == nil)
     await stage.stop(running)

@@ -8,7 +8,7 @@ import TestSupport
 @testable import CoworkDaemon
 @testable import CoworkTransport
 
-@Suite("daemon.singleness.a-listener-failure-releases-the-daemon")
+@Suite("daemon.singleness.a-listener-failure-releases-the-daemon", .timeLimit(.minutes(1)))
 struct AListenerFailureReleasesTheDaemonTests {
   // @use-case:daemon.singleness.a-listener-failure-releases-the-daemon#unit-tests.a-fatal-accept-failure-after-startup-publishes-refusal-and-frees-the-lease
   @Test func `a fatal accept failure after startup publishes refusal and frees the lease`(
@@ -33,7 +33,7 @@ struct AListenerFailureReleasesTheDaemonTests {
     let next = DaemonRig(stage: stage)
     let (successor, _) = next.start()
     let session = await next.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await next.stop(successor)
   }
 
@@ -67,7 +67,7 @@ struct AListenerFailureReleasesTheDaemonTests {
     let successor = DaemonRig(stage: stage, recordsPath: rig.recordsPath, locking: FileLock())
     let (next, _) = successor.start()
     let session = await successor.attach()
-    #expect(await eventually { await session.greeting != nil })
+    await session.greeted()
     await successor.stop(next)
     await session.hangUp()
   }
