@@ -31,6 +31,7 @@ struct TheLockIsTakenBeforeAnythingElseTests {
     let running = stage.start()
     // The lock notes itself once it has been asked.
     await stage.journal.reached("lock")
+    try #require(await stage.journal.noted("lock"))
     #expect(await stage.lock.asked == [stage.configurationPath])
     await stage.stop(running)
   }

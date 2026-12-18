@@ -51,7 +51,7 @@ struct AHangupLeavesTheWorkersRunningTests {
 
     #expect(await departed.hasGone == false, "an orphaned worker still counts")
     await stage.finish(0)
-    #expect(await turning(stage.clock, until: { await departed.hasGone }))
+    try #require(await turning(stage.clock, until: { await departed.hasGone }))
     #expect(await running.value == .retired("a newer cowork is installed"))
   }
 

@@ -19,7 +19,7 @@ struct AcceptingNeverBlocksARunningSessionTests {
 
     await after.greeted()
     await after.ask(.start(stage.request(1), row: "c"))
-    #expect(await stage.spawner.until { $0.handles.count == 1 })
+    try #require(await stage.spawner.until { $0.handles.count == 1 })
     #expect(await stage.daemon.attachments.liveCount == 1)
     await stage.stop(running)
   }
