@@ -8,7 +8,7 @@ import Foundation
 actor LocalConnection: BinaryConnecting {
   private var starting: Int32?
   private var status: Int32?
-  func open(_ hello: SessionHello) throws -> (any DaemonCalling)? {
+  func open(_ hello: SessionHello) throws -> (any DaemonLink)? {
     guard let descriptor = try UnixConnecting().open(configuration: hello.configurationPath)
     else { return nil }
     return daemonClient(

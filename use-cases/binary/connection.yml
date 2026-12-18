@@ -45,3 +45,31 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "8db05fff1b6a90b50721bbd4bfde50186db06c91e15fc3b5a224b839da0e93dc"
+  - id: a-session-follows-its-lost-daemon-to-the-next
+    title: A session whose daemon is lost reaches the next daemon at once, without a host reconnect
+    description: "Actor: A Claude session attached to `cowork stdio` whose cowork daemon dies or is killed while its detached workers run."
+    value_tier: critical
+    intent: Keep the session working after its daemon is lost, and bring the next daemon up while the surviving workers are still alive for it to adopt.
+    scenarios:
+      - id: golden
+        given: [A session attached to a serving daemon.]
+        when: [The connection to the daemon ends without the session closing it.]
+        then:
+          - The session connects again at once, with the hello it first gave, before anything asks it to; where no daemon serves, that connect starts one.
+          - Every later call is answered by the daemon it reached.
+      - id: bad
+        given: [A session attached to a serving daemon.]
+        when: [A call is in flight when the connection ends; or the next daemon cannot be reached.]
+        then:
+          - The call in flight fails as a broken wire and is not sent again, so nothing the old daemon may have done is done twice.
+          - A call made while no daemon can be reached fails with the reason the connect gave, and a later call tries to connect again.
+      - id: edge
+        given: [A session attached to a serving daemon.]
+        when: [The session closes; or a call is made while the next connect is still under way.]
+        then:
+          - "Closing the session follows no daemon: nothing connects again after it."
+          - A call made while the session is connecting again waits for that connection and is answered by it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
