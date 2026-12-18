@@ -148,7 +148,8 @@ actor TranscriptResources: ResourceServing {
     message: "Transcript unavailable",
   )
 
-  private static func uri(_ id: DispatchID, _ stream: WorkerStream) -> String {
+  /// The address of one dispatch's retained stream.
+  static func uri(_ id: DispatchID, _ stream: WorkerStream) -> String {
     "cowork://dispatch/" + id.value + "/" + stream.rawValue
   }
 
