@@ -20,7 +20,9 @@ public struct Introduction: Sendable {
   }
 
   public func hello(
-    recordsPath: String, configurationPath: String,
+    recordsPath: String,
+    configurationPath: String,
+    labelledBy names: [String] = [],
   ) -> SessionHello {
     let executable = process.executablePath
     return SessionHello(
@@ -31,6 +33,7 @@ public struct Introduction: Sendable {
       configurationPath: configurationPath,
       build: builds.build(of: executable),
       executablePath: executable,
+      lineage: SessionLabel.first(of: names, in: process.environment),
     )
   }
 }

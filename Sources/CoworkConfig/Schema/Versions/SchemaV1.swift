@@ -27,6 +27,11 @@ public struct SchemaV1: SchemaDescribing {
       meaning: "Whether a worker dies with the session that started it, or survives to be "
         + "adopted by the next cowork.",
     ),
+    Key(
+      "sessions.label_from", .stringList,
+      meaning: "Environment variables a session's label is read from, first stated wins. "
+        + "COWORK_SESSION still comes first; absent, a session is filed under its process.",
+    ),
   ])
 
   private static let provider = Table("provider", kind: .keyed, keys: [

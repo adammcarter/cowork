@@ -282,3 +282,35 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "25b6df4696cbbdddb2d84c50c5d0e637350ca69649fa2454d7e76bebcd9a21c7"
+  - id: lineage-is-the-first-configured-name-the-session-states
+    title: A session is filed under the label its host gives it, when the configuration names where to read it
+    description: "Actor: A host session (such as a Claude Code conversation) that reconnects its tool servers mid-flight."
+    value_tier: critical
+    intent: Keep one name for one conversation across reconnects, so its work is still its own after a new process attaches.
+    scenarios:
+      - id: golden
+        given:
+          - config.toml lists [general] sessions.label_from, environment variable names in order.
+        when: [The session attaches stating one or more of those variables.]
+        then:
+          - The value of the first listed variable it states is its label, and its work is filed and scoped under it.
+          - The label is read on the session side, so the record stamp and the session agree.
+          - Another process stating the same label finds the same live work.
+      - id: bad
+        given: [config.toml lists label variables.]
+        when:
+          - A stated value is empty, longer than 256 bytes, or holds a control character.
+          - A listed name is not an environment variable name.
+        then:
+          - That value is passed over for the next listed name.
+          - The configuration is refused at general.sessions.label_from.
+      - id: edge
+        given: ["No label variable is configured, none is stated, or COWORK_SESSION is stated."]
+        when: [The session attaches; or a hello written before the label existed is read.]
+        then:
+          - "The session is filed exactly as before: COWORK_SESSION first, else its own process."
+          - Product names stay out of the source; they appear only in configuration, docs and tests.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

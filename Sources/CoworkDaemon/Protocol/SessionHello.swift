@@ -38,6 +38,11 @@ public struct SessionHello: Equatable, Sendable, Codable {
   /// machine's configuration retired the installed daemon under three hour-long
   /// workers on 2026-09-03, and every other session waited behind them.
   public let executablePath: String?
+  /// The label this session found in one of the variables its configuration
+  /// names, read on the session's own side so the session and the daemon file
+  /// its work under one name. Absent from a hello written before it existed,
+  /// and absent when no named variable held a usable label.
+  public let lineage: String?
 
   /// The variable a session names itself by. Everything it dispatches shares
   /// this root, and it is how one session's work is told from another's.
@@ -53,6 +58,7 @@ public struct SessionHello: Equatable, Sendable, Codable {
     configurationPath: String,
     build: String,
     executablePath: String? = nil,
+    lineage: String? = nil,
   ) {
     self.processID = processID
     self.workingDirectory = workingDirectory
@@ -61,16 +67,27 @@ public struct SessionHello: Equatable, Sendable, Codable {
     self.configurationPath = configurationPath
     self.build = build
     self.executablePath = executablePath
+    self.lineage = lineage
+  }
+
+  /// Whether the work is filed under a configured label rather than under
+  /// `COWORK_SESSION` or the process.
+  public var isLabelled: Bool {
+    stated(Self.lineageVariable) == nil && SessionLabel.usable(lineage) != nil
   }
 
   /// Who this is, in the terms records are stamped with — taken from what the
-  /// session said and from nothing else. A session that names no lineage is
+  /// session said and from nothing else: `COWORK_SESSION` first, then the label
+  /// a configured variable gave it. A session that names no lineage is
   /// filed under its own process, which is still its own and never the
   /// daemon's.
   public var origin: Origin {
-    Origin(session: stated(Self.lineageVariable) ?? "pid-\(processID)", host: stated(
-      Self.hostVariable,
-    ))
+    // @use-case:wire.hello.lineage-is-the-first-configured-name-the-session-states#filed-under-the-label
+    Origin(
+      session: stated(Self.lineageVariable) ?? SessionLabel.usable(lineage) ?? "pid-\(processID)",
+      host: stated(Self.hostVariable),
+    )
+    // @use-case:end wire.hello.lineage-is-the-first-configured-name-the-session-states#filed-under-the-label
   }
 
   private func stated(_ name: String) -> String? {

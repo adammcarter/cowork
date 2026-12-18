@@ -18,9 +18,16 @@ public struct BinaryOptions: ParsableArguments, Sendable {
       home: FileManager.default.homeDirectoryForCurrentUser.path,
       directory: process.workingDirectory,
     )
+    // The label is read HERE, on the session's side, so the daemon and this
+    // session file and scope its work under one name. A configuration that will
+    // not load names no variables: the session is filed exactly as before, and
+    // the daemon says what is wrong with the file when it attaches.
+    let labels = (try? ConfigurationFile(at: paths.configuration).read())?.general
+      .sessionLabels ?? []
     return Introduction(of: process).hello(
       recordsPath: paths.records,
       configurationPath: paths.configuration,
+      labelledBy: labels,
     )
   }
 }

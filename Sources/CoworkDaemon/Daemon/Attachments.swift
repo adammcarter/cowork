@@ -33,8 +33,19 @@ public actor Attachments {
   private var pending: Set<DispatchID> = []
   private var dispatchWaiters: [DispatchID: [CheckedContinuation<Void, Never>]] = [:]
   private var launches: [CheckedContinuation<Void, Never>] = []
+  /// A labelled session's last hang-up waits this long before its attached
+  /// workers are stopped, so a reconnect is not an exit.
+  private let clock: any Clock<Duration>
+  private let grace: Duration
+  private var graces: [String: Task<Void, Never>] = [:]
 
-  public init() {}
+  public init(
+    clock: any Clock<Duration> = ContinuousClock(),
+    grace: Duration = .seconds(30),
+  ) {
+    self.clock = clock
+    self.grace = grace
+  }
 
   /// Admission and reservation are one actor turn, before any spawning await.
   public func reserve(_ id: DispatchID, session: String) -> String? {
@@ -155,6 +166,9 @@ public actor Attachments {
   public func attach(_ hello: SessionHello) {
     stated[hello.origin.session] = hello
     connections[hello.origin.session, default: 0] += 1
+    // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#a-returning-label-ends-the-grace
+    graces.removeValue(forKey: hello.origin.session)?.cancel()
+    // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#a-returning-label-ends-the-grace
   }
 
   public func detach(_ session: String) async {
@@ -163,6 +177,38 @@ public actor Attachments {
     guard remaining <= 0 else { return }
     // The daemon stop owns durable decision-before-signal ordering for its snapshot.
     guard !stopping else { return }
+    // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#a-labelled-hang-up-waits-out-the-grace
+    if stated[session]?.isLabelled == true,
+       held.values.contains(where: { $0.session == session && $0.attached })
+    {
+      beginGrace(for: session, on: clock)
+      return
+    }
+    // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#a-labelled-hang-up-waits-out-the-grace
+    await stopAttached(of: session)
+  }
+
+  /// The deadline is taken in this actor turn, so a clock turned before the
+  /// timer has parked still counts against it.
+  private func beginGrace<C: Clock>(
+    for session: String,
+    on clock: C,
+  ) where C.Duration == Duration {
+    let deadline = clock.now.advanced(by: grace)
+    graces.removeValue(forKey: session)?.cancel()
+    graces[session] = Task {
+      do { try await clock.sleep(until: deadline, tolerance: nil) } catch { return }
+      await self.graceRanOut(for: session)
+    }
+  }
+
+  private func graceRanOut(for session: String) async {
+    guard !Task.isCancelled, graces.removeValue(forKey: session) != nil,
+          connections[session] == nil, !stopping else { return }
+    await stopAttached(of: session)
+  }
+
+  private func stopAttached(of session: String) async {
     let workers = held.values.filter { $0.session == session && $0.attached }
     abandoned.formUnion(workers.filter { pending.contains($0.id) }.map(\.id))
     await withTaskGroup(of: Void.self) { group in

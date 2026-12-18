@@ -85,6 +85,9 @@ enum RegistryShape {
     case "cancelCorrelated": ["request", "id"]
     case "output": ["request", "id", "stream", "offset", "limit"]
     case "backends", "backendModels", "backendProve": ["request", "backend"]
+    case "noteTask": ["request", "task", "dispatch", "watch"]
+    case "readTask": ["request", "task"]
+    case "endTask": ["request", "task", "progress"]
     default: throw CocoaError(.coderReadCorrupt)
     }
   }

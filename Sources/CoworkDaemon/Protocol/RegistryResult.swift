@@ -24,4 +24,5 @@ public enum RegistryResult: Codable, Sendable {
   case invalidSnapshot
   case malformed(String)
   case answerTooLarge
+  case taskNote(TaskNote)
 }

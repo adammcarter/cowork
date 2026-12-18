@@ -36,4 +36,11 @@ public enum SessionAsk: Sendable, Codable {
   case showed(request: String, id: DispatchID, count: Int)
   case followUp(request: String, predecessor: DispatchID, launch: LaunchRequest)
   case tags(request: String, filter: LedgerFilter)
+  /// Note a host task as watching one dispatch. The task is a string here so a
+  /// spelling that is not a task id is refused by name, not as an unreadable line.
+  case noteTask(request: String, task: String, dispatch: DispatchID, watch: TaskWatch)
+  /// Where a noted task stands, reckoned from its dispatch's record.
+  case readTask(request: String, task: String)
+  /// End a noted task, once.
+  case endTask(request: String, task: String, progress: TaskProgress)
 }

@@ -1,3 +1,4 @@
+import CoworkWorkers
 import Testing
 import TestSupport
 @testable import CoworkDaemon
@@ -70,5 +71,128 @@ struct AHangupLeavesTheWorkersRunningTests {
     #expect(await session.greetings.count == 1)
     await stage.stop(running)
   }
+
   // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.hanging-up-with-nothing-running-or-twice-changes-nothing
+
+  // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.an-attached-worker-is-stopped-once-the-grace-runs-out
+  @Test func `an attached worker is stopped once the grace runs out`() async throws {
+    let clock = ManualClock()
+    let (attachments, worker) = try await Self.labelledSessionHolding(attached: true, on: clock)
+
+    await attachments.detach(Self.label)
+    #expect(await eventually { clock.sleeping == 1 }, "the grace is running")
+    clock.advance(by: .seconds(29))
+    #expect(await !worker.cancelled, "inside the grace nothing is stopped")
+
+    clock.advance(by: .seconds(1))
+    #expect(await eventually { await worker.cancelled }, "stopped, as on exit")
+  }
+
+  // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.an-attached-worker-is-stopped-once-the-grace-runs-out
+
+  // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-label-that-returns-inside-the-grace-keeps-its-attached-worker
+  @Test func `a label that returns inside the grace keeps its attached worker`() async throws {
+    let clock = ManualClock()
+    let (attachments, worker) = try await Self.labelledSessionHolding(attached: true, on: clock)
+
+    await attachments.detach(Self.label)
+    #expect(await eventually { clock.sleeping == 1 })
+    clock.advance(by: .seconds(29))
+    try await attachments.attach(Self.hello(pid: 902))
+    #expect(await eventually { clock.sleeping == 0 }, "the return ends the grace")
+    clock.advance(by: .seconds(3600))
+
+    #expect(await !worker.cancelled)
+    #expect(await attachments.live(for: Self.label) == [worker.id])
+  }
+
+  // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-label-that-returns-inside-the-grace-keeps-its-attached-worker
+
+  // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-second-hang-up-gets-a-whole-grace-of-its-own
+  @Test func `a second hang-up gets a whole grace of its own`() async throws {
+    let clock = ManualClock()
+    let (attachments, worker) = try await Self.labelledSessionHolding(attached: true, on: clock)
+
+    await attachments.detach(Self.label)
+    #expect(await eventually { clock.sleeping == 1 })
+    clock.advance(by: .seconds(20))
+    try await attachments.attach(Self.hello(pid: 902))
+    await attachments.detach(Self.label)
+    #expect(await eventually { clock.sleeping == 1 }, "one grace, the second one")
+    clock.advance(by: .seconds(15))
+    #expect(await !worker.cancelled, "the first grace's end is not the second's")
+
+    clock.advance(by: .seconds(15))
+    #expect(await eventually { await worker.cancelled })
+  }
+
+  // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-second-hang-up-gets-a-whole-grace-of-its-own
+
+  // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-session-that-is-not-labelled-is-stopped-at-once-as-on-exit
+  @Test(arguments: [
+    ("filed under its process", nil as String?),
+    ("filed under its own COWORK_SESSION", "s_own"),
+  ])
+  func `a session that is not labelled is stopped at once, as on exit`(
+    _ what: String,
+    session: String?,
+  ) async throws {
+    let clock = ManualClock()
+    let attachments = Attachments(clock: clock)
+    let hello = try DaemonStage().hello(session: session, pid: 903)
+    await attachments.attach(hello)
+    let worker = MockControlledLaunch(id: DaemonStage.id(1))
+    await attachments.take(HeldDispatch(
+      id: worker.id,
+      session: hello.origin.session,
+      handle: worker,
+      attached: true,
+    ))
+
+    await attachments.detach(hello.origin.session)
+
+    #expect(await worker.cancelled, "\(what)")
+    #expect(clock.sleeping == 0, "\(what): no grace")
+  }
+
+  // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-session-that-is-not-labelled-is-stopped-at-once-as-on-exit
+
+  // @use-case:daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-labelled-hang-up-with-only-detached-work-starts-no-grace
+  @Test func `a labelled hang-up with only detached work starts no grace`() async throws {
+    let clock = ManualClock()
+    let (attachments, worker) = try await Self.labelledSessionHolding(attached: false, on: clock)
+
+    await attachments.detach(Self.label)
+    clock.advance(by: .seconds(3600))
+
+    #expect(clock.sleeping == 0)
+    #expect(await !worker.cancelled)
+  }
+  // @use-case:end daemon.sessions.a-hangup-leaves-the-workers-running#unit-tests.a-labelled-hang-up-with-only-detached-work-starts-no-grace
+}
+
+private extension AHangupLeavesTheWorkersRunningTests {
+  static let label = "conversation-1"
+
+  static func hello(pid: Int32 = 901) throws -> SessionHello {
+    try DaemonStage().hello(session: nil, pid: pid, lineage: label)
+  }
+
+  /// A labelled session, attached once, holding one worker, its grace running
+  /// on the given clock.
+  static func labelledSessionHolding(
+    attached: Bool,
+    on clock: ManualClock,
+  ) async throws -> (Attachments, MockControlledLaunch) {
+    let attachments = Attachments(clock: clock)
+    try await attachments.attach(hello())
+    let worker = MockControlledLaunch(id: DaemonStage.id(1))
+    await attachments.take(HeldDispatch(
+      id: worker.id,
+      session: label,
+      handle: worker,
+      attached: attached,
+    ))
+    return (attachments, worker)
+  }
 }

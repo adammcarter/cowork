@@ -28,6 +28,11 @@ use_cases:
           - Concurrent attachments and pending launches cannot escape cancellation
         then:
           - Last session connection cancels only its attached workers with session detached reason
+      - id: grace
+        given: ["A session filed under a configured label, holding an attached worker."]
+        when: [Its last connection hangs up.]
+        then:
+          - Nothing is cancelled for 30 seconds; then its attached workers are cancelled with the session detached reason.
       - id: stress
         given: [An isolated test configuration and records store.]
         when:
@@ -37,7 +42,7 @@ use_cases:
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, stress]
+        covers: [golden, bad, edge, grace, stress]
     approved:
       by: Adam Carter
       "on": "2026-12-18"
