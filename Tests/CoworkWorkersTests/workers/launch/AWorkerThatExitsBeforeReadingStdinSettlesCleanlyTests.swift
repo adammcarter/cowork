@@ -6,29 +6,45 @@ import TestSupport
 @testable import CoworkWorkers
 
 /// An exit code alone does not prove the worker ever held the task. A worker
-/// that exits while more of its brief is still in cowork's hands than a pipe
-/// could have held is not a success, and it reaches nothing but its own
-/// dispatch.
+/// that exits with any of its brief unread is not a success, whatever the
+/// brief's size, and it reaches nothing but its own dispatch.
 ///
-/// The process here is a fake whose pipe is a model: what the launcher does
-/// with the handle's answer is proven here, and the real pipe, its buffer and
-/// the broken pipe a real worker leaves are proven by the real-process journeys
-/// under scripts/tests.
+/// The process here is a fake that counts what its program read: what the
+/// launcher does with the handle's answer is proven here, how the real handle
+/// counts what is left in a pipe under workers.process, and a real worker's
+/// pipe by the real-process journeys under scripts/tests.
 @Suite(
   "workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly",
   .timeLimit(.minutes(1)),
 )
 struct AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
   // @use-case:workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.a-task-the-worker-never-took-ends-failed-and-cowork-is-untouched
-  @Test func `a task the worker never took ends failed, and cowork is untouched`() async throws {
+  @Test(arguments: [
+    "x",
+    "small",
+    Self.oversized,
+  ])
+  func `a task the worker never took ends failed whatever its size, and cowork is untouched`(
+    task: String,
+  ) async throws {
     let stage = Stage(Self.exits(0))
-    let ending = try await stage.launch(task: Self.oversized).settled()
+    let ending = try await stage.launch(task: task).settled()
     #expect(ending.state == .failed)
     #expect(ending.reason == "task_not_taken")
     #expect(await stage.output.read(.stdout, of: stage.id).sealed)
   }
 
   // @use-case:end workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.a-task-the-worker-never-took-ends-failed-and-cowork-is-untouched
+
+  // @use-case:workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.a-worker-that-read-part-of-its-task-ends-failed
+  @Test func `a worker that read only part of its task ends failed`() async throws {
+    let stage = Stage(Self.readsOneLine)
+    let ending = try await stage.launch(task: "first line\nsecond line").settled()
+    #expect(ending.state == .failed)
+    #expect(ending.reason == "task_not_taken")
+  }
+
+  // @use-case:end workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.a-worker-that-read-part-of-its-task-ends-failed
 
   // @use-case:workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.a-worker-that-read-the-whole-task-keeps-its-success
   @Test func `a worker that read the whole task keeps its success`() async throws {
@@ -55,18 +71,9 @@ struct AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
 
   // @use-case:workers.launch.a-worker-that-exits-before-reading-stdin-settles-cleanly#unit-tests.the-rule-judges-only-a-would-be-success-whose-bytes-stayed-behind
   @Test(arguments: [
-    // The KNOWN LIMIT, made visible: the pipe buffer takes a small brief while
-    // the worker is alive, so the hand-over is complete and nothing here can
-    // see whether the worker ever read it.
-    (
-      "a brief the pipe buffer swallows whole",
-      Int32(0),
-      "small",
-      TaskDeliveryExpectation(delivery: .stdinRaw, state: .succeeded),
-    ),
     (
       "a worker that failed on its own",
-      3,
+      Int32(3),
       Self.oversized,
       TaskDeliveryExpectation(delivery: .stdinRaw, state: .failed),
     ),
@@ -92,14 +99,20 @@ struct AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
 }
 
 private extension AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
-  /// How much stdin the modelled pipe takes unread.
-  static let pipeCapacity = 4096
-  /// Larger than the modelled pipe, so what the worker never read is visible.
-  static let oversized = String(repeating: "x", count: 4 * pipeCapacity)
+  /// Larger than any pipe buffer, so no size can be what decides.
+  static let oversized = String(repeating: "x", count: 4 * 65536)
 
   /// A worker that ends with `status` without reading a byte.
   static func exits(_ status: Int32) -> MockProgramHandle.Program {
     { _ in .exited(status) }
+  }
+
+  /// A worker that reads one line of its stdin, then succeeds.
+  static var readsOneLine: MockProgramHandle.Program {
+    { process in
+      _ = await process.readLine()
+      return .exited(0)
+    }
   }
 
   /// A worker that reads its stdin to the end, then succeeds.
@@ -136,10 +149,7 @@ private extension AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
         ),
         records: records,
         output: output,
-        spawner: MockProgramSpawner(
-          pipeCapacity: AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests.pipeCapacity,
-          fallback: program,
-        ),
+        spawner: MockProgramSpawner(fallback: program),
         credentials: EnvironmentCredentials([:]),
         coworkExecutable: "/opt/cowork",
         files: MemoryLaunchFiles(),

@@ -10,13 +10,13 @@ public protocol ProcessHandle: Sendable {
   /// Stops the whole process group: TERM, a grace period, then KILL, including
   /// descendants that outlive the leader.
   func stop(gracePeriod: Duration) async
-  /// Whether every byte of the launch's stdin task left cowork's hands.
+  /// Whether the worker read every byte of the launch's stdin task.
   ///
-  /// A fact about the HAND-OVER and never about a worker having held the brief:
-  /// a task small enough for the pipe buffer is delivered whole even when
-  /// nothing reads it, and nothing here can see the other end of a buffer. It
-  /// is asked only after the ending event, by which time the feeding task has
-  /// been joined.
+  /// Decided by what was left unread when cowork let go of stdin: bytes that
+  /// never left cowork and bytes still sitting in the pipe both count, so a
+  /// task's size and the order of exit and write decide nothing. It is asked
+  /// only after the ending event, by which time stdin has been closed and the
+  /// count taken.
   func taskWasTaken() async -> Bool
   /// Looks for processes of this dispatch that outlived the group signal, and
   /// says what can be claimed. Called once per ending, after the group has been

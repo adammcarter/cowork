@@ -23,15 +23,15 @@ struct AChildThatGoesAwayMidWriteDoesNotKillCoworkTests {
 
     // The child exits at once, never reading: its end of stdin closes.
     try run.stdin.fileHandleForReading.close()
-    #expect(
-      await !run.input.taskWasTaken(),
-      "the task did not reach the child, and the run says so",
-    )
     try run.closeOutput()
     await run.drains.finish(with: .exited(0), group: 0)
 
     let events = await run.collected()
     #expect(events.last == .exited(0))
+    #expect(
+      await !run.input.taskWasTaken(),
+      "the task did not reach the child, and the run says so",
+    )
   }
 
   // @use-case:end workers.process.a-child-that-goes-away-mid-write-does-not-kill-cowork#unit-tests.stopping-a-worker-while-stdin-is-still-being-written-does-not-kill-cowork

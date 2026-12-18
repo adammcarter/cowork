@@ -337,7 +337,7 @@ live_bytes_per_source = 4
 [cli.ten]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "printf 0123456789"]
+args = ["-c", "cat >/dev/null; printf 0123456789"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
@@ -378,7 +378,7 @@ def config(world):
 [cli.say]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "printf %s"]
+args = ["-c", "cat >/dev/null; printf %s"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
@@ -502,7 +502,7 @@ def chdir(world):
 [cli.wait]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "touch %s/working; while [ ! -e %s/release ]; do /bin/sleep 0.05; done; printf done"]
+args = ["-c", "cat >/dev/null; touch %s/working; while [ ! -e %s/release ]; do /bin/sleep 0.05; done; printf done"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"

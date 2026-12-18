@@ -27,7 +27,6 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
   private var said = 0
   private var pulls = 0
   private let containment: Containment
-  private let pipeCapacity: Int
   private let taskBytes: Int
   private var unread: Data
   private var consumed = 0
@@ -39,12 +38,10 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
     pid: Int32,
     spec: ProcessSpec,
     containment: Containment,
-    pipeCapacity: Int,
   ) {
     self.pid = pid
     self.spec = spec
     self.containment = containment
-    self.pipeCapacity = pipeCapacity
     taskBytes = spec.stdin?.count ?? 0
     written = spec.stdin ?? Data()
     unread = spec.stdin ?? Data()
@@ -143,10 +140,10 @@ public actor MockProgramHandle: ProcessHandle, ConversationInput, ProcessInputWr
     end(with: .signalled(SIGTERM))
   }
 
-  /// Taken when no more of the launch's stdin task is left unread than a pipe
-  /// buffer of `pipeCapacity` bytes holds: the model of a pipe, not a pipe.
+  /// Taken when the program read every byte of the launch's stdin task, as
+  /// the real handles count it, in the pipe or past a task file's offset.
   public func taskWasTaken() async -> Bool {
-    taskBytes - min(consumed, taskBytes) <= pipeCapacity
+    consumed >= taskBytes
   }
 
   public func contained(for _: DispatchID) async -> Containment {
