@@ -14,7 +14,7 @@ enum RegistryInput {
     ),
     let .showed(request, _, _), let .followUp(request, _, _): request
     case let .startCorrelated(request, _, _), let .cancelCorrelated(request, _),
-         let .output(request, _, _, _, _), let .backends(request, _),
+         let .output(request, _, _, _, _, _), let .backends(request, _),
          let .backendModels(request, _), let .backendProve(request, _): request
     case let .sessionRoles(request): request
     case let .noteTask(request, _, _, _, _), let .readTask(request, _), let .endTask(request, _, _),
@@ -29,8 +29,10 @@ enum RegistryInput {
       return false
     }
     switch ask {
-    case let .output(_, _, _, offset, limit):
-      return (offset ?? 0) >= 0 && limit > 0 && limit <= 1024 * 1024
+    case let .output(_, _, _, offset, limit, from):
+      // An end page is placed by the stream's length, never by an offset.
+      return (offset ?? 0) >= 0 && limit > 0 && limit <= 1024 * 1024 &&
+        !(from == .end && offset != nil)
     case let .wait(_, _, milliseconds):
       return milliseconds >= 0 && milliseconds <= maximumMilliseconds
     case let .list(_, _, token, offset, limit):

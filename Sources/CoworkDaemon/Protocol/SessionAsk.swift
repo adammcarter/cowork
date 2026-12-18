@@ -22,7 +22,16 @@ public enum SessionAsk: Sendable, Codable {
   /// Correlated variants leave the original Codable cases unchanged.
   case startCorrelated(request: String, launch: LaunchRequest, row: String)
   case cancelCorrelated(request: String, id: DispatchID)
-  case output(request: String, id: DispatchID, stream: OutputSource, offset: Int?, limit: Int)
+  /// One page of a stream. `from` is absent from asks written before a page
+  /// could be read from the end, and those read from the start.
+  case output(
+    request: String,
+    id: DispatchID,
+    stream: OutputSource,
+    offset: Int?,
+    limit: Int,
+    from: OutputAnchor? = nil,
+  )
   case sessionRoles(request: String)
   case backends(request: String, backend: String?)
   case backendModels(request: String, backend: String?)
