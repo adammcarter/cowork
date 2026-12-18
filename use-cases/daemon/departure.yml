@@ -110,6 +110,21 @@ use_cases:
             path: Package.resolved
           - kind: file
             path: scripts/tests/stop-signal-journey.py
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py stop"
+            - "Check it exits 0 and prints 'stop: green'. A real worker that ignores TERM is live under a real cowork stop; it outlives TERM for most of the two-second grace, is KILLed soon after it, the daemon departs, and the worker's record holds its ending. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"
@@ -197,6 +212,21 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [bad, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py crash"
+            - "Check it exits 0 and prints 'crash: green'. Three real daemons are SIGKILLed in turn over one records root holding a long and a short worker; the fourth reconciles the short one's ending, and its clean stop ends the long one and leaves every record completed. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
       "on": "2026-12-18"

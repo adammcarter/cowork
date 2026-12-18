@@ -127,6 +127,25 @@ verdict = "exit_code"
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=10)
+        # The first client, left attached to the daemon that went, starts one of
+        # its own: no child of ours, but this folder's configuration says it is ours.
+        listed = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True)
+        for line in listed.stdout.splitlines():
+            found, _, command = line.strip().partition(' ')
+            if str(config) in command and int(found) != os.getpid():
+                try: os.kill(int(found), signal.SIGKILL)
+                except ProcessLookupError: pass
+        for process, log in processes:
             log.seek(0)
             print(log.read())
             log.close()
+        # Nothing naming this run's folder may outlive it.
+        deadline = time.monotonic() + 5
+        while True:
+            listed = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True)
+            left = [line for line in listed.stdout.splitlines()
+                    if str(temp) in line and int(line.split()[0]) != os.getpid()]
+            if not left:
+                break
+            assert time.monotonic() < deadline, 'left running: %s' % left
+            time.sleep(.05)
