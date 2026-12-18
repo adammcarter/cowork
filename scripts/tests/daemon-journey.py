@@ -562,6 +562,7 @@ def refused(world):
     said = log.read()
     assert str(world.config) in said, 'the refusal did not name the file: ' + said
     assert not leftovers(), 'a refused start left ' + ', '.join(leftovers())
+    assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
     assert status() == 'cowork: not running', status()
 
     world.write_config('''schema = 1
@@ -579,6 +580,7 @@ verdict = "exit_code"
     world.stop()
     assert daemon.wait(timeout=10) == 0
     assert not leftovers(), 'a clean stop left ' + ', '.join(leftovers())
+    assert (world.temp / 'run/config.toml.lock').exists(), 'the lock file must stay: unlinking it splits exclusion'
     assert status() == 'cowork: not running', status()
 
 

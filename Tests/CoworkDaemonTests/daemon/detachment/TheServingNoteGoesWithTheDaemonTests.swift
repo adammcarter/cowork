@@ -23,6 +23,7 @@ struct TheServingNoteGoesWithTheDaemonTests {
   enum Refusal: CaseIterable, CustomTestStringConvertible {
     case configurationWillNotLoad
     case recordsCannotBeEnumerated
+    case noteCannotBeWritten
 
     var testDescription: String {
       "\(self)"
@@ -77,6 +78,7 @@ struct TheServingNoteGoesWithTheDaemonTests {
     }
     #expect(status == Self.status(of: refusal))
     #expect(await stage.detacher.pidPaths == [stage.servingProcessPath])
+    #expect(await stage.detacher.withdrawnPaths == [stage.servingProcessPath])
     #expect(FileManager.default.fileExists(atPath: stage.servingProcessPath) == false)
     #expect(await stage.journal.before("unpid", "unlock"))
   }
@@ -172,12 +174,17 @@ private extension TheServingNoteGoesWithTheDaemonTests {
       try DaemonStage(afterwards: .willNotLoad("line 1: `schema` is missing."))
     case .recordsCannotBeEnumerated:
       try DaemonStage()
+    case .noteCannotBeWritten:
+      try DaemonStage(refusingToDetach: .couldNotSayWhoIsServing(
+        path: "run/config.toml.pid",
+        reason: "a disk that says no",
+      ))
     }
   }
 
   static func records(for refusal: Refusal, in stage: DaemonStage) throws -> (any RecordStoring)? {
     switch refusal {
-    case .configurationWillNotLoad:
+    case .configurationWillNotLoad, .noteCannotBeWritten:
       return nil
     case .recordsCannotBeEnumerated:
       // A file where the dispatches directory should be: inheritance cannot read it.
@@ -189,7 +196,7 @@ private extension TheServingNoteGoesWithTheDaemonTests {
   static func status(of refusal: Refusal) -> Int32 {
     switch refusal {
     case .configurationWillNotLoad: 78
-    case .recordsCannotBeEnumerated: 74
+    case .recordsCannotBeEnumerated, .noteCannotBeWritten: 74
     }
   }
 
