@@ -57,9 +57,9 @@ jobs:
         # version-matches-tag.sh, which is the whole reason the trigger is a
         # tag: it refuses a tag whose version constant disagrees with it.
         #
-        # The two use-case checks skip here: they need the `uc` CLI, which is a
-        # plugin this repository does not vendor, and the gate steps over them
-        # when it is absent. They are covered by the gate run before tagging.
+        # The use-case checks skip here: they need the `use-cases` CLI, which
+        # this runner does not install, and the gate steps over them when it is
+        # absent. They are covered by the gate run before tagging.
         run: ./scripts/tests/gate.sh
 
       - name: Gate logs

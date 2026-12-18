@@ -42,21 +42,34 @@ check "shape" scripts/tests/one-type-per-file.sh
 check "neutral" scripts/tests/nothing-personal.sh
 check "version" scripts/tests/version-matches-tag.sh
 
-# The suites. Soak cases carry the `.soak` trait and run only under
+# The suites, run once. Soak cases carry the `.soak` trait and run only under
 # COWORK_STRESS=1, so every landing stays fast and the soak still exists.
-if [[ "${COWORK_STRESS:-0}" == "1" ]]; then
-  check "tests (with soak)" swift test
-else
-  check "tests" swift test
-fi
+tests="tests"
+[[ "${COWORK_STRESS:-0}" == "1" ]] && tests="tests (with soak)"
 
-# The matrix, once there is one. A repo with rows must validate them and scan
-# their bindings; a repo with none has nothing to check yet, and says so.
-if command -v uc >/dev/null 2>&1 && compgen -G "use-cases/*/*.yml" >/dev/null; then
-  check "use-cases validate" uc matrix validate --json
-  check "use-cases scan" scripts/tests/matrix-proven.sh
+# With Use Cases installed, that one run is also its test step: `verify
+# --start` names where the event stream goes, `swift test` writes it there,
+# and `verify --finish` turns it into a verdict per use case. The tests check
+# keeps the plain pass or fail, which also covers tests that prove no use case;
+# `status --gate` then says whether any use case blocks. Without the tool the
+# suites still run and the use-case checks say they were skipped.
+if command -v use-cases >/dev/null 2>&1; then
+  started="$(use-cases verify --start --json 2>&1)"
+  run_id="$(sed -n 's/.*"run_id" *: *"\([^"]*\)".*/\1/p' <<<"$started")"
+  report="$(sed -n 's/.*"swift-tests" *: *"\([^"]*\)".*/\1/p' <<<"$started")"
+  if [[ -n "$run_id" && -n "$report" ]]; then
+    check "$tests" swift test \
+      --experimental-event-stream-output "$report" \
+      --experimental-event-stream-version 0
+    check "use-cases verify" use-cases verify --finish --run-id "$run_id"
+  else
+    check "$tests" swift test
+    check "use-cases verify" sh -c 'printf "%s\n" "$1"; exit 1' _ "$started"
+  fi
+  check "use-cases gate" use-cases status --gate
 else
-  skip "use-cases" "no rows yet"
+  check "$tests" swift test
+  skip "use-cases" "use-cases is not installed"
 fi
 
 echo

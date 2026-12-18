@@ -5,3 +5,5 @@ sign_off: required
 discovery:
   exclude:
     - ".build/**"
+    - "AGENTS.md"
+    - "CONTRIBUTING.md"

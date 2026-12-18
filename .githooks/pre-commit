@@ -8,6 +8,12 @@
 # Wired by scripts/bootstrap.sh (`git config core.hooksPath .githooks`).
 set -euo pipefail
 
+# The use cases and their markers must parse, whatever is staged: a change to a
+# use case alone stages no Swift. Skipped without the tool, as the gate does.
+if command -v use-cases >/dev/null 2>&1; then
+    use-cases --workspace "$(git rev-parse --show-toplevel)" validate --quiet
+fi
+
 staged=()
 while IFS= read -r -d '' file; do
     staged+=("$file")
