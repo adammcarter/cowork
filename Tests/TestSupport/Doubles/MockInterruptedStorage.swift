@@ -105,6 +105,15 @@ public actor MockInterruptedStorage: RecordStoring, OutputStoring {
     try await output.read(stream, of: id)
   }
 
+  public func read(
+    _ stream: WorkerStream,
+    of id: DispatchID,
+    from offset: Int,
+    maximumBytes: Int,
+  ) async throws(OutputStoreFailure) -> Data {
+    try await output.read(stream, of: id, from: offset, maximumBytes: maximumBytes)
+  }
+
   public func seal(_ id: DispatchID) async throws(OutputStoreFailure) {
     await cut.checkpoint("beforeSeal")
     guard alive else { throw .unwritable(id, "predecessor terminated") }

@@ -111,7 +111,7 @@ use_cases:
           - A detached worker whose kept stdout carries a resolved credential inside its answer.
         when: [The worker exits 0.]
         then:
-          - The answer on the record is redacted with the values the launch resolved, and the kept transcript is not written to a second time.
+          - "The answer on the record is redacted with the values the launch resolved, and the sealed transcript holds exactly the bytes an attached worker's pipe would have written for the same stream: redacted by the same pipeline, and written once."
       - id: declared-error
         given:
           - A declared_result row launched detached, whose kept stdout declares an error result with the text it broke.
@@ -123,7 +123,19 @@ use_cases:
         when: [It is stopped before it ends.]
         then:
           - The record reads cancelled, and still carries the continuation the stream named, so the work can be resumed as an attached worker's can.
+      - id: bounded
+        given:
+          - A detached worker whose kept stdout is many times larger than one chunk, with its answer at the end.
+        when: [It exits 0 and the ending is judged.]
+        then:
+          - The kept stream is fed to the capture in bounded chunks, in order, through the same entry point an attached pipe uses; it is never read whole, and the answer is still found.
+      - id: denied
+        given:
+          - A detached worker whose kept stdout reports a command the backend declined by policy.
+        when: [It exits 0.]
+        then:
+          - The denial becomes one conversation message of kind denied, naming the tool and the reason, written before the ending, as an attached worker's denial is.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, declared-error, stopped]
+        covers: [golden, bad, edge, declared-error, stopped, bounded, denied]

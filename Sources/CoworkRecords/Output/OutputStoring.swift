@@ -17,6 +17,15 @@ public protocol OutputStoring: Sendable {
   /// What is kept of one stream. Empty for a dispatch that wrote nothing.
   func read(_ stream: WorkerStream, of id: DispatchID) async throws(OutputStoreFailure)
     -> CapturedOutput
+  /// At most `maximumBytes` of one stream, starting `offset` bytes into what is
+  /// kept now. Empty at or past the end, so a reader can walk a stream of any
+  /// size from its start without ever holding it whole.
+  func read(
+    _ stream: WorkerStream,
+    of id: DispatchID,
+    from offset: Int,
+    maximumBytes: Int,
+  ) async throws(OutputStoreFailure) -> Data
   func recordRedactions(
     _ count: Int,
     for stream: WorkerStream,
