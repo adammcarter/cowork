@@ -86,7 +86,8 @@ use_cases:
         when: ["The daemon says it is leaving on purpose, then its connection ends."]
         then:
           - The session connects to nothing while nobody asks it for anything.
-          - Its next call connects, starting a daemon where none serves, with the hello it first gave, and is answered by the daemon it reached.
+          - Its next call that needs the daemon connects, a host's poll of a live task included, starting a daemon where none serves, with the hello it first gave, and is answered by the daemon it reached.
+          - A worker its caller asked to run detached is left running by the stop, and the daemon that call brings adopts it, so it ends succeeded with its answer rather than lost.
       - id: bad
         given: [A session attached to a serving daemon.]
         when: [The connection ends with no word from the daemon.]
