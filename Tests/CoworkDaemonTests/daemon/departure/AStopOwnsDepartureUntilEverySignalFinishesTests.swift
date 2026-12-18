@@ -34,12 +34,23 @@ struct AStopOwnsDepartureUntilEverySignalFinishesTests {
     for handle in await launches.handles {
       #expect(await handle.cancelled == false, "the first signal is still held")
     }
-    #expect(
-      await turning(stage.clock, by: .seconds(1), ticks: 24, until: { await departed.hasGone })
-        == false,
-      "no departure with a signal outstanding",
-    )
+    // The stop has reached the first signal and is held there; the watch has
+    // handed departure to the stop and parks no more, so the stop's own order
+    // is the proof: every signal finishes before it leaves.
+    try #require(await finishesFirst {
+      _ = await cancel.until { $0.entered }
+    } before: {
+      _ = await departed.until { $0.hasGone }
+    })
+    #expect(await departed.hasGone == false, "no departure with a signal outstanding")
     await cancel.release()
+    #expect(await finishesFirst {
+      for handle in await launches.handles {
+        _ = await handle.until { $0.cancelled }
+      }
+    } before: {
+      _ = await departed.until { $0.hasGone }
+    }, "every signal finishes before the departure")
     #expect(await task.value == .stopped)
     for handle in await launches.handles {
       #expect(await handle.cancelled)

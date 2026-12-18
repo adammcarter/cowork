@@ -30,7 +30,9 @@ struct RetiringBeforeAnyoneConnectsStillCountsTheAdoptedTests {
 
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
     // Hours of ticks, with nothing else touching the daemon at all.
-    #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
+    #expect(await turnsQuietly(stage.clock, by: .seconds(3600), laps: 24, parked: 1) {
+      await departed.until { $0.hasGone }
+    })
 
     #expect(await departed.hasGone == false, "it still owes the adopted worker an ending")
 

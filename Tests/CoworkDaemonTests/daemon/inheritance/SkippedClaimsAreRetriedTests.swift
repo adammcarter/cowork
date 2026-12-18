@@ -29,9 +29,10 @@ struct SkippedClaimsAreRetriedTests {
     }
     await predecessor.release()
     await stage.clock.advance(by: .seconds(1), onceParked: 1)
-    #expect(await turning(stage.clock, until: {
-      await (try? stage.records.read(id))?.completion != nil
-    }))
+    #expect(await ticking(stage.clock, by: .seconds(60)) {
+      await stage.records.completed(id)
+      return !Task.isCancelled
+    })
     #expect(await rig.daemon.attachments.liveCount == 0)
     let again = await rig.attach()
     await again.greeted()

@@ -34,7 +34,10 @@ struct EndedClaimsAreRetriedAfterOwnerLossTests {
     await claim.release()
 
     // The manual clock drives retry admission, not the exit or the settlement.
-    try #require(await turning(stage.clock, until: { processes.observations >= 1 }))
+    try #require(await ticking(stage.clock, by: .seconds(60)) {
+      await processes.observing(atLeast: 1)
+      return !Task.isCancelled
+    })
     try #require(await stage.completed(1))
     #expect(!processes.isAlive(pid))
     #expect(await stage.output.read(.stdout, of: id).sealed)

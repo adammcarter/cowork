@@ -25,16 +25,17 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
     // The leader ignores TERM; the grace before KILL runs on the rig's dial,
     // which the retirement watch shares, so it is turned until the KILL lands.
     await processes.delivered(SIGTERM, to: leader)
-    try #require(await turning(stage.clock, by: .seconds(1), until: {
-      processes.wasDelivered(SIGKILL, to: -leader)
-    }))
+    try #require(await ticking(stage.clock, by: .seconds(1)) {
+      await processes.delivered(SIGKILL, to: -leader)
+      return !Task.isCancelled
+    })
     #expect(!processes.isAlive(leader))
     #expect(!processes.isAlive(child), "the group goes, not only its leader")
     try #require(await stage.completed(1))
     #expect(try await stage.records.read(DaemonStage.id(1))?.ending?.state == .cancelled)
-    #expect(await turning(stage.clock, by: .seconds(1), until: {
-      await successor.daemon.attachments.liveCount == 0
-    }))
+    #expect(await ticking(stage.clock, by: .seconds(1)) {
+      await successor.held.until { await successor.daemon.attachments.liveCount == 0 }
+    })
     await successor.stop(running)
     await session.hangUp()
   }
