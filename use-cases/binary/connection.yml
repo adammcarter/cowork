@@ -14,6 +14,7 @@ use_cases:
         when:
           - Invoke the command or its protocol boundary.
           - Two absent socket observations start one daemon; the original hello reaches the winner.
+          - Each attempt after an absent daemon waits a quarter of a second on the host clock before trying again.
         then:
           - Connect starts one detached daemon per absence and introduces the calling session; retries retirement and preserves startup/refusal statuses.
       - id: bad

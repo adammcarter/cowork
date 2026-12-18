@@ -31,17 +31,19 @@ use_cases:
           - Ask for help or the version, `cowork help <verb>`, or pass an unknown option.
         then:
           - Help and version are handled by ArgumentParser and exit 0; an unknown option stays ArgumentParser's own usage error, exit 64.
-      - id: outside-the-executable
-        given: ["A test, or any code other than the cowork executable, running a verb."]
+      - id: handed-a-host
+        given:
+          - "A verb given the host it runs against: the user's own machine, built only by the cowork executable's entry point, or a test's fake host with a temporary home."
         when:
-          - It runs stdio, worker, serve, daemon, status or stop, or asks where an unnamed records root is.
+          - It resolves an unnamed configuration or records root, reaches the daemon, or finds and stops it.
+          - Or a verb runs with no host handed to it.
         then:
-          - The verb is refused with exit 70 before it resolves a path, opens a socket or starts a daemon; no unnamed path resolves to the user's ~/.cowork, and nothing is written to the roots it named.
-          - Only the executable's own entry point reaches a daemon or the home's records.
+          - Unnamed paths resolve in the host's home and environment, connections go through the host's own way in, and status and stop find and signal only the host's daemon; a test's verb reaches nothing outside its fake host.
+          - A verb with no host asks for its own help and exits 0, reaching no path, socket or daemon; there is no global switch a caller could flip to reach the user's ~/.cowork.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge, outside-the-executable]
+        covers: [golden, bad, edge, handed-a-host]
     approved:
       by: Adam Carter
       "on": "2026-12-18"
