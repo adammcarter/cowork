@@ -135,16 +135,17 @@ actor Settler: Settling {
   // @use-case:daemon.inheritance.an-adopted-worker-ends-with-its-answer#kept-stream-judged
   /// The ending a kept stream justifies, and the continuation it named, read
   /// before anything is written: the record is ended once, with its answer.
-  /// An ending already durable (a stop the daemon chose) is not judged again.
+  /// An ending already durable (a stop the daemon chose) still stands, but the
+  /// continuation is kept either way, as an attached worker's would be.
   private func judgedFromKeptStream(_ ending: Ending) async throws(SettlementFault) -> Ending {
-    guard durable == nil, let keptStream else { return ending }
+    guard let keptStream else { return ending }
     let judged = await keptStream.judge(ending, of: id, keptIn: output)
     if let continuation = judged.continuation {
       do { try await records.continueWith(continuation, for: id) } catch {
         throw .completion(error)
       }
     }
-    return judged.ending
+    return durable == nil ? judged.ending : ending
   }
 
   // @use-case:end daemon.inheritance.an-adopted-worker-ends-with-its-answer#kept-stream-judged
