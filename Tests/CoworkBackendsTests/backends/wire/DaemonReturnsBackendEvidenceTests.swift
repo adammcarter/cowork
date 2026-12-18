@@ -87,6 +87,12 @@ struct DaemonReturnsBackendEvidenceTests {
     } else {
       Issue.record("missing correlated refusal")
     }
+    let unlisted = try await client.call(.backends(request: "list", backend: "missing"))
+    if case let .failed(said) = unlisted {
+      #expect(said.word == .refused("backend.unknown"))
+    } else {
+      Issue.record("missing listing refusal")
+    }
     await client.close()
     pair.theyHangUp()
     await rig.stop(running)

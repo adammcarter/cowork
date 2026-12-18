@@ -229,13 +229,15 @@ extension Daemon {
   private func backendResult(
     _ source: any ConfigurationDescribing, backend: String?, hello: SessionHello,
   ) async -> RegistryResult {
-    let selected: String?
+    var selected: String?
     if let backend {
-      guard let row = try? RouteResolver().discoveryRow(backend, in: source)
-      else { return await say(DaemonRefusal.backendUnavailable) }
-      selected = row
-    } else {
-      selected = nil
+      do {
+        selected = try RouteResolver().discoveryRow(backend, in: source)
+      } catch {
+        // The resolver's own word, so a name nothing configures reads
+        // backend.unknown here exactly as it does for models and proof.
+        return await say(error as? RouteFailure ?? DaemonRefusal.backendUnavailable)
+      }
     }
     let endpoints = source.providers.keys.filter { source.lists($0) }.sorted()
       .filter { selected == nil || selected == $0 }
