@@ -28,5 +28,9 @@ public enum FailureCatalogue {
     ScanFailedSamples.catalogued,
     LedgerFailureSamples.catalogued,
     BackendFailureSamples.catalogued,
+    AttachRefusalSamples.catalogued,
+    ConfigurationFaultSamples.catalogued,
+    DaemonRefusalSamples.catalogued,
+    SessionFailureSamples.catalogued,
   ]
 }

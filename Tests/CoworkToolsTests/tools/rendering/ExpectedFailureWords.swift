@@ -17,7 +17,7 @@ enum ExpectedFailureWords {
   }
 
   static var all: [String: [String: Expected]] {
-    floor.merging(engine) { listed, _ in listed }
+    floor.merging(engine) { listed, _ in listed }.merging(daemon) { listed, _ in listed }
   }
 
   static let floor: [String: [String: Expected]] = [

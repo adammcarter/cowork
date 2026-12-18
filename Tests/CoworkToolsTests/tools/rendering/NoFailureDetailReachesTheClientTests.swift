@@ -4,6 +4,7 @@ import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkWorkers
+import Foundation
 import Testing
 import TestSupport
 
@@ -123,10 +124,21 @@ struct NoFailureDetailReachesTheClientTests {
   }
 
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.a-staged-wrapper-keeps-its-own-word
+
+  // @use-case:tools.rendering.no-failure-detail-reaches-the-client#unit-tests.no-failure-type-is-left-out
+  @Test
+  func `every type in Sources that adopts FailureNaming is in the catalogue`() throws {
+    let adopters = try adopters(in: PackageRoot.url.appending(path: "Sources"))
+    let missing = adopters.subtracting(FailureCatalogue.all.map(\.typeName))
+
+    #expect(adopters.contains("RecordStoreFailure"))
+    #expect(missing.isEmpty, "not in the catalogue: \(missing.sorted())")
+  }
+  // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#unit-tests.no-failure-type-is-left-out
 }
 
 private extension NoFailureDetailReachesTheClientTests {
-  static let hostile = "/Users/someone/.cowork/records/x CoworkRecords.RecordStoreFailure "
+  static let hostile = "/home/someone/.cowork/records/x CoworkRecords.RecordStoreFailure "
     + "\u{1B}[31m\nsecond line"
 
   func samples(
@@ -138,6 +150,25 @@ private extension NoFailureDetailReachesTheClientTests {
       "\(typeName) is not in the catalogue",
     )
     return catalogued.samples(detail: detail)
+  }
+
+  /// Every type a file under `sources` declares or extends as FailureNaming,
+  /// by the name the catalogue gives it: `Outer.Inner` for a nested one.
+  func adopters(in sources: URL) throws -> Set<String> {
+    let adoption =
+      #/(?:struct|enum|class|actor|extension)\s+(?<name>[A-Z][\w.]*)\s*:[^{]*\bFailureNaming\b/#
+    let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?
+      .compactMap { $0 as? URL }
+      .filter { $0.pathExtension == "swift" } ?? []
+
+    var names = Set<String>()
+    for file in files {
+      let text = try String(contentsOf: file, encoding: .utf8)
+      for match in text.matches(of: adoption) {
+        names.insert(String(match.output.name))
+      }
+    }
+    return names
   }
 
   func expectForwarded(
