@@ -123,6 +123,21 @@ struct DeclaredCommandInventoryTests {
 
   // @use-case:end binary.commands.declared-command-inventory#unit-tests.an-unnamed-path-resolves-in-the-hosts-home
 
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.history-refuses-an-empty-default-root
+  @Test func `history refuses an empty records root its host names, with 64`() async throws {
+    let host = try MockBinaryHost(environment: ["COWORK_RECORDS": ""])
+    let history = try #require(BinaryCommand.parseAsRoot(["history"]) as? any HostedCommand)
+
+    let error = await #expect(throws: (any Error).self) {
+      try await history.run(on: host)
+    }
+
+    #expect(try BinaryCommand.exitCode(for: #require(error)) == .validationFailure)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: host.home).isEmpty)
+  }
+
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.history-refuses-an-empty-default-root
+
   // @use-case:binary.commands.declared-command-inventory#unit-tests.control-verbs-reach-only-the-hosts-daemon
   @Test func `status and stop reach only the daemon of the host they are handed`() async throws {
     let host = try MockBinaryHost(controlling: MockDaemonControl(pid: 4321))

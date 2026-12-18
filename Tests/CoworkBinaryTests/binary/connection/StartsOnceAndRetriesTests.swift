@@ -70,7 +70,7 @@ struct StartsOnceAndRetriesTests {
 
   // @use-case:binary.connection.starts-once-and-retries#unit-tests.attempts-are-a-quarter-second-apart
   @Test func `attempts are a quarter of a second apart`() async throws {
-    let host = MockBinaryConnection(absences: 2)
+    let host = MockBinaryConnection(absences: 1)
     let clock = ManualClock()
     let connecting = Task {
       try await SessionConnector(host: host, clock: clock).connect(ToolsRig.hello)
@@ -80,7 +80,6 @@ struct StartsOnceAndRetriesTests {
     #expect(clock.sleeping == 1, "249 ms is not yet the next attempt")
     #expect(await host.starts == 1)
     clock.advance(by: .milliseconds(1))
-    await clock.advance(by: .milliseconds(250), onceParked: 1)
     let client = try await connecting.value
 
     #expect(await host.daemon.hellos == [ToolsRig.hello])

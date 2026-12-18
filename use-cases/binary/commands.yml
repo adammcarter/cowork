@@ -38,7 +38,7 @@ use_cases:
           - It resolves an unnamed configuration or records root, reaches the daemon, or finds and stops it.
           - Or a verb runs with no host handed to it.
         then:
-          - Unnamed paths resolve in the host's home and environment, connections go through the host's own way in, and status and stop find and signal only the host's daemon; a test's verb reaches nothing outside its fake host.
+          - Unnamed paths resolve in the host's home and environment; a detached daemon start connects through the host's own way in; status and stop find and signal only the host's daemon; history refuses an empty root the host names with 64. A test's verb reaches nothing outside its fake host.
           - A verb with no host asks for its own help and exits 0, reaching no path, socket or daemon; there is no global switch a caller could flip to reach the user's ~/.cowork.
     validation:
       - id: unit-tests
