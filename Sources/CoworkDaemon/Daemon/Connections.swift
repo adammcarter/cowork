@@ -6,6 +6,7 @@ actor Connections {
   private var tasks: [UUID: Task<Void, Never>] = [:]
   private var connections: [UUID: ManagedConnection] = [:]
   private var stopped = false
+  private var notice: LeavingNotice?
 
   func start(
     _ connection: any SessionConnection,
@@ -17,9 +18,24 @@ actor Connections {
     let id = UUID()
     let managed = ManagedConnection(connection)
     connections[id] = managed
+    if let notice {
+      await managed.leaving(notice)
+    }
     tasks[id] = Task {
       await serving(managed)
       self.finished(id)
+    }
+  }
+
+  /// Tells every connection, and any that arrives after, that the daemon is
+  /// leaving on purpose. Each says it only once it has served its session.
+  func leaving(_ notice: LeavingNotice) async {
+    self.notice = notice
+    let telling = connections
+    await withTaskGroup(of: Void.self) { group in
+      for connection in telling.values {
+        group.addTask { await connection.leaving(notice) }
+      }
     }
   }
 

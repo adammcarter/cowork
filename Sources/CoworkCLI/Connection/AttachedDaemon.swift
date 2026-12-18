@@ -18,7 +18,7 @@ actor AttachedDaemon: DaemonCalling, LinkEnding {
     try await underlying.call(ask)
   }
 
-  func ended() async {
+  func ended() async -> LinkEnd {
     await underlying.ended()
   }
 

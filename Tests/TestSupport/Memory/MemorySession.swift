@@ -22,6 +22,15 @@ public actor MemorySession: SessionConnection, Changing {
     didSet { changes.add("changed") }
   }
 
+  /// Every notice the daemon sent, in order.
+  public private(set) var notices: [LeavingNotice] = [] {
+    didSet { changes.add("changed") }
+  }
+
+  /// What the daemon did to this connection, in order: `greeting`, `notice`
+  /// and `close`.
+  public private(set) var heard: [String] = []
+
   public private(set) var closes = 0 {
     didSet { changes.add("changed") }
   }
@@ -84,7 +93,13 @@ public actor MemorySession: SessionConnection, Changing {
   }
 
   public func say(_ greeting: Greeting) {
+    heard.append("greeting")
     greetings.append(greeting)
+  }
+
+  public func leaving(_ notice: LeavingNotice) {
+    heard.append("notice")
+    notices.append(notice)
   }
 
   public func asks() -> AsyncStream<SessionAsk> {
@@ -117,6 +132,7 @@ public actor MemorySession: SessionConnection, Changing {
   }
 
   public func close() {
+    heard.append("close")
     closes += 1
   }
 

@@ -508,3 +508,27 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: f54a9a42c5f00623554b1f825a3fc7f4e9989f9c7bf1269f390a0979e88b3bf0
+  - id: a-stop-tells-its-sessions-it-is-leaving
+    title: A stopped daemon tells every session it serves that it is leaving on purpose
+    description: "Actor: The cowork daemon, stopped by `cowork stop` or a stop signal, and the sessions attached to it."
+    value_tier: critical
+    intent: "A session can tell a deliberate stop from a crash: one follows its daemon at once, the other waits to be asked."
+    scenarios:
+      - id: golden
+        given: [A daemon serving a session.]
+        when: [The daemon is stopped.]
+        then:
+          - "Before its connections close, the session is sent one notice, shaped as a notification: method notifications/cowork/leaving with the reason in its params."
+      - id: bad
+        given: [A daemon serving a session.]
+        when: ["The daemon retires for a new build, or is never stopped."]
+        then:
+          - "No notice is sent: a retiring daemon is followed at once to the build that replaces it."
+      - id: edge
+        given: [A connection the daemon has not yet greeted when the stop begins.]
+        when: [The daemon greets it as served after the stop began.]
+        then: [The notice follows its greeting and never takes the greeting's place.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

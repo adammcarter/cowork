@@ -53,7 +53,8 @@ use_cases:
     scenarios:
       - id: golden
         given: [A session attached to a serving daemon.]
-        when: [The connection to the daemon ends without the session closing it.]
+        when:
+          - The connection to the daemon ends without the session closing it, and without the daemon having said it was leaving on purpose.
         then:
           - The session connects again at once, with the hello it first gave, before anything asks it to; where no daemon serves, that connect starts one.
           - Every later call is answered by the daemon it reached.
@@ -69,6 +70,32 @@ use_cases:
         then:
           - "Closing the session follows no daemon: nothing connects again after it."
           - A call made while the session is connecting again waits for that connection and is answered by it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: a-deliberately-stopped-daemon-stays-stopped
+    title: A session whose daemon was stopped on purpose starts none until it is next asked for something
+    description: "Actor: A Claude session attached to `cowork stdio` whose daemon is stopped on purpose, by `cowork stop` or a stop signal."
+    value_tier: critical
+    intent: "A deliberate stop stays stopped: the session brings a daemon back only when it next needs one, as a fresh session would, and a session that is closing leaves no daemon behind."
+    scenarios:
+      - id: golden
+        given: [A session attached to a serving daemon.]
+        when: ["The daemon says it is leaving on purpose, then its connection ends."]
+        then:
+          - The session connects to nothing while nobody asks it for anything.
+          - Its next call connects, starting a daemon where none serves, with the hello it first gave, and is answered by the daemon it reached.
+      - id: bad
+        given: [A session attached to a serving daemon.]
+        when: [The connection ends with no word from the daemon.]
+        then: ["The daemon was lost rather than stopped, and the session connects again at once."]
+      - id: edge
+        given: ["A session connecting again, which has started a daemon for that connect."]
+        when: [The session closes before the connect finishes.]
+        then:
+          - The connect gives up and stops the daemon it started, so a closing session leaves no daemon running.
+          - A connect cancelled before it started anything starts nothing.
     validation:
       - id: unit-tests
         type: { kind: unit }

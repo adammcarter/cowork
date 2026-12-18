@@ -627,6 +627,19 @@ def daemon_restart(session, installation, options):
             refused=again and refused(again[1]), state=field(result(again and again[1]), 'state'),
             answer=field(result(again and again[1]), 'answer'), daemon=installation.daemon_pid()), indent=1))
     keep_record(session, installation, dispatch)
+    # A deliberate stop with the session still open: no daemon comes back until Claude next asks for something.
+    stopped = installation.stop_daemon()
+    time.sleep(8)
+    while_idle = serving_daemons(installation)
+    listed_at = time.time()
+    session.prompt('Call dispatch_list, then reply with one line: LISTED <how many dispatches it showed>.')
+    session.wait_for(lambda: nth_call(session, 'dispatch_list') and nth_call(session, 'dispatch_list')[1]
+                     and said_after(session, listed_at + 1) is not None, 120)
+    listed = nth_call(session, 'dispatch_list')
+    after_call = serving_daemons(installation)
+    (session.folder / 'stop.json').write_text(json.dumps(dict(
+        stop_exit=stopped.returncode, stop_said=(stopped.stdout + stopped.stderr)[-400:],
+        daemons_while_idle=while_idle, daemons_after_call=after_call), indent=1))
     checks = []
     # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.told-the-daemon-was-lost
     words = (text(result(told)) + ' ' + json.dumps(result(told))).lower() if told else ''
@@ -649,7 +662,22 @@ def daemon_restart(session, installation, options):
                              answer=field(value, 'answer'), killed_daemon=daemon,
                              daemon_now=installation.daemon_pid())))
     # @use-case:end e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.status-reads-the-answer
+    # @use-case:e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.a-stop-stays-stopped
+    checks.append(Check('a deliberate stop with the session open leaves no daemon until Claude next asks for something, '
+                        'and that call brings one back',
+                        stopped.returncode == 0 and not while_idle and listed is not None and not refused(listed[1])
+                        and bool(after_call),
+                        dict(stop_exit=stopped.returncode, daemons_while_idle=while_idle, daemons_after_call=after_call,
+                             listed_refused=listed and refused(listed[1]))))
+    # @use-case:end e2e.reconnect.a-daemon-restart-mid-task-loses-no-work#real-run.a-stop-stays-stopped
     return checks
+
+
+def serving_daemons(installation):
+    """The daemons serving this installation's configuration, by pid, and no one else's."""
+    listing = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True).stdout
+    return [int(line.split(None, 1)[0]) for line in listing.splitlines()
+            if ' serve ' in line + ' ' and str(installation.config) in line and str(installation.binary) in line]
 
 
 def leaving(session, installation, options):
