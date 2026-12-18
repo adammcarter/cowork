@@ -7,6 +7,7 @@ import Foundation
 actor DetachedProcess: ProcessHandle {
   nonisolated let pid: Int32
   nonisolated let events: AsyncStream<ProcessEvent>
+  nonisolated let writesItsOwnTranscript = true
   private let observation: Task<Void, Never>
 
   init(_ spec: ProcessSpec, streams: KernelStreams) throws {

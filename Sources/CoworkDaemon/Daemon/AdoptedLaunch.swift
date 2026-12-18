@@ -12,6 +12,8 @@ actor AdoptedLaunch: LaunchHandle {
   nonisolated let id: DispatchID
   private let pid: Int32
   private let settlement: any Settling
+  private let output: any OutputStoring
+  private let judge: TranscriptJudge?
   private let observing: any ProcessObserving
   private let identifying: any ProcessIdentifying
   private let signalling: any ProcessSignalling
@@ -47,6 +49,8 @@ actor AdoptedLaunch: LaunchHandle {
     settlement = Settlements.recording(
       record.id, records: records, output: output, sealSecrets: sealSecrets,
     )
+    self.output = output
+    judge = TranscriptJudge(record: record, secrets: sealSecrets)
     self.observing = observing
     self.identifying = identifying
     self.signalling = signalling
@@ -82,7 +86,12 @@ actor AdoptedLaunch: LaunchHandle {
         timeout?.cancel()
         await timeout?.value
         await cancellation?.value
-        if let ending = observationEnding {
+        if var ending = observationEnding {
+          // @use-case:workers.capture.a-detached-transcript-is-judged-when-its-worker-ends#adopted
+          if processObserved, let judge {
+            ending = await judge.judge(ending, of: id, reading: output)
+          }
+          // @use-case:end workers.capture.a-detached-transcript-is-judged-when-its-worker-ends#adopted
           await settlement.settle(
             ending,
             processObserved: processObserved,

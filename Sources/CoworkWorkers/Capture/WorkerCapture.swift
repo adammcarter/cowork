@@ -105,6 +105,15 @@ struct WorkerCapture: Sendable {
     self = fresh
   }
 
+  // @use-case:workers.capture.a-detached-transcript-is-judged-when-its-worker-ends#read
+  /// Reads a transcript the kernel wrote through the extractor alone. It is
+  /// in the record already, so nothing comes back to be written again.
+  mutating func read(transcript: Data) {
+    parser?.consume(transcript)
+  }
+
+  // @use-case:end workers.capture.a-detached-transcript-is-judged-when-its-worker-ends#read
+
   mutating func beginTurn() {
     declaration = nil
     parser = initialParser

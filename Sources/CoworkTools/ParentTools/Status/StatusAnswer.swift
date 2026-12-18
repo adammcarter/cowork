@@ -32,17 +32,10 @@ enum StatusAnswer {
     // which made one row describe itself two ways depending on how it happened
     // to be launched.
     //
-    // `extractor` is narrower: it names a rule that RAN. An explicitly
-    // detached worker writes kernel streams cowork never reads through a
-    // parser (decision 10), so nothing extracted its answer whatever its row
-    // declared, and naming a rule there would credit an extraction that never
-    // happened. Provenance, not attachment, is the test — an attachment that
-    // merely resolved to detached is read through the parser like any other.
-    let kernelWritten = record.launchFacts?.workers == "detached"
-      && record.launchFacts?.attachmentProvenance == .explicit
-    let extractor = kernelWritten
-      ? nil
-      : record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
+    // `extractor` names the rule that chose the answer. It runs on every
+    // path: a piped transcript is read through it as it arrives, a kernel-
+    // written one once its worker has ended.
+    let extractor = record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
     fields["served"] = .string("transcript")
     fields["extractor"] = extractor.map(JSON.string) ?? .null
     if let pid = record.pid {
