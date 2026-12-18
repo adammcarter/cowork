@@ -60,7 +60,7 @@ public struct SessionConnector: DaemonConnecting {
         case let .refused(message, status):
           await client.close()
           throw BinaryFailure(message: message, status: status)
-        case .retiring:
+        case .retiring, .leaving:
           await client.close()
           started = false
         }

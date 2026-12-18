@@ -101,7 +101,7 @@ struct ADeliberatelyStoppedDaemonStaysStoppedTests {
     let channel = MemoryChannel()
     let client = try await attached(over: channel)
 
-    try channel.arrive(WireCoder().encode(LeavingNotice(reason: "cowork was stopped")) + [10])
+    try channel.arrive(WireCoder().encode(Greeting.leaving(reason: "cowork was stopped")) + [10])
     channel.hangUp()
 
     #expect(await client.ended() == .leftOnPurpose)

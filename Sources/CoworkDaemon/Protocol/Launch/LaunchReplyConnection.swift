@@ -16,6 +16,5 @@ actor LaunchReplyConnection: SessionConnection {
   }
 
   func reply(_: SessionAnswer) {}
-  func leaving(_: LeavingNotice) {}
   func close() {}
 }

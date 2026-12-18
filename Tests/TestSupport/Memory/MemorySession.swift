@@ -22,8 +22,9 @@ public actor MemorySession: SessionConnection, Changing {
     didSet { changes.add("changed") }
   }
 
-  /// Every notice the daemon sent, in order.
-  public private(set) var notices: [LeavingNotice] = [] {
+  /// The reason of every `leaving` the daemon said, in order. Kept apart from
+  /// `greetings`, which answer whether the session is served.
+  public private(set) var notices: [String] = [] {
     didSet { changes.add("changed") }
   }
 
@@ -93,13 +94,13 @@ public actor MemorySession: SessionConnection, Changing {
   }
 
   public func say(_ greeting: Greeting) {
+    if case let .leaving(reason) = greeting {
+      heard.append("notice")
+      notices.append(reason)
+      return
+    }
     heard.append("greeting")
     greetings.append(greeting)
-  }
-
-  public func leaving(_ notice: LeavingNotice) {
-    heard.append("notice")
-    notices.append(notice)
   }
 
   public func asks() -> AsyncStream<SessionAsk> {

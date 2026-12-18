@@ -6,7 +6,7 @@ actor ManagedConnection: SessionConnection {
   private let connection: any SessionConnection
   private var closing: Task<Void, Never>?
   private var served = false
-  private var notice: LeavingNotice?
+  private var leavingReason: String?
   private var told = false
 
   init(_ connection: any SessionConnection) {
@@ -33,17 +33,18 @@ actor ManagedConnection: SessionConnection {
   }
 
   // @use-case:daemon.departure.a-stop-tells-its-sessions-it-is-leaving#after-the-greeting
-  /// Said once, and only to a session that was served: one not yet greeted
-  /// hears it right after its greeting, never in its place.
-  func leaving(_ notice: LeavingNotice) async {
-    self.notice = notice
+  /// Said once, as this wire's own `leaving` greeting, and only to a session
+  /// that was served: one not yet greeted hears it right after its greeting,
+  /// never in its place.
+  func leaving(because reason: String) async {
+    leavingReason = reason
     await tell()
   }
 
   private func tell() async {
-    guard served, !told, let notice else { return }
+    guard served, !told, let leavingReason else { return }
     told = true
-    await connection.leaving(notice)
+    await connection.say(.leaving(reason: leavingReason))
   }
 
   // @use-case:end daemon.departure.a-stop-tells-its-sessions-it-is-leaving#after-the-greeting

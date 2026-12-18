@@ -116,14 +116,17 @@ actor DaemonClient: DaemonCalling, LinkEnding {
         return
       }
       greeting.resume(returning: answer)
-    } else if (try? WireCoder().decode(LeavingNotice.self, from: line)) != nil {
+    } else if let answer = try? WireCoder().decode(SessionAnswer.self, from: line) {
+      pending.removeValue(forKey: answer.request)?.resume(returning: answer.result)
+    } else {
       // @use-case:binary.connection.a-deliberately-stopped-daemon-stays-stopped#heard
-      // The end that follows is a stop, not a loss.
+      // A served daemon greets again only to say it is leaving on purpose: the
+      // end that follows is a stop, not a loss.
+      guard case .leaving = try WireCoder().decode(Greeting.self, from: line) else {
+        throw WireFault.theFarEndHasGone
+      }
       end = .leftOnPurpose
       // @use-case:end binary.connection.a-deliberately-stopped-daemon-stays-stopped#heard
-    } else {
-      let answer = try WireCoder().decode(SessionAnswer.self, from: line)
-      pending.removeValue(forKey: answer.request)?.resume(returning: answer.result)
     }
   }
 }

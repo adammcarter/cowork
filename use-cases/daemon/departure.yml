@@ -518,7 +518,7 @@ use_cases:
         given: [A daemon serving a session.]
         when: [The daemon is stopped.]
         then:
-          - "Before its connections close, the session is sent one notice, shaped as a notification: method notifications/cowork/leaving with the reason in its params."
+          - "Before its connections close, the session is sent one notice in this wire's own shape: a leaving greeting with the reason, said after the serving greeting, never an answer to a request and never a JSON-RPC message."
       - id: bad
         given: [A daemon serving a session.]
         when: ["The daemon retires for a new build, or is never stopped."]
