@@ -14,12 +14,15 @@ import Foundation
 /// real time.
 public struct DaemonStage: Sendable {
   public let daemon: Daemon
-  public let journal: DaemonJournal
+  public let journal = DaemonJournal()
   public let lock: MockLock
   public let detacher: MockRecordingDetacher
   public let signals = MockHandSignals()
   public let acceptor: MemoryAcceptor
   public let clock: ManualClock
+  /// The dial a parked wait's record watch re-reads on, apart from `clock`
+  /// so turning time for one never re-reads for the other.
+  public let rereads = ManualClock()
   public let configuration: MockScriptedConfiguration
   /// The records the daemon writes to, journalled. Read through this.
   public let records: MockJournalledRecords
@@ -72,7 +75,6 @@ public struct DaemonStage: Sendable {
     root = try TemporaryRoot()
     configurationPath = configurationAt
       ?? root.url.appending(path: "config.toml").path(percentEncoded: false)
-    journal = DaemonJournal()
     lock = MockLock(journal: journal)
     detacher = detaching ?? MockRecordingDetacher(journal: journal)
     acceptor = MemoryAcceptor(journal: journal)
@@ -114,6 +116,7 @@ public struct DaemonStage: Sendable {
       observing: processes ?? Readiness.shared,
       signalling: processes ?? SystemProcessSignals(),
       clock: clocking ?? clock,
+      rereading: rereads,
       wall: wall ?? clock,
       keeping: keeping,
       watchingEvery: watchingEvery,

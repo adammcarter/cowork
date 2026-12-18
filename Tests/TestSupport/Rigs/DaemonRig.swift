@@ -62,6 +62,7 @@ public struct DaemonRig: Sendable {
       observing: observing ?? processes ?? Readiness.shared,
       signalling: processes ?? SystemProcessSignals(),
       clock: stage.clock,
+      rereading: stage.rereads,
       wall: stage.clock,
       watchingEvery: .seconds(1),
       observingHeld: held,

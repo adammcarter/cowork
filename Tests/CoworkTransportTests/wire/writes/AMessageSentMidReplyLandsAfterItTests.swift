@@ -26,7 +26,7 @@ struct AMessageSentMidReplyLandsAfterItTests {
     async let replied: Void = wire.send(reply)
     #expect(await channel.until { $0.pushed.count == 4096 }, "the reply is half written")
     async let notified: Void = wire.send(Array("NOTIFICATION".utf8))
-    #expect(await channel.until { $0.pushAttempts > 8 }, "and the notification wants the wire")
+    #expect(await channel.until { $0.waitingForRoom == 1 }, "the reply holds the wire")
     channel.letThrough()
     _ = try await (replied, notified)
 
@@ -96,6 +96,8 @@ private extension AMessageSentMidReplyLandsAfterItTests {
     async let replied: Void = naive.send(reply)
     _ = await channel.until { $0.pushed.count == 4096 }
     async let notified: Void = naive.send(Array("NOTIFICATION".utf8))
+    // Unserialised, both writers spin on the held channel; enough pushes have
+    // gone by that the notification has had its turns at it.
     _ = await channel.until { $0.pushAttempts > 8 }
     channel.letThrough()
     _ = try? await (replied, notified)

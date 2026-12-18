@@ -26,10 +26,27 @@ public final class MemoryChannel: ByteChannel, Sendable {
     var held: Int?
     var lets = 0
     var waits = 0
+    /// Writes parked in `waitForRoom` right now.
+    var parked = 0
     var attempts = 0
     var arriving: AsyncStream<[UInt8]>.Continuation?
     var waiting: [[UInt8]] = []
     var closed = false
+
+    /// Whether a push now would get an answer other than "nothing taken": a
+    /// let-go or a fault to throw, or room the far end will take bytes into.
+    var hasRoom: Bool {
+      if lets > 0 || !faults.isEmpty {
+        return true
+      }
+      if let held, written.count >= held {
+        return false
+      }
+      if case .none = room {
+        return false
+      }
+      return true
+    }
   }
 
   private let state: Mutex<State>
@@ -98,17 +115,21 @@ public final class MemoryChannel: ByteChannel, Sendable {
     return taken
   }
 
-  /// Suspends for one turn of the scheduler and returns, so a write with no
-  /// room goes round again, as it would after the real one's wait. A fake that
-  /// returned without suspending would let that write spin the executor flat
-  /// out, and would prove nothing about a wire whose job is to hold its turn
-  /// across this wait: here every other task gets its go first. No clock is
-  /// involved, so no test waits on the wall for it.
+  /// Suspends until something could give the write room, or until the write
+  /// is cancelled. A fake that returned at once would let a write with no room
+  /// spin flat out, and would prove nothing about a wire whose job is to hold
+  /// its turn across this wait; one that slept would make the test wait on the
+  /// real clock.
   public func waitForRoom() async {
     note("wait")
-    state.withLock { $0.waits += 1 }
+    state.withLock { state in
+      state.waits += 1
+      state.parked += 1
+    }
     changes.add("changed")
-    await Task.yield()
+    await changes.until("changed") { state.withLock(\.hasRoom) }
+    state.withLock { $0.parked -= 1 }
+    changes.add("changed")
   }
 
   public func letGo() async {
@@ -155,7 +176,10 @@ public final class MemoryChannel: ByteChannel, Sendable {
 
   /// The far end starts taking bytes again.
   public func makeRoom(_ room: Room = .unlimited) {
-    state.withLock { $0.room = room }
+    state.withLock { state in
+      state.room = room
+    }
+    changes.add("changed")
   }
 
   /// Take nothing more once this many bytes are in, until let through.
@@ -170,12 +194,18 @@ public final class MemoryChannel: ByteChannel, Sendable {
 
   /// The far end starts reading again.
   public func letThrough() {
-    state.withLock { $0.held = nil }
+    state.withLock { state in
+      state.held = nil
+    }
+    changes.add("changed")
   }
 
   /// The next push fails with this, once.
   public func fail(with fault: WireFault) {
-    state.withLock { $0.faults.append(fault) }
+    state.withLock { state in
+      state.faults.append(fault)
+    }
+    changes.add("changed")
   }
 
   /// How many times anything has tried to push, taken or not.
@@ -200,6 +230,11 @@ public final class MemoryChannel: ByteChannel, Sendable {
   /// How many times the wire waited for room.
   public var waitedForRoom: Int {
     state.withLock { $0.waits }
+  }
+
+  /// How many writes are parked waiting for room right now.
+  public var waitingForRoom: Int {
+    state.withLock { $0.parked }
   }
 
   /// How many times this end was let go.

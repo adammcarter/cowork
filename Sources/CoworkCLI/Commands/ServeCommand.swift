@@ -1,6 +1,6 @@
 import ArgumentParser
 
-public struct ServeCommand: AsyncParsableCommand {
+public struct ServeCommand: HostedCommand {
   public static let configuration = CommandConfiguration(
     commandName: "serve",
     abstract: "Run the shared daemon in the foreground.",
@@ -9,7 +9,7 @@ public struct ServeCommand: AsyncParsableCommand {
   @Flag(help: "Detach into a new session; used by automatic startup.")
   public var detach = false
   public init() {}
-  public func run() async throws {
-    try await BinaryRuntime.serve(options, detached: detach)
+  public func run(on host: any BinaryHosting) async throws {
+    try await BinaryRuntime.serve(options, detached: detach, on: host)
   }
 }

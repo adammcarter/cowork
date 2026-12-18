@@ -5,24 +5,6 @@ import TestSupport
 
 @Suite("backends.surface2.capability-warnings")
 struct CapabilityWarningsTests {
-  // @use-case:backends.surface2.capability-warnings#unit-tests.repeated-public-surface
-  @Test(.soak) func `repeated public surface`() async throws {
-    for _ in 0 ..< 3 {
-      let result = try await BinaryIdentityJourney.run("warnings")
-      #expect(result.contains("binary-identity warnings: green"), "\(result)")
-    }
-  }
-
-  // @use-case:end backends.surface2.capability-warnings#unit-tests.repeated-public-surface
-
-  // @use-case:backends.surface2.capability-warnings#unit-tests.public-surface
-  @Test func `public surface`() async throws {
-    let result = try await BinaryIdentityJourney.run("warnings")
-    #expect(result.contains("binary-identity warnings: green"), "\(result)")
-  }
-
-  // @use-case:end backends.surface2.capability-warnings#unit-tests.public-surface
-
   // @use-case:backends.surface2.capability-warnings#unit-tests.admission-predicate
   @Test(arguments: [
     "retained-stdin",

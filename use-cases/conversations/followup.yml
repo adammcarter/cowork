@@ -12,9 +12,9 @@ use_cases:
         given: [A record store and conversation service.]
         when:
           - A conversation operation is requested.
-          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its real launch preserves base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and a real process resumes its stored rollout.
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
         then:
-          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its real launch preserves base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and a real process resumes its stored rollout.
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
       - id: bad
         given: [A record store and conversation service.]
         when:
@@ -28,14 +28,14 @@ use_cases:
           - A conversation operation is requested.
           - New origin, task and intent remain the callers; predecessor is unchanged.
         then:
-          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its real launch preserves base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and a real process resumes its stored rollout.
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
       - id: stress
         given: [A record store and conversation service.]
         when:
           - A conversation operation is requested.
           - Many followups have distinct ids and normal launcher admission.
         then:
-          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its real launch preserves base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and a real process resumes its stored rollout.
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
     validation:
       - id: unit-tests
         type: { kind: unit }

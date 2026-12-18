@@ -41,7 +41,10 @@ use_cases:
       behaviour: bada3c6b299f6735725a4cab938e41c90cbc0f686b3d2f1c139c0bb3d168464a
   - id: a-report-survives-the-harness-hanging-up
     title: A report survives the harness hanging up
-    description: "Actor: A worker finishing its work while the harness around it shuts down."
+    description: |-
+      Actor: A worker finishing its work while the harness around it shuts down.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
     value_tier: critical
     intent: A report survives the harness hanging up
     scenarios:
@@ -77,6 +80,23 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py hangup"
+            - "Check it exits 0 and prints 'stdio-probe hangup: green': the report landed, finish was answered after stdin closed, and the process exited 0."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
     approved:
       by: Adam Carter
       "on": "2026-12-18"

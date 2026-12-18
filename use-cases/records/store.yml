@@ -211,7 +211,7 @@ use_cases:
         given: ["The corresponding store, waiter or worker is configured."]
         when:
           - The operation races or encounters the named fault.
-          - Hold the dispatch lock from a real second process while two independent FileRecordStore instances attempt end and continueWith.
+          - Hold the dispatch lock through an open of its lock file of its own, as a second process holds it (flock contends per open, in this process or another), while independent FileRecordStore instances attempt end, continueWith and a pid; the contender waits on its store's clock until the holder lets go.
         then:
           - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
           - A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency.

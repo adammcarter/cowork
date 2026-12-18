@@ -6,14 +6,17 @@ public struct SessionConnector: DaemonConnecting {
   let host: any BinaryConnecting
   let delay: Duration
   let attempts: Int
+  let clock: any Clock<Duration>
   public init(
     host: any BinaryConnecting,
     delay: Duration = .milliseconds(250),
     attempts: Int = 57600,
+    clock: any Clock<Duration> = ContinuousClock(),
   ) {
     self.host = host
     self.delay = delay
     self.attempts = attempts
+    self.clock = clock
   }
 
   public func connect(_ hello: SessionHello) async throws -> any DaemonLink {
@@ -26,7 +29,7 @@ public struct SessionConnector: DaemonConnecting {
           greeting = try await client.attach(hello)
         } catch {
           await client.close()
-          try await Task.sleep(for: delay)
+          try await clock.sleep(for: delay)
           continue
         }
         switch greeting {
@@ -50,7 +53,7 @@ public struct SessionConnector: DaemonConnecting {
         try await host.start(hello)
         started = true
       }
-      try await Task.sleep(for: delay)
+      try await clock.sleep(for: delay)
     }
     throw BinaryFailure(
       message: "cowork: no cowork became available to serve this session",

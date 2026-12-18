@@ -1,6 +1,6 @@
 import ArgumentParser
 
-public struct DaemonCommand: AsyncParsableCommand {
+public struct DaemonCommand: HostedCommand {
   public static let configuration = CommandConfiguration(
     commandName: "daemon",
     abstract: "Run the daemon; --detach starts it in the background.",
@@ -12,12 +12,13 @@ public struct DaemonCommand: AsyncParsableCommand {
   @OptionGroup public var options: BinaryOptions
   @Flag public var detach = false
   public init() {}
-  public func run() async throws {
+  public func run(on host: any BinaryHosting) async throws {
     if detach {
-      let client = try await SessionConnector(host: LocalConnection()).connect(options.hello())
+      let client = try await SessionConnector(host: host.connection(), clock: host.clock)
+        .connect(options.hello(on: host))
       await client.close()
     } else {
-      try await BinaryRuntime.serve(options)
+      try await BinaryRuntime.serve(options, on: host)
     }
   }
 }
