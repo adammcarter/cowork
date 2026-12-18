@@ -7,10 +7,8 @@ import Foundation
 /// cannot block the spawn. Each stream has a suspending reader and a bounded output
 /// queue. The ending follows EOF or the 250 ms post-exit drain allowance.
 public struct ProcessSpawner: ProcessSpawning {
-  let surveying: any ContainmentSurveying
-  let identifying: any ProcessIdentifying
-  let signalling: any ProcessSignalling
-  let clock: any Clock<Duration>
+  /// What starts a spec once it has passed every check here.
+  let starting: any ProcessSpawning
 
   /// The signalling and the clock are what a stop's grace and a drain's
   /// allowance run on; both default to the real ones.
@@ -22,10 +20,18 @@ public struct ProcessSpawner: ProcessSpawning {
     signalling: any ProcessSignalling = SystemProcessSignals(),
     clock: any Clock<Duration> = ContinuousClock(),
   ) {
-    self.surveying = surveying
-    self.identifying = identifying
-    self.signalling = signalling
-    self.clock = clock
+    starting = SystemProcessStarter(
+      surveying: surveying,
+      identifying: identifying,
+      signalling: signalling,
+      clock: clock,
+    )
+  }
+
+  /// Judges specs as the real spawner does, and hands the ones that pass to
+  /// `starting` instead of the operating system.
+  init(starting: any ProcessSpawning) {
+    self.starting = starting
   }
 
   public func spawn(_ spec: ProcessSpec) async throws(SpawnFailure) -> any ProcessHandle {
@@ -42,24 +48,6 @@ public struct ProcessSpawner: ProcessSpawning {
             isDirectory.boolValue
       else { throw .noSuchDirectory(directory) }
     }
-    do {
-      if let streams = spec.kernelStreams {
-        return try DetachedProcess(
-          spec,
-          streams: streams,
-          signalling: signalling,
-          clock: clock,
-        )
-      }
-      return try await RunningProcess(
-        spec,
-        surveying: surveying,
-        identifying: identifying,
-        signalling: signalling,
-        clock: clock,
-      )
-    } catch {
-      throw .failed("\(error)")
-    }
+    return try await starting.spawn(spec)
   }
 }

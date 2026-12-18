@@ -50,6 +50,7 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
       stderr: stderr.fileHandleForReading,
       input: input,
       clock: clock,
+      signalling: signalling,
     )
     let events = AsyncStream(unfolding: { await output.next() })
     await drains.start()

@@ -53,11 +53,13 @@ public final class MockHandle: ProcessHandle, Sendable {
     // exit, and sleeping for real made the test wait for it — which is why
     // several of them sat on a bare Task.sleep long enough to be sure. Given a
     // ManualClock the same script resolves the moment the dial is turned.
-    let lingering = Task { [weak self] in
+    // Held strongly: a process ends whether or not anyone still holds its
+    // handle, and a caller that kept only the events must still see the end.
+    let lingering = Task {
       if script.lingers > .zero {
         try? await clock.sleep(for: script.lingers)
       }
-      self?.end(with: script.ending)
+      self.end(with: script.ending)
     }
     state.withLock { $0.lingering = lingering }
   }

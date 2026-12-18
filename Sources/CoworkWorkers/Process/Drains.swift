@@ -20,17 +20,22 @@ actor Drains {
   private var completed = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
   private let clock: any Clock<Duration>
+  private let signalling: any ProcessSignalling
 
+  /// The clock runs the post-exit drain allowance; the signalling kills a
+  /// group the leader left behind. Both default to the real ones.
   init(
     output: ProcessOutputQueue,
     stdout: FileHandle,
     stderr: FileHandle,
     input: StdinDelivery,
     clock: any Clock<Duration> = ContinuousClock(),
+    signalling: any ProcessSignalling = SystemProcessSignals(),
   ) throws {
     self.output = output
     self.input = input
     self.clock = clock
+    self.signalling = signalling
     readers = try [
       .stdout: ProcessPipeReader(stdout),
       .stderr: ProcessPipeReader(stderr),
@@ -111,8 +116,8 @@ actor Drains {
         _ = await output.send(bytes, from: stream)
       }
       await input.close()
-      if !isStopping, let group, group > 1, kill(-group, 0) == 0 {
-        _ = kill(-group, SIGKILL)
+      if !isStopping, let group, group > 1, signalling.send(0, to: -group) {
+        signalling.send(SIGKILL, to: -group)
       }
       await output.finish(with: ending)
       completed = true

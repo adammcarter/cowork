@@ -1,44 +1,51 @@
-import CoworkWorkers
+import CoworkRecords
 import Darwin
 import Foundation
 import Testing
 import TestSupport
+@testable import CoworkWorkers
 
-@Suite("workers.process.output-waits-for-its-consumer")
+/// Output on the parts a running process reads its child through, with the
+/// test pouring eight MiB where the child would. The run says when a read has
+/// to wait for its consumer, so the pause is seen, not slept on.
+@Suite("workers.process.output-waits-for-its-consumer", .timeLimit(.minutes(1)))
 struct OutputWaitsForItsConsumerTests {
+  static let chunks = 128
+
   // @use-case:workers.process.output-waits-for-its-consumer#unit-tests.a-paused-consumer-backpressures-the-worker-and-resuming-loses-no-bytes
   @Test(arguments: [
-    1,
-    2,
-    3,
+    [WorkerStream.stdout],
+    [.stderr],
+    [.stdout, .stderr],
   ])
-  func `a paused consumer backpressures the worker and resuming loses no bytes`(streams: Int)
-    async throws
-  {
-    let root = try TemporaryRoot()
-    let process = try await spawn(root, streams: streams)
-    defer { _ = kill(-process.pid, SIGKILL) }
-    #expect(await eventually {
-      FileManager.default.fileExists(atPath: root.url.appending(path: "ready").path)
-    })
-    try await Task.sleep(for: .milliseconds(250))
+  func `a paused consumer backpressures the worker and resuming loses no bytes`(
+    streams: [WorkerStream],
+  ) async throws {
+    let run = try PipedRun()
+    defer { run.close() }
+    await run.start()
+    try run.pour(Self.chunks, on: streams)
+
+    await run.backpressured()
     #expect(
-      !FileManager.default.fileExists(atPath: root.url.appending(path: "done").path),
+      run.counts.count("written") == 0,
       "a worker cannot finish eight MiB while its consumer takes nothing",
     )
-    var count = 0
-    var ending: ProcessEvent?
-    for await event in process.events {
+
+    let consuming = Task { await run.collected() }
+    await run.counts.reach("written", 1)
+    try run.closeOutput()
+    await run.drains.finish(with: .exited(0), group: 0)
+    let events = await consuming.value
+
+    let bytes = events.reduce(into: 0) { count, event in
       if case let .output(_, data) = event {
-        #expect(ending == nil)
         #expect(data.allSatisfy { $0 == 120 })
         count += data.count
-      } else {
-        ending = event
       }
     }
-    #expect(count == 8 * 1024 * 1024)
-    #expect(ending == .exited(0))
+    #expect(bytes == 8 * 1024 * 1024)
+    #expect(events.last == .exited(0))
   }
 
   // @use-case:end workers.process.output-waits-for-its-consumer#unit-tests.a-paused-consumer-backpressures-the-worker-and-resuming-loses-no-bytes
@@ -46,65 +53,29 @@ struct OutputWaitsForItsConsumerTests {
   // @use-case:workers.process.output-waits-for-its-consumer#unit-tests.stop-finishes-with-a-stalled-consumer-and-preserves-bounded-queued-bytes
   @Test func `stop finishes with a stalled consumer and preserves bounded queued bytes`(
   ) async throws {
-    let root = try TemporaryRoot()
-    let process = try await spawn(root, streams: 3)
-    defer { _ = kill(-process.pid, SIGKILL) }
-    #expect(await eventually {
-      FileManager.default.fileExists(atPath: root.url.appending(path: "ready").path)
-    })
-    try await Task.sleep(for: .milliseconds(100))
-    let finished = Observed<Bool>()
-    let stopping = Task {
-      await process.stop(gracePeriod: .zero)
-      await finished.put(true)
-    }
-    // What this proves is that the stop RETURNS at all while a consumer is
-    // stalled — without it the stop waits on that consumer forever. So the
-    // bound only has to be finite, and one second was a number from an idle
-    // machine: under the whole suite, with three streams still pouring out,
-    // the stop lands a little later and the test called the product broken.
-    #expect(await eventually { await finished.value == true })
-    var bytes = 0
-    var ending: ProcessEvent?
-    for await event in process.events {
+    let run = try PipedRun()
+    defer { run.close() }
+    await run.start()
+    try run.pour(Self.chunks, on: [.stdout, .stderr])
+    await run.backpressured()
+
+    // The stop a running process makes; the consumer never reads.
+    await run.drains.stopping()
+    await run.input.close()
+    await run.drains.finish(with: .signalled(SIGTERM), group: 0)
+    await run.clock.advance(by: .milliseconds(250), onceParked: 1)
+    await run.drains.settled()
+    await run.counts.reach("writer gone", 1)
+
+    let events = await run.collected()
+    let bytes = events.reduce(into: 0) { count, event in
       if case let .output(_, data) = event {
-        #expect(ending == nil)
-        bytes += data.count
-      } else {
-        ending = event
+        count += data.count
       }
     }
-    await stopping.value
     #expect(bytes > 0)
     #expect(bytes <= 1024 * 1024 + 2 * 64 * 1024, "the queue includes at most two in-flight reads")
-    #expect(ending != nil)
+    #expect(events.last == .signalled(SIGTERM))
   }
   // @use-case:end workers.process.output-waits-for-its-consumer#unit-tests.stop-finishes-with-a-stalled-consumer-and-preserves-bounded-queued-bytes
-}
-
-private extension OutputWaitsForItsConsumerTests {
-  func spawn(_ root: TemporaryRoot, streams: Int) async throws -> any ProcessHandle {
-    try await ProcessSpawner().spawn(ProcessSpec(
-      executable: "/usr/bin/python3",
-      arguments: [
-        "-c",
-        Self.writer,
-        root.url.path,
-        String(streams),
-      ],
-      environment: [:],
-    ))
-  }
-
-  static let writer = """
-  import os, pathlib, sys
-  root = pathlib.Path(sys.argv[1]); streams = int(sys.argv[2])
-  (root / 'ready').touch()
-  for index in range(128):
-      fd = (1 + index % 2) if streams == 3 else streams
-      data = b'x' * 65536
-      while data:
-          data = data[os.write(fd, data):]
-  (root / 'done').touch()
-  """
 }

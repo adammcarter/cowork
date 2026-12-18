@@ -91,47 +91,29 @@ struct DescendantPipesHaveADrainBoundTests {
 
   // @use-case:workers.process.descendant-pipes-have-a-drain-bound#unit-tests.leader-exit-finishes-despite-inherited-descendant-pipes
   @Test(arguments: [
-    "/bin/sleep 60 & exit 0",
-    "echo before; /bin/sleep 60 & exit 0",
+    Data(),
+    Data("before\n".utf8),
   ])
-  func `leader exit finishes despite inherited descendant pipes`(script: String) async throws {
-    let spawner: any ProcessSpawning = ProcessSpawner()
-    let process = try await spawner.spawn(ProcessSpec(
-      executable: "/bin/sh",
-      arguments: [
-        "-c",
-        script,
-      ],
-      environment: [:],
-    ))
-    defer { _ = kill(-process.pid, SIGKILL) }
-    let observed = Observed<[ProcessEvent]>()
-    let consuming = Task {
-      var events: [ProcessEvent] = []
-      for await event in process.events {
-        events.append(event)
-      }
-      await observed.put(events)
-    }
-    #expect(
-      // The descendant holds a 60 second sleep, so any bound well under that
-      // proves the drain did not wait for it. A bound near the 250 ms
-      // allowance measures the machine's load instead.
-      await eventually(within: .seconds(10)) { await observed.value != nil },
-      "exit must settle on the drain allowance rather than waiting for the descendant",
-    )
-    _ = kill(-process.pid, SIGKILL)
-    await consuming.value
-    let events = try #require(await observed.value)
+  func `leader exit finishes despite inherited descendant pipes`(said: Data) async throws {
+    let run = try PipedRun()
+    defer { run.close() }
+    await run.start()
+    try run.say(said, on: .stdout)
+
+    // The descendant still holds both write ends: no end of file will come,
+    // so only the allowance can end the run.
+    await run.drains.finish(with: .exited(0), group: 0)
+    await run.clock.advance(by: .milliseconds(250), onceParked: 1)
+    await run.drains.settled()
+
+    let events = await run.collected()
     #expect(events.last == .exited(0))
-    if script.hasPrefix("echo") {
-      let bytes = events.reduce(into: Data()) { result, event in
-        if case let .output(.stdout, chunk) = event {
-          result.append(chunk)
-        }
+    let bytes = events.reduce(into: Data()) { result, event in
+      if case let .output(.stdout, chunk) = event {
+        result.append(chunk)
       }
-      #expect(bytes == Data("before\n".utf8))
     }
+    #expect(bytes == said)
   }
   // @use-case:end workers.process.descendant-pipes-have-a-drain-bound#unit-tests.leader-exit-finishes-despite-inherited-descendant-pipes
 }
