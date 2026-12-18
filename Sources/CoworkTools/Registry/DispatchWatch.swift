@@ -10,7 +10,8 @@ import Foundation
 /// the dispatch came to something the caller must see — it ended, its worker
 /// asked a question, or a turn finished. It watches from `start`: a launch's
 /// and a resume's from the dispatch's beginning, a reply's from just past what
-/// it delivered.
+/// it delivered. `noted` is called once the note is written, or once it
+/// never will be, so the task's id goes out only when a caller can use it.
 ///
 /// It never throws and never stops anything. A daemon it cannot reach ends
 /// the watch with an answer that says so; the dispatch runs on.
@@ -23,16 +24,24 @@ struct DispatchWatch {
   var kind: TaskWatch = .launch
   var start = WatchStart()
 
-  func watch(task: String, dispatch: DispatchID) async -> ToolResult {
+  func watch(
+    task: String,
+    dispatch: DispatchID,
+    noted: @Sendable () -> Void = {},
+  ) async -> ToolResult {
+    defer {
+      noted()
+    }
     do {
-      let noted = try await ask { .noteTask(
+      let note = try await ask { .noteTask(
         request: $0,
         task: task,
         dispatch: dispatch,
         watch: kind,
         start: start,
       ) }
-      guard case .taskNote = noted else { return WriteResult.refusal(noted) }
+      noted()
+      guard case .taskNote = note else { return WriteResult.refusal(note) }
       while true {
         let read = try await ask { .readTask(request: $0, task: task) }
         guard case let .taskNote(note) = read else { return WriteResult.refusal(read) }

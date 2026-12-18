@@ -11,33 +11,38 @@ import TestSupport
 struct HostileFramesDoNotKillTheSessionTests {
   // @use-case:tools.framing.hostile-frames-do-not-kill-the-session#unit-tests.bad-frame-then-good
   @Test(arguments: [
-    "{",
-    "true",
-    "{\"jsonrpc\":\"1.0\",\"method\":\"ping\",\"id\":1}",
-    String(repeating: "[", count: 70) + "0" + String(repeating: "]", count: 70),
+    ("{", -32700),
+    ("true", -32600),
+    (Self.wrongVersion, -32600),
+    (String(repeating: "[", count: 70) + "0" + String(repeating: "]", count: 70), -32700),
   ])
-  func `bad frame then good`(frame: String) async {
+  func `bad frame then good`(frame: String, code: Int) async {
     let rig = ToolsRig()
     rig.channel.arrive(Array((frame + "\n").utf8))
     #expect(await eventually { !rig.messages.isEmpty })
-    #expect(rig.messages[0]["error"].object != nil)
-    #expect(await rig.request("ping")["result"] == JSON.object([:]))
+    #expect(rig.messages[0]["error"]["code"] == .integer(Int64(code)))
+    #expect(await rig.request("server/discover")["result"].object != nil)
     await rig.close()
   }
 
   // @use-case:end tools.framing.hostile-frames-do-not-kill-the-session#unit-tests.bad-frame-then-good
 
   // @use-case:tools.framing.hostile-frames-do-not-kill-the-session#unit-tests.oversized-invalid-and-fragmented-bytes
-  @Test func `oversized invalid and fragmented bytes`() async {
+  @Test func `oversized invalid and fragmented bytes`() async throws {
     let rig = ToolsRig()
     rig.channel.arrive([255, 10])
     rig.channel.arrive(Array(repeating: 120, count: 4 * 1024 * 1024 + 1))
     rig.channel.arrive(Array("discarded\n\n".utf8))
-    let frame = Array("{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":\"é\"}\n".utf8)
-    for byte in frame {
+    let request: JSON = [
+      "jsonrpc": "2.0",
+      "method": "server/discover",
+      "id": "é",
+      "params": ["_meta": .object(ToolsRig.statelessMeta)],
+    ]
+    for byte in try request.bytes() + [10] {
       rig.channel.arrive([byte])
     }
-    #expect(await rig.response(id: "é")["result"] == JSON.object([:]))
+    #expect(await rig.response(id: "é")["result"].object != nil)
     #expect(rig.messages.filter { $0["error"].object != nil }.count == 2)
     await rig.close()
   }
@@ -80,9 +85,16 @@ struct HostileFramesDoNotKillTheSessionTests {
     for _ in 0 ..< 1000 {
       rig.channel.arrive(Array("{\n".utf8))
     }
-    #expect(await rig.request("ping")["result"] == JSON.object([:]))
+    #expect(await rig.request("server/discover")["result"].object != nil)
     #expect(rig.messages.count == 1001)
     await rig.close()
   }
   // @use-case:end tools.framing.hostile-frames-do-not-kill-the-session#unit-tests.flood
+}
+
+private extension HostileFramesDoNotKillTheSessionTests {
+  /// A request the session would answer, but for its JSON-RPC version.
+  static let wrongVersion =
+    #"{"jsonrpc":"1.0","method":"server/discover","id":1,"params":{"_meta":"# +
+    String(decoding: (try? JSON.object(ToolsRig.statelessMeta).bytes()) ?? [], as: UTF8.self) + "}}"
 }

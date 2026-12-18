@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkRecords
 import CoworkToolKit
 import CoworkTools
@@ -61,6 +62,39 @@ struct EveryParentToolAcceptsATaskIDTests {
   }
 
   // @use-case:end tools.sdk-session.every-parent-tool-accepts-a-task-id#unit-tests.writes-reach-the-dispatch
+
+  // @use-case:tools.sdk-session.every-parent-tool-accepts-a-task-id#unit-tests.task-id-resolves-at-once
+  @Test(arguments: Self.launches)
+  func `a status by a task id asked the moment the id arrives answers the dispatch`(
+    tool: String,
+    arguments: JSON,
+  ) async throws {
+    let daemon = MockTaskDaemon()
+    await daemon.holdNotes()
+    let (rig, role) = try Self.sessionServingARole(daemon)
+    let launch: JSON = "launch"
+
+    rig.send(tool == Self.role ? role : tool, id: launch, arguments: arguments)
+    #expect(await eventually { await daemon.isHoldingANote })
+    let wentOutUnnoted = await eventually(within: .milliseconds(500)) {
+      rig.messages.contains { $0["id"] == launch }
+    }
+    if !wentOutUnnoted {
+      await daemon.releaseNotes()
+    }
+    let created = await rig.response(id: launch)
+    let task = created["result"]["task"] == .null ? created["result"] : created["result"]["task"]
+    let id = try #require(task["taskId"].string)
+    let status = await rig.call("dispatch_status", arguments: ["id": .string(id)])
+    await daemon.releaseNotes()
+
+    #expect(!wentOutUnnoted)
+    #expect(status["result"]["isError"] != true)
+    #expect(status["result"]["content"][0]["text"] != "refused: task.unknown")
+    await rig.close()
+  }
+
+  // @use-case:end tools.sdk-session.every-parent-tool-accepts-a-task-id#unit-tests.task-id-resolves-at-once
 
   // @use-case:tools.sdk-session.every-parent-tool-accepts-a-task-id#unit-tests.reply-and-resume-run-as-tasks
   @Test(arguments: Self.watching)
@@ -192,26 +226,6 @@ struct EveryParentToolAcceptsATaskIDTests {
   }
 
   // @use-case:end tools.sdk-session.every-parent-tool-accepts-a-task-id#unit-tests.cancel-keeps-ownership
-
-  // @use-case:tools.sdk-session.every-parent-tool-accepts-a-task-id#unit-tests.hand-rolled-server-unchanged
-  @Test
-  func `the hand-rolled server refuses a task id as before and asks nothing`() async throws {
-    let daemon = try await Self.daemonKeepingTheNote()
-    let rig = Self.session(daemon, throughSDK: false)
-
-    let answer = await rig.call("dispatch_status", arguments: ["id": .string(Self.taskID)])
-    let tools = try #require(await rig.request("tools/list")["result"]["tools"].array)
-
-    #expect(answer["result"]["content"][0]["text"] ==
-      "refused: invalidID: id must be a dispatch identifier")
-    #expect(await daemon.asks.isEmpty)
-    for tool in tools {
-      let words = tool["inputSchema"]["properties"]["id"]["description"].string ?? ""
-      #expect(!words.contains("task id"))
-    }
-    await rig.close()
-  }
-  // @use-case:end tools.sdk-session.every-parent-tool-accepts-a-task-id#unit-tests.hand-rolled-server-unchanged
 }
 
 private extension EveryParentToolAcceptsATaskIDTests {
@@ -242,6 +256,29 @@ private extension EveryParentToolAcceptsATaskIDTests {
     ]),
   ]
 
+  /// Stands for the session's one role tool, whatever it is called.
+  static let role = "role"
+
+  /// Every tool that runs as a task, each naming its dispatch by its id.
+  static let launches: [(String, JSON)] = [
+    ("dispatch_start", [
+      "backend": "backend", "task": "Watch me", "intent": "Watch me", "workspace": .null,
+    ]),
+    ("dispatch_reply", [
+      "id": .string(MockTaskDaemon.dispatch.value), "message": "go on", "expected_turn_id": 1,
+    ]),
+    ("dispatch_reply", [
+      "id": .string(MockTaskDaemon.dispatch.value), "message": "teal", "answers_question": 1,
+    ]),
+    ("dispatch_resume", [
+      "id": .string(MockTaskDaemon.dispatch.value),
+      "task": "Carry on",
+      "intent": "Carry on",
+      "workspace": .null,
+    ]),
+    (role, ["backend": "backend", "brief": "the parser", "intent": "Review", "workspace": .null]),
+  ]
+
   static var unknown: [(String, JSON)] {
     reads + writes
   }
@@ -258,14 +295,36 @@ private extension EveryParentToolAcceptsATaskIDTests {
     return daemon
   }
 
-  static func session(_ daemon: MockTaskDaemon, throughSDK: Bool = true) -> ServedSessionRig {
+  /// A session serving one role tool beside the read and write tools, and
+  /// that role tool's name.
+  static func sessionServingARole(_ daemon: MockTaskDaemon) throws -> (ServedSessionRig, String) {
+    let role = try RoleTemplate.parse("""
+    name = "review"
+    description = "Review code"
+    [[slot]]
+    name = "brief"
+    description = "What to review"
+    ---
+    Review {brief}
+    """, project: false)
+    let session = ToolsRig.hello.origin.session
+    let rig = ServedSessionRig(
+      daemon: daemon,
+      handlers: readTools(daemon: daemon, session: session)
+        + writeTools(daemon: daemon, session: session)
+        + roleTools([role], daemon: daemon, session: session),
+      declaringTasks: true,
+    )
+    return (rig, role.toolName)
+  }
+
+  static func session(_ daemon: MockTaskDaemon) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
-      throughSDK: throughSDK,
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
         + writeTools(daemon: daemon, session: session),
-      declaringTasks: throughSDK,
+      declaringTasks: true,
     )
   }
 }

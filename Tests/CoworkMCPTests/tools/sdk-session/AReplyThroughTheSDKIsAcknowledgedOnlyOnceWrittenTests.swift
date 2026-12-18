@@ -10,9 +10,9 @@ import TestSupport
 )
 struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
   // @use-case:tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.written-then-acknowledged
-  @Test(arguments: [false, true])
-  func `a written status is acknowledged once with its id and count`(throughSDK: Bool) async {
-    let session = Self.session(throughSDK: throughSDK)
+  @Test
+  func `a written status is acknowledged once with its id and count`() async {
+    let session = Self.session()
 
     let reply = await session.rig.call("status")
 
@@ -25,9 +25,9 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
   // @use-case:end tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.written-then-acknowledged
 
   // @use-case:tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.failed-write
-  @Test(arguments: [false, true])
-  func `a write that fails is never acknowledged`(throughSDK: Bool) async {
-    let session = Self.session(throughSDK: throughSDK, room: .none)
+  @Test
+  func `a write that fails is never acknowledged`() async {
+    let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
     #expect(await eventually { session.rig.output.pushAttempts > 0 })
@@ -42,9 +42,9 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
   // @use-case:end tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.failed-write
 
   // @use-case:tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.held-until-room
-  @Test(arguments: [false, true])
-  func `nothing is acknowledged while the answer waits for room`(throughSDK: Bool) async {
-    let session = Self.session(throughSDK: throughSDK, room: .none)
+  @Test
+  func `nothing is acknowledged while the answer waits for room`() async {
+    let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
     #expect(await eventually { session.rig.output.waitedForRoom > 2 })
@@ -59,11 +59,9 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
   // @use-case:end tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.held-until-room
 
   // @use-case:tools.sdk-session.a-reply-through-the-sdk-is-acknowledged-only-once-written#unit-tests.caller-gone-first
-  @Test(arguments: [false, true])
-  func `an answer the caller left before it was written is never acknowledged`(
-    throughSDK: Bool,
-  ) async {
-    let session = Self.session(throughSDK: throughSDK, room: .none)
+  @Test
+  func `an answer the caller left before it was written is never acknowledged`() async {
+    let session = Self.session(room: .none)
 
     session.rig.send("status", id: 1)
     #expect(await eventually { session.rig.output.waitedForRoom > 2 })
@@ -84,7 +82,6 @@ struct AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     await daemon.reckon(.awaitingInput(turn: 1))
     let session = ToolsRig.hello.origin.session
     let rig = ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: writeTools(daemon: daemon, session: session),
       acknowledgingRenderedMessages: true,
@@ -118,15 +115,11 @@ private extension AReplyThroughTheSDKIsAcknowledgedOnlyOnceWrittenTests {
     let daemon: MockBinaryDaemon
   }
 
-  /// A session on one server that acknowledges what it renders, answering a
+  /// A session that acknowledges what it renders, answering a
   /// status that observed two of `ToolsRig.id`'s messages.
-  static func session(
-    throughSDK: Bool,
-    room: MemoryChannel.Room = .unlimited,
-  ) -> Session {
+  static func session(room: MemoryChannel.Room = .unlimited) -> Session {
     let daemon = MockBinaryDaemon()
     let rig = ServedSessionRig(
-      throughSDK: throughSDK,
       daemon: daemon,
       handlers: [MockRenderedStatusTool()],
       output: MemoryChannel(room: room),

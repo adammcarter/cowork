@@ -4,8 +4,7 @@ internal import MCP
 // @use-case:tools.sdk-session.a-waiting-question-reports-progress-only-while-it-is-open#progress-on-the-wire
 /// One call's progress, sent through the SDK on the caller's progress token.
 ///
-/// Every call opens at 0 of 1 and closes at 1 of 1, as the hand-rolled server
-/// reports it. A report in between is a step the tool vouches for, numbered
+/// Every call opens at 0 of 1 and closes at 1 of 1. A report in between is a step the tool vouches for, numbered
 /// 1, 2, … with no total, so the values only ever rise, and the close then
 /// lands one past the last of them. A call without a token sends nothing.
 actor CallProgress: ProgressReporting {

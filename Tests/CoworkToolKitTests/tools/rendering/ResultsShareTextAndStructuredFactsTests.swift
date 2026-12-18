@@ -71,7 +71,7 @@ struct ResultsShareTextAndStructuredFactsTests {
       refusals: [failure],
     ))
     let listed = await rig.call("dispatch_list", arguments: ["scope": "global"])
-    #expect(listed["result"]["isError"] == false)
+    #expect(listed["result"]["isError"] != true)
     #expect(listed["result"]["structuredContent"]["refusals"].array?.count == 1)
     await rig.daemon.setResult(.tags([], refusals: [failure]))
     let tags = await rig.call("dispatch_tags", arguments: ["scope": "global"])

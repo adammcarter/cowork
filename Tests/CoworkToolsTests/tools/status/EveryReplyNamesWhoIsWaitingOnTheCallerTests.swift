@@ -37,7 +37,7 @@ struct EveryReplyNamesWhoIsWaitingOnTheCallerTests {
     #expect(fact["unread-ids"] == .array([.string(Self.running(2).id.value)]))
 
     // The caller's own answer is still there, underneath.
-    #expect(reply["result"]["isError"] == false)
+    #expect(reply["result"]["isError"] != true)
     #expect(reply["result"]["content"].array?.count == 2)
     #expect(reply["result"]["structuredContent"]["backends"] != .null)
     await stage.close()
@@ -101,7 +101,7 @@ struct EveryReplyNamesWhoIsWaitingOnTheCallerTests {
     await stage.daemon.stage(Self.running(1), view: .asking("Which option?"))
     await stage.daemon.failListings()
     let reply = await stage.call("backend_list")
-    #expect(reply["result"]["isError"] == false)
+    #expect(reply["result"]["isError"] != true)
     #expect(reply["result"]["content"].array?.count == 1)
     #expect(reply["result"]["structuredContent"]["backends"] != .null)
     await stage.close()
@@ -132,13 +132,14 @@ private extension EveryReplyNamesWhoIsWaitingOnTheCallerTests {
 
     init(naming: Bool = true) {
       let daemon = daemon
-      let server = toolServer(
+      let server = sdkToolServer(
         input: channel,
         output: channel,
         daemon: daemon,
         hello: ToolsRig.hello,
         handlers: writeTools(daemon: daemon, session: ToolsRig.hello.origin.session),
         namingWaitingWorkers: naming,
+        diagnostics: MemoryDiagnosticLines(),
       )
       running = Task { await server.run() }
     }
@@ -147,7 +148,11 @@ private extension EveryReplyNamesWhoIsWaitingOnTheCallerTests {
       let id = JSON.string(UUID().uuidString)
       let request: JSON = [
         "jsonrpc": "2.0", "id": id, "method": "tools/call",
-        "params": ["name": .string(tool), "arguments": [:]],
+        "params": [
+          "name": .string(tool),
+          "arguments": [:],
+          "_meta": .object(ToolsRig.statelessMeta),
+        ],
       ]
       if let bytes = try? request.bytes() {
         channel.arrive(bytes + [10])

@@ -245,7 +245,6 @@ private extension AReplyOrResumeRunsAsATaskTests {
   static func session(_ daemon: MockTaskDaemon, declaringTasks: Bool = true) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
         + writeTools(daemon: daemon, session: session),

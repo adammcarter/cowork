@@ -4,17 +4,12 @@ import CoworkTools
 import CoworkTransport
 import Foundation
 
-/// One parent session served either by the hand-rolled server or through the
-/// official SDK, over a daemon the test chooses, with input and output kept
-/// apart so a test can starve, fail or watch the write on its own.
-///
-/// The hand-rolled server is not initialized first: it answers a tools/call
-/// without it, and an initialize answer would queue ahead of the write a test
-/// means to hold.
+/// One parent session served through the official SDK, over a daemon the
+/// test chooses, with input and output kept apart so a test can starve, fail
+/// or watch the write on its own.
 public struct ServedSessionRig: Sendable {
   public let input = MemoryChannel()
   public let output: MemoryChannel
-  public let isThroughSDK: Bool
   /// Whether every request says the client runs tasks, as an interactive
   /// Claude Code does and `claude -p` does not.
   public let isDeclaringTasks: Bool
@@ -24,7 +19,6 @@ public struct ServedSessionRig: Sendable {
   private let running: Task<Void, Never>
 
   public init(
-    throughSDK: Bool,
     daemon: any DaemonCalling,
     handlers: [any ToolHandling],
     output: MemoryChannel = MemoryChannel(),
@@ -33,30 +27,19 @@ public struct ServedSessionRig: Sendable {
     declaringTasks: Bool = false,
     refusedRoles: [String]? = nil,
   ) {
-    isThroughSDK = throughSDK
     isDeclaringTasks = declaringTasks
     self.output = output
-    let server = throughSDK
-      ? sdkToolServer(
-        input: input,
-        output: output,
-        daemon: daemon,
-        hello: ToolsRig.hello,
-        handlers: handlers,
-        acknowledgingRenderedMessages: acknowledgingRenderedMessages,
-        namingWaitingWorkers: namingWaitingWorkers,
-        diagnostics: diagnostics,
-        refusedRoles: refusedRoles,
-      )
-      : toolServer(
-        input: input,
-        output: output,
-        daemon: daemon,
-        hello: ToolsRig.hello,
-        handlers: handlers,
-        acknowledgingRenderedMessages: acknowledgingRenderedMessages,
-        namingWaitingWorkers: namingWaitingWorkers,
-      )
+    let server = sdkToolServer(
+      input: input,
+      output: output,
+      daemon: daemon,
+      hello: ToolsRig.hello,
+      handlers: handlers,
+      acknowledgingRenderedMessages: acknowledgingRenderedMessages,
+      namingWaitingWorkers: namingWaitingWorkers,
+      diagnostics: diagnostics,
+      refusedRoles: refusedRoles,
+    )
     running = Task {
       await server.run()
     }
@@ -68,7 +51,7 @@ public struct ServedSessionRig: Sendable {
   }
 
   /// Sends a tools/call under `id` and returns at once, without waiting for
-  /// its answer. Through the SDK it carries the 2026-07-28 `_meta`.
+  /// its answer. It carries the 2026-07-28 `_meta`.
   public func send(
     _ tool: String,
     id: JSON,
@@ -85,9 +68,7 @@ public struct ServedSessionRig: Sendable {
     params: [String: JSON],
   ) {
     var params = params
-    if isThroughSDK {
-      params["_meta"] = .object(isDeclaringTasks ? Self.taskMeta : ToolsRig.statelessMeta)
-    }
+    params["_meta"] = .object(isDeclaringTasks ? Self.taskMeta : ToolsRig.statelessMeta)
     let request: JSON = [
       "jsonrpc": "2.0",
       "id": id,

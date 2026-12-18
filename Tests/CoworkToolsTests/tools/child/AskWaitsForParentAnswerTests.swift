@@ -21,17 +21,17 @@ struct AskWaitsForParentAnswerTests {
   func `parent reply reaches the worker byte for byte`(answer: String) async throws {
     let rig = try await WriteToolsRig.open()
     try await rig.stage.records.create(ToolsRig.record)
-    let handlers = childTools(
+    let worker = ToolsRig(custom: childTools(
       daemon: rig.client,
       environment: ["COWORK_DISPATCH_ID": ToolsRig.id],
-    ) + writeTools(daemon: rig.client, session: "s")
-    let worker = ToolsRig(custom: handlers)
-    _ = await worker.initialize()
+    ))
+    let reply = try #require(writeTools(daemon: rig.client, session: "s")
+      .first { $0.name == "dispatch_reply" })
     await worker.sendCall("ask_parent", id: "question", arguments: ["question": "Which?"])
     #expect(await eventually {
       await (try? rig.stage.records.read(ToolsRig.record.id)?.conversation?.pending) != nil
     })
-    let sent = await worker.call("dispatch_reply", arguments: [
+    let sent = await reply.call(arguments: [
       "id": .string(ToolsRig.id), "answers_question": 1, "message": .string(answer),
     ])
     let delivered = await worker.response(id: "question")["result"]
@@ -40,7 +40,7 @@ struct AskWaitsForParentAnswerTests {
     await worker.close()
     await rig.close()
 
-    #expect(sent["result"]["isError"] == false)
+    #expect(sent.value["isError"] == false)
     #expect(stored?.utf8.elementsEqual(answer.utf8) == true)
     #expect(delivered["structuredContent"]["answer"].string?.utf8
       .elementsEqual(answer.utf8) == true)

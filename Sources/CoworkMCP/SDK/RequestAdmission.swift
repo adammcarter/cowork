@@ -1,9 +1,9 @@
 import CoworkToolKit
 
 // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#admission
-/// The requests a session holds open, and the limits on them the hand-rolled
-/// server enforces: an id the session can name, no id twice while it is
-/// pending, at most `ceiling` pending at once, and a batch of a bounded size.
+/// The requests a session holds open, and cowork's limits on them: an id the
+/// session can name, no id twice while it is pending, at most `ceiling`
+/// pending at once, and a batch of a bounded size.
 ///
 /// The SDK refuses a duplicate id itself but holds no ceiling and accepts any
 /// id it can decode, so these stay ours.

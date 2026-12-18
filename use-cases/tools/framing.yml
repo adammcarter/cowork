@@ -31,7 +31,7 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - Hostile frame flood followed by ping remains responsive
+          - Hostile frame flood followed by a request remains responsive
         then: [Malformed bounded newline frames are refused and following frames work]
     validation:
       - id: unit-tests

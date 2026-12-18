@@ -204,7 +204,9 @@ configuration.
 
 ## 3. Register, then reconnect
 
-cowork speaks MCP over stdio.
+cowork speaks MCP 2026-07-28 over stdio, through the official MCP Swift SDK.
+Its launching and waiting tools run as MCP tasks, so the host must support
+tasks; a host that does not is refused on those tools.
 
 ```bash
 claude mcp add cowork -- ~/.cowork/bin/cowork stdio

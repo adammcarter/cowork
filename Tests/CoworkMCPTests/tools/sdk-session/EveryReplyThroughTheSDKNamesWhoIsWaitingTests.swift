@@ -13,109 +13,92 @@ import TestSupport
 struct EveryReplyThroughTheSDKNamesWhoIsWaitingTests {
   // @use-case:tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.same-line-and-fact
   @Test
-  func `both servers open the reply with the same line and the same fact`() async throws {
-    let (old, new) = await Self.sessions { daemon in
+  func `the reply opens with the line and carries the same fact`() async throws {
+    let session = await Self.session { daemon in
       await daemon.stage(Self.running(1), view: .asking("Which option?"))
       await daemon.stage(Self.running(2), view: .speaking(["progress"], unread: 1))
     }
 
-    let before = await old.rig.call("backend_list")
-    let after = await new.rig.call("backend_list")
+    let reply = await session.rig.call("backend_list")
 
-    let line = try #require(Self.answer(after)["content"].array?.first?["text"].string)
+    let line = try #require(Self.answer(reply)["content"].array?.first?["text"].string)
     #expect(line == "waiting-on-you: 1 question (\(Self.running(1).id.value)); "
       + "unread: 1 message (\(Self.running(2).id.value))")
-    #expect(Self.answer(after)["structuredContent"]["waiting-on-you"]["questions"] == .integer(1))
-    #expect(Self.answer(after)["structuredContent"]["backends"] != .null)
-    #expect(Self.answer(after) == Self.answer(before))
-    await old.rig.close()
-    await new.rig.close()
+    #expect(Self.answer(reply)["structuredContent"]["waiting-on-you"]["questions"] == .integer(1))
+    #expect(Self.answer(reply)["structuredContent"]["backends"] != .null)
+    await session.rig.close()
   }
 
   // @use-case:end tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.same-line-and-fact
 
   // @use-case:tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.gone-once-answered
   @Test
-  func `once the question is answered the next reply has no line on either server`() async {
-    let (old, new) = await Self.sessions { daemon in
+  func `once the question is answered the next reply has no line`() async {
+    let session = await Self.session { daemon in
       await daemon.stage(Self.running(1), view: .asking("Which option?"))
     }
 
-    for session in [old, new] {
-      let reply = await session.rig.call("backend_list")
-      #expect(Self.lines(reply).count == 2)
-      await session.daemon.settle(Self.running(1).id, view: .speaking([], unread: 0))
-    }
-    let before = await old.rig.call("backend_list")
-    let after = await new.rig.call("backend_list")
+    let reply = await session.rig.call("backend_list")
+    #expect(Self.lines(reply).count == 2)
+    await session.daemon.settle(Self.running(1).id, view: .speaking([], unread: 0))
+    let after = await session.rig.call("backend_list")
 
     #expect(Self.lines(after).count == 1)
     #expect(Self.lines(after).allSatisfy { !$0.contains("waiting-on-you") })
     #expect(Self.answer(after)["structuredContent"]["waiting-on-you"] == .null)
-    #expect(Self.answer(after) == Self.answer(before))
-    await old.rig.close()
-    await new.rig.close()
+    await session.rig.close()
   }
 
   // @use-case:end tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.gone-once-answered
 
   // @use-case:tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.faulted-listing
   @Test
-  func `a faulted listing costs the line and not the answer on either server`() async {
-    let (old, new) = await Self.sessions { daemon in
+  func `a faulted listing costs the line and not the answer`() async {
+    let session = await Self.session { daemon in
       await daemon.stage(Self.running(1), view: .asking("Which option?"))
       await daemon.failListings()
     }
 
-    let before = await old.rig.call("backend_list")
-    let after = await new.rig.call("backend_list")
+    let reply = await session.rig.call("backend_list")
 
-    #expect(Self.answer(after)["isError"] == false)
-    #expect(Self.lines(after).count == 1)
-    #expect(Self.answer(after) == Self.answer(before))
-    await old.rig.close()
-    await new.rig.close()
+    #expect(Self.answer(reply)["isError"] == false)
+    #expect(Self.lines(reply).count == 1)
+    await session.rig.close()
   }
 
   // @use-case:end tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.faulted-listing
 
   // @use-case:tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.tool-errors
   @Test(arguments: Self.erringCalls)
-  func `a tool's own error carries the line, the same on both`(
+  func `a tool's own error carries the line`(
     tool: String,
     arguments: JSON,
   ) async {
-    let (old, new) = await Self.sessions { daemon in
+    let session = await Self.session { daemon in
       await daemon.stage(Self.running(1), view: .asking("Which option?"))
     }
 
-    let before = await old.rig.call(tool, arguments: arguments)
-    let after = await new.rig.call(tool, arguments: arguments)
+    let reply = await session.rig.call(tool, arguments: arguments)
 
-    #expect(Self.answer(after)["isError"] == true)
-    #expect(Self.lines(after).first?.hasPrefix("waiting-on-you: 1 question") == true)
-    #expect(Self.answer(after) == Self.answer(before))
-    await old.rig.close()
-    await new.rig.close()
+    #expect(Self.answer(reply)["isError"] == true)
+    #expect(Self.lines(reply).first?.hasPrefix("waiting-on-you: 1 question") == true)
+    await session.rig.close()
   }
 
   // @use-case:end tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.tool-errors
 
   // @use-case:tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.refusals
   @Test
-  func `a refused call carries no line on either server`() async {
-    let (old, new) = await Self.sessions { daemon in
+  func `a refused call carries no line`() async {
+    let session = await Self.session { daemon in
       await daemon.stage(Self.running(1), view: .asking("Which option?"))
     }
 
-    let before = await old.rig.call("no_such_tool")
-    let after = await new.rig.call("no_such_tool")
+    let reply = await session.rig.call("no_such_tool")
 
-    #expect(before["error"]["code"] == -32602)
-    #expect(after["error"]["code"] == before["error"]["code"])
-    #expect(after["result"] == .null)
-    await old.rig.close()
-    await new.rig.close()
+    #expect(reply["error"]["code"] == -32602)
+    #expect(reply["result"] == .null)
+    await session.rig.close()
   }
 
   // @use-case:end tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#unit-tests.refusals
@@ -126,7 +109,6 @@ struct EveryReplyThroughTheSDKNamesWhoIsWaitingTests {
     let daemon = MockWaitingWorkersDaemon()
     await daemon.stage(Self.running(1), view: .asking("Which option?"))
     let rig = ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: Self.parentTools(daemon),
     )
@@ -153,24 +135,18 @@ private extension EveryReplyThroughTheSDKNamesWhoIsWaitingTests {
     ("dispatch_list", ["scope": "session", "undeclared": true]),
   ]
 
-  /// A parent session on each server, naming who is waiting, each over its
-  /// own daemon staged the same way.
-  static func sessions(
+  /// A parent session naming who is waiting, over a daemon staged by `staging`.
+  static func session(
     staging: (MockWaitingWorkersDaemon) async -> Void,
-  ) async -> (Session, Session) {
-    var made: [Session] = []
-    for throughSDK in [false, true] {
-      let daemon = MockWaitingWorkersDaemon()
-      await staging(daemon)
-      let rig = ServedSessionRig(
-        throughSDK: throughSDK,
-        daemon: daemon,
-        handlers: parentTools(daemon),
-        namingWaitingWorkers: true,
-      )
-      made.append(Session(rig: rig, daemon: daemon))
-    }
-    return (made[0], made[1])
+  ) async -> Session {
+    let daemon = MockWaitingWorkersDaemon()
+    await staging(daemon)
+    let rig = ServedSessionRig(
+      daemon: daemon,
+      handlers: parentTools(daemon),
+      namingWaitingWorkers: true,
+    )
+    return Session(rig: rig, daemon: daemon)
   }
 
   /// A parent's read and write tools, as a parent session serves them.

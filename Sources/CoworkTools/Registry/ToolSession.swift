@@ -38,10 +38,6 @@ struct ToolSession: SessionHosting {
     ["name": "cowork", "version": .string(CoworkVersion.current)]
   }
 
-  var logger: String {
-    "cowork"
-  }
-
   var introductionFailure: String {
     "Daemon introduction failed"
   }

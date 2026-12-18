@@ -25,7 +25,7 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
       refusals: [],
     ))
     let response = await rig.call("dispatch_list", arguments: ["scope": "global"])
-    #expect(response["result"]["isError"] == false)
+    #expect(response["result"]["isError"] != true)
     let rows = try #require(response["result"]["structuredContent"]["dispatches"].array)
     #expect(rows.count == 3, "a row went missing behind its own size")
     for row in rows {
@@ -79,7 +79,7 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
       refusals: [.unreadable(Self.id(2), sprawling), .notFound(Self.id(3))],
     ))
     let response = await rig.call("dispatch_list", arguments: ["scope": "global"])
-    #expect(response["result"]["isError"] == false)
+    #expect(response["result"]["isError"] != true)
     let content = response["result"]["structuredContent"]
     #expect(content["dispatches"].array?.count == 1)
     let refusals = try #require(content["refusals"].array)
@@ -113,7 +113,7 @@ struct NoRowCanBeHiddenByItsOwnSizeTests {
       within: .seconds(30),
     )
     #expect(
-      response["result"]["isError"] == false,
+      response["result"]["isError"] != true,
       "the page collapsed into an error that hides every dispatch in it",
     )
     #expect(response["result"]["structuredContent"]["dispatches"].array?.count == 60)

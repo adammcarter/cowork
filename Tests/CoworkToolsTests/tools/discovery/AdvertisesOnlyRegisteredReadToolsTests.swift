@@ -31,7 +31,8 @@ struct AdvertisesOnlyRegisteredReadToolsTests {
   // @use-case:tools.discovery.advertises-only-registered-read-tools#unit-tests.empty-and-extended-registries
   @Test func `empty and extended registries`() async {
     let empty = ToolsRig(custom: [])
-    #expect(await empty.request("tools/list")["result"]["tools"] == JSON.array([]))
+    // A server with no tools has no tools capability, so it lists nothing.
+    #expect(await empty.request("tools/list")["error"]["code"] == -32601)
     await empty.close()
     let extra = ToolsRig(custom: [MockEchoTool()])
     #expect(await extra

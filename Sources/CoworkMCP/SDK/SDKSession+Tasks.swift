@@ -22,7 +22,9 @@ extension SDKSession {
   }
 
   /// A tool that runs as a task: what it started is watched under the task's
-  /// id; a refusal is an ordinary answer and makes no task.
+  /// id; a refusal is an ordinary answer and makes no task. The task's id goes
+  /// out only once the watch has noted it, so a caller may name the task by
+  /// its id the moment it holds it.
   func start(
     _ handler: any TaskAdmitting,
     arguments: [String: Value],
@@ -40,16 +42,28 @@ extension SDKSession {
       return await CallTool.Result(rendered: host.withDirectives(result, tool: handler.name))
     case let .watching(started, watch):
       let host = host
+      let (noting, noted) = AsyncStream.makeStream(of: Never.self)
       do {
-        return try await context.runAsTask(pollInterval: DispatchTaskStore.pollInterval) { task in
+        let created = try await context.runAsTask(
+          pollInterval: DispatchTaskStore.pollInterval,
+        ) { task in
+          defer {
+            noted.finish()
+          }
           guard let id = task.taskID else {
             return await CallTool.Result(rendered: host.withDirectives(started, tool: handler.name))
           }
           let answer = await self.reporting(on: task, about: started.fields["id"].string) {
-            await watch(id)
+            await watch(id) {
+              noted.finish()
+            }
           }
           return await CallTool.Result(rendered: host.watched(answer))
         }
+        // @use-case:tools.sdk-session.every-parent-tool-accepts-a-task-id#noted-before-the-id-goes-out
+        for await _ in noting {}
+        // @use-case:end tools.sdk-session.every-parent-tool-accepts-a-task-id#noted-before-the-id-goes-out
+        return created
       } catch {
         // The work started but no task could be made for it: the caller is
         // told what started, as a plain call would have been.

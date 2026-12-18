@@ -10,31 +10,19 @@ public struct ToolsRig: Sendable {
   public let daemon = MemoryToolDaemon()
   private let cache = ToolMessageCache()
   private let running: Task<Void, Never>
-  /// Whether the session is the SDK's, which serves 2026-07-28 only: every
-  /// request then carries the protocol version and client in its `_meta`.
-  private let isStateless: Bool
 
-  public init(
-    custom: [any ToolHandling]? = nil,
-    throughSDK: Bool = false,
-  ) {
-    isStateless = throughSDK
-    let server = throughSDK
-      ? sdkToolServer(
-        input: channel,
-        output: channel,
-        daemon: daemon,
-        hello: Self.hello,
-        handlers: custom,
-        diagnostics: MemoryDiagnosticLines(),
-      )
-      : toolServer(
-        input: channel,
-        output: channel,
-        daemon: daemon,
-        hello: Self.hello,
-        handlers: custom,
-      )
+  /// A parent session served through the official SDK, which serves
+  /// 2026-07-28 only: every request carries the protocol version and client
+  /// in its `_meta`.
+  public init(custom: [any ToolHandling]? = nil) {
+    let server = sdkToolServer(
+      input: channel,
+      output: channel,
+      daemon: daemon,
+      hello: Self.hello,
+      handlers: custom,
+      diagnostics: MemoryDiagnosticLines(),
+    )
     running = Task { await server.run() }
   }
 
@@ -100,21 +88,13 @@ public struct ToolsRig: Sendable {
   ) async -> JSON {
     let id = JSON.string(UUID().uuidString)
     var params = params
-    if isStateless, var fields = params.object {
+    if var fields = params.object {
       let meta = (fields["_meta"]?.object ?? [:]).merging(Self.statelessMeta) { own, _ in own }
       fields["_meta"] = .object(meta)
       params = .object(fields)
     }
     await send(["jsonrpc": "2.0", "id": id, "method": .string(method), "params": params])
     return await response(id: id, within: bound)
-  }
-
-  public func initialize(version: String = "2025-06-18") async -> JSON {
-    await request("initialize", params: [
-      "protocolVersion": .string(version),
-      "capabilities": [:],
-      "clientInfo": ["name": "test", "version": "1"],
-    ])
   }
 
   public func call(
@@ -135,7 +115,11 @@ public struct ToolsRig: Sendable {
       "jsonrpc": "2.0",
       "id": id,
       "method": "tools/call",
-      "params": ["name": .string(tool), "arguments": arguments],
+      "params": [
+        "name": .string(tool),
+        "arguments": arguments,
+        "_meta": .object(Self.statelessMeta),
+      ],
     ])
   }
 

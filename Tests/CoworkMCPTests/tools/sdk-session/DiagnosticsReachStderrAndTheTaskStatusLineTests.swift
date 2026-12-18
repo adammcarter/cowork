@@ -14,7 +14,7 @@ struct DiagnosticsReachStderrAndTheTaskStatusLineTests {
   // @use-case:tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line#unit-tests.no-logging
   @Test
   func `the session offers no logging and refuses setLevel as an unknown method`() async {
-    let rig = ToolsRig(throughSDK: true)
+    let rig = ToolsRig()
 
     let discovered = await rig.request("server/discover")
     let refused = await rig.request("logging/setLevel", params: ["level": "info"])
@@ -182,7 +182,6 @@ private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
   ) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
         + writeTools(daemon: daemon, session: session),
@@ -226,7 +225,7 @@ private extension DiagnosticsReachStderrAndTheTaskStatusLineTests {
     let path = try #require(PackageRoot.product("MCPProbe"), "MCPProbe must be built")
     let process = Process()
     process.executableURL = URL(filePath: path)
-    process.environment = ["COWORK_PROBE_SDK": "1", "COWORK_PROBE_ROLES": roles.path]
+    process.environment = ["COWORK_PROBE_ROLES": roles.path]
     let input = Pipe()
     let output = Pipe()
     let errors = Pipe()

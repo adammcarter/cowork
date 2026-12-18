@@ -68,10 +68,14 @@ folder keeps SessionAsk and RegistryResult as single enums; Launch, Registry,
 Backends and Output group wire-owned payloads, validation and diagnostics.
 Conversation payloads remain with their existing engine owners.
 
-CoworkMCP owns the generic Session machinery: JSON-RPC ids, batches,
-cancellation, progress, the MCP handshake, resource routing and logging
-delivery. Small protocols supply the host capabilities; MCP imports neither
-CoworkDaemon nor CoworkRecords. CoworkToolKit owns JSON, ToolHandling,
+CoworkMCP owns cowork's MCP session on the official Swift SDK (module `MCP`),
+protocol 2026-07-28 only. Its SDK folder keeps ChannelTransport, which holds
+cowork's framing, request admission and the worker's bounded drain in front of
+the SDK over CoworkTransport's byte channels, and SDKSession, which serves
+tools, tasks, cancellation, progress and transcript resources and writes
+diagnostics to stderr and the task's status line. Small protocols in Session
+supply the host capabilities; MCP imports neither CoworkDaemon nor
+CoworkRecords. CoworkToolKit owns JSON, ToolHandling,
 ToolResult and ToolFailure, schemas, argument validation, excerpts and cursors.
 Its typed filters and cursors use CoworkRecords and CoworkRegistry, with no
 daemon dependency.

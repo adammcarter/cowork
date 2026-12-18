@@ -335,10 +335,11 @@ let package = Package(
       swiftSettings: strict,
     ),
 
-    /// Generic JSON-RPC and MCP session machinery: ids, batches, cancellation,
-    /// progress, the handshake, resource routing and logging delivery. Host
-    /// capabilities arrive as small protocols, so this target imports neither
-    /// CoworkDaemon nor CoworkRecords.
+    /// cowork's MCP session on the official SDK, protocol 2026-07-28 only:
+    /// framing and request admission in front of the SDK over CoworkTransport's
+    /// byte channels, tools, tasks, cancellation, progress, transcript resources
+    /// and diagnostics on stderr. Host capabilities arrive as small protocols, so
+    /// this target imports neither CoworkDaemon nor CoworkRecords.
     .target(
       name: "CoworkMCP",
       dependencies: [

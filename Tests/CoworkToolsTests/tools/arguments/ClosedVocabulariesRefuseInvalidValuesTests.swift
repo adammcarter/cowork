@@ -35,7 +35,8 @@ struct ClosedVocabulariesRefuseInvalidValuesTests {
       "id": JSON.string(ToolsRig.id),
       "detail": "with_full_task",
     ])
-    #expect(result["result"]["isError"] == false)
+    #expect(result["error"] == .null)
+    #expect(result["result"]["isError"] != true)
     #expect(await rig.daemon.askNames == ["status", "conversationStatus"])
     await rig.close()
   }

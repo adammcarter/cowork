@@ -12,7 +12,8 @@ struct ServesTranscriptResourcesTests {
   // @use-case:tools.session.serves-transcript-resources#unit-tests.lists-and-templates
   @Test func `lists and templates`() async {
     let rig = ToolsRig()
-    #expect(await rig.initialize()["result"]["capabilities"]["resources"].object != nil)
+    let discovered = await rig.request("server/discover")
+    #expect(discovered["result"]["capabilities"]["resources"].object != nil)
     await rig.daemon.setResult(.listed(
       token: "snap",
       records: [ToolsRig.record],
@@ -74,14 +75,12 @@ struct ServesTranscriptResourcesTests {
     try await rig.stage.output.append(Data([0, 255, 42]), to: .stderr, of: record.id)
     try await rig.stage.output.seal(record.id)
     let resources = TranscriptResources(daemon: rig.client, session: "s_one")
-    let id = try #require(RPCID(.integer(1)))
-    let result = await resources.read(
-      ["uri": .string("cowork://dispatch/" + record.id.value + "/stderr")],
-      id: id,
+    let result = try await resources.read(
+      uri: .string("cowork://dispatch/" + record.id.value + "/stderr"),
     )
-    #expect(result["result"]["contents"][1]["blob"] ==
+    #expect(result["contents"][1]["blob"] ==
       .string(Data([0, 255, 42]).base64EncodedString()))
-    #expect(result["result"]["contents"][0]["text"].string?.contains("whole: true") == true)
+    #expect(result["contents"][0]["text"].string?.contains("whole: true") == true)
     await rig.close()
   }
   // @use-case:end tools.session.serves-transcript-resources#unit-tests.real-output-store-serves-bytes

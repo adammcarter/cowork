@@ -12,92 +12,64 @@ import TestSupport
 struct TranscriptsReadTheSameThroughTheSDKTests {
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-template
   @Test
-  func `the template list is the same through either server`() async throws {
-    let (old, new) = await Self.servers()
+  func `the template list names the one transcript template`() async {
+    let rig = ToolsRig()
 
-    let before = await old.request("resources/templates/list")
-    let after = await new.request("resources/templates/list")
+    let reply = await rig.request("resources/templates/list")
 
-    #expect(try #require(before["result"]["resourceTemplates"].array).count == 1)
-    // The SDK session's template adds one sentence: its {id} may be a task id
-    // (every-parent-tool-accepts-a-task-id). Everything else is the same.
-    #expect(Self.withoutTaskIDNote(after["result"]["resourceTemplates"])
-      == before["result"]["resourceTemplates"])
-    #expect(after["result"]["resourceTemplates"] != before["result"]["resourceTemplates"])
-    await old.close()
-    await new.close()
+    #expect(reply["result"]["resourceTemplates"] == Self.templates)
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-template
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-listing
   @Test
-  func `a listing names this session's transcripts the same way, 25 dispatches a page`() async {
-    let (old, new) = await Self.servers()
+  func `a listing names this session's transcripts, 25 dispatches a page`() async {
+    let rig = ToolsRig()
+    await rig.daemon.setResult(Self.listed(nextOffset: nil))
 
-    for rig in [old, new] {
-      await rig.daemon.setResult(Self.listed(nextOffset: nil))
-    }
-    let before = await old.request("resources/list")
-    let after = await new.request("resources/list")
+    let reply = await rig.request("resources/list")
 
-    #expect(before["result"]["resources"].array?.count == 2)
-    #expect(after["result"]["resources"] == before["result"]["resources"])
-    #expect(after["result"]["nextCursor"] == .null)
-    #expect(before["result"]["nextCursor"] == .null)
-    #expect(await Self.listings(of: new) == [Self.firstPage])
-    #expect(await Self.listings(of: new) == Self.listings(of: old))
-    await old.close()
-    await new.close()
+    #expect(reply["result"]["resources"] == Self.resources)
+    #expect(reply["result"]["nextCursor"] == .null)
+    #expect(await Self.listings(of: rig) == [Self.firstPage])
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-listing
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-paging
   @Test
-  func `each server's own cursor turns the page, and a forged one is refused`() async throws {
-    let (old, new) = await Self.servers()
+  func `the session's own cursor turns the page, and a forged one is refused`() async throws {
+    let rig = ToolsRig()
+    await rig.daemon.setResult(Self.listed(nextOffset: 25))
 
-    var stalled: [JSON] = []
-    for rig in [old, new] {
-      await rig.daemon.setResult(Self.listed(nextOffset: 25))
-      let first = await rig.request("resources/list")
-      let cursor = try #require(first["result"]["nextCursor"].string)
-      #expect(cursor.hasPrefix("cw1_"))
-      // The daemon answers the second page with the same offset again.
-      let second = await rig.request("resources/list", params: ["cursor": .string(cursor)])
-      stalled.append(Self.refusal(second))
-    }
-    let before = await old.request("resources/list", params: ["cursor": "forged"])
-    let after = await new.request("resources/list", params: ["cursor": "forged"])
+    let first = await rig.request("resources/list")
+    let cursor = try #require(first["result"]["nextCursor"].string)
+    // The daemon answers the second page with the same offset again.
+    let stalled = await rig.request("resources/list", params: ["cursor": .string(cursor)])
+    let forged = await rig.request("resources/list", params: ["cursor": "forged"])
 
-    #expect(await Self.listings(of: new) == [Self.firstPage, Self.secondPage])
-    #expect(await Self.listings(of: new) == Self.listings(of: old))
-    #expect(before["error"]["code"] == -32602)
-    #expect(Self.refusal(after) == Self.refusal(before))
-    #expect(stalled[0]["code"] == -32603)
-    #expect(stalled[1] == stalled[0])
-    await old.close()
-    await new.close()
+    #expect(cursor.hasPrefix("cw1_"))
+    #expect(await Self.listings(of: rig) == [Self.firstPage, Self.secondPage])
+    #expect(Self.refusal(forged) == Self.forgedCursor)
+    #expect(Self.refusal(stalled) == Self.stalledCursor)
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-paging
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-listing-fault
   @Test
-  func `a listing the daemon cannot answer is refused the same way`() async {
-    let (old, new) = await Self.servers()
+  func `a listing the daemon cannot answer is refused as a fault`() async {
+    let rig = ToolsRig()
+    await rig.daemon.setResult(.malformed("daemon fault"))
 
-    for rig in [old, new] {
-      await rig.daemon.setResult(.malformed("daemon fault"))
-    }
-    let before = await old.request("resources/list")
-    let after = await new.request("resources/list")
+    let reply = await rig.request("resources/list")
 
-    #expect(before["error"]["code"] == -32603)
-    #expect(Self.refusal(after) == Self.refusal(before))
-    await old.close()
-    await new.close()
+    #expect(Self.refusal(reply) == Self.listingFault)
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-listing-fault
@@ -106,87 +78,71 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   /// The SDK reads these members before cowork does, so the words are its
   /// own; the code, and the daemon never being asked, are the same.
   @Test(arguments: Self.malformedParams)
-  func `a request whose members are the wrong shape is refused with the same code`(
+  func `a request whose members are the wrong shape is refused as invalid`(
     method: String,
     params: JSON,
   ) async {
-    let (old, new) = await Self.servers()
+    let rig = ToolsRig()
 
-    let before = await old.request(method, params: params)
-    let after = await new.request(method, params: params)
+    let reply = await rig.request(method, params: params)
 
-    #expect(before["error"]["code"] == -32602)
-    #expect(after["error"]["code"] == before["error"]["code"])
-    #expect(await new.daemon.recordedAsks.isEmpty)
-    await old.close()
-    await new.close()
+    #expect(reply["error"]["code"] == -32602)
+    #expect(await rig.daemon.recordedAsks.isEmpty)
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.malformed-params
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-bytes
-  @Test(arguments: Self.pages)
-  func `a transcript reads as the same header and payload through either server`(
+  @Test(arguments: zip(Self.pages, Self.contents))
+  func `a transcript reads as its header and payload`(
     page: OutputPage,
-  ) async throws {
-    let (old, new) = await Self.servers()
+    contents: JSON,
+  ) async {
+    let rig = ToolsRig()
+    await rig.daemon.setResult(.output(page))
 
-    for rig in [old, new] {
-      await rig.daemon.setResult(.output(page))
-    }
-    let before = await old.request("resources/read", params: ["uri": .string(Self.uri)])
-    let after = await new.request("resources/read", params: ["uri": .string(Self.uri)])
+    let reply = await rig.request("resources/read", params: ["uri": .string(Self.uri)])
 
-    #expect(try #require(before["result"]["contents"].array).count == 2)
-    #expect(after["result"]["contents"] == before["result"]["contents"])
-    #expect(await Self.reads(of: new) == [Self.headRead])
-    #expect(await Self.reads(of: new) == Self.reads(of: old))
-    await old.close()
-    await new.close()
+    #expect(reply["result"]["contents"] == contents)
+    #expect(await Self.reads(of: rig) == [Self.headRead])
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-bytes
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-refused-address
   @Test(arguments: Self.refusedAddresses)
-  func `an address that is not a transcript is refused the same way and asks the daemon nothing`(
+  func `an address that is not a transcript is refused and asks the daemon nothing`(
     uri: String,
   ) async {
-    let (old, new) = await Self.servers()
+    let rig = ToolsRig()
 
-    let before = await old.request("resources/read", params: ["uri": .string(uri)])
-    let after = await new.request("resources/read", params: ["uri": .string(uri)])
+    let reply = await rig.request("resources/read", params: ["uri": .string(uri)])
 
-    #expect(before["error"]["code"] == -32602)
-    #expect(Self.refusal(after) == Self.refusal(before))
-    #expect(await new.daemon.recordedAsks.isEmpty)
-    #expect(await old.daemon.recordedAsks.isEmpty)
-    await old.close()
-    await new.close()
+    #expect(Self.refusal(reply) == Self.notATranscript)
+    #expect(await rig.daemon.recordedAsks.isEmpty)
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-refused-address
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-missing
-  @Test(arguments: [
-    RegistryResult.refused(.notFound(ToolsRig.record.id)),
-    RegistryResult.malformed("daemon fault"),
-  ])
-  func `a missing or unreadable transcript is refused with the same code and words`(
+  @Test(arguments: zip(
+    [RegistryResult.refused(.notFound(ToolsRig.record.id)), .malformed("daemon fault")],
+    Self.missing,
+  ))
+  func `a missing or unreadable transcript is refused with its code and words`(
     result: RegistryResult,
+    refusal: JSON,
   ) async {
-    let (old, new) = await Self.servers()
+    let rig = ToolsRig()
+    await rig.daemon.setResult(result)
 
-    for rig in [old, new] {
-      await rig.daemon.setResult(result)
-    }
-    let before = await old.request("resources/read", params: ["uri": .string(Self.uri)])
-    let after = await new.request("resources/read", params: ["uri": .string(Self.uri)])
+    let reply = await rig.request("resources/read", params: ["uri": .string(Self.uri)])
 
-    #expect(before["error"]["code"].integer != nil)
-    #expect(Self.refusal(after) == Self.refusal(before))
-    await old.close()
-    await new.close()
+    #expect(Self.refusal(reply) == refusal)
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-missing
@@ -194,20 +150,17 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.no-subscriptions
   @Test
   func `resources are advertised without subscriptions, and a subscribe is refused`() async {
-    let (old, new) = await Self.servers()
+    let rig = ToolsRig()
 
-    let discovered = await new.request("server/discover")
-    let before = await old.request("resources/subscribe", params: ["uri": .string(Self.uri)])
-    let after = await new.request("resources/subscribe", params: ["uri": .string(Self.uri)])
+    let discovered = await rig.request("server/discover")
+    let subscribed = await rig.request("resources/subscribe", params: ["uri": .string(Self.uri)])
 
     let resources = discovered["result"]["capabilities"]["resources"]
     #expect(resources.object != nil)
     #expect(resources["subscribe"] != true)
     #expect(resources["listChanged"] != true)
-    #expect(before["error"]["code"] == -32601)
-    #expect(after["error"]["code"] == before["error"]["code"])
-    await old.close()
-    await new.close()
+    #expect(subscribed["error"]["code"] == -32601)
+    await rig.close()
   }
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.no-subscriptions
@@ -215,9 +168,9 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-nothing
   @Test
   func `a subscription stream naming a transcript is acknowledged with nothing honoured`() async {
-    let new = ToolsRig(throughSDK: true)
+    let rig = ToolsRig()
 
-    await new.send([
+    await rig.send([
       "jsonrpc": "2.0",
       "id": "listen",
       "method": "subscriptions/listen",
@@ -230,27 +183,169 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
       ],
     ])
 
-    #expect(await eventually { Self.acknowledgement(in: new) != nil })
-    #expect(Self.acknowledgement(in: new)?["notifications"].object?.isEmpty == true)
-    #expect(await new.daemon.recordedAsks.isEmpty)
-    await new.close()
+    #expect(await eventually { Self.acknowledgement(in: rig) != nil })
+    #expect(Self.acknowledgement(in: rig)?["notifications"].object?.isEmpty == true)
+    #expect(await rig.daemon.recordedAsks.isEmpty)
+    await rig.close()
   }
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-nothing
 }
 
 private extension TranscriptsReadTheSameThroughTheSDKTests {
-  static let taskIDNote =
-    " {id} is a dispatch id, or a task id standing for the dispatch its task watches."
+  /// The header's last line when a transcript reads on past what was served.
+  static let next = "\nnext: {\"arguments\":{\"id\":\"d_00000000000000000000000001\","
+    + "\"max_bytes\":65536,\"source\":\"stdout\",\"view\":\"bytes\"},"
+    + "\"tool\":\"dispatch_output\"}"
+  // The answers below are pinned as the SDK session gave them while the
+  // hand-rolled server still ran beside it and answered the same.
 
-  static func withoutTaskIDNote(_ templates: JSON) -> JSON {
-    guard let list = templates.array else { return templates }
-    return .array(list.map { template in
-      guard var fields = template.object, let said = fields["description"]?.string,
-            said.hasSuffix(taskIDNote) else { return template }
-      fields["description"] = .string(String(said.dropLast(taskIDNote.count)))
-      return .object(fields)
-    })
-  }
+  static let templates: JSON = [
+    [
+      "description": .string(
+        "Retained stdout or stderr; read the header before the payload. "
+          + "{id} is a dispatch id, or a task id standing for the dispatch its task watches.",
+      ),
+      "mimeType": "text/plain; charset=utf-8",
+      "name": "dispatch-transcript",
+      "uriTemplate": "cowork://dispatch/{id}/{channel}",
+    ],
+  ]
+  static let resources: JSON = [
+    [
+      "mimeType": "text/plain; charset=utf-8",
+      "name": "d_00000000000000000000000001/stdout",
+      "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+    ],
+    [
+      "mimeType": "text/plain; charset=utf-8",
+      "name": "d_00000000000000000000000001/stderr",
+      "uri": "cowork://dispatch/d_00000000000000000000000001/stderr",
+    ],
+  ]
+  static let forgedCursor: JSON = [
+    "code": -32602,
+    "message": "Invalid transcript URI or resource cursor",
+  ]
+  static let stalledCursor: JSON = [
+    "code": -32603,
+    "message": "Transcript inventory did not advance",
+  ]
+  static let listingFault: JSON = [
+    "code": -32603,
+    "message": "Transcript inventory unavailable",
+  ]
+  static let notATranscript: JSON = [
+    "code": -32602,
+    "message": "Invalid transcript URI or resource cursor",
+  ]
+  static let missing: [JSON] = [
+    [
+      "code": -32002,
+      "message": "No such transcript",
+    ],
+    [
+      "code": -32603,
+      "message": "Transcript unavailable",
+    ],
+  ]
+  /// Each of `pages` as a read serves it: its header, then its payload.
+  static let contents: [JSON] = [
+    [
+      [
+        "_meta": [
+          "cowork.dev/part": "header",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": .string("state: available\nwhole: false\nsealed: true\n"
+          + "offset: 3\ndropped-bytes: 3\nbytes: 9\nserved-from: head" + Self.next),
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+      [
+        "_meta": [
+          "cowork.dev/part": "payload",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": "hello\n雪",
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+    ],
+    [
+      [
+        "_meta": [
+          "cowork.dev/part": "header",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": .string("state: available\nwhole: true\nsealed: true\n"
+          + "offset: 0\ndropped-bytes: 0\nbytes: 3\nserved-from: head"),
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+      [
+        "_meta": [
+          "cowork.dev/part": "payload",
+        ],
+        "blob": "AP8B",
+        "mimeType": "application/octet-stream",
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+    ],
+    [
+      [
+        "_meta": [
+          "cowork.dev/part": "header",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": .string("state: available\nwhole: true\nsealed: true\n"
+          + "offset: 0\ndropped-bytes: 0\nbytes: 0\nserved-from: head"),
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+      [
+        "_meta": [
+          "cowork.dev/part": "payload",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": "",
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+    ],
+    [
+      [
+        "_meta": [
+          "cowork.dev/part": "header",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": .string("state: available\nwhole: false\nsealed: false\n"
+          + "offset: 0\ndropped-bytes: 0\nbytes: 22\nserved-from: head" + Self.next),
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+      [
+        "_meta": [
+          "cowork.dev/part": "payload",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": "\u{1B}[31mred\u{0}\u{2028}\u{202E}gnp.exe",
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+    ],
+    [
+      [
+        "_meta": [
+          "cowork.dev/part": "header",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": .string("state: available\nwhole: false\nsealed: true\n"
+          + "offset: 0\ndropped-bytes: 0\nbytes: 3\nserved-from: head" + Self.next),
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+      [
+        "_meta": [
+          "cowork.dev/part": "payload",
+        ],
+        "mimeType": "text/plain; charset=utf-8",
+        "text": "cut",
+        "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
+      ],
+    ],
+  ]
 
   static let uri = "cowork://dispatch/" + ToolsRig.id + "/stdout"
 
@@ -318,13 +413,6 @@ private extension TranscriptsReadTheSameThroughTheSDKTests {
 
   static func listed(nextOffset: Int?) -> RegistryResult {
     .listed(token: "snap", records: [ToolsRig.record], nextOffset: nextOffset, refusals: [])
-  }
-
-  /// Both servers, each ready for its first request.
-  static func servers() async -> (ToolsRig, ToolsRig) {
-    let old = ToolsRig()
-    _ = await old.initialize()
-    return (old, ToolsRig(throughSDK: true))
   }
 
   /// What a caller reads from a refusal.

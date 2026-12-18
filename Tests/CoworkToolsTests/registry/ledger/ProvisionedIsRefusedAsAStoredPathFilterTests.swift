@@ -47,7 +47,8 @@ struct ProvisionedIsRefusedAsAStoredPathFilterTests {
       "dispatch_list",
       arguments: ["scope": "global", "workspace": .string(path)],
     )
-    #expect(reply["result"]["isError"] == false)
+    #expect(reply["error"] == .null)
+    #expect(reply["result"]["isError"] != true)
     #expect(await rig.daemon.filters.count == 1)
     #expect(await Self.shape(rig.daemon.filters.first) == "exact:" + path)
     await rig.close()

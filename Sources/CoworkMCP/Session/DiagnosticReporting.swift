@@ -2,7 +2,7 @@ import CoworkToolKit
 
 package protocol DiagnosticReporting: Sendable {
   var level: DiagnosticLevel { get }
-  /// The event as the hand-rolled server's log message carries it.
+  /// The event's fields, as its stderr line carries them.
   var data: JSON { get }
   /// The closed event word, such as `worker.spawned`.
   var event: String { get }

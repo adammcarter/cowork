@@ -21,19 +21,31 @@ struct DisconnectClosesOneSessionTests {
     await first.close()
     #expect(await first.daemon.closes == 1)
     #expect(first.messages.isEmpty)
-    #expect(await second.request("ping")["result"] == JSON.object([:]))
+    #expect(await second.request("server/discover")["result"].object != nil)
     await second.close()
   }
 
   // @use-case:end tools.session.disconnect-closes-one-session#unit-tests.eof-cancels-only-own-pair
 
   // @use-case:tools.session.disconnect-closes-one-session#unit-tests.eof-unblocks-a-stalled-writer
-  @Test func `eof unblocks A stalled writer`() async {
+  @Test func `eof unblocks A stalled writer`() async throws {
     let channel = MemoryChannel(room: .none)
     let daemon = MemoryToolDaemon()
-    let server = toolServer(input: channel, output: channel, daemon: daemon, hello: ToolsRig.hello)
+    let server = sdkToolServer(
+      input: channel,
+      output: channel,
+      daemon: daemon,
+      hello: ToolsRig.hello,
+      diagnostics: MemoryDiagnosticLines(),
+    )
     let task = Task { await server.run() }
-    channel.arrive(Array("{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":1}\n".utf8))
+    let discover: JSON = [
+      "jsonrpc": "2.0",
+      "method": "server/discover",
+      "id": 1,
+      "params": ["_meta": .object(ToolsRig.statelessMeta)],
+    ]
+    try channel.arrive(discover.bytes() + [10])
     #expect(await eventually { channel.pushAttempts > 0 })
     channel.hangUp()
     #expect(await eventually { await daemon.closes == 1 })
@@ -67,7 +79,7 @@ struct DisconnectClosesOneSessionTests {
             ))
           }
         }
-        if replies.count == 3 {
+        if replies.count == 2 {
           await input.closeInput()
         }
       }
@@ -77,7 +89,7 @@ struct DisconnectClosesOneSessionTests {
     }
     timeout.cancel()
     #expect(ending == 0)
-    #expect(replies.count == 3)
+    #expect(replies.count == 2)
     #expect(replies
       .first { $0["id"] == 2 }?["result"]["structuredContent"]["id"] == .string(ToolsRig.id))
   }
@@ -88,14 +100,13 @@ private extension DisconnectClosesOneSessionTests {
   func spawnProbe() async throws -> any ProcessHandle {
     let path = try #require(PackageRoot.product("MCPProbe"), "MCPProbe must be built")
     let frames: [JSON] = [
-      ["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
-        "protocolVersion": "2025-06-18", "capabilities": [:],
-        "clientInfo": ["name": "real-client", "version": "1"],
-      ]],
       ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [
         "name": "dispatch_status", "arguments": ["id": .string(ToolsRig.id)],
+        "_meta": .object(ToolsRig.statelessMeta),
       ]],
-      ["jsonrpc": "2.0", "id": 3, "method": "tools/list"],
+      ["jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": [
+        "_meta": .object(ToolsRig.statelessMeta),
+      ]],
     ]
     let bytes: [UInt8] = try frames.flatMap { try $0.bytes() + [UInt8(10)] }
     return try await ProcessSpawner().spawn(ProcessSpec(

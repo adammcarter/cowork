@@ -19,7 +19,8 @@ struct ProbeWatchTool: TaskAdmitting {
   }
 
   func admit(arguments _: JSON) -> TaskAdmission {
-    .watching(started: started) { [daemon] _ in
+    .watching(started: started) { [daemon] _, noted in
+      noted()
       while await daemon.listings < 1, !Task.isCancelled {
         try? await Task.sleep(for: .milliseconds(20))
       }

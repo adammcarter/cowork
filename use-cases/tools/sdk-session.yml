@@ -1,27 +1,25 @@
 prefix: tools.sdk-session
 use_cases:
   - id: the-official-sdk-answers-as-the-hand-rolled-server-does
-    title: cowork answers MCP 2026-07-28 through the official SDK exactly as the hand-rolled server answers
+    title: cowork answers MCP 2026-07-28 through the official SDK with the tools, answers and refusals it always gave
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
     value_tier: core
     intent: Serve cowork's tools through the official MCP SDK without the caller seeing any difference in tools, answers or refusals.
     scenarios:
       - id: golden
-        given:
-          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        given: ["A session served through the SDK, over a daemon."]
         when:
           - The client lists the tools and calls each read-only tool, with and without a progress token.
         then:
-          - "The tool list is identical: names, schemas, annotations and icons, except that each id argument's description through the SDK adds one sentence saying a task id is accepted (tools.sdk-session.every-parent-tool-accepts-a-task-id)."
-          - Each answer carries the same content, structured content and error flag.
-          - A progress token gets the same two progress notifications.
+          - The tool list holds the read tools with their names, closed schemas, annotations, icons and titles, and each id argument's description says a task id is accepted (tools.sdk-session.every-parent-tool-accepts-a-task-id).
+          - Each answer carries its text content and structured content; a successful answer carries no error flag.
+          - A progress token gets two progress notifications on that token, 0 of 1 and then 1 of 1.
       - id: bad
-        given:
-          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        given: ["A session served through the SDK, over a daemon."]
         when:
-          - "The client sends what the hand-rolled server refuses: an unknown tool, arguments that are not an object, an undeclared or missing argument, an id longer than 256 bytes or not a string or integer, a second request under a pending id, a 1025th pending request, a frame over 4 MiB or nested deeper than 64."
+          - "The client sends what cowork refuses: an unknown tool, arguments that are not an object, an undeclared or missing argument, an id longer than 256 bytes or not a string or integer, a second request under a pending id, a 1025th pending request, a frame over 4 MiB or nested deeper than 64."
         then:
-          - Each is refused with the same JSON-RPC code or the same tool error, and nothing reaches the daemon that the hand-rolled server would have kept from it, except that an id spelled as a task id is read through that task's note on the SDK session (tools.sdk-session.every-parent-tool-accepts-a-task-id).
+          - Each is refused with the JSON-RPC code or the tool error that names it (-32602 for an unknown tool or arguments that are not an object; a tool error naming an undeclared or missing argument), and nothing reaches the daemon, except that an id spelled as a task id is read through that task's note (tools.sdk-session.every-parent-tool-accepts-a-task-id).
           - After a refused frame the session keeps answering.
           - A cancelled request frees its id, and ending the session closes its one daemon client.
       - id: edge
@@ -35,53 +33,50 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge]
   - id: transcripts-read-the-same-through-the-sdk
-    title: A dispatch's transcript reads through the official SDK exactly as through the hand-rolled server
+    title: A dispatch's transcript reads through the official SDK with the addresses, scope, cap and refusals it always had
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
     value_tier: critical
-    intent: Serve transcript resources through the official MCP SDK with the same addresses, session scope, size cap, header, payload and refusals the hand-rolled server gives.
+    intent: Serve transcript resources through the official MCP SDK with the addresses, session scope, size cap, header, payload and refusals cowork has always given.
     scenarios:
       - id: golden
-        given:
-          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        given: ["A session served through the SDK, over a daemon."]
         when:
           - The client lists the resource templates, lists the resources page by page with each server's own cursor, and reads a transcript.
         then:
-          - The template is the same single cowork://dispatch/{id}/{channel} template, except that its description through the SDK adds one sentence saying {id} may be a task id.
-          - The listing names only this session's dispatches, stdout and stderr for each, 25 dispatches a page, and each server's cursor turns to the same next page.
-          - A read asks the daemon for the first 64 KiB of that one stream and answers with the same header part and the same payload part, text when it is UTF-8 and base64 otherwise.
+          - The template is the single cowork://dispatch/{id}/{channel} template, and its description says {id} may be a task id.
+          - The listing names only this session's dispatches, stdout and stderr for each, 25 dispatches a page, and its cursor turns to the next page.
+          - A read asks the daemon for the first 64 KiB of that one stream and answers with a header part and a payload part, text when it is UTF-8 and base64 otherwise.
       - id: bad
-        given:
-          - One session served by the hand-rolled server and one served through the SDK, over the same daemon.
+        given: ["A session served through the SDK, over a daemon."]
         when:
           - The client sends a forged cursor, a cursor whose next page does not advance, a listing the daemon cannot answer, an address that is not a transcript (another scheme, a malformed id, an unknown stream, an extra segment, a percent-encoded slash, a dot segment), a missing or non-string uri or cursor, a transcript the daemon does not have, or a read the daemon cannot answer.
         then:
-          - "Each is refused with the same JSON-RPC code and, where cowork reads the request, the same words: -32602 for a bad cursor or address, -32002 for a missing transcript, -32603 when the daemon cannot answer or the listing does not advance."
+          - "Each is refused with a JSON-RPC code and, where cowork reads the request, cowork's own words: -32602 for a bad cursor or address, -32002 for a missing transcript, -32603 when the daemon cannot answer or the listing does not advance."
           - A member of the wrong shape is refused -32602 in the SDK's own words, because the SDK reads it before cowork does.
-          - An address or member that is not valid asks the daemon nothing; on the SDK session an address naming a task id asks only for that task's note, and an unknown task is refused -32002 task.unknown (tools.sdk-session.every-parent-tool-accepts-a-task-id).
+          - An address or member that is not valid asks the daemon nothing; an address naming a task id asks only for that task's note, and an unknown task is refused -32002 task.unknown (tools.sdk-session.every-parent-tool-accepts-a-task-id).
       - id: edge
         given: [A session served through the SDK.]
         when:
           - The transcript is empty, cut short, unsealed, not UTF-8, or holds escape codes, NUL, a line separator or a right-to-left override; or the client asks to subscribe.
         then:
           - The bytes arrive unchanged, the header says the transcript is not whole when it is cut or unsealed and names the dispatch_output call that reads on.
-          - Resources are advertised without subscriptions or list-change notices; resources/subscribe is refused as the hand-rolled server refuses it, and a 2026-07-28 subscriptions/listen naming a transcript is acknowledged with nothing honoured and asks the daemon nothing.
+          - Resources are advertised without subscriptions or list-change notices; resources/subscribe is refused, and a 2026-07-28 subscriptions/listen naming a transcript is acknowledged with nothing honoured and asks the daemon nothing.
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
   - id: the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does
-    title: A worker's tool server answers through the official SDK as the hand-rolled worker server does
+    title: A worker's tool server answers through the official SDK with every answer it always wrote
     description: "Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker`, the built-in tool server every cowork session hands its workers."
     value_tier: critical
-    intent: Move a worker's tell_parent, ask_parent and finish onto the official MCP SDK without losing an answer the hand-rolled worker server would have written, and without a worker being anyone but the dispatch its environment names.
+    intent: Move a worker's tell_parent, ask_parent and finish onto the official MCP SDK without losing an answer the worker server always wrote, and without a worker being anyone but the dispatch its environment names.
     scenarios:
       - id: golden
-        given:
-          - One worker served by the hand-rolled server and one served through the SDK, over the same daemon.
+        given: ["A worker served through the SDK, over a daemon."]
         when:
           - The worker lists its tools, tells its parent something, and calls finish; then its harness closes stdin straight after the last request.
         then:
-          - Both list the same three tools, tell_parent, ask_parent and finish, and tell_parent gives the same answer.
+          - It lists three tools, tell_parent, ask_parent and finish, and tell_parent answers with what it sent and the bound.
           - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
           - Every session launches its workers' built-in tool server as plain `cowork worker`, which answers through the SDK; no flag, and nothing a session states, chooses another server, and `stdio --sdk`, `connect --sdk` and `worker --sdk` are refused as unknown options.
       - id: bad
@@ -132,27 +127,26 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge]
   - id: every-reply-through-the-sdk-names-who-is-waiting
-    title: Every reply through the official SDK names the workers waiting on the caller exactly as the hand-rolled server does
+    title: Every reply through the official SDK names the workers waiting on the caller
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, whose session has workers running."
     value_tier: critical
     intent: Keep the line that tells an agent a worker is blocked on it, word for word and field for field, when its session is answered by the official MCP SDK.
     scenarios:
       - id: golden
         given:
-          - One parent session served by the hand-rolled server and one served through the SDK, over daemons that show the same running workers.
+          - A parent session served through the SDK, over a daemon that shows running workers.
         when:
           - One worker is stopped on a question and another has unread words, and the caller calls a tool with nothing to do with dispatches; then the question is answered and the caller calls again.
         then:
-          - Both replies open with the same first line naming the counts and the dispatch ids, and carry the same waiting-on-you counts and ids in their structured content, above the tool's own unchanged answer.
-          - Once nothing is outstanding the next reply from either server has no line and no waiting-on-you field.
+          - The reply opens with a first line naming the counts and the dispatch ids, and carries the waiting-on-you counts and ids in their structured content, above the tool's own unchanged answer.
+          - Once nothing is outstanding the next reply has no line and no waiting-on-you field.
       - id: bad
-        given:
-          - One parent session served by the hand-rolled server and one served through the SDK, with a worker stopped on a question.
+        given: ["A parent session served through the SDK, with a worker stopped on a question."]
         when:
           - The daemon's session listing faults; or a call is refused as a JSON-RPC error, such as an unknown tool; or the tool itself answers with an error.
         then:
-          - A faulted listing costs the line and nothing else, on both servers.
-          - A JSON-RPC refusal carries no line on either server; a tool's own error answer carries it on both, the same.
+          - A faulted listing costs the line and nothing else.
+          - A JSON-RPC refusal carries no line; a tool's own error answer carries it.
       - id: edge
         given:
           - A session served through the SDK that does not name waiting workers, as a worker's session does not.
@@ -170,18 +164,16 @@ use_cases:
     scenarios:
       - id: golden
         given:
-          - One session served by the hand-rolled server and one served through the SDK, each answering a status that observed a dispatch's messages.
+          - A session served through the SDK, answering a status that observed a dispatch's messages.
         when: [The answer is written to the caller.]
         then:
-          - "Each server tells the daemon once, after the write, that the dispatch's observed count was shown: the same dispatch id and the same count."
+          - "The session tells the daemon once, after the write, that the dispatch's observed count was shown: that dispatch id and that count."
       - id: bad
-        given:
-          - One session served by the hand-rolled server and one served through the SDK, each answering such a status.
+        given: ["A session served through the SDK, answering such a status."]
         when: [The write fails because the far end has gone.]
-        then: [Neither server tells the daemon anything was shown.]
+        then: [The daemon is told nothing was shown.]
       - id: edge
-        given:
-          - One session served by the hand-rolled server and one served through the SDK, each answering such a status.
+        given: ["A session served through the SDK, answering such a status."]
         when:
           - The caller is not reading, so the answer cannot be written yet; or the caller hangs up while it is still unwritten.
         then:
@@ -361,15 +353,20 @@ use_cases:
       - id: edge
         given:
           - A task watching a dispatch this session does not own, as after a reconnect under a new label.
-        when:
-          - The client calls dispatch_cancel with the task id; or a session served by the hand-rolled server is given a task id.
+        when: [The client calls dispatch_cancel with the task id.]
         then:
           - "dispatch_cancel through the task id is refused as not owned, exactly as through the dispatch id: resolving a task id widens nothing, and only tasks/cancel stops by holding the task id."
-          - The hand-rolled server refuses a task id as it refuses any id that is not a dispatch id, asks the daemon nothing, and its tool list and template are unchanged.
+      - id: id-goes-out-noted
+        given:
+          - A client that runs tasks, starting a launch, a reply, a resume or a role's dispatch as a task.
+        when:
+          - The client names the task by its id the moment the id arrives, as in a dispatch_status.
+        then:
+          - The task's note is written before its id goes out, so that call answers about the dispatch and is never refused as task.unknown.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge]
+        covers: [golden, bad, edge, id-goes-out-noted]
   - id: diagnostics-reach-stderr-and-the-task-status-line
     title: Through the SDK, what the session notices is written to stderr, one line per event, and onto the status line of the task watching that dispatch
     description: "Actor: A person running Claude Code attached to `cowork stdio`, reading the server's log or the /tasks list. MCP logging is deprecated at 2026-07-28 and is not offered on this session."

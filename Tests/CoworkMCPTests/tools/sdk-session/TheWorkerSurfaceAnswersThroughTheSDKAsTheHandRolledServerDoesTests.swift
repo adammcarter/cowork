@@ -15,58 +15,50 @@ import TestSupport
 struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-catalogue
   @Test
-  func `the worker lists the same three tools through either server`() async throws {
-    let old = WorkerRig(throughSDK: false)
-    let new = WorkerRig(throughSDK: true)
-    await old.open()
+  func `the worker lists its three tools and nothing else`() async throws {
+    let rig = WorkerRig()
 
-    let before = await old.request("tools/list")["result"]["tools"]
-    let after = await new.request("tools/list")["result"]["tools"]
+    let tools = await rig.request("tools/list")["result"]["tools"]
 
-    #expect(try #require(before.array).map { $0["name"] } == [
+    #expect(try #require(tools.array).map { $0["name"] } == [
       "tell_parent",
       "ask_parent",
       "finish",
     ])
-    #expect(after == before)
-    for rig in [old, new] {
-      rig.hangUpInput()
-      await rig.ended()
-    }
+    #expect(tools.array?.allSatisfy { $0["inputSchema"]["additionalProperties"] == false } == true)
+    #expect(tools.array?.allSatisfy { $0["annotations"]["title"].string != nil } == true)
+    rig.hangUpInput()
+    await rig.ended()
   }
 
   // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-catalogue
 
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-answers
   @Test
-  func `tell_parent gives the same answer through either server`() async {
-    let old = WorkerRig(throughSDK: false)
-    let new = WorkerRig(throughSDK: true)
-    await old.open()
+  func `tell_parent answers with what it recorded`() async {
+    let rig = WorkerRig()
+    await rig.daemon.setResult(.conversation(ConversationJournal()))
 
-    var answers: [JSON] = []
-    for rig in [old, new] {
-      await rig.daemon.setResult(.conversation(ConversationJournal()))
-      await rig.sendCall("tell_parent", id: 7, arguments: ["level": "info", "message": "halfway"])
-      await answers.append(Self.answer(rig.response(id: 7)))
-      rig.hangUpInput()
-      await rig.ended()
-    }
+    await rig.sendCall("tell_parent", id: 7, arguments: ["level": "info", "message": "halfway"])
+    let answer = await Self.answer(rig.response(id: 7))
+    rig.hangUpInput()
+    await rig.ended()
 
-    #expect(answers[0]["isError"] == false)
-    #expect(answers[1] == answers[0])
+    #expect(answer["isError"] == false)
+    #expect(answer["structuredContent"] == Self.toldParent)
+    #expect(answer["content"].array?.count == 1)
   }
 
   // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-answers
 
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.report-survives-the-hang-up
-  @Test(arguments: [false, true])
-  func `a report posted before the hang up still lands`(throughSDK: Bool) async throws {
+  @Test
+  func `a report posted before the hang up still lands`() async throws {
     let journal = FileManager.default.temporaryDirectory
       .appending(path: "cowork-sdk-hangup-\(UUID().uuidString).log")
     defer { try? FileManager.default.removeItem(at: journal) }
 
-    let run = try await Self.probe(journal: journal, throughSDK: throughSDK)
+    let run = try await Self.probe(journal: journal)
 
     #expect(run.exit == 0)
     let landed = try #require(try? String(contentsOf: journal, encoding: .utf8))
@@ -78,12 +70,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.report-survives-the-hang-up
 
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.waiting-call-gives-up-on-the-hang-up
-  @Test(arguments: [false, true])
-  func `a call waiting on a person gives up on the hang up and is still answered`(
-    throughSDK: Bool,
-  ) async {
-    let rig = WorkerRig(throughSDK: throughSDK)
-    await rig.open()
+  @Test
+  func `a call waiting on a person gives up on the hang up and is still answered`() async {
+    let rig = WorkerRig()
     var outstanding = ConversationJournal()
     outstanding.questions = [QuestionExchange(number: 1, text: "Which way?")]
     await rig.daemon.setResult(.conversation(outstanding))
@@ -105,7 +94,7 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   func `a call that never answers holds the hang up for thirty seconds and no longer`() async {
     let clock = ManualClock()
     let held = MockHeldTool()
-    let rig = WorkerRig(throughSDK: true, clock: clock, custom: [held])
+    let rig = WorkerRig(clock: clock, custom: [held])
 
     await rig.sendCall("held", id: 1)
     #expect(await eventually { await held.started == 1 })
@@ -125,7 +114,7 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
   // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-ordinary-session-still-cancels
   @Test
   func `a parent session through the SDK still cancels its calls on end of input`() async {
-    let rig = ToolsRig(throughSDK: true)
+    let rig = ToolsRig()
     await rig.daemon.holdStatus()
 
     await rig.send([
@@ -152,6 +141,12 @@ private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesT
     let exit: Int32?
   }
 
+  /// What tell_parent's answer carries in its structured content.
+  static let toldParent: JSON = [
+    "maximum": 4096,
+    "sent": 0,
+  ]
+
   /// What a caller reads from a tool's answer, and nothing the SDK adds
   /// around it.
   static func answer(_ response: JSON) -> JSON {
@@ -165,30 +160,18 @@ private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesT
 
   /// The worker surface in its own process on real stdio: one `finish`, and
   /// stdin closed straight after it, as a harness winding down closes it.
-  static func probe(journal: URL, throughSDK: Bool) async throws -> Run {
+  static func probe(journal: URL) async throws -> Run {
     let path = try #require(PackageRoot.product("MCPProbe"), "MCPProbe must be built")
-    var finish: [String: JSON] = [
+    let finish: JSON = ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [
       "name": "finish",
       "arguments": ["outcome": "succeeded", "summary": "Done", "deliverables": []],
-    ]
-    var frames: [JSON] = []
-    if throughSDK {
-      finish["_meta"] = .object(ToolsRig.statelessMeta)
-    } else {
-      frames.append(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
-        "protocolVersion": "2025-06-18", "capabilities": [:],
-        "clientInfo": ["name": "harness", "version": "1"],
-      ]])
-    }
-    frames.append(["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": .object(finish)])
-    let bytes: [UInt8] = try frames.flatMap { try $0.bytes() + [UInt8(10)] }
-    var environment = [
+      "_meta": .object(ToolsRig.statelessMeta),
+    ]]
+    let bytes: [UInt8] = try finish.bytes() + [10]
+    let environment = [
       "COWORK_DISPATCH_ID": ToolsRig.id,
       "COWORK_PROBE_JOURNAL": journal.path,
     ]
-    if throughSDK {
-      environment["COWORK_PROBE_SDK"] = "1"
-    }
     let child = try await ProcessSpawner().spawn(ProcessSpec(
       executable: URL(filePath: path).path,
       arguments: [],

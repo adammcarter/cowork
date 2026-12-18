@@ -5,6 +5,11 @@ public enum TaskAdmission: Sendable {
   /// Work started. `started` is the answer a plain call would have had, for a
   /// host that could not make a task after all; `watch` runs under the host
   /// task's id and answers once there is something for the caller. A watch
-  /// never throws: a lost daemon is an answer that says so.
-  case watching(started: ToolResult, watch: @Sendable (_ task: String) async -> ToolResult)
+  /// never throws: a lost daemon is an answer that says so. It calls `noted`
+  /// once the task can be found by its id, or once it never will be: the host
+  /// holds the task's id back from the caller until then.
+  case watching(
+    started: ToolResult,
+    watch: @Sendable (_ task: String, _ noted: @escaping @Sendable () -> Void) async -> ToolResult,
+  )
 }

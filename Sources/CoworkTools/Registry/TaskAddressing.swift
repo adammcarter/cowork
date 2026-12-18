@@ -3,8 +3,7 @@ import CoworkToolKit
 
 // @use-case:tools.sdk-session.every-parent-tool-accepts-a-task-id#addressing
 /// Where an SDK session accepts a task id for a dispatch id: every tool whose
-/// schema has an `id` argument. The hand-rolled server never comes here, so
-/// its tools and answers stay as they are until the switch.
+/// schema has an `id` argument.
 enum TaskAddressing {
   static let note = "A task id is accepted too, and stands for the dispatch its task watches."
 

@@ -181,7 +181,6 @@ private extension AContainmentVerdictNeverRewritesTheWorkersOutcomeTests {
     await daemon.complete(completion)
     let session = ToolsRig.hello.origin.session
     let rig = ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
         + writeTools(daemon: daemon, session: session),

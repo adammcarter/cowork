@@ -25,20 +25,25 @@ private extension AcknowledgesAfterRenderingTests {
       let input = MemoryChannel()
       let output = MemoryChannel(room: .none)
       let daemon = MockBinaryDaemon()
-      let server = toolServer(
+      let server = sdkToolServer(
         input: input,
         output: output,
         daemon: daemon,
         hello: ToolsRig.hello,
         handlers: [MockRenderedStatusTool()],
         acknowledgingRenderedMessages: true,
+        diagnostics: MemoryDiagnosticLines(),
       )
       let task = Task { await server.run() }
       let request: JSON = [
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
-        "params": ["name": "status", "arguments": [:]],
+        "params": [
+          "name": "status",
+          "arguments": [:],
+          "_meta": .object(ToolsRig.statelessMeta),
+        ],
       ]
       try input.arrive(request.bytes() + [10])
       #expect(await eventually { output.pushAttempts > 0 })

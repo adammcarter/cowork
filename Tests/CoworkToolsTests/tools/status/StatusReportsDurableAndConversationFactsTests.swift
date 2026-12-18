@@ -78,7 +78,7 @@ struct StatusReportsDurableAndConversationFactsTests {
   @Test func `record and conversation are read without showed`() async {
     let rig = ToolsRig()
     let result = await rig.call("dispatch_status", arguments: ["id": JSON.string(ToolsRig.id)])
-    #expect(result["result"]["isError"] == false)
+    #expect(result["result"]["isError"] != true)
     #expect(result["result"]["structuredContent"]["id"] == JSON.string(ToolsRig.id))
     #expect(result["result"]["structuredContent"]["state"] == "running")
     #expect(result["result"]["structuredContent"]["conversation"]["turn"] == 3)

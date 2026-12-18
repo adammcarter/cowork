@@ -4,8 +4,7 @@ internal import MCP
 
 // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#resources
 extension SDKSession {
-  /// The host's resources, answered through the SDK as the hand-rolled server
-  /// answers them.
+  /// The host's resources, answered through the SDK in cowork's own words.
   ///
   /// Low-level handlers, not the SDK's resource registry: the registry's list
   /// refuses every cursor, and its template matcher percent-decodes, so it

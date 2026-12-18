@@ -53,6 +53,10 @@ public actor MockTaskDaemon: DaemonCalling {
   private var awaiting: Int?
   /// What the session's roles ask answers, once staged.
   private var roles: RoleSnapshot?
+  /// Whether a note asked for is held unwritten until released.
+  private var holdingNotes = false
+  /// The note asks held so far, each waiting to be written.
+  private var heldNotes: [CheckedContinuation<Void, Never>] = []
 
   public init() {
     record = Record(
@@ -155,6 +159,9 @@ public actor MockTaskDaemon: DaemonCalling {
     guard !gone else { throw WireFault.theFarEndHasGone }
     if let named = Self.addressed(by: ask) {
       addressed.append(named)
+    }
+    if case .noteTask = ask, holdingNotes {
+      await withCheckedContinuation { heldNotes.append($0) }
     }
     return task(ask) ?? diagnosed(ask) ?? dispatch(ask)
   }
@@ -371,9 +378,34 @@ public actor MockTaskDaemon: DaemonCalling {
       sealed: true,
     ))
   }
+}
 
+public extension MockTaskDaemon {
+  /// Every note asked for from now on is held, unwritten and unanswered,
+  /// until `releaseNotes`: a write the daemon is slow to make.
+  func holdNotes() {
+    holdingNotes = true
+  }
+
+  /// Writes and answers every held note, and holds no more.
+  func releaseNotes() {
+    holdingNotes = false
+    let held = heldNotes
+    heldNotes = []
+    for note in held {
+      note.resume()
+    }
+  }
+
+  /// Whether a note ask is being held now.
+  var isHoldingANote: Bool {
+    !heldNotes.isEmpty
+  }
+}
+
+private extension MockTaskDaemon {
   /// The dispatch an ask names, whichever way it spells it.
-  private static func addressed(by ask: SessionAsk) -> String? {
+  static func addressed(by ask: SessionAsk) -> String? {
     switch ask {
     case let .status(_, id), let .wait(_, id, _): id
     case let .output(_, id, _, _, _), let .cancelCorrelated(_, id), let .conversation(_, id, _),
@@ -384,7 +416,7 @@ public actor MockTaskDaemon: DaemonCalling {
     }
   }
 
-  private static func name(_ ask: SessionAsk) -> String {
+  static func name(_ ask: SessionAsk) -> String {
     let spelled = String(describing: ask)
     return String(spelled.prefix { $0 != "(" })
   }

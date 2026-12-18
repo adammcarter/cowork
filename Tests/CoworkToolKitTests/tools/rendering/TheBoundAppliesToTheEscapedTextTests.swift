@@ -91,7 +91,7 @@ struct TheBoundAppliesToTheEscapedTextTests {
     let hostile = String(repeating: "\u{1B}\\\u{202E}", count: 4096)
     await rig.daemon.setResult(.status(Self.record(hostile: hostile)))
     let response = await rig.call("dispatch_status", arguments: ["id": .string(ToolsRig.id)])
-    #expect(response["result"]["isError"] == false)
+    #expect(response["result"]["isError"] != true)
     let encoded = try response["result"].bytes().count
     #expect(encoded < 4 * 1024 * 1024 - 1024, "the maximum row does not fit the wire ceiling")
     let content = response["result"]["structuredContent"]

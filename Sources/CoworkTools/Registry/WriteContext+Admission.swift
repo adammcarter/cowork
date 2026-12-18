@@ -24,8 +24,8 @@ extension WriteContext {
     }
     guard let dispatch = admitted.watched else { return .answered(admitted.answer) }
     let watch = DispatchWatch(daemon: daemon, clock: clock, kind: kind, start: admitted.start)
-    return .watching(started: admitted.answer) { task in
-      await watch.watch(task: task, dispatch: dispatch)
+    return .watching(started: admitted.answer) { task, noted in
+      await watch.watch(task: task, dispatch: dispatch, noted: noted)
     }
   }
 }

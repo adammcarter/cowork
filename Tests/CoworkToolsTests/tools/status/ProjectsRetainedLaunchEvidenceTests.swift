@@ -1,11 +1,11 @@
 import CoworkDaemon
 import CoworkRecords
 import CoworkToolKit
-import CoworkTools
 import CoworkTransport
 import Foundation
 import Testing
 import TestSupport
+@testable import CoworkTools
 
 @Suite("tools.status.projects-retained-launch-evidence")
 struct ProjectsRetainedLaunchEvidenceTests {
@@ -82,7 +82,9 @@ struct ProjectsRetainedLaunchEvidenceTests {
     await launchDaemon
       .setResult(tool == "dispatch_start" ? .started(ToolsRig.record.id) :
         .followedUp(ToolsRig.record.id))
-    let rig = ToolsRig(custom: writeTools(daemon: launchDaemon, session: "owner"))
+    let handlers = writeTools(daemon: launchDaemon, session: "owner")
+    let rig = ToolsRig(custom: handlers)
+    let statusDaemon = MemoryToolDaemon()
     var record = ToolsRig.record
     record.task = "retained brief"
     record.launchFacts = LaunchFacts(
@@ -92,12 +94,23 @@ struct ProjectsRetainedLaunchEvidenceTests {
       backendFingerprint: "fingerprint",
       workers: "attached",
     )
-    await rig.daemon.setResult(.status(record))
+    await statusDaemon.setResult(.status(record))
     var arguments: [String: JSON] = ["task": "next brief", "intent": "test", "workspace": .null]
     arguments[tool == "dispatch_start" ? "backend" : "id"] =
       .string(tool == "dispatch_start" ? "c" : ToolsRig.id)
-    let result = await rig.call(tool, arguments: .object(arguments))
-    let fields = result["result"]["structuredContent"]
+    // What the session renders for work it started: a caller reads it when no
+    // task could be made for the work (SDKSession.start's fallback).
+    let handler = try #require(handlers.first { $0.name == tool })
+    let session = ToolSession(
+      daemon: statusDaemon,
+      hello: ToolsRig.hello,
+      acknowledgingRenderedMessages: false,
+    )
+    let result = await session.withDirectives(
+      handler.call(arguments: .object(arguments)),
+      tool: tool,
+    )
+    let fields = result["structuredContent"]
     #expect(fields["model"] == "recorded-model")
     #expect(fields["task-display"] == "\u{2068}retained brief\u{2069}")
     #expect(Self.shellCommandKeys(in: fields).isEmpty)
@@ -144,7 +157,7 @@ struct ProjectsRetainedLaunchEvidenceTests {
       "dispatch_status",
       arguments: ["id": .string(ToolsRig.id), "detail": "with_full_task"],
     )
-    #expect(result["result"]["isError"] == false)
+    #expect(result["result"]["isError"] != true)
     #expect(result["result"]["structuredContent"]["task-bound-by"] == "unavailable")
     #expect(result["result"]["structuredContent"]["task-characters"] == .null)
     await rig.close()

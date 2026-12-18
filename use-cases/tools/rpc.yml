@@ -13,8 +13,7 @@ prefix: tools.rpc
 use_cases:
   - id: batches-and-notifications-follow-legacy
     title: Legacy batches collect responses and notifications receive none
-    description: "Actor: An attached MCP client."
-    value_tier: critical
+    description: "RETIRED by 3.d.xiii (SDK 1.0.0 migration): the hand-rolled server and its legacy batch path are deleted; the SDK owns JSON-RPC batches at 2026-07-28 (decisions.md D10: retire plumbing-only use cases; design-proposal section 6: JSON-RPC batches removed). Kept as a draft so it blocks nothing; the owner removes it on sign-off. Was: Actor: An attached MCP client."
     intent: Legacy batches collect responses and notifications receive none
     scenarios:
       - id: golden
@@ -51,7 +50,7 @@ use_cases:
       behaviour: "1bce804a8e79e2067725a9d3032ab05494a258fc62f95603f2f3d899568e7418"
   - id: cancellation-releases-only-the-call
     title: Cancellation removes a call and suppresses its late response
-    description: "Actor: An attached MCP client."
+    description: "Actor: A 2026-07-28 MCP client attached to `cowork stdio`."
     value_tier: critical
     intent: Cancellation removes a call and suppresses its late response
     scenarios:
@@ -71,7 +70,7 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - $/cancelRequest alias works; initialize cannot be cancelled
+          - notifications/cancelled is the one cancellation; the cancelled call's id can be used again at once
         then: [Cancellation removes a call and suppresses its late response]
       - id: stress
         given: [One stdio pair and one daemon connection.]

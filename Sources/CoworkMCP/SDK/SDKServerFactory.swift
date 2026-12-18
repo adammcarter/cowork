@@ -1,12 +1,12 @@
 import CoworkToolKit
 import CoworkTransport
 
-/// The same session `mcpServer` serves, answered by the official MCP SDK.
+/// A session answered by the official MCP SDK.
 ///
-/// Protocol 2026-07-28 only: tools and transcript resources. The handlers, schemas, argument
-/// validation and result rendering are the ones the hand-rolled server uses;
-/// what changes is who speaks JSON-RPC. The framing and the admission limits
-/// the old server holds are carried in front of the SDK by `ChannelTransport`.
+/// Protocol 2026-07-28 only: tools and transcript resources. The handlers,
+/// schemas, argument validation and result rendering are cowork's; the SDK
+/// speaks JSON-RPC. cowork's framing and admission limits stand in front of
+/// the SDK in `ChannelTransport`.
 ///
 /// A session given a `hangUp` is a worker's: on end of input it announces the
 /// hang-up and answers every call it admitted before it leaves, for at most

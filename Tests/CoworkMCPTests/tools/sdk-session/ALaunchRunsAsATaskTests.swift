@@ -116,7 +116,6 @@ struct ALaunchRunsAsATaskTests {
   func `a worker's own tools stay plain calls`() async {
     let daemon = MockTaskDaemon()
     let rig = ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: childTools(
         daemon: daemon,
@@ -205,7 +204,6 @@ private extension ALaunchRunsAsATaskTests {
   static func session(_ daemon: MockTaskDaemon, declaringTasks: Bool = true) -> ServedSessionRig {
     let session = ToolsRig.hello.origin.session
     return ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
         + writeTools(daemon: daemon, session: session),
@@ -230,7 +228,6 @@ private extension ALaunchRunsAsATaskTests {
     """, project: false)
     let session = ToolsRig.hello.origin.session
     let rig = ServedSessionRig(
-      throughSDK: true,
       daemon: daemon,
       handlers: readTools(daemon: daemon, session: session)
         + writeTools(daemon: daemon, session: session)

@@ -27,32 +27,18 @@ struct AReportSurvivesTheHarnessHangingUpTests {
   // @use-case:end conversations.stdin.a-report-survives-the-harness-hanging-up#unit-tests.a-report-posted-before-the-hang-up-still-lands
 
   // @use-case:conversations.stdin.a-report-survives-the-harness-hanging-up#unit-tests.a-call-waiting-on-a-person-gives-up-on-the-hang-up
-  @Test func `a call waiting on a person gives up on the hang up`() async throws {
-    let channel = MemoryChannel(room: .unlimited)
-    let daemon = MemoryToolDaemon()
+  @Test func `a call waiting on a person gives up on the hang up`() async {
+    let rig = WorkerRig()
     var outstanding = ConversationJournal()
     outstanding.questions = [QuestionExchange(number: 1, text: "Which way?")]
-    await daemon.setResult(.conversation(outstanding))
-    let hangUp = HangUp()
-    let server = toolServer(
-      input: channel,
-      output: channel,
-      daemon: daemon,
-      hello: ToolsRig.hello,
-      handlers: childTools(
-        daemon: daemon,
-        environment: ["COWORK_DISPATCH_ID": ToolsRig.id],
-        hangUp: hangUp,
-      ),
-      hangUp: hangUp,
-    )
-    let running = Task { await server.run() }
-    try channel.arrive(Self.frame(name: "ask_parent", arguments: ["question": "Which way?"], id: 1))
-    #expect(await eventually { await daemon.recordedAsks.count >= 2 })
-    channel.hangUp()
-    await running.value
-    let replies = Self.replies(channel.pushed)
-    #expect(replies.contains { $0["id"] == 1 })
+    await rig.daemon.setResult(.conversation(outstanding))
+
+    await rig.sendCall("ask_parent", id: 1, arguments: ["question": "Which way?"])
+    #expect(await eventually { await rig.daemon.recordedAsks.count >= 2 })
+    rig.hangUpInput()
+    await rig.ended()
+
+    #expect(rig.messages.contains { $0["id"] == 1 })
   }
 
   // @use-case:end conversations.stdin.a-report-survives-the-harness-hanging-up#unit-tests.a-call-waiting-on-a-person-gives-up-on-the-hang-up
@@ -78,17 +64,12 @@ private extension AReportSurvivesTheHarnessHangingUpTests {
 
   static func probe(journal: URL, hangingUpAtOnce: Bool) async throws -> Run {
     let path = try #require(PackageRoot.product("MCPProbe"), "MCPProbe must be built")
-    let frames: [JSON] = [
-      ["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
-        "protocolVersion": "2025-06-18", "capabilities": [:],
-        "clientInfo": ["name": "harness", "version": "1"],
-      ]],
-      ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [
-        "name": "finish",
-        "arguments": ["outcome": "succeeded", "summary": "Done", "deliverables": []],
-      ]],
-    ]
-    let bytes: [UInt8] = try frames.flatMap { try $0.bytes() + [UInt8(10)] }
+    let finish: JSON = ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [
+      "name": "finish",
+      "arguments": ["outcome": "succeeded", "summary": "Done", "deliverables": []],
+      "_meta": .object(ToolsRig.statelessMeta),
+    ]]
+    let bytes: [UInt8] = try finish.bytes() + [10]
     let child = try await ProcessSpawner().spawn(ProcessSpec(
       executable: URL(filePath: path).path,
       arguments: [],
@@ -117,19 +98,6 @@ private extension AReportSurvivesTheHarnessHangingUpTests {
     }
     timeout.cancel()
     return Run(replies: replies, exit: exit)
-  }
-
-  static func frame(name: String, arguments: JSON, id: Int64) throws -> [UInt8] {
-    let value: JSON = [
-      "jsonrpc": "2.0", "id": .integer(id),
-      "method": "tools/call", "params": ["name": .string(name), "arguments": arguments],
-    ]
-    return try value.bytes() + [10]
-  }
-
-  static func replies(_ pushed: [UInt8]) -> [JSON] {
-    var cache = LineFrames()
-    return decoded(cache.take(pushed))
   }
 
   static func decoded(_ frames: [Framed]) -> [JSON] {

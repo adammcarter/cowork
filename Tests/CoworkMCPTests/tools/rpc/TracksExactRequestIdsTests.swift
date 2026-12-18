@@ -12,10 +12,11 @@ struct TracksExactRequestIdsTests {
   // @use-case:tools.rpc.tracks-exact-request-ids#unit-tests.integer-and-string-ids-are-distinct
   @Test func `integer and string ids are distinct`() async {
     let rig = ToolsRig()
-    await rig.send(["jsonrpc": "2.0", "method": "ping", "id": 7])
-    await rig.send(["jsonrpc": "2.0", "method": "ping", "id": "7"])
-    #expect(await rig.response(id: 7)["id"] == 7)
-    #expect(await rig.response(id: "7")["id"] == "7")
+    await rig.send(Self.discover(id: 7))
+    await rig.send(Self.discover(id: "7"))
+    #expect(await rig.response(id: 7)["result"].object != nil)
+    #expect(await rig.response(id: "7")["result"].object != nil)
+    #expect(rig.messages.count == 2)
     await rig.close()
   }
 
@@ -30,7 +31,7 @@ struct TracksExactRequestIdsTests {
   ])
   func `invalid ids`(value: JSON) async {
     let rig = ToolsRig()
-    await rig.send(["jsonrpc": "2.0", "method": "ping", "id": value])
+    await rig.send(Self.discover(id: value))
     #expect(await rig.response(id: .null)["error"]["code"] == -32600)
     await rig.close()
   }
@@ -71,8 +72,8 @@ struct TracksExactRequestIdsTests {
       for value in 0 ..< 500 {
         group.addTask {
           let id = JSON.integer(Int64(value))
-          await rig.send(["jsonrpc": "2.0", "method": "ping", "id": id])
-          #expect(await rig.response(id: id)["result"] == JSON.object([:]))
+          await rig.send(Self.discover(id: id))
+          #expect(await rig.response(id: id)["result"].object != nil)
         }
       }
     }
@@ -80,4 +81,15 @@ struct TracksExactRequestIdsTests {
     await rig.close()
   }
   // @use-case:end tools.rpc.tracks-exact-request-ids#unit-tests.concurrent-ids
+}
+
+private extension TracksExactRequestIdsTests {
+  static func discover(id: JSON) -> JSON {
+    [
+      "jsonrpc": "2.0",
+      "method": "server/discover",
+      "id": id,
+      "params": ["_meta": .object(ToolsRig.statelessMeta)],
+    ]
+  }
 }
