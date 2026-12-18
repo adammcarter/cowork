@@ -5,7 +5,7 @@ import TestSupport
 
 /// The kernel takes what it has room for and says so. Treating that number as
 /// "sent" is how half a message goes out and the sender is told it went.
-@Suite("wire.writes.a-partly-accepted-write-is-finished")
+@Suite("wire.writes.a-partly-accepted-write-is-finished", .timeLimit(.minutes(1)))
 struct APartlyAcceptedWriteIsFinishedTests {
   // @use-case:wire.writes.a-partly-accepted-write-is-finished#unit-tests.a-channel-that-runs-out-of-room-mid-message-is-waited-for-and-finished
   @Test func `a channel that runs out of room mid-message is waited for and finished`()

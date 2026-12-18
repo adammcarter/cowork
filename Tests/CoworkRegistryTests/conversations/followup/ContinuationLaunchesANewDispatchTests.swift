@@ -55,6 +55,9 @@ struct ContinuationLaunchesANewDispatchTests {
     #expect(successor.environment["CODEX_HOME"] == home.path)
     #expect(try await records.read(next.id)?.launchFacts?.isolatedHome == home)
     #expect(home.isPresent == retain)
+    if retain {
+      #expect(try Data(contentsOf: rollout) == Data("rollout".utf8))
+    }
   }
 
   // @use-case:end conversations.followup.continuation-launches-a-new-dispatch#unit-tests.an-isolated-home-is-resumed-with-its-rollout

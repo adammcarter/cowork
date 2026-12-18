@@ -22,8 +22,9 @@ public enum FileACL {
       var flags: acl_flagset_t?
       guard acl_get_flagset_np(UnsafeMutableRawPointer(entry), &flags) == 0, let flags
       else { throw Self.fault() }
-      acl_add_flag_np(flags, ACL_ENTRY_FILE_INHERIT)
-      acl_add_flag_np(flags, ACL_ENTRY_DIRECTORY_INHERIT)
+      guard acl_add_flag_np(flags, ACL_ENTRY_FILE_INHERIT) == 0,
+            acl_add_flag_np(flags, ACL_ENTRY_DIRECTORY_INHERIT) == 0
+      else { throw Self.fault() }
     }
     guard acl_set_file(path, ACL_TYPE_EXTENDED, list) == 0 else { throw Self.fault() }
   }

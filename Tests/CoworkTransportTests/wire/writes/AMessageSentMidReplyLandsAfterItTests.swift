@@ -11,7 +11,7 @@ import TestSupport
 /// the same two messages through a wire with no serialisation and watches them
 /// splice. A test that has never seen the failure it forbids is a test nobody
 /// knows the sensitivity of.
-@Suite("wire.writes.a-message-sent-mid-reply-lands-after-it")
+@Suite("wire.writes.a-message-sent-mid-reply-lands-after-it", .timeLimit(.minutes(1)))
 struct AMessageSentMidReplyLandsAfterItTests {
   // @use-case:wire.writes.a-message-sent-mid-reply-lands-after-it#unit-tests.a-notification-sent-mid-reply-lands-after-it-never-inside-it
   @Test func `a notification sent mid-reply lands after it, never inside it`() async throws {
