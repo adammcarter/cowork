@@ -169,3 +169,41 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "856772924c4331f0b0e246af6731f3aff2c806928d998bc4e9e55e7d02dbc7d5"
+  - id: teardown-output-is-retained
+    title: Retain separately bounded redacted teardown streams and expose their combined output
+    description: "Actor: A dispatch participant."
+    value_tier: critical
+    intent: Retain separately bounded redacted teardown streams and expose their combined output
+    scenarios:
+      - id: golden
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Retain separately bounded redacted teardown streams and expose their combined output
+        then: [Retain separately bounded redacted teardown streams and expose their combined output]
+      - id: bad
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Unknown or ended dispatches, conflicting declarations, invalid reports and unrelated pending question text refuse by name.
+        then: [Retain separately bounded redacted teardown streams and expose their combined output]
+      - id: edge
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Preserve Unicode and empty content; enforce 64 KiB stream/report bounds; retain contradictory exit evidence.
+        then: [Retain separately bounded redacted teardown streams and expose their combined output]
+      - id: stress
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Concurrent retries and recreated stores preserve a single durable identity without cross-dispatch answers.
+        then: [Retain separately bounded redacted teardown streams and expose their combined output]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "8fd921939734b02d6cca568f0c2bcbed7fcfcb29c86649ae9ab8b6e34bebcf15"

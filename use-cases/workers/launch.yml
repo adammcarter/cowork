@@ -569,6 +569,42 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "51cfc08c9a59b39ebe915f8e2afcc70cf89ae2b12d6b905e98b850f60c67afb5"
+  - id: tags-preserve-exact-spelling
+    title: Tags preserve exact spelling
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Tags preserve exact spelling
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Valid labels reach Record.tags without normalization.
+        then: [Valid labels reach Record.tags without normalization.]
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn.
+        then: ["Refuse blank, NUL, over 80 UTF-8 bytes and byte-identical duplicates before spawn."]
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Empty list and canonically equivalent but byte-distinct Unicode labels remain valid.
+        then: [Valid labels reach Record.tags without normalization.]
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when: [Start or follow up a dispatch., Concurrent launches retain their own labels.]
+        then: [Valid labels reach Record.tags without normalization.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e8b94bcef943a4c8b797019a4ebe8873329b1e88f684b4468218ef5d378a0255
   - id: attachment-uses-the-most-specific-choice
     title: Attachment uses the most specific choice
     description: "Actor: A dispatch caller."
@@ -799,6 +835,44 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: e1ea822f65638b88b3dfc129a8cde27076ce5a566bc46206064a50538bce4126
+  - id: a-bypass-row-is-refused-unless-the-dispatch-asks-for-it
+    title: A row declared bypass refuses every dispatch that did not ask to bypass
+    description: "Actor: An orchestrator dispatching onto a configured row."
+    value_tier: critical
+    intent: Never let a worker run without approval because somebody picked a backend by name.
+    scenarios:
+      - id: golden
+        given: ["One CLI row declaring approval = bypass, and one declaring approval = auto."]
+        when:
+          - "dispatch_start names the bypass row, with and without approval: bypass."
+          - "Dispatch onto the bypass row carrying approval: bypass."
+        then:
+          - A bypass row asked for by the dispatch launches.
+          - The record's launch facts carry both the declared posture and the requested one, and status reports them.
+      - id: bad
+        given: ["One CLI row declaring approval = bypass, and one declaring approval = auto."]
+        when:
+          - "dispatch_start names the bypass row, with and without approval: bypass."
+          - Dispatch onto the bypass row with no approval argument.
+          - Dispatch carrying an approval value outside the closed set.
+        then:
+          - A bypass row with no approval argument is refused by the name approval.bypass_not_requested, and no process is spawned.
+          - approval accepts only the word bypass; anything else is refused by name.
+      - id: edge
+        given: ["One CLI row declaring approval = bypass, and one declaring approval = auto."]
+        when:
+          - "dispatch_start names the bypass row, with and without approval: bypass."
+          - "Dispatch carrying approval: bypass onto a row declared auto."
+        then:
+          - "A dispatch asking for bypass onto a row declared auto or allow_list is refused by the name approval.bypass_not_declared, naming the row's posture, and no record is left: a row cannot provide what it did not declare, and accepting the request would let a caller believe it had."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d6897b33df75959a92fea02b62147a90f88395810c204cd3a38d85e7094f459a
   - id: the-denial-rule-precedes-every-workers-prose
     title: Cowork's denial rule reaches every worker, ahead of the caller's standing prose
     description: "Actor: An orchestrator who will not be watching the worker."

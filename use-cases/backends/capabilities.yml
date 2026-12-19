@@ -135,3 +135,164 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: fc3f10f030fecfb1c0c9e1b0144890112a5677c7cd8ab60df4c248132fc81a1a
+  - id: a-probe-never-re-decides-admission
+    title: A probe is an observation, and never re-decides what the configuration admitted
+    description: "Actor: A caller listing twice across an endpoint going away."
+    value_tier: critical
+    intent: See reachability move without configuration facts moving under it.
+    scenarios:
+      - id: golden
+        given:
+          - One server holds one snapshot, and its endpoint answers once before being torn down.
+        when:
+          - A caller lists backends twice.
+          - List, tear the endpoint down, list again, and compare the two answers field by field.
+        then:
+          - The first row is reachable and the second unreachable, proving a fresh per-call probe rather than a cache.
+          - The configuration verdict and the snapshot revision are byte-identical across both observations.
+          - Probe results never enter snapshot identity and never overturn the reader's admission verdict.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "67346535ca368ef560a5848e2157e298841e796e912bad48deccaa9b355d7084"
+  - id: a-listing-starts-nothing-and-records-nothing
+    title: A listing starts no process and leaves the records root unchanged
+    description: "Actor: A caller deciding where to send work."
+    value_tier: critical
+    intent: Look at every option without any of them being run.
+    scenarios:
+      - id: golden
+        given: ["A snapshot holding CLI rows and endpoint rows, and a records root."]
+        when:
+          - A caller lists backends.
+          - List every backend, then look for anything spawned and any record written.
+        then:
+          - One row comes back for every backend the snapshot lists.
+          - No process is started and no dispatch record is written.
+          - Each probeable endpoint receives one bounded GET to its models path and nothing else.
+      - id: stress
+        given: ["A snapshot holding CLI rows and endpoint rows, and a records root."]
+        when:
+          - A caller lists backends.
+          - List repeatedly and confirm the count of spawned processes and written records stays zero.
+        then: [No process is started and no dispatch record is written.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5f29d20869671eee535a8c113b007c4a5560b7ee1e57b6e5b8be9873de524467"
+  - id: every-row-string-is-rendered-and-bounded
+    title: Every configured string in a row is escaped, framed and bounded
+    description: "Actor: Someone reading a listing in a terminal."
+    value_tier: critical
+    intent: Read a configured value without it rewriting the display around it.
+    scenarios:
+      - id: edge
+        given:
+          - A configuration names a path carrying a bidi override and a backslash, a backend name in a right-to-left script, and a path longer than any filesystem produces.
+        when:
+          - A caller lists backends.
+          - List and read each configured value's display form and its length.
+        then:
+          - Every configured value travels under a display key, wrapped in one renderer-owned isolate frame.
+          - Hostile scalars arrive as visible escapes and a backslash renders as two, so a rendered field decodes to exactly one source text.
+          - Ordinary right-to-left text is framed and not escaped, because escaping real text would make the tool worse than the attack.
+          - An oversized value is bounded and the row says it was truncated, so nothing a caller reads was quietly cut.
+      - id: stress
+        given:
+          - A configuration names a path carrying a bidi override and a backslash, a backend name in a right-to-left script, and a path longer than any filesystem produces.
+        when:
+          - A caller lists backends.
+          - Encode the whole answer and measure each row against the row ceiling.
+        then:
+          - An oversized value is bounded and the row says it was truncated, so nothing a caller reads was quietly cut.
+          - Every encoded row stays under the row ceiling.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "980dbc7a9c9110745cd8f3bd7820148e05c01f80b95b6e03f5a971933528845c"
+  - id: a-reader-refused-row-still-gets-its-row
+    title: A snapshot the reader refused still enumerates its rows, and names the reader's refusal by its word
+    description: "Actor: Someone editing a configuration file while a session is attached."
+    value_tier: critical
+    intent: Find out that the rows being listed are not what the file on disk now says.
+    scenarios:
+      - id: golden
+        given:
+          - A daemon serving a snapshot that loaded, and a file on disk the reader now refuses.
+        when:
+          - A caller lists backends while the file will not load.
+          - List backends against a snapshot that loaded and a file that still does; every row is enumerated and the answer reads unchanged.
+        then:
+          - Every row of the snapshot in force is enumerated, and nothing is silently dropped because the file stopped loading.
+          - The rows keep the revision of the snapshot that authorised them, because a file that will not load has replaced nothing.
+      - id: bad
+        given:
+          - A daemon serving a snapshot that loaded, and a file on disk the reader now refuses.
+        when:
+          - A caller lists backends while the file will not load.
+          - Break the file, then list; the rows still come back and the reader's refusal is named by its word.
+        then:
+          - Every row of the snapshot in force is enumerated, and nothing is silently dropped because the file stopped loading.
+          - The reader's refusal is carried as its word, configuration.unloadable, and no competing reason is computed here; the reader's own sentence is written to the daemon's stderr.
+          - No row is described by a filesystem word on account of the reader's refusal — the preflight it states is still its own.
+          - The rows keep the revision of the snapshot that authorised them, because a file that will not load has replaced nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "51d73e8c2c971960a71620925d53080ab01e51f2e98d31deed86e5821dfb8a7e"
+  - id: a-row-states-evidence-and-never-a-verdict
+    title: Every row states its evidence layers separately and never an aggregate verdict
+    description: "Actor: A caller — a person or an orchestrating model — picking a backend."
+    value_tier: critical
+    intent: Read what is actually known about a backend, without a summary word standing in for it.
+    scenarios:
+      - id: golden
+        given:
+          - A snapshot holding backends of every shape, including one declaring session support.
+        when:
+          - A caller asks what this cowork can dispatch to.
+          - List a snapshot holding a CLI whose executable is present, a CLI whose executable is not, and an endpoint; read each row's layers.
+        then:
+          - A CLI row whose pathname names an executable file reads candidate_by_metadata — the ceiling a look can buy — and one that names nothing reads unavailable with the reason named.
+          - Each row names the configuration snapshot revision its facts came from.
+      - id: bad
+        given:
+          - A snapshot holding backends of every shape, including one declaring session support.
+        when:
+          - A caller asks what this cowork can dispatch to.
+          - Search the whole encoded answer for an aggregate word.
+        then:
+          - The words runnable, available, usable, recommended and context_dependent appear nowhere on the wire.
+          - No row carries a verdict or other aggregate that recombines its independent evidence layers.
+      - id: edge
+        given:
+          - A snapshot holding backends of every shape, including one declaring session support.
+        when:
+          - A caller asks what this cowork can dispatch to.
+          - A row declaring session support is read for its session and interactive fields.
+        then:
+          - Interactive and session support read configured_unverified however good the filesystem evidence is, because a look is not a handshake.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "272ab6012ad1890dccc4cedda8c9eac6527d7d19c8e71dd85a14e77f655d85d9"

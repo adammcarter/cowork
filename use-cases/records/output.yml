@@ -548,6 +548,35 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: d97800c583ee15ea420187a4454ec90ac8c5320bcee1f82380b51deaf790c0da
+  - id: a-continuation-into-purged-bytes-ends-honestly
+    title: A cursor resumed into a removed generation reports purged, carries no bytes and is not an ordinary end of traversal
+    description: "Actor: An agent paging back through a long transcript."
+    value_tier: core
+    intent: Never be told it has read everything when the rest was taken away.
+    scenarios:
+      - id: golden
+        given: ["A transcript longer than one page, and a continuation into it."]
+        when:
+          - The sweep removes that generation before the caller resumes.
+          - Read one page of a long transcript and keep the continuation.
+        then: [A continuation is never followed into whatever now sits at that offset.]
+      - id: edge
+        given: ["A transcript longer than one page, and a continuation into it."]
+        when:
+          - The sweep removes that generation before the caller resumes.
+          - Sweep the generation, then resume with the continuation.
+        then:
+          - The resumed page reports purged with generation_deleted, in those words.
+          - It carries no bytes and no further continuation, and it is not an ordinary end of traversal.
+          - A continuation is never followed into whatever now sits at that offset.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "99ec1660bf744830cc078c04324c6db9a28590728a2a30016315f5a518f7aec0"
   - id: a-stream-reads-back-in-bounded-chunks
     title: A kept stream reads back in bounded chunks
     description: "Actor: a reader of a kept stream that may be far larger than memory should hold, such as the settlement of a detached worker whose stream the kernel wrote."

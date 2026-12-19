@@ -240,3 +240,56 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "6919049b1a298e00b8d7dd9d3bf58534a40dcfbc89b55955a609aca210874cf5"
+  - id: an-attached-session-is-told-its-file-has-changed
+    title: An attached session is told when the file on disk has changed since it attached
+    description: "Actor: Someone who edited their configuration while a session was attached."
+    value_tier: critical
+    intent: Find out from the session itself that an edit is waiting for a reconnect, rather than wondering why nothing changed.
+    scenarios:
+      - id: golden
+        given:
+          - A session attached under one configuration file, and the file then edited to one that loads and differs.
+        when:
+          - The session starts a dispatch, reads one with dispatch_status, or lists them with dispatch_list.
+        then:
+          - "Every such answer carries \"configuration\": {\"state\": \"stale\", \"applies-on\": \"reconnect\", \"notice\": \"configuration.changed_since_attach\"}."
+          - The session's workers are still built from the file it attached under; nothing is reloaded under it.
+          - A session that attached after the edit carries no note.
+          - The session's diagnostics say configuration.changed_since_attach once, the first time it notices, and never again.
+      - id: edge
+        given: [A session attached under one configuration file.]
+        when:
+          - The file is rewritten with the same bytes, edited and put back, or edited so that it will not load.
+        then:
+          - "Same bytes, or an edit put back, earn no note: silence means the file on disk is the one the session was built from."
+          - A file that will not load earns no stale note; it keeps today's behaviour, configuration.unloadable said to the next session that attaches.
+          - A session that attached under the last good configuration is told stale once the file is mended to one that loads and differs.
+      - id: stress
+        given: [A session attached under one configuration file.]
+        when: [The session asks many times.]
+        then:
+          - While the file's identity, modification time and size stay as they were, the file is neither digested nor loaded again.
+          - An edit is digested once when its identity changes, and loaded at most once per distinct content.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, stress]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py config"
+            - "Check it exits 0 and prints 'config: green'. After the real file is edited, the session attached before the edit has dispatch_status and dispatch_list answers carrying the stale note and says configuration.changed_since_attach once on its stderr; the session attached after the edit carries none. The worker is a shell script; no model runs. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "6e5be6fd9e6c53d8bdf6b95b2c5676de42f838076df6ec36ab3c46059fc2163a"

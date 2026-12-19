@@ -39,3 +39,65 @@ use_cases:
       by: the maintainer
       "on": "2026-12-19"
       behaviour: "9e1b1955c4a2ee4c46f78e2ae5448ce69c4a49f142ed5eb3cd3dc54ac2e417fe"
+  - id: a-report-survives-the-harness-hanging-up
+    title: A report survives the harness hanging up
+    description: |-
+      Actor: A worker finishing its work while the harness around it shuts down.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
+    value_tier: critical
+    intent: A report survives the harness hanging up
+    scenarios:
+      - id: golden
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0.
+        then:
+          - A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0.
+      - id: bad
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone.
+        then:
+          - A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone.
+      - id: edge
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - The drain covers every admitted call, not only the last, and a session that answers after hanging up is the worker surface alone.
+        then:
+          - A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0.
+      - id: stress
+        given: [A worker holding the child MCP surface on real stdio.]
+        when:
+          - The worker posts a child call and its harness closes the server's stdin at once.
+          - A parent session still cancels its in-flight calls on end of input, so no ordinary session is held open by this.
+        then:
+          - A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py hangup"
+            - "Check it exits 0 and prints 'stdio-probe hangup: green': the report landed, finish was answered after stdin closed, and the process exited 0."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "815ba9b65f742c1fdcac01e2605f668e41fc080a99c24996c3e3fdfd353b733a"

@@ -83,6 +83,49 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "0204bce236fdf71c0e917ffaa491913995859e53b387bc2b925ed152bfbaaa35"
+  - id: changed-backend-requires-exact-acknowledgement
+    title: Changed backend requires exact acknowledgement
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Changed backend requires exact acknowledgement
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Fingerprint the launch snapshot and compare the current backend snapshot before sending a continuation.
+        then:
+          - Fingerprint the launch snapshot and compare the current backend snapshot before sending a continuation.
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Refuse changed configuration unless predecessor, predecessor_fingerprint and current_fingerprint all match; stale and cross-predecessor acknowledgements refuse.
+        then:
+          - Refuse changed configuration unless predecessor, predecessor_fingerprint and current_fingerprint all match; stale and cross-predecessor acknowledgements refuse.
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Stable fingerprints ignore dictionary insertion order and include isolation/session configuration; only digests are exposed.
+        then:
+          - Fingerprint the launch snapshot and compare the current backend snapshot before sending a continuation.
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Concurrent requests independently validate the transition.
+        then:
+          - Fingerprint the launch snapshot and compare the current backend snapshot before sending a continuation.
+          - Refuse changed configuration unless predecessor, predecessor_fingerprint and current_fingerprint all match; stale and cross-predecessor acknowledgements refuse.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a9c518155473c4c58e7ed90f83b8984ad9336bed02a9f173b5cc47f1e93acb84
   - id: historical-launch-facts-are-unproven
     title: Historical launch facts are unproven
     description: "Actor: A dispatch caller."
@@ -122,6 +165,96 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "12032ad15f9df35c7fca10fb89831c1f65f84ec2057780aa15f5928f15d66f03"
+  - id: the-witness-is-the-handle-that-came-back
+    title: The witness is the handle that came back
+    description: "Actor: An orchestrating agent relying on the record to say what happened."
+    value_tier: critical
+    intent: The witness is the handle that came back
+    scenarios:
+      - id: golden
+        given:
+          - A finished dispatch that recorded a continuation handle, under an unchanged backend.
+        when:
+          - A follow-up runs and its worker's handle comes back.
+          - The handle that came back equals the one cowork sent, so the verdict is continued; the comparison is mechanical and cowork judges nothing further.
+        then:
+          - The handle that came back equals the one cowork sent, so the verdict is continued; the comparison is mechanical and cowork judges nothing further.
+      - id: bad
+        given:
+          - A finished dispatch that recorded a continuation handle, under an unchanged backend.
+        when:
+          - A follow-up runs and its worker's handle comes back.
+          - A different handle is unwitnessed with continuation-handle-returned present; no handle at all is unwitnessed with it absent.
+        then:
+          - A different handle is unwitnessed with continuation-handle-returned present; no handle at all is unwitnessed with it absent.
+      - id: edge
+        given:
+          - A finished dispatch that recorded a continuation handle, under an unchanged backend.
+        when:
+          - A follow-up runs and its worker's handle comes back.
+          - A dispatch that began a chain has no verdict at all, and neither handle is ever published in the status rendering.
+        then:
+          - The handle that came back equals the one cowork sent, so the verdict is continued; the comparison is mechanical and cowork judges nothing further.
+      - id: stress
+        given:
+          - A finished dispatch that recorded a continuation handle, under an unchanged backend.
+        when:
+          - A follow-up runs and its worker's handle comes back.
+          - The ending and the verdict stay separate fields; a succeeded process never stands in for a witnessed continuation.
+        then:
+          - The handle that came back equals the one cowork sent, so the verdict is continued; the comparison is mechanical and cowork judges nothing further.
+          - A different handle is unwitnessed with continuation-handle-returned present; no handle at all is unwitnessed with it absent.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "0526c17b058f610516d53b140e5cbe379eae61a9a4b17913616f15e9f9817b6e"
+  - id: a-failed-resume-reads-as-no-success
+    title: A failed resume reads as no success
+    description: "Actor: A user whose earlier session the backend no longer honours."
+    value_tier: critical
+    intent: A failed resume reads as no success
+    scenarios:
+      - id: golden
+        given: [A finished dispatch that recorded a handle the backend refuses.]
+        when:
+          - A follow-up is launched against a dead handle and the resume fails.
+          - A resume that produced nothing records continuation-handle-sent present and continuation-handle-returned absent, and earns no continuation verdict beyond unwitnessed.
+        then:
+          - A resume that produced nothing records continuation-handle-sent present and continuation-handle-returned absent, and earns no continuation verdict beyond unwitnessed.
+      - id: bad
+        given: [A finished dispatch that recorded a handle the backend refuses.]
+        when:
+          - A follow-up is launched against a dead handle and the resume fails.
+          - The failed dispatch issues no handle of its own, so a further follow-up on it is refused for want of a continuation rather than continuing a chain that did not happen.
+        then:
+          - The failed dispatch issues no handle of its own, so a further follow-up on it is refused for want of a continuation rather than continuing a chain that did not happen.
+      - id: edge
+        given: [A finished dispatch that recorded a handle the backend refuses.]
+        when:
+          - A follow-up is launched against a dead handle and the resume fails.
+          - Nothing came back is a different fact from a different handle came back, and neither is stated in bytes.
+        then:
+          - A resume that produced nothing records continuation-handle-sent present and continuation-handle-returned absent, and earns no continuation verdict beyond unwitnessed.
+      - id: stress
+        given: [A finished dispatch that recorded a handle the backend refuses.]
+        when:
+          - A follow-up is launched against a dead handle and the resume fails.
+          - The dispatch ends failed on its own worker's exit and the follow-up itself was never a refusal.
+        then:
+          - A resume that produced nothing records continuation-handle-sent present and continuation-handle-returned absent, and earns no continuation verdict beyond unwitnessed.
+          - The failed dispatch issues no handle of its own, so a further follow-up on it is refused for want of a continuation rather than continuing a chain that did not happen.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2ace6a90719ea2510e97f67f1671d8cee368c78abd93b7db79ed67917e8f7b83"
   - id: the-fingerprint-covers-the-executables-content
     title: The fingerprint covers the executable's content
     description: "Actor: A user whose machine changed between two pieces of work."
@@ -210,6 +343,48 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "1410df464c0a6f4b5e079674d37f6dd11cc7a6442fe942de1fcff448d34395a9"
+  - id: a-refusal-carries-the-field-by-field-diff
+    title: A refusal carries the field-by-field diff
+    description: "Actor: An orchestrating agent that must ask its user what to do."
+    value_tier: critical
+    intent: A refusal carries the field-by-field diff
+    scenarios:
+      - id: golden
+        given: [A finished dispatch whose backend has since moved in more than one field.]
+        when:
+          - A follow-up is asked for and is refused.
+          - Every field that moved is in the diff with both ends of each, and both fingerprints plus the acknowledgement the refusal names are all published.
+        then:
+          - Every field that moved is in the diff with both ends of each, and both fingerprints plus the acknowledgement the refusal names are all published.
+      - id: bad
+        given: [A finished dispatch whose backend has since moved in more than one field.]
+        when:
+          - A follow-up is asked for and is refused.
+          - Nothing in the refusal ranks, excuses or recommends a difference, and no environment or credential value appears in it.
+        then:
+          - Nothing in the refusal ranks, excuses or recommends a difference, and no environment or credential value appears in it.
+      - id: edge
+        given: [A finished dispatch whose backend has since moved in more than one field.]
+        when:
+          - A follow-up is asked for and is refused.
+          - A predecessor sealed before snapshots were stored still refuses with both fingerprints and an empty diff rather than inventing one.
+        then:
+          - Every field that moved is in the diff with both ends of each, and both fingerprints plus the acknowledgement the refusal names are all published.
+      - id: stress
+        given: [A finished dispatch whose backend has since moved in more than one field.]
+        when:
+          - A follow-up is asked for and is refused.
+          - Two refusals about one change read the same way twice, because the field order is fixed.
+        then:
+          - Every field that moved is in the diff with both ends of each, and both fingerprints plus the acknowledgement the refusal names are all published.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "77d88d22666b14bd5f8ce5bf62e121918b87dee2e7b9f8d75781f14087a9b28d"
   - id: an-acknowledged-change-forfeits-the-witness
     title: An acknowledged change forfeits the witness
     description: "Actor: A user who approved one resume across a backend change."

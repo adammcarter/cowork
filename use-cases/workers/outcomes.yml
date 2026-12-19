@@ -1,0 +1,83 @@
+# Feature (old id workers.outcomes): Outcomes parity
+# Declared result rows weigh the durable declaration against exit evidence and select
+# terminal teardown states
+prefix: workers.outcomes
+use_cases:
+  - id: declaration-controls-settlement
+    title: Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+    description: "Actor: A dispatch participant."
+    value_tier: critical
+    intent: Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+    scenarios:
+      - id: golden
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+      - id: bad
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Unknown or ended dispatches, conflicting declarations, invalid reports and unrelated pending question text refuse by name.
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+      - id: edge
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Preserve Unicode and empty content; enforce 64 KiB stream/report bounds; retain contradictory exit evidence.
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+      - id: stress
+        given: [An admitted native dispatch exists.]
+        when:
+          - The participant reports or waits for work.
+          - Concurrent retries and recreated stores preserve a single durable identity without cross-dispatch answers.
+        then:
+          - Declared result rows weigh the durable declaration against exit evidence and select terminal teardown states
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6d53a261a5e8e3c7800ec4550815947cfa677b92528cd6087c9fce3cff16d4e0"
+  - id: a-worker-that-called-finish-answers-with-its-summary
+    title: A worker that called finish answers with its declared summary; its closing prose is the answer only when it did not
+    description: "Actor: A dispatch on any backend and any output rule. A worker that calls finish declares a summary; whatever it writes after that is narration. The dispatch's answer, as status and a woken task show it, is the declared summary whenever finish was called, and what the output rule extracted from the transcript only when it was not. The state is still judged by the row's verdict rule, as before."
+    value_tier: core
+    intent: The caller reads what the worker said it did, not the prose it wrote around it.
+    scenarios:
+      - id: golden
+        given:
+          - An exit_code row whose worker called finish with a summary, then wrote closing prose that the output rule extracted.
+        when: [The dispatch ends.]
+        then: [The recorded answer is the declared summary.]
+      - id: no-finish
+        given: [A row whose worker never called finish.]
+        when: [The dispatch ends.]
+        then: ["The recorded answer is what the output rule extracted, unchanged."]
+      - id: declared-result
+        given: [A declared_result row whose worker called finish.]
+        when: [The dispatch ends.]
+        then: ["The state is weighed as before, and the answer is the declared summary."]
+      - id: raw
+        given:
+          - A raw row, whose transcript is its answer and which records none, whose worker called finish.
+        when: [The dispatch ends.]
+        then: [The recorded answer is the declared summary.]
+      - id: exact
+        given: ["A summary holding quotes, new lines and non-ASCII text."]
+        when: [The dispatch ends.]
+        then: ["The answer is the summary, byte for byte."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, no-finish, declared-result, raw, exact]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "82fe585b2fe7216c92229104e0260e7c9dc77a57e0de2f2aede64696699c125f"

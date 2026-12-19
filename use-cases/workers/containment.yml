@@ -55,3 +55,38 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "6d1427e50831efaf605ec5ed5a6b302b8e90aa90e334dc2d0848ad3458bceea6"
+  - id: a-containment-verdict-never-rewrites-the-workers-outcome
+    title: Containment is a settlement fact of its own — survivors hide nothing about the worker, and a path that ran no survey says unchecked
+    description: "Actor: A caller deciding whether to trust a result, and separately whether to go hunting for a leak."
+    value_tier: critical
+    intent: Read the worker's outcome and the containment answer as two facts, neither colouring the other.
+    scenarios:
+      - id: golden
+        given:
+          - Dispatches end along every path cowork has — surveyed CLI endings, and the paths that never run a survey.
+        when:
+          - The record settles, and a caller reads it.
+          - Settle a worker that exited zero beside a survivor the survey could not remove, and read both facts off one record.
+        then:
+          - A worker that exited zero beside a surviving process reads succeeded with containment survivors(1) — the success is not softened, and the survivors are not hidden behind it.
+          - "The vocabulary is closed: pending, clean, survivors(n), unchecked, fault. It is persisted with the completion and it is never derived from the ending state."
+      - id: edge
+        given:
+          - Dispatches end along every path cowork has — surveyed CLI endings, and the paths that never run a survey.
+        when:
+          - The record settles, and a caller reads it.
+          - Settle along the paths that run no survey — a provider dispatch, a prevented launch, an owner lost — and read each containment.
+          - Read a live dispatch's containment while it is still running.
+          - Read the same fact through dispatch_status, a launch task's completed answer and a dispatch_list row.
+        then:
+          - "The paths that run no survey keep unchecked and never borrow clean: a provider dispatch, a prevented launch that started nothing, and an owner lost."
+          - pending remains the open question on a live dispatch and is never conflated with unchecked — one is waited on and the other is not.
+          - dispatch_status, a task's completed answer and every dispatch_list row carry containment as a key of its own, beside state rather than inside it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: cca04b2c1f98bbd70a1c98ecbabdd59c0929a8a3f39de8fac17dcf092ea84776

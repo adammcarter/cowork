@@ -169,6 +169,45 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: e72e8572e6fea9720448fefa78edc724faa3a826fe78fe9a353928053e57d9d3
+  - id: an-acp-session-is-handed-the-talk-back-server
+    title: An ACP session whose agent speaks MCP 2026-07-28 gets the built-in worker server in session/new, in ACP's stdio shape
+    description: "Actor: An interactive dispatch on an ACP row. An ACP row's own arguments carry no servers; the session handshake does, and every ACP agent must accept a stdio server there."
+    value_tier: core
+    intent: Give an ACP worker the same way to talk back as any other worker, and nothing else.
+    scenarios:
+      - id: golden
+        given:
+          - An ACP row declaring mcp_protocol 2026-07-28 and no other mcp_* keys, and a dispatch naming no servers.
+        when: [The session starts.]
+        then:
+          - "session/new's mcpServers holds exactly one entry: name worker, this cowork's path, args [worker], and env as name/value pairs naming this dispatch in COWORK_DISPATCH_ID."
+      - id: bad
+        given: ["An ACP row, and a dispatch naming a declared server."]
+        when: [The session is asked for.]
+        then:
+          - "It is refused by name before anything starts, as before: an ACP session carries the built-in server only."
+      - id: older
+        given: ["An ACP row declaring an older mcp_protocol, or none."]
+        when: [The session starts.]
+        then:
+          - session/new's mcpServers is empty, and the first prompt's denial rule says to report in the final answer.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, older]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py acp"
+            - "Check it exits 0 and prints 'drivers acp: green': session/new carried the worker server alone, naming the built cowork in worker mode and this dispatch."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: scripts/tests/drivers-journey.py
   - id: the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision
     title: A worker whose harness speaks MCP 2026-07-28 gets the built-in worker server, named or not, on every row that can carry one; any other harness gets none
     description: "Actor: A dispatch, naming tool servers or not. The built-in server is this cowork in worker mode: it serves only ask_parent, tell_parent and finish, for the one dispatch its environment names, and speaks MCP 2026-07-28 alone. A row declares the revision its program's MCP client opens with in mcp_protocol, as measured; cowork hands the built-in server only to a row declaring 2026-07-28, never to a row declaring another revision or none, so it never hands, let alone requires, a server the harness cannot speak to. A row with no carrier (no mcp_args, mcp_server_args, mcp_file or mcp_variable) gets nothing; a file row whose workspace is the caller's own gets nothing rather than a file written into the caller's tree."

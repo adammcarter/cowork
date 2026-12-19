@@ -78,6 +78,40 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: d1897aec4899607002413a393082426d76f692e836413c502bd3042a6a17e8f0
+  - id: rpc-listing-requires-handshake
+    title: JSON RPC listing follows an acknowledged initialize and preserves model metadata
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: JSON RPC listing follows an acknowledged initialize and preserves model metadata
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - Initialize id 0 before model/list id 1; skip notifications; preserve slash IDs and efforts
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models., Handshake/error no_answer; missing reply no_answer]
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - Fragmented frames and default model; no jsonrpc version required
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models., Many independent conversations]
+        then: [JSON RPC listing follows an acknowledged initialize and preserves model metadata]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "2b8ce7e37eed0615c0f9a64824144fc7f222164a7388bb572cfd252939af7966"
   - id: structured-listing-refuses-ambiguity
     title: Structured catalogues refuse malformed and incomplete bodies
     description: "Actor: An attached daemon client."

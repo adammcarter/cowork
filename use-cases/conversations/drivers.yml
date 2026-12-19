@@ -99,3 +99,168 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: abc09455dfa71796565316d10d4ae489acdc7797dae92cf1025167dc0c46fa09
+  - id: journal-seals-the-turn
+    title: Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+        then:
+          - "An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A journey (scripts/tests/drivers-journey.py journal) drives a real worker process through the built cowork and its daemon over real stdio: two framed unicode turns, each sealed in the private 0600 journal beside a wrong-token and a future-turn entry and after an inert stdout result line, then a reply, a finish and success, with the token redacted from everything cowork kept"
+          - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name
+        then:
+          - Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Partial lines wait for LF; stdout result spoofing is inert; final seal is read before exit; journal is 0600; tokens differ and are redacted
+        then:
+          - "An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A journey (scripts/tests/drivers-journey.py journal) drives a real worker process through the built cowork and its daemon over real stdio: two framed unicode turns, each sealed in the private 0600 journal beside a wrong-token and a future-turn entry and after an inert stdout result line, then a reply, a finish and success, with the token redacted from everything cowork kept"
+          - Only the dispatch token sealed sequential journal entry declares the turn independently of stdout
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent in-process journal workers keep independent tokens, results and deadlines
+        then:
+          - "An in-process worker (a Swift program behind the fake spawner, on a hand-turned clock) receives framed unicode turns and the private journal environment and writes the real journal file; successful seals await input and failed seals settle failed. A journey (scripts/tests/drivers-journey.py journal) drives a real worker process through the built cowork and its daemon over real stdio: two framed unicode turns, each sealed in the private 0600 journal beside a wrong-token and a future-turn entry and after an inert stdout result line, then a reply, a finish and success, with the token redacted from everything cowork kept"
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py journal"
+            - "Check it exits 0 and prints 'drivers journal: green': the worker was handed both turns and its journal, the dispatch succeeded only through sealed entries, and its token appears nowhere cowork kept."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/drivers-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "5e4efa735d3c121bbb9baf7fc891c6be318dc70c29248965428ea4fd4e55cae4"
+  - id: acp-exchanges-correlated-turns
+    title: ACP v1 initializes, creates a session and exchanges correlated prompt responses
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: ACP v1 initializes, creates a session and exchanges correlated prompt responses
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - ACP v1 initializes, creates a session and exchanges correlated prompt responses
+        then:
+          - "An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A journey (scripts/tests/drivers-journey.py acp) drives a real ACP worker process through the built cowork and its daemon over real stdio: initialize, session/new in the workspace, two unicode prompts correlated by request id in the session the worker named, each permission request answered cancelled and a stray response under another id ignored, then a finish and success"
+          - ACP v1 initializes, creates a session and exchanges correlated prompt responses
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
+        then:
+          - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - "Structured ACP answers follow the shared delimiter rule: exactly one LF between completed answers, no trailing delimiter."
+          - Split UTF-8 JSON lines, unicode prompts, failed stop reasons and stderr result spoofing; no stdin EOF between turns
+        then:
+          - "An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A journey (scripts/tests/drivers-journey.py acp) drives a real ACP worker process through the built cowork and its daemon over real stdio: initialize, session/new in the workspace, two unicode prompts correlated by request id in the session the worker named, each permission request answered cancelled and a stray response under another id ignored, then a finish and success"
+          - Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent ACP workers keep independent request ids and existing turn input-wait total deadlines
+        then:
+          - "An in-process ACP worker (a Swift program behind the fake spawner) negotiates initialize then session/new then session/prompt and completes two turns through end_turn. A journey (scripts/tests/drivers-journey.py acp) drives a real ACP worker process through the built cowork and its daemon over real stdio: initialize, session/new in the workspace, two unicode prompts correlated by request id in the session the worker named, each permission request answered cancelled and a stray response under another id ignored, then a finish and success"
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py acp"
+            - "Check it exits 0 and prints 'drivers acp: green': the worker saw initialize, session/new and two correlated prompts, its permission requests were cancelled, the stray response ended nothing, and the dispatch succeeded."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/drivers-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "2fe30e8360d36b339994bf9d5b71fc6ce6278aac1454652a3d70df9fd091e8b6"
+  - id: retained-output-ends-the-turn
+    title: Parsed result marks the current turn awaiting without process exit
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Parsed result marks the current turn awaiting without process exit
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - "Structured answers use exactly one inserted LF between answers, with no leading or trailing delimiter: READY then APPLE becomes READY\\nAPPLE. Single-turn PONG remains byte-identical."
+          - Parsed result marks the current turn awaiting without process exit
+        then:
+          - Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output.
+          - Parsed result marks the current turn awaiting without process exit
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Malformed and stderr frames cannot end a turn; ACP stdout frames alone never establish completion
+        then:
+          - Malformed and stderr frames cannot end a turn; ACP stdout frames alone never establish completion
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction.
+          - Split frames and repeated results yield one boundary
+        then:
+          - Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output.
+          - Parsed result marks the current turn awaiting without process exit
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "1d88bc7e9e1db0d6a569eaa5e94a55a96b24cafbe1cdd373af3c1fe1b28f4f12"
