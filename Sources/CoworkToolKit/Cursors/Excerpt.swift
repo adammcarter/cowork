@@ -1,3 +1,5 @@
+import CoworkFailures
+
 package enum Excerpt {
   /// The echo ceiling, in bytes of the RENDERED text.
   ///

@@ -1,9 +1,10 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
 
 enum TagsAnswer {
-  static func fields(tags: [LedgerTag], cursor: String?, refusals: [RecordStoreFailure]) -> JSON {
+  static func fields(tags: [LedgerTag], cursor: String?, refusals: [SaidFailure]) -> JSON {
     var fields: [String: JSON] = ["tags": .array(tags.map {
       [
         "tag": .string($0.value),
@@ -32,7 +33,7 @@ extension ReadContext {
       snapshot = try await cursors.read(key, tool: "tags", fingerprint: arguments.fingerprint)
     } else {
       let result = try await ask { .tags(request: $0, filter: filter) }
-      guard case let .tags(tags, refusals) = result else { return RegistryFailure.result(result) }
+      guard case let .tags(tags, refusals) = result else { return WriteResult.refusal(result) }
       snapshot = ReadCursor(
         tool: "tags",
         fingerprint: arguments.fingerprint,

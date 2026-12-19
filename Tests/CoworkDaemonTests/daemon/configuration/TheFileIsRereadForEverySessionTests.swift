@@ -247,6 +247,7 @@ private extension TheFileIsRereadForEverySessionTests {
       records: records,
       credentialFile: CredentialFile(besides: root.configuration),
       clock: stage.clock,
+      failures: MemoryFailureReporter(),
       // A printf-shaped row: what it prints is what the configuration said.
       spawner: MockPrintingSpawner(),
     )

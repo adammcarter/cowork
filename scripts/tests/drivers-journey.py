@@ -10,6 +10,9 @@ would: one mode per driver.
   acp      ACP v1: initialize, session/new, then correlated session/prompt
            responses; a stray response with another id never ends a turn, and a
            permission request is answered cancelled.
+  closed   ACP again, with a worker that answers its first turn, then closes its
+           stdin and stays alive: the reply to it fails at once as a broken
+           pipe, not at the turn's deadline.
   resume   resume-per-turn: each reply spawns a fresh process with the resume
            arguments and the continuation the previous turn reported.
 
@@ -34,7 +37,7 @@ candidates = [root / '.build/debug/cowork', root / '.build/out/Products/Debug/co
 binary = next((p.resolve() for p in candidates if p.exists()), None)
 assert binary, 'build the cowork product first'
 mode = sys.argv[1]
-assert mode in ('journal', 'acp', 'resume'), mode
+assert mode in ('journal', 'acp', 'resume', 'closed'), mode
 
 FIRST = 'first 雪\nline'
 SECOND = '雪\nnext'
@@ -108,6 +111,48 @@ while True:
 log.write(json.dumps(dict(eof=True)) + '\n'); log.flush()
 '''
 
+# The ACP worker, except that after its first turn it closes its stdin and
+# stays alive, as a worker that has stopped listening does.
+CLOSING_WORKER = r'''
+import json, os, sys, time
+log = open(sys.argv[1], 'a')
+def read():
+    line = sys.stdin.buffer.readline()
+    if not line:
+        return None
+    message = json.loads(line)
+    log.write(json.dumps(dict(received=message)) + '\n'); log.flush()
+    return message
+def say(message):
+    sys.stdout.write(json.dumps(message) + '\n'); sys.stdout.flush()
+initialize = read()
+assert initialize['method'] == 'initialize', initialize
+say(dict(jsonrpc='2.0', id=initialize['id'], result=dict(protocolVersion=1, agentCapabilities={}, authMethods=[])))
+new = read()
+assert new['method'] == 'session/new', new
+say(dict(jsonrpc='2.0', id=new['id'], result=dict(sessionId='journey-session')))
+while True:
+    prompt = read()
+    if prompt is None:
+        break
+    assert prompt['method'] == 'session/prompt', prompt
+    text = prompt['params']['prompt'][0]['text']
+    # A permission request the client must answer cancelled before going on.
+    say(dict(jsonrpc='2.0', id='permission-%d' % prompt['id'], method='session/request_permission',
+             params=dict(sessionId='journey-session')))
+    read()
+    # A stray response under an id nobody asked: it must not end the turn.
+    say(dict(jsonrpc='2.0', id=prompt['id'] + 50, result=dict(stopReason='refusal')))
+    say(dict(jsonrpc='2.0', method='session/update', params=dict(sessionId='journey-session',
+             update=dict(sessionUpdate='agent_message_chunk', content=dict(type='text', text='answer: ' + text)))))
+    say(dict(jsonrpc='2.0', id=prompt['id'], result=dict(stopReason='end_turn')))
+    os.close(0)
+    log.write(json.dumps(dict(closed=True)) + '\n'); log.flush()
+    time.sleep(30)
+    break
+log.write(json.dumps(dict(eof=True)) + '\n'); log.flush()
+'''
+
 RESUME_WORKER = r'''
 import json, sys
 log = open(sys.argv[1], 'a')
@@ -135,6 +180,15 @@ task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
 mcp_protocol = "2026-07-28"
+[cli.worker.session]
+driver = "acp"
+turn_seconds = 10
+'''),
+    'closed': (CLOSING_WORKER, '''
+args = ["-I", "{worker}", "{log}"]
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
 [cli.worker.session]
 driver = "acp"
 turn_seconds = 10
@@ -306,6 +360,30 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
         transcript = output(identifier)
         assert all(b'handle-%d' % n in transcript for n in (1, 2, 3)), transcript
 
+    def closed_reply(identifier):
+        # The worker read its task, answered, and closed its stdin: the reply
+        # finds no reader and the dispatch ends at once on the failed input,
+        # well inside the turn's ten seconds.
+        status_until(identifier, lambda status: any(entry.get('closed') for entry in worker_log()),
+                     'the worker closed its stdin')
+        step('worker closed its stdin')
+        sent = time.monotonic()
+        answer = request('tools/call', dict(name='dispatch_reply', arguments=dict(
+            id=identifier, message=SECOND, expected_turn_id=1)), tolerate=True)
+        assert answer.get('resultType') == 'task', answer
+        while True:
+            read = request('tasks/get', dict(taskId=answer['taskId']))
+            if read['status'] != 'working':
+                break
+            assert time.monotonic() - sent < 8, 'the reply waited: ' + json.dumps(read)
+            time.sleep(.02)
+        took = time.monotonic() - sent
+        step('reply settled in %.2fs' % took)
+        final = status_until(identifier, lambda status: status['completed'], 'completed', ending=True)
+        assert took < 5, took
+        assert final['state'] == 'cancelled' and final.get('reason') == 'session.input_failed', final
+        assert final['conversation']['transfer-failed'], final
+
     def output(identifier):
         return base64.b64decode(call('dispatch_output', dict(id=identifier, source='stdout'))['content'])
 
@@ -319,6 +397,10 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
         step('started ' + identifier)
         status_until(identifier, awaiting(1), 'awaited turn 1')
         step('turn 1 awaiting')
+        if mode == 'closed':
+            closed_reply(identifier)
+            print('drivers closed: green', flush=True)
+            raise SystemExit(0)
         replies = [SECOND, THIRD] if mode == 'resume' else [SECOND]
         for turn, message in enumerate(replies, start=2):
             replied = call('dispatch_reply', dict(id=identifier, message=message, expected_turn_id=turn - 1))

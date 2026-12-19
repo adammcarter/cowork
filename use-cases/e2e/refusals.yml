@@ -82,3 +82,31 @@ use_cases:
     title: A worker that fails is reported in cowork's own failure words
     description: Placeholder for row 3.d.xv.F, still in design. Left a draft so it blocks nothing.
     intent: Claude is told why a worker failed in words it can act on.
+  - id: a-model-holding-its-hosts-task-id-recovers-in-one-call
+    title: A model that passes its host's own task id where cowork wants a dispatch id is told which id to use, and its next call works
+    description: "Actor: Claude (haiku) in Claude Code, which tells it a launch \"started server-side task <cowork's task id>\" and \"was moved to the background as task <its own nine-character id>\". Models were seen passing the second to cowork. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line."
+    value_tier: critical
+    intent: Let a model holding the wrong id recover on its very next call, from what the refusal says, without a listing or a guess.
+    scenarios:
+      - id: recovers
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server, and a dispatch it started that Claude Code moved to the background.
+        when:
+          - Claude is told to call dispatch_status with the id Claude Code gave the background task, and, if refused, to make the one call the refusal says will work.
+        then:
+          - The call with Claude Code's own id is refused, and the refusal says a dispatch id is d_ and 26 letters and digits or the task id cowork answered with, and that the host's own id is neither, without repeating the id sent.
+          - Claude's very next call to cowork is not refused and answers about the dispatch it started.
+          - The task's result, when it completes, names that dispatch as dispatch-id.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [recovers]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py right-id --prefix <an install of its own> --workspace <a scratch copy of the repo> --model haiku"
+            - Check the refusal, the call after it and the task's result on the wire.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

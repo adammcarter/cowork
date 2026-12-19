@@ -151,15 +151,15 @@ struct ListingPreservesExactFiltersTests {
     ))
     let result = await session.answer(for: "r")?.result
     if inaccessible {
-      if case let .refused(.storage(actual)) = result {
-        #expect(actual == failure)
+      if case let .failed(said) = result {
+        #expect(said == LedgerFailure.storage(failure).said)
       } else {
         Issue.record("Root refusal became an empty success")
       }
     } else {
       if case let .listed(_, records, _, refusals) = result {
         #expect(records.isEmpty)
-        #expect(refusals == [failure])
+        #expect(refusals == [failure.said])
       } else {
         Issue.record("Unknown membership was dropped")
       }

@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import Foundation
 
@@ -172,8 +173,18 @@ private extension Launcher {
     processLaunched: Bool,
     carrierNotes: [String],
   ) async {
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#refused-launch-stored
+    // The ending holds the refusal's word; its text is kept beside it, for the
+    // command line, and never sent.
+    let ending = Ending(
+      state: .failed,
+      at: Date(),
+      reason: refusal.word.text,
+      detail: refusal.detail,
+    )
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#refused-launch-stored
     await settler.settle(
-      Ending(state: .failed, at: Date(), reason: refusal.settlementReason),
+      ending,
       outputFault: outputFault,
       processObserved: processLaunched,
       notes: carrierNotes + (processLaunched ? [] : ["no process was launched"]),
@@ -185,7 +196,7 @@ private extension Launcher {
       try SessionSelection.validate(row)
       if row.session?.protocolName == .acp || row.session?.driver == "acp" {
         guard request.invocation.resume == nil, request.toolServers.isEmpty else {
-          throw .invalidChoice("interactive.acp_resume_or_tool_servers_unsupported")
+          throw .choice(.interactive(.resumeOrToolServersUnsupported))
         }
       }
     }
@@ -196,10 +207,10 @@ private extension Launcher {
       )
     } catch { throw .invocation(error) }
     if row.verdict == .stopReason {
-      throw .invalidChoice("unsupported verdict rule: stop_reason")
+      throw .choice(.plan(.verdictRuleUnsupported))
     }
     if request.invocation.hasStandingText, request.standingText == nil {
-      throw .invalidChoice("standing text is missing")
+      throw .choice(.plan(.standingTextMissing))
     }
   }
 
@@ -310,7 +321,7 @@ private extension Launcher {
 
   func provision(_ request: LaunchRequest) async throws(LaunchRefusal) -> LaunchRequest {
     guard request.provisionWorkspace == true else { return request }
-    guard let workspaces else { throw .invalidChoice("workspace provisioning is unavailable") }
+    guard let workspaces else { throw .choice(.plan(.workspaceProvisioningUnavailable)) }
     do { return try await request.placed(in: workspaces.provision(for: request.id)) } catch {
       throw .unwritable(
         path: "provisioned workspace",

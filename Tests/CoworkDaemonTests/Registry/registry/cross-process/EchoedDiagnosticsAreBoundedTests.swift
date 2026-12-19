@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -29,7 +30,8 @@ struct EchoedDiagnosticsAreBoundedTests {
       }
     }
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, clock: ManualClock())
+    let reporter = MemoryFailureReporter()
+    let session = SocketSession(over: channel, clock: ManualClock(), failures: reporter)
     _ = await session.asks()
     let raw = try JSONSerialization.data(withJSONObject: ["status": [
       "request": hostile,
@@ -40,17 +42,23 @@ struct EchoedDiagnosticsAreBoundedTests {
     #expect(await session.refusalCount == 1)
     if case let .notSomethingCoworkSays(retained) = await session.lastRefusal {
       #expect(retained.utf8.count <= 256)
+      let bound = HostileScalars.escaping(retained).utf8.count + 128
+      let reported = await reporter.lines
+      #expect(reported.allSatisfy { $0.utf8.count <= bound }, "\(reported.map(\.utf8.count))")
     } else {
       Issue.record("Missing retained refusal")
     }
     if let line = channel.lines.first {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
       #expect(answer.request.utf8.count <= 256)
-      if case let .malformed(message) = answer.result {
-        #expect(message.utf8.count <= 320)
+      if case let .failed(said) = answer.result {
+        #expect(said.word == .refused("frame.not_cowork"))
       } else {
         Issue.record("Missing malformed reply")
       }
+      let reported = await reporter.lines
+      #expect(reported.count == 1)
+      #expect(reported.allSatisfy { !$0.contains("\n") })
     }
     await session.close()
   }
@@ -79,24 +87,31 @@ struct EchoedDiagnosticsAreBoundedTests {
     let hostile = String(repeating: "🦉", count: 1000)
     let failure = RecordStoreFailure.unreadable(DaemonStage.id(1), hostile)
     let results: [RegistryResult] = [
-      .refused(.storage(failure)),
       .waited(.recordUnreadable(failure)),
-      .listed(token: "token", records: [], nextOffset: nil, refusals: [failure]),
-      .tags([], refusals: [failure]),
       .waited(.settlementFault(.completion(failure))),
     ]
+    let said: [RegistryResult] = [
+      .failed(LedgerFailure.storage(failure).said),
+      .listed(token: "token", records: [], nextOffset: nil, refusals: [failure.said]),
+      .tags([], refusals: [failure.said]),
+    ]
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, clock: ManualClock())
-    for result in results {
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
+    for result in results + said {
       try await session.reply(SessionAnswer(request: "r", result: result))
     }
-    #expect(channel.lines.count == results.count)
-    for line in channel.lines {
+    #expect(channel.lines.count == results.count + said.count)
+    for line in channel.lines.prefix(results.count) {
       let answer = try WireCoder().decode(SessionAnswer.self, from: line)
       let message = try #require(storageMessage(answer.result))
       #expect(message.utf8.count <= 256)
       #expect(message.hasSuffix("…[truncated]"))
     }
+    #expect(channel.lines.dropFirst(results.count).allSatisfy { !$0.contains("🦉") })
     let record = Record(
       id: DaemonStage.id(1),
       backend: "c",
@@ -120,7 +135,11 @@ struct EchoedDiagnosticsAreBoundedTests {
   // @use-case:registry.cross-process.echoed-diagnostics-are-bounded#unit-tests.repeated-refusals-stay-small
   @Test(.soak) func `repeated refusals stay small`() async {
     let channel = MemoryChannel()
-    let session = SocketSession(over: channel, clock: ManualClock())
+    let session = SocketSession(
+      over: channel,
+      clock: ManualClock(),
+      failures: MemoryFailureReporter(),
+    )
     _ = await session.asks()
     for _ in 0 ..< 1000 {
       channel.arrive(Array(String(repeating: "bad", count: 1000).utf8) + [10])
@@ -136,9 +155,8 @@ struct EchoedDiagnosticsAreBoundedTests {
 private extension EchoedDiagnosticsAreBoundedTests {
   func storageMessage(_ result: RegistryResult) -> String? {
     let failure: RecordStoreFailure? = switch result {
-    case let .refused(.storage(value)), let .waited(.recordUnreadable(value)),
+    case let .waited(.recordUnreadable(value)),
          let .waited(.settlementFault(.completion(value))): value
-    case let .listed(_, _, _, refusals), let .tags(_, refusals): refusals.first
     default: nil
     }
     if case let .unreadable(_, message) = failure {

@@ -39,8 +39,8 @@ struct ADaemonAskedToRetireRetiresOnlyWhenAloneTests {
     let answer = await session.answer(for: "r")
 
     #expect(!Self.retired(answer))
-    if case let .unavailable(message)? = answer?.result {
-      #expect(message.hasPrefix("retire.in_use"))
+    if case let .failed(said)? = answer?.result {
+      #expect(said.word == .refused("retire.in_use"))
     } else {
       Issue.record("expected a refusal by name, got \(String(describing: answer?.result))")
     }

@@ -16,7 +16,7 @@ struct DispatchReport {
     fullTask: Bool = false,
   ) async throws -> ToolResult {
     let result = try await ask { .status(request: $0, id: id.value) }
-    guard case let .status(record) = result else { return RegistryFailure.result(result) }
+    guard case let .status(record) = result else { return WriteResult.refusal(result) }
     var fields = StatusAnswer.fields(record, fullTask: fullTask)
     let conversation = try await ask { .conversationStatus(request: $0, id: id) }
     switch conversation {
@@ -24,8 +24,8 @@ struct DispatchReport {
         view,
         active: record.ending == nil,
       )
-    case .conversationRefused(.notConversation): break
-    default: return RegistryFailure.result(conversation)
+    case let .failed(said) where said.word == ConversationFailure.notConversation.word: break
+    default: return WriteResult.refusal(conversation)
     }
     if let wait {
       fields["wait"] = WaitAnswer.fields(wait)

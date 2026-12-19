@@ -24,6 +24,7 @@ use_cases:
           - Startup statuses 74 and 78 propagate; an exhausted bound returns 69; greeting refusal retains 78.
         then:
           - Connect starts one detached daemon per absence and introduces the calling session; retries retirement and preserves startup/refusal statuses.
+          - "Each is said as one failure line: daemon.start_failed with the daemon's exit status and where to see its reason as the detail, or daemon.unavailable; a greeting refusal is the daemon's own failure line, carried as it was said."
       - id: edge
         given: ["An isolated config and records root, or protocol fakes."]
         when:

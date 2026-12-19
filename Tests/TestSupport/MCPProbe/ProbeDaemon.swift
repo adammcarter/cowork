@@ -1,6 +1,8 @@
 import CoworkConfig
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
 import CoworkTools
 import CoworkTransport
 import Foundation
@@ -32,7 +34,7 @@ actor ProbeDaemon: DaemonCalling {
   func call(_ ask: SessionAsk) -> RegistryResult {
     switch ask {
     case let .status(_, spelling):
-      guard let id = DispatchID(spelling) else { return .refused(.invalidID) }
+      guard let id = DispatchID(spelling) else { return .failed(LedgerFailure.invalidID.said) }
       return .status(Record(
         id: id,
         backend: "probe",
@@ -50,17 +52,20 @@ actor ProbeDaemon: DaemonCalling {
     case let .conversation(_, _, command):
       note(String(describing: command))
       return .conversation(ConversationJournal())
-    case .conversationStatus: return .conversationRefused(.notConversation)
+    case .conversationStatus: return .failed(ConversationFailure.notConversation.said)
     case .backends where roles != nil:
       return .backends(BackendsListing(rows: []))
     case .sessionRoles:
-      guard let roles else { return .malformed("No roles staged in this probe") }
+      guard let roles
+      else { return .failed(DaemonRefusal.requestMalformed("No roles staged in this probe").said)
+      }
       return .sessionRoles(RoleFiles().read(directory: roles, project: true))
     case .list where roles != nil:
       listings += 1
       releaseListingWaits()
       return .listed(token: "probe", records: [watched], nextOffset: nil, refusals: [])
-    default: return .malformed("Only status and child calls are scripted in this probe")
+    default: return .failed(DaemonRefusal
+        .requestMalformed("Only status and child calls are scripted in this probe").said)
     }
   }
 

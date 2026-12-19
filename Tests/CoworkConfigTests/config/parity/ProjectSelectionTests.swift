@@ -78,12 +78,13 @@ struct ProjectSelectionTests {
       launch: stage.request(800),
       row: "hidden",
     ))
-    guard case let .unavailable(reason) = refused else { Issue.record("Masked launch admitted")
+    guard case let .failed(said) = refused else { Issue.record("Masked launch admitted")
       await client.close()
       _ = await stage.stop(running)
       return
     }
-    #expect(!reason.contains("hidden"))
+    #expect(said.word == .refused("backend.unknown"))
+    #expect(said.id == nil)
     #expect(await stage.spawner.handles.isEmpty)
     await client.close()
     pair.theyHangUp()
@@ -109,7 +110,7 @@ struct ProjectSelectionTests {
       return
     }
     #expect(status == 78)
-    #expect(message == "cowork: project.invalid_selection")
+    #expect(message == "cowork: notice project.invalid_selection")
     _ = await stage.stop(running)
   }
   // @use-case:end config.parity.project-selection#unit-tests.invalid-project-never-serves-broader-snapshot

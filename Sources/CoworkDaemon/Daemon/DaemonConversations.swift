@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -16,7 +17,7 @@ extension Daemon {
     guard RegistryInput.valid(ask) else {
       try? await connection.reply(SessionAnswer(
         request: request,
-        result: .malformed("invalid request"),
+        result: say(DaemonRefusal.requestMalformed("invalid request")),
       ))
       return
     }
@@ -29,7 +30,13 @@ extension Daemon {
         through: launcher,
         on: connection,
       )
-    } catch { result = .conversationRefused(error) }
+    } catch {
+      result = if case let .backendChanged(transition, moved) = error {
+        .backendChanged(transition, moved)
+      } else {
+        await say(error, about: Self.dispatch(askedAbout: ask))
+      }
+    }
     try? await connection.reply(SessionAnswer(request: request, result: result))
   }
 
@@ -67,9 +74,9 @@ extension Daemon {
         fingerprints: fingerprinter(for: hello),
         allowUnproven: launch.requireProvenInheritance != true,
       )
-      let launchReply = LaunchReplyConnection()
-      guard await start(next.request, as: next.row, from: hello, through: launcher, on: launchReply)
-      else { return await .unavailable(launchReply.refusal ?? "launchRefused") }
+      if let refusal = await start(next.request, as: next.row, from: hello, through: launcher) {
+        return await say(refusal)
+      }
       return .followedUp(next.request.id)
     default: throw .invalidInput
     }
@@ -77,18 +84,33 @@ extension Daemon {
 
   // @use-case:end backends.allowed-models.only-allowed-cli-models-are-admitted#resume
 
-  @discardableResult
+  /// The dispatch a conversation ask is about: a follow-up's predecessor.
+  private static func dispatch(askedAbout ask: SessionAsk) -> DispatchID? {
+    switch ask {
+    case let .declare(_, id, _), let .conversation(_, id, _), let .conversationStatus(_, id),
+         let .showed(_, id, _), let .followUp(_, id, _):
+      id
+    default:
+      nil
+    }
+  }
+
+  private func isRecorded(_ id: DispatchID) async -> Bool {
+    let record = try? await records.read(id)
+    return record.flatMap(\.self) != nil
+  }
+
+  /// Launches the request, or says why not: the typed failure, so its word
+  /// crosses and its detail is written where only the daemon's log keeps it.
   func start(
     _ request: LaunchRequest,
     as row: String,
     from hello: SessionHello,
     through launcher: any Launching,
-    on connection: any SessionConnection,
-  ) async -> Bool {
+  ) async -> (any FailureNaming)? {
     let session = hello.origin.session
     if let refusal = await attachments.reserve(request.id, session: session) {
-      await connection.say(.refused(message: refusal, status: 75))
-      return false
+      return refusal
     }
     do {
       try await ownership.claim(request.id)
@@ -103,12 +125,15 @@ extension Daemon {
         attached: handle.attachment == .attached,
       ))
       Task { await finish(handle) }
-      return true
+      return nil
     } catch {
       await ownership.release(request.id)
       await attachments.launchRefused(request.id)
-      await connection.say(.refused(message: "cowork launch refused: \(error)", status: 75))
-      return false
+      let failure = UnwordedFailure.naming(error)
+      // A refusal that came after the record was made is about that dispatch,
+      // and the caller can read it by the id; one that came before names
+      // nothing, since there is nothing to read.
+      return await isRecorded(request.id) ? failure.about(request.id.value) : failure
     }
   }
 }

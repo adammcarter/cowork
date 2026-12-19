@@ -42,7 +42,13 @@ extension Run {
   }
 
   func driverFailed(_ error: any Error) {
-    let reason = (error as? SessionDriverFailure)?.rawValue ?? "session.protocol_failure"
+    let reason = Self.failedReason(error)
     Task { await self.stop(with: Ending(state: .failed, at: Date(), reason: reason)) }
+  }
+
+  /// The reason a driver's failure ends the dispatch on: the driver's own word,
+  /// or one fixed word for anything else, never the error's text.
+  static func failedReason(_ error: any Error) -> String {
+    (error as? SessionDriverFailure)?.rawValue ?? "session.protocol_failure"
   }
 }

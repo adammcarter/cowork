@@ -24,24 +24,29 @@ actor StdinWriter {
   }
 
   private var writing = false
-  /// The launch's own task: how many bytes it is, and how many reached the
-  /// pipe. A worker that exits mid-write leaves these apart, and the settlement
-  /// refuses to call that a success.
+  /// The launch's own task, written first, and every byte that has reached
+  /// the pipe since: the task's and any frame written after it.
   private var taskBytes = 0
-  private var taskDelivered = 0
-  /// How much of the most recent write left cowork, whether or not it finished.
-  private var delivered = 0
+  private var written = 0
 
-  /// Whether the whole task reached the pipe. True when there was none.
-  var taskWasTaken: Bool {
-    taskDelivered >= taskBytes
+  /// Whether the task was read whole, given how many of the bytes written are
+  /// still unread. A pipe is first in, first out, so the task has been read
+  /// once no more is unread than was written after it; a task that never
+  /// wholly left cowork was never read. True when there was none.
+  func taskWasTaken(unread: Int) -> Bool {
+    written - unread >= taskBytes
+  }
+
+  /// Whether the whole task reached the pipe: all that can be said when what
+  /// is left in it cannot be counted.
+  var taskWasHandedOver: Bool {
+    written >= taskBytes
   }
 
   func feed(_ data: Data?, keepOpen: Bool) async {
     if let data {
       taskBytes = data.count
       try? await write(data)
-      taskDelivered = delivered
     }
     if !keepOpen {
       await close()
@@ -49,7 +54,6 @@ actor StdinWriter {
   }
 
   func write(_ data: Data) async throws(InputFailure) {
-    delivered = 0
     guard !closed else { throw .closed }
     guard !writing else { throw .busy }
     writing = true
@@ -66,7 +70,7 @@ actor StdinWriter {
       }
       if count > 0 {
         offset += count
-        delivered = offset
+        written += count
       } else if count < 0, errno == EINTR {
         continue
       } else if count < 0, errno == EAGAIN || errno == EWOULDBLOCK {

@@ -29,6 +29,7 @@ extension SDKSession {
     _ handler: any TaskAdmitting,
     arguments: [String: Value],
     context: Server.HandlerContext,
+    server: Server,
   ) async -> CallTool.Result {
     let progress = CallProgress(context: context)
     await progress.begin()
@@ -40,7 +41,12 @@ extension SDKSession {
     switch admission {
     case let .answered(result):
       return await CallTool.Result(rendered: host.withDirectives(result, tool: handler.name))
-    case let .watching(started, watch):
+    case let .watching(started, addsTranscript, watch):
+      // @use-case:tools.sdk-session.a-new-transcript-is-announced#announce
+      if addsTranscript {
+        await announceTranscriptsChanged(on: server)
+      }
+      // @use-case:end tools.sdk-session.a-new-transcript-is-announced#announce
       let host = host
       let (noting, noted) = AsyncStream.makeStream(of: Never.self)
       do {

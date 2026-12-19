@@ -82,7 +82,7 @@ extension Launcher {
   func demandAnAbsoluteImage(_ row: any CLIDescribing) throws(LaunchRefusal) {
     let path = ExecutableImage.expandingHome(row.executable)
     guard path.hasPrefix("/") else {
-      throw .invalidChoice("executable.not_absolute: " + row.executable)
+      throw .choice(.plan(.executableNotAbsolute(row.executable)))
     }
   }
 
@@ -144,14 +144,14 @@ extension Launcher {
   ) async throws(LaunchRefusal) -> LaunchPlan {
     let extraArguments = try await serverArguments(servers, request)
     guard request.inheritedIsolatedHome == nil || row.isolation != nil else {
-      throw .invalidChoice("isolation.configuration_removed")
+      throw .choice(.isolation(.configurationRemoved))
     }
     var variables = environment.variables.merging(childEnvironment(request.id)) { _, new in new }
     if let isolation = row.isolation {
       guard EnvironmentVariableName.isValid(isolation.variable),
             !ProtectedVariables.isProtected(isolation.variable)
       else {
-        throw .invalidChoice("isolation.invalid_variable")
+        throw .choice(.isolation(.invalidVariable))
       }
       do {
         if let home = request.inheritedIsolatedHome {
@@ -160,11 +160,11 @@ extension Launcher {
           variables[isolation.variable] = try await homes.prepare(isolation, for: request.id)
         }
         guard let home = await homes.lease(for: request.id) else {
-          throw LaunchRefusal.invalidChoice("isolation.identity_unavailable")
+          throw LaunchRefusal.choice(.isolation(.identityUnavailable))
         }
         try await records.recordIsolatedHome(home, for: request.id)
       } catch let refusal as LaunchRefusal { throw refusal } catch {
-        throw .invalidChoice("isolation.prepare_failed: \(error)")
+        throw .choice(.isolation(.prepareFailed("\(error)")))
       }
     }
     let journal = try await prepareJournal(row, request: request)

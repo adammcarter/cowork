@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkToolKit
 
@@ -71,7 +72,8 @@ public func roleTools(
   daemon: any DaemonCalling,
   session: String,
   clock: any Clock<Duration> = ContinuousClock(),
+  failures: any FailureReporting = SessionFailureLines(),
 ) -> [any ToolHandling] {
-  let context = WriteContext(daemon: daemon, session: session, clock: clock)
+  let context = WriteContext(daemon: daemon, session: session, clock: clock, failures: failures)
   return roles.map { RoleHandler(role: $0, context: context) }
 }

@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -23,7 +24,7 @@ import Foundation
 /// Every seam it touches is a protocol, so every rule below is provable without
 /// a socket, a shim or a second process: the lock, the detach, the stop signal,
 /// where sessions arrive from, the clock, the configuration and the launcher.
-public struct Daemon: Sendable {
+public struct Daemon: Sendable, FailureSaying {
   /// Everything this daemon owes an ending to. Public because it is what a
   /// person — and a test — reads to know what the daemon is holding.
   public let attachments: Attachments
@@ -68,6 +69,9 @@ public struct Daemon: Sendable {
   /// finish an hour after the session that retired it hung up, and nothing else
   /// would be awake to notice.
   let watchingEvery: Duration
+  /// Where a failure's detail is written: the daemon's stderr, the log beside
+  /// its socket.
+  let failures: any FailureReporting
 
   public init(
     configurationPath: String,
@@ -95,9 +99,11 @@ public struct Daemon: Sendable {
     wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
+    failures: any FailureReporting = StandardErrorFailures(),
     observingHeld: any HeldObserving = UnobservedHolding(),
     spawner: any ProcessSpawning = ProcessSpawner(),
   ) {
+    self.failures = failures
     attachments = Attachments(clock: clock, observing: observingHeld)
     let conversationService = conversations(records: records)
     self.conversationService = conversationService
@@ -122,7 +128,7 @@ public struct Daemon: Sendable {
     self.accepting = accepting
     self.clock = clock
     self.wall = wall
-    lastGood = LastGood(reading: configuration)
+    lastGood = LastGood(reading: configuration, failures: failures)
     self.records = records
     self.taskNotes = taskNotes ?? FileTaskNoteStore(root: URL(filePath: recordsPath))
     suppliedOutput = output != nil
@@ -145,28 +151,8 @@ public extension Daemon {
     /// cowork would have to undo. Losing the race is not a failure: it means
     /// somebody else is already serving this configuration, which is exactly
     /// what whoever started this one wanted.
-    let held: any LockHolding
-    do {
-      held = try await NativeRecordsLock(root: recordsPath, locking: locking)
-        .take(for: configurationPath)
-    } catch let refusal {
-      if case .alreadyServed = refusal {
-        return .alreadyServed
-      }
-      return .refused(message: refusal.description, status: 74)
-    }
-
-    do {
-      let rootLock = try await locking.takeOwnership(
-        at: URL(filePath: recordsPath).appending(path: ".serving").path(),
-      )
-      await lease.hold(configuration: held, records: rootLock)
-    } catch {
-      await held.release()
-      if case .alreadyServed = error {
-        return .alreadyServed
-      }
-      return .refused(message: error.description, status: 74)
+    if let lost = await takeTheLease(noting: paths.servingProcess) {
+      return lost
     }
 
     /// Only now, because a cowork that lost the race must never leave a note
@@ -175,7 +161,7 @@ public extension Daemon {
       _ = try await detaching.detach(recordingServingProcessAt: paths.servingProcess)
     } catch let refusal {
       await lease.surrender(accepting)
-      return .refused(message: refusal.description, status: 74)
+      return .refused(refusal, status: 74)
     }
 
     let configured: Daemon
@@ -183,7 +169,7 @@ public extension Daemon {
       configured = try await configuredForServing()
     } catch let fault {
       await lease.surrender(accepting)
-      return .refused(message: "cowork: \(fault.description)", status: 78)
+      return .refused(fault, status: 78)
     }
 
     do {
@@ -191,7 +177,7 @@ public extension Daemon {
     } catch {
       await ownership.releaseAll()
       await lease.surrender(accepting)
-      return .refused(message: "cowork could not inherit: \(error)", status: 74)
+      return .refused(InheritanceFault(error), status: 74)
     }
     await configured.reconcileStandingCarriers()
     await conversationService.noticeQuestions(with: waits)
@@ -201,6 +187,43 @@ public extension Daemon {
     await lease.surrender(accepting)
     await ownership.releaseAll()
     return departure
+  }
+
+  /// Both serving locks, held by the lease; nil once they are, or how this
+  /// cowork departs when it cannot have them. From here every departure
+  /// surrenders the lease, and the lease takes back the note detaching is
+  /// about to write — whether or not it got that far — so no refusal leaves a
+  /// note naming a process that is not serving.
+  private func takeTheLease(noting note: String) async -> Departure? {
+    let held: any LockHolding
+    do {
+      held = try await NativeRecordsLock(root: recordsPath, locking: locking)
+        .take(for: configurationPath)
+    } catch let refusal {
+      if case .alreadyServed = refusal {
+        return .alreadyServed
+      }
+      return .refused(refusal, status: 74)
+    }
+
+    do {
+      let rootLock = try await locking.takeOwnership(
+        at: URL(filePath: recordsPath).appending(path: ".serving").path(),
+      )
+      await lease.hold(
+        configuration: held,
+        records: rootLock,
+        noteAt: note,
+        writtenBy: detaching,
+      )
+      return nil
+    } catch {
+      await held.release()
+      if case .alreadyServed = error {
+        return .alreadyServed
+      }
+      return .refused(error, status: 74)
+    }
   }
 
   /// One startup snapshot fixes the shared budget across session reloads.

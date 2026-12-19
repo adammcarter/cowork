@@ -67,7 +67,8 @@ struct TheRecordExistsBeforeTheProcessStartsTests {
     }
     let record = try #require(await stage.records.read(stage.id))
     #expect(record.state == .failed)
-    #expect(record.ending?.reason?.contains("/bin/c") == true)
+    #expect(record.ending?.reason == "spawn.no_such_executable")
+    #expect(record.ending?.detail?.contains("/bin/c") == true)
   }
 
   // @use-case:end workers.launch.the-record-exists-before-the-process-starts#unit-tests.a-refused-spawn-ends-the-record-as-failed-with-the-refusal-in-its-reason

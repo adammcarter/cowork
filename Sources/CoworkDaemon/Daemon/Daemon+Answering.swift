@@ -1,5 +1,6 @@
 import CoworkBackends
 import CoworkConfig
+import CoworkFailures
 import CoworkRecords
 import CoworkRegistry
 import CoworkTransport
@@ -14,9 +15,13 @@ extension Daemon {
     source: any ConfigurationDescribing,
     roles: RoleSnapshot,
   ) async {
-    let registry: any RegistryAnswering = RegistryReader(
-      ledger: ledger(records: records),
-      waits: waits,
+    let registry: any RegistryAnswering = WaitFailureSaying(
+      inner: RegistryReader(
+        ledger: ledger(records: records),
+        waits: waits,
+        failures: failures,
+      ),
+      failures: failures,
     )
     let pending = PendingRequests()
     for await ask in await connection.asks() {
@@ -25,7 +30,7 @@ extension Daemon {
         await pending.start(ask, through: registry, on: connection)
       case let .sessionRoles(request):
         let result: RegistryResult = RegistryInput.valid(ask)
-          ? .sessionRoles(roles) : .malformed("invalid request")
+          ? .sessionRoles(roles) : await say(DaemonRefusal.requestMalformed("invalid request"))
         try? await connection.reply(SessionAnswer(request: request, result: result))
       case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve,
            .stopTask:
@@ -36,7 +41,7 @@ extension Daemon {
         await answerTaskAsk(ask, from: hello, on: connection)
       case let .retireIfAlone(request):
         let result: RegistryResult = RegistryInput.valid(ask)
-          ? await retireIfAlone() : .malformed("invalid request")
+          ? await retireIfAlone() : await say(DaemonRefusal.requestMalformed("invalid request"))
         try? await connection.reply(SessionAnswer(request: request, result: result))
       }
     }
@@ -59,7 +64,14 @@ extension Daemon {
     case .declare, .conversation, .conversationStatus, .showed, .followUp:
       await answerConversation(ask, from: hello, source: source, through: launcher, on: connection)
     case let .start(request, row):
-      await start(request, as: row, from: hello, through: launcher, on: connection)
+      guard let refusal = await start(request, as: row, from: hello, through: launcher) else {
+        return
+      }
+      await writeDown(refusal)
+      await connection.say(.refused(
+        message: "cowork launch refused: \(refusal.word.text)",
+        status: 75,
+      ))
     case let .cancel(id):
       /// A session may only cancel work of its own. Nothing is said back about
       /// somebody else's: it is not this session's to know about.

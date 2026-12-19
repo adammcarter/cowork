@@ -172,3 +172,52 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: e87ae4ed3bf09e098141c73d27b20ef81f444af6f4eba43dbc4e01b73866e083
+  - id: the-serving-note-goes-with-the-daemon
+    title: A daemon that lets go of serving takes its note of who is serving with it
+    description: "Actor: Anything that reads the note to address this daemon, and the next cowork to start."
+    value_tier: critical
+    intent: Never leave a note naming a process that is not serving, which a reader would signal after the kernel has handed that pid to something else.
+    scenarios:
+      - id: golden
+        given: [A daemon that has won the lock and written which process is serving.]
+        when:
+          - "The daemon lets go of serving: it is stopped, or it retires."
+          - Stop a daemon whose note is on disk, and retire one through its only session asking it to; read the note's path. Retiring for a newer build lets go through the same surrender.
+        then:
+          - The note is gone once the daemon has let go, and it is taken back before either lock is released, so no successor's note is ever the one removed.
+          - "The lock file stays: unlinking a lock splits exclusion."
+      - id: bad
+        given: [A daemon that has won the lock and written which process is serving.]
+        when:
+          - "Startup is refused after the lock was won: the configuration will not load (exit 78), inheritance cannot read the records (exit 74), or the note cannot be written (exit 74); or the way in fails after startup."
+          - Run a daemon whose configuration will not load, one whose records cannot be enumerated, one whose detacher refuses to write the note, and one whose listener fails after it began accepting; read the note's path. The real binary is started on a file that will not load, by scripts/tests/daemon-journey.py refused.
+        then:
+          - The daemon departs with the same refusal and status as before, and leaves neither a note nor a socket behind; the lock file stays.
+          - cowork status then says not running, and the next start on a mended file serves cleanly and writes its own note.
+      - id: edge
+        given: [A note that is not this daemon's own.]
+        when:
+          - A cowork loses the race for the lock, or a daemon lets go after a successor has written its own note.
+          - Lose the race over a note already on disk; withdraw on the real detacher and the fake over a note naming another process and over one naming no process at all.
+        then:
+          - A note naming another process is left exactly as it was; only a note naming this process is taken back.
+          - A note that is already gone is not an error.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden, bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py refused"
+            - "Check it exits 0 and prints 'refused: green'. The real daemon started on a configuration that will not load exits 78 naming the file and leaves no pid file and no socket, only its lock file; cowork status says not running; once the file is mended the next daemon serves, writes its own pid, and a cowork stop leaves no pid file and no socket, only the lock file. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py

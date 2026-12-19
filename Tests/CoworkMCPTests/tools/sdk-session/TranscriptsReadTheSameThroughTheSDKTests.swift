@@ -1,6 +1,9 @@
 import CoworkDaemon
+import CoworkFailures
 import CoworkRecords
+import CoworkRegistry
 import CoworkToolKit
+import CoworkTools
 import Foundation
 import Testing
 import TestSupport
@@ -64,7 +67,7 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
   @Test
   func `a listing the daemon cannot answer is refused as a fault`() async {
     let rig = ToolsRig()
-    await rig.daemon.setResult(.malformed("daemon fault"))
+    await rig.daemon.setResult(.failed(SessionFailure.unexpectedAnswer.said))
 
     let reply = await rig.request("resources/list")
 
@@ -129,7 +132,10 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 
   // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-missing
   @Test(arguments: zip(
-    [RegistryResult.refused(.notFound(ToolsRig.record.id)), .malformed("daemon fault")],
+    [
+      RegistryResult.failed(LedgerFailure.notFound(ToolsRig.record.id).said),
+      .tags([], refusals: []),
+    ],
     Self.missing,
   ))
   func `a missing or unreadable transcript is refused with its code and words`(
@@ -147,9 +153,10 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
 
   // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.same-missing
 
-  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.no-subscriptions
+  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.list-changes-without-subscriptions
   @Test
-  func `resources are advertised without subscriptions, and a subscribe is refused`() async {
+  func `resources advertise list changes but no subscriptions, and a subscribe is refused`(
+  ) async {
     let rig = ToolsRig()
 
     let discovered = await rig.request("server/discover")
@@ -158,16 +165,17 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
     let resources = discovered["result"]["capabilities"]["resources"]
     #expect(resources.object != nil)
     #expect(resources["subscribe"] != true)
-    #expect(resources["listChanged"] != true)
+    #expect(resources["listChanged"] == true)
     #expect(subscribed["error"]["code"] == -32601)
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.no-subscriptions
+  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.list-changes-without-subscriptions
 
-  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-nothing
+  // @use-case:tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-list-changes
   @Test
-  func `a subscription stream naming a transcript is acknowledged with nothing honoured`() async {
+  func `a subscription stream naming a transcript is acknowledged honouring list changes only`(
+  ) async {
     let rig = ToolsRig()
 
     await rig.send([
@@ -184,11 +192,11 @@ struct TranscriptsReadTheSameThroughTheSDKTests {
     ])
 
     #expect(await rig.channel.until { _ in Self.acknowledgement(in: rig) != nil })
-    #expect(Self.acknowledgement(in: rig)?["notifications"].object?.isEmpty == true)
+    #expect(Self.acknowledgement(in: rig)?["notifications"] == ["resourcesListChanged": true])
     #expect(await rig.daemon.recordedAsks.isEmpty)
     await rig.close()
   }
-  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-nothing
+  // @use-case:end tools.sdk-session.transcripts-read-the-same-through-the-sdk#unit-tests.listen-honours-list-changes
 }
 
 private extension TranscriptsReadTheSameThroughTheSDKTests {

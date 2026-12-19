@@ -75,7 +75,7 @@ struct IsolationRefusesUntrustedSeedsTests {
     let seed = root.url.appending(path: "seed")
     try Data("seed".utf8).write(to: seed)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: seed.path)
-    #expect(throws: LaunchRefusal.invalidChoice("isolation.seed_untrusted")) {
+    #expect(throws: LaunchRefusal.choice(.isolation(.seedUntrusted))) {
       try IsolationSeed(seed.path, inspecting: MockForeignFileStatus(at: seed.path))
     }
   }
@@ -89,7 +89,7 @@ struct IsolationRefusesUntrustedSeedsTests {
     try Data("seed".utf8).write(to: seed)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: seed.path)
     try FileACL.grantEveryone(seed.path)
-    #expect(throws: LaunchRefusal.invalidChoice("isolation.seed_untrusted")) {
+    #expect(throws: LaunchRefusal.choice(.isolation(.seedUntrusted))) {
       try IsolationSeed(seed.path)
     }
   }

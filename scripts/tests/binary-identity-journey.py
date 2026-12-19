@@ -165,7 +165,10 @@ driver = "{driver}"
             assert 'unsupported_driver' not in json.dumps(discovered),discovered
             assert 'session.runtime_not_implemented' not in json.dumps(discovered),discovered
             assert 'isolate.unsupported' not in json.dumps(discovered),discovered
-            assert 'interactive.unknown_driver: unknown-format' in json.dumps(discovered),discovered
+            rows={row['id']:row for row in discovered['backends']}
+            # The driver rides beside the word as its own field, never joined into it.
+            assert rows['unknown']['warnings']==[{'word':'interactive.unknown_driver','driver':'unknown-format'}],rows['unknown']
+            assert 'interactive.unknown_driver: unknown-format' not in json.dumps(discovered),discovered
             refused_config=temp/'refused.toml'
             refused_config.write_text(config.read_text().replace('unknown-format', 'mcp'))
             refused_config.chmod(0o600)

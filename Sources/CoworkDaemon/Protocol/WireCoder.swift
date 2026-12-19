@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkTransport
 import Foundation
 
@@ -21,7 +22,7 @@ public struct WireCoder: Sendable {
     if written.count > LineFrames.ceiling, let answer = value as? SessionAnswer {
       return try encode(SessionAnswer(
         request: ClientExcerpt.of(answer.request),
-        result: .answerTooLarge,
+        result: .failed(DaemonRefusal.answerTooLarge.said),
       ))
     }
     return Array(written)

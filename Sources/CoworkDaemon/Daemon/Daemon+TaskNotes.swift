@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkTransport
 
@@ -16,8 +17,9 @@ extension Daemon {
         records: records,
         questions: conversationService,
         wall: wall,
+        failures: failures,
       ).answer(ask, for: hello.origin.session)
-      : .malformed("invalid request")
+      : await say(DaemonRefusal.requestMalformed("invalid request"))
     try? await connection.reply(SessionAnswer(request: request, result: result))
   }
 }

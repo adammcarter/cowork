@@ -125,7 +125,7 @@ use_cases:
           - The records root holds dispatches whose task, backend name or workspace path is far larger than any page, and records that cannot be decoded at all.
         when:
           - The caller calls dispatch_list and walks the traversal.
-          - A page of oversized and damaged records together stays inside the answer byte ceiling instead of collapsing into answerTooLarge
+          - A page of oversized and damaged records together stays inside the answer byte ceiling instead of collapsing into answer.too_large
         then:
           - Every dispatch appears as a bounded row whatever its size or damage, and no oversized record turns its page into an error that hides it
     validation:

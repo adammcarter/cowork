@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFailures
 import CoworkTransport
 
 /// THE LAST CONFIGURATION THAT LOADED.
@@ -14,25 +15,32 @@ public actor LastGood {
   /// What a session gets, and whether it is today's file.
   public enum Read: Sendable {
     case loaded(any ConfigurationDescribing)
-    case keptLastGood((any ConfigurationDescribing)?, because: String)
+    case keptLastGood((any ConfigurationDescribing)?, because: ConfigurationFault)
   }
 
+  // @use-case:backends.capabilities.a-reader-refused-row-still-gets-its-row#refusal-worded
   /// Where the snapshot in force stands against the file on disk, and the
-  /// reader's own words when today's file will not load.
+  /// reader's refusal, by its word, when today's file will not load.
   public struct Standing: Sendable {
     public let state: SnapshotOnDisk
     public let reason: String?
   }
 
   private let reading: any ConfigurationReading
+  /// Where the reader's own sentence goes: the daemon log, never a client.
+  private let failures: any FailureReporting
   private var held: (any ConfigurationDescribing)?
   /// The digest of the bytes the held snapshot was read from.
   private var heldDigest: String?
   /// Why the most recent read failed, cleared the moment one succeeds.
-  private var refusal: String?
+  private var refusal: ConfigurationFault?
 
-  public init(reading: any ConfigurationReading) {
+  public init(
+    reading: any ConfigurationReading,
+    failures: any FailureReporting = StandardErrorFailures(),
+  ) {
     self.reading = reading
+    self.failures = failures
   }
 
   /// WHETHER THE FILE STILL HOLDS THE BYTES THIS SNAPSHOT WAS READ FROM.
@@ -46,11 +54,12 @@ public actor LastGood {
   /// snapshot six sessions are running under is a different decision, taken when
   /// a session attaches and nowhere else.
   public func stillOnDisk() async -> Standing {
-    guard let heldDigest else { return Standing(state: .unknown, reason: refusal) }
+    let reason = refusal?.word.text
+    guard let heldDigest else { return Standing(state: .unknown, reason: reason) }
     guard let current = await reading.digest() else {
-      return Standing(state: .unknown, reason: refusal)
+      return Standing(state: .unknown, reason: reason)
     }
-    return Standing(state: current == heldDigest ? .unchanged : .changed, reason: refusal)
+    return Standing(state: current == heldDigest ? .unchanged : .changed, reason: reason)
   }
 
   /// The first read, at startup. A daemon with nothing good to hand out has
@@ -70,14 +79,17 @@ public actor LastGood {
       refusal = nil
       return .loaded(fresh)
     } catch {
-      refusal = error.description
+      refusal = error
+      await failures.report(error)
       // Nothing good has ever been held — the daemon refuses to start without
       // one — so the nil case is unreachable in the daemon. It is written as an
       // answer rather than a crash because forcing it here would turn a
       // situation nobody has met into the one thing a daemon may never do.
-      return .keptLastGood(held, because: error.description)
+      return .keptLastGood(held, because: error)
     }
   }
+
+  // @use-case:end backends.capabilities.a-reader-refused-row-still-gets-its-row#refusal-worded
 
   /// What is being handed out now, for anything that needs it outside a
   /// session's attach.

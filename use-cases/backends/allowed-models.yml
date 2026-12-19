@@ -18,7 +18,7 @@ use_cases:
         given: [A CLI row declares allowed_models.]
         when:
           - Resolve or launch a new dispatch or a follow-up.
-          - Refuse unlisted and missing models before spawning; name the row, requested model or missing choice, and allowed list.
+          - Refuse unlisted and missing models before spawning, by the word backend.model_not_allowed; the row, the model asked for and the allowed list are written to the daemon's stderr, and the list is read through the models tool.
           - An existing dispatch resuming with a now-disallowed model is refused by the ordinary launch path.
         then: [Only globally allowed and profile-granted routes reach a launcher.]
       - id: edge

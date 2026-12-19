@@ -3,12 +3,14 @@ import CoworkTransport
 import Darwin
 import Foundation
 
-/// No output reader or writer belongs to this process handle.
+/// No output reader or writer belongs to this process handle. It keeps only
+/// a copy of the task file, to see how far the child read it.
 actor DetachedProcess: ProcessHandle {
   nonisolated let pid: Int32
   nonisolated let events: AsyncStream<ProcessEvent>
   private let observation: Task<Void, Never>
   private let stopping: GroupStop
+  private let backlog: any InputBacklogMeasuring
 
   init(
     _ spec: ProcessSpec,
@@ -16,6 +18,7 @@ actor DetachedProcess: ProcessHandle {
     signalling: any ProcessSignalling,
     clock: any Clock<Duration>,
   ) throws {
+    backlog = try FileBacklog(streams.input)
     let pid = try DetachedSpawn().start(spec, streams: streams)
     self.pid = pid
     stopping = GroupStop(
@@ -38,6 +41,17 @@ actor DetachedProcess: ProcessHandle {
       continuation.finish()
     }
   }
+
+  // @use-case:workers.process.what-the-child-left-unread-is-counted-when-it-ends#detached-task-judged-by-its-offset
+  /// The task was taken when nothing of the file lies past the child's offset.
+  /// When the offset cannot be read, all that is known is that the task was
+  /// handed over whole, as a file.
+  func taskWasTaken() async -> Bool {
+    guard let unread = await backlog.release() else { return true }
+    return unread == 0
+  }
+
+  // @use-case:end workers.process.what-the-child-left-unread-is-counted-when-it-ends#detached-task-judged-by-its-offset
 
   func stop(gracePeriod: Duration) async {
     await stopping.stop(group: pid, gracePeriod: gracePeriod)

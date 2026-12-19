@@ -70,6 +70,7 @@ struct AFileThatWillNotLoadLeavesTheLastGoodStandingTests {
       Issue.record("a daemon with nothing good to serve must not serve: \(departure)")
       return
     }
+    #expect(message.hasPrefix("cowork: error configuration.unloadable detail="))
     #expect(message.contains("`schema` is missing."))
     #expect(message.contains(stage.configurationPath))
     #expect(status == 78)

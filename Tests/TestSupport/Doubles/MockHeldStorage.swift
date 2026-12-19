@@ -130,11 +130,15 @@ public actor MockHeldStorage: RecordStoring, OutputStoring, Changing {
     try await records.plan(file, for: id)
   }
 
-  public func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
+  public func fault(
+    _ id: DispatchID,
+    because word: String,
+    detail: String?,
+  ) async throws(RecordStoreFailure) {
     if failedFaultWrite {
       throw .unwritable(id, "fault write refused")
     }
-    try await records.fault(id, because: message)
+    try await records.fault(id, because: word, detail: detail)
   }
 
   public func continueWith(

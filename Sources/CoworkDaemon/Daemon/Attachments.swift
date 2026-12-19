@@ -1,3 +1,4 @@
+import CoworkFailures
 import CoworkRecords
 import CoworkTransport
 import CoworkWorkers
@@ -18,7 +19,9 @@ public actor Attachments {
   public private(set) var inheritanceRefusals: [String] = []
 
   func refusedInheritance(_ refusals: [RecordStoreFailure]) {
-    inheritanceRefusals = refusals.map { "cowork refused to adopt record: \($0)" }
+    // @use-case:tools.rendering.no-failure-detail-reaches-the-client#greeting-note-worded
+    inheritanceRefusals = refusals.map { "cowork: refused to adopt a record — " + $0.said.spoken }
+    // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#greeting-note-worded
   }
 
   func noteInheritance(_ message: String) {
@@ -54,14 +57,14 @@ public actor Attachments {
   }
 
   /// Admission and reservation are one actor turn, before any spawning await.
-  public func reserve(_ id: DispatchID, session: String) -> String? {
+  public func reserve(_ id: DispatchID, session: String) -> DaemonRefusal? {
     if stopping {
-      return "cowork is stopping"
+      return .stopping
     }
     if let retiring {
-      return "cowork is retiring: \(retiring)"
+      return .retiring(retiring)
     }
-    guard held[id] == nil else { return "cowork already holds dispatch \(id.value)" }
+    guard held[id] == nil else { return .alreadyHeld(id) }
     // A pending launch is tracked as attached until the launch says otherwise:
     // detach marks it abandoned, and `launched` honours that only for a worker
     // that really is attached.

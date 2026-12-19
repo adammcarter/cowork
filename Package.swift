@@ -50,6 +50,7 @@ let package = Package(
     .target(
       name: "CoworkCLI",
       dependencies: [
+        "CoworkFailures",
         "CoworkMCP",
         "CoworkToolKit",
         "CoworkTools",
@@ -79,10 +80,32 @@ let package = Package(
 
     // MARK: - Foundations
 
+    /// What a failure may say: its fixed word, the id it is about, and where
+    /// its detail is written. The bottom of the graph: it depends on nothing of
+    /// ours, so everything else may depend on it.
+    .target(name: "CoworkFailures", path: "Sources/CoworkFailures", swiftSettings: strict),
+
+    /// Proves a word cannot be built from input, that nothing able to hold text
+    /// crosses with one, and that a detail is written escaped on one line.
+    .testTarget(
+      name: "CoworkFailuresTests",
+      dependencies: [
+        "CoworkFailures",
+      ],
+      path: "Tests/CoworkFailuresTests",
+      swiftSettings: strict,
+    ),
+
     /// Shared file operations — atomic writes, permissions, directory creation.
-    /// The bottom of the graph: it depends on nothing of ours, so everything
-    /// else may depend on it.
-    .target(name: "CoworkFiles", path: "Sources/CoworkFiles", swiftSettings: strict),
+    /// The second floor: it depends only on CoworkFailures.
+    .target(
+      name: "CoworkFiles",
+      dependencies: [
+        "CoworkFailures",
+      ],
+      path: "Sources/CoworkFiles",
+      swiftSettings: strict,
+    ),
 
     /// Proves the account boundary every other target inherits: what a lock
     /// file must be before it is held, that a published file appears whole,
@@ -104,6 +127,7 @@ let package = Package(
     .target(
       name: "CoworkConfig",
       dependencies: [
+        "CoworkFailures",
         "CoworkFiles",
         .product(name: "TOML", package: "swift-toml"),
       ],
@@ -133,6 +157,7 @@ let package = Package(
     .target(
       name: "CoworkRecords",
       dependencies: [
+        "CoworkFailures",
         "CoworkFiles",
       ],
       path: "Sources/CoworkRecords",
@@ -156,6 +181,7 @@ let package = Package(
     .target(
       name: "CoworkTransport",
       dependencies: [
+        "CoworkFailures",
         "CoworkFiles",
       ],
       swiftSettings: strict,
@@ -180,6 +206,7 @@ let package = Package(
     .target(
       name: "CoworkWorkers",
       dependencies: [
+        "CoworkFailures",
         "CoworkFiles",
         "CoworkConfig",
         "CoworkRecords",
@@ -211,6 +238,7 @@ let package = Package(
     .target(
       name: "CoworkBackends",
       dependencies: [
+        "CoworkFailures",
         "CoworkConfig",
         "CoworkWorkers",
       ],
@@ -237,6 +265,7 @@ let package = Package(
     .target(
       name: "CoworkRegistry",
       dependencies: [
+        "CoworkFailures",
         "CoworkRecords",
         "CoworkWorkers",
       ],
@@ -264,6 +293,7 @@ let package = Package(
     .target(
       name: "CoworkDaemon",
       dependencies: [
+        "CoworkFailures",
         "CoworkFiles",
         "CoworkConfig",
         "CoworkRecords",
@@ -314,6 +344,7 @@ let package = Package(
     .target(
       name: "CoworkToolKit",
       dependencies: [
+        "CoworkFailures",
         "CoworkRecords",
         "CoworkRegistry",
       ],
@@ -324,6 +355,7 @@ let package = Package(
     .testTarget(
       name: "CoworkToolKitTests",
       dependencies: [
+        "CoworkFailures",
         "CoworkToolKit",
         "CoworkTools",
         "TestSupport",
@@ -339,6 +371,7 @@ let package = Package(
     .target(
       name: "CoworkMCP",
       dependencies: [
+        "CoworkFailures",
         "CoworkToolKit",
         "CoworkTransport",
         .product(name: "MCP", package: "swift-sdk"),
@@ -368,6 +401,7 @@ let package = Package(
     .target(
       name: "CoworkTools",
       dependencies: [
+        "CoworkFailures",
         "CoworkMCP",
         "CoworkToolKit",
         "CoworkDaemon",
@@ -384,6 +418,12 @@ let package = Package(
     .testTarget(
       name: "CoworkToolsTests",
       dependencies: [
+        "CoworkFailures",
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkRegistry",
+        "CoworkBackends",
+        "CoworkDaemon",
         "CoworkMCP",
         "CoworkToolKit",
         "CoworkTools",
@@ -418,6 +458,7 @@ let package = Package(
     .target(
       name: "TestSupport",
       dependencies: [
+        "CoworkFailures",
         "CoworkMCP",
         "CoworkToolKit",
         "CoworkCLI",

@@ -12,7 +12,10 @@ struct ARefusalIsSaidInPlainWordsTests {
   static let everyGreeting: [Greeting] = [
     .serving(notes: [], resuming: []),
     .serving(
-      notes: ["cowork: /c.toml: line 3 — serving the last configuration that loaded."],
+      notes: [
+        "cowork: configuration.unloadable — today's file would not load; "
+          + "serving the last configuration that loaded.",
+      ],
       resuming: [],
     ),
     .serving(notes: [], resuming: [DaemonStage.id(1)]),

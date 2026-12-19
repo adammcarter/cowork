@@ -22,16 +22,20 @@ struct DaemonClientCorrelatesAnswersTests {
     #expect(await channel.until { $0.lines.count == 3 })
     try channel.arrive(WireCoder().encode(SessionAnswer(
       request: "second",
-      result: .answerTooLarge,
+      result: .failed(DaemonRefusal.answerTooLarge.said),
     )) + [10])
     try channel.arrive(WireCoder().encode(SessionAnswer(
       request: "first",
-      result: .invalidSnapshot,
+      result: .failed(DaemonRefusal.cursorInvalid("").said),
     )) + [10])
-    guard case .invalidSnapshot = try await first.value else { Issue.record("wrong first reply")
+    guard case let .failed(said) = try await first.value,
+          said == DaemonRefusal.cursorInvalid("").said
+    else { Issue.record("wrong first reply")
       return
     }
-    guard case .answerTooLarge = try await second.value else { Issue.record("wrong second reply")
+    guard case let .failed(said) = try await second.value,
+          said == DaemonRefusal.answerTooLarge.said
+    else { Issue.record("wrong second reply")
       return
     }
     await client.close()
@@ -98,7 +102,7 @@ struct DaemonClientCorrelatesAnswersTests {
     await #expect(throws: (any Error).self) { try await first.value }
     try channel.arrive(WireCoder().encode(SessionAnswer(
       request: "cancel",
-      result: .answerTooLarge,
+      result: .failed(DaemonRefusal.answerTooLarge.said),
     )) + [10])
     let second = Task { try await client.call(.status(request: "live", id: ToolsRig.id)) }
     #expect(await channel.until { $0.lines.count == 3 })

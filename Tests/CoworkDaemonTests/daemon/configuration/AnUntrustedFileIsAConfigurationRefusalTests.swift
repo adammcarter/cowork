@@ -45,7 +45,8 @@ struct AnUntrustedFileIsAConfigurationRefusalTests {
     try await reading.establish()
     try FileACL.grantEveryone(root.configuration)
     switch await reading.reread() {
-    case let .keptLastGood(held, because: reason):
+    case let .keptLastGood(held, because: fault):
+      let reason = fault.description
       #expect(held != nil)
       #expect(reason.contains(root.configuration))
       #expect(reason.contains("ACL"))

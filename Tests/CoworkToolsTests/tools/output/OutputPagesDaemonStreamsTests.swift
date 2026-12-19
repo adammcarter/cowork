@@ -135,7 +135,8 @@ struct OutputPagesDaemonStreamsTests {
       SessionAnswer.self,
       from: String(decoding: encoded, as: UTF8.self),
     )
-    guard case .answerTooLarge = decoded.result else { Issue.record("oversized output escaped")
+    guard case let .failed(said) = decoded.result, said.word == .fault("answer.too_large") else {
+      Issue.record("oversized output escaped")
       return
     }
   }
@@ -216,11 +217,12 @@ struct OutputPagesDaemonStreamsTests {
       limit: 3,
     ))
     let trimmed = await session.answer(for: "trimmed")
-    guard case let .unavailable(reason)? = trimmed?.result else { Issue.record("lost bytes hidden")
+    guard case let .failed(said)? = trimmed?.result else { Issue.record("lost bytes hidden")
       await rig.stop(running)
       return
     }
-    #expect(reason.contains("trimmed"))
+    #expect(said.word == .refused("cursor.invalid"))
+    #expect(await rig.failures.lines.contains { $0.contains("output was trimmed") })
     await session.ask(.output(
       request: "fresh",
       id: ToolsRig.record.id,

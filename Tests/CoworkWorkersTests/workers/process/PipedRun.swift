@@ -25,7 +25,7 @@ struct PipedRun {
   init() throws {
     let counts = counts
     output = ProcessOutputQueue { counts.add("waiting") }
-    input = try StdinDelivery(writer: StdinWriter(stdin.fileHandleForWriting))
+    input = try StdinDelivery(feeding: stdin)
     drains = try Drains(
       output: output,
       stdout: stdout.fileHandleForReading,
@@ -97,6 +97,27 @@ struct PipedRun {
     var bytes = Data()
     for try await byte in stdin.fileHandleForReading.bytes {
       bytes.append(byte)
+    }
+    return bytes
+  }
+
+  /// Reads exactly `count` bytes of stdin, as a child that wants only that
+  /// much would, and returns them; fewer only if stdin ends first.
+  /// One read call at a time and never more than is still wanted, so nothing
+  /// past `count` leaves the pipe.
+  func readStdin(count: Int) async throws -> Data {
+    let descriptor = stdin.fileHandleForReading.fileDescriptor
+    var bytes = Data()
+    var buffer = [UInt8](repeating: 0, count: max(count, 1))
+    while bytes.count < count {
+      let got = read(descriptor, &buffer, count - bytes.count)
+      if got > 0 {
+        bytes.append(contentsOf: buffer[0 ..< got])
+      } else if got < 0, errno == EINTR {
+        continue
+      } else {
+        break
+      }
     }
     return bytes
   }

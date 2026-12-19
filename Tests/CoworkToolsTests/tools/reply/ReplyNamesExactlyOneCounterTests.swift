@@ -59,10 +59,10 @@ struct ReplyNamesExactlyOneCounterTests {
   // @use-case:tools.reply.reply-names-exactly-one-counter#unit-tests.storage-failure-is-a-fault
   @Test func `storage failure is A fault`() async throws {
     let daemon = MemoryToolDaemon()
-    await daemon.setResult(.conversationRefused(.storage(.unreadable(
+    await daemon.setResult(.failed(ConversationFailure.storage(.unreadable(
       ToolsRig.record.id,
       "damaged",
-    ))))
+    )).said))
     let tool = try #require(writeTools(daemon: daemon, session: "s")
       .first { $0.name == "dispatch_reply" })
     let result = await tool.call(arguments: [

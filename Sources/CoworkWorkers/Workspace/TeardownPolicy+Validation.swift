@@ -2,14 +2,14 @@ import CoworkRecords
 
 public extension TeardownPolicy {
   func validate(provisioned: Bool) throws(LaunchRefusal) {
-    guard provisioned else { throw .invalidChoice("teardownNeedsProvisionedWorkspace") }
-    guard let image = command.first else { throw .invalidChoice("teardownCommandEmpty") }
-    guard image.hasPrefix("/") else { throw .invalidChoice("teardownExecutableNotAbsolute") }
+    guard provisioned else { throw .choice(.teardown(.needsProvisionedWorkspace)) }
+    guard let image = command.first else { throw .choice(.teardown(.commandEmpty)) }
+    guard image.hasPrefix("/") else { throw .choice(.teardown(.executableNotAbsolute)) }
     guard !(command + (on ?? [])).contains(where: { $0.contains("\u{0}") }) else {
-      throw .invalidChoice("unrepresentableArgument")
+      throw .choice(.teardown(.unrepresentableArgument))
     }
     guard !command.contains(where: { $0.contains("{workspace}") && $0 != "{workspace}" }) else {
-      throw .invalidChoice("teardownArgumentEntanglesWorkspace")
+      throw .choice(.teardown(.argumentEntanglesWorkspace))
     }
     try validateEndings()
   }
@@ -19,13 +19,13 @@ public extension TeardownPolicy {
     let terminal = ["succeeded", "failed", "cancelled", "needs_input", "blocked", "timed_out"]
     var seen: Set<String> = []
     for word in on {
-      guard word != "running" else { throw .invalidChoice("teardownEndingNotTerminal: \(word)") }
-      guard terminal.contains(word) else { throw .invalidChoice("teardownEndingUnknown: \(word)") }
+      guard word != "running" else { throw .choice(.teardown(.endingNotTerminal(word))) }
+      guard terminal.contains(word) else { throw .choice(.teardown(.endingUnknown(word))) }
       guard seen.insert(word).inserted else {
-        throw .invalidChoice("teardownEndingDuplicated: \(word)")
+        throw .choice(.teardown(.endingDuplicated(word)))
       }
     }
     guard seen.contains("succeeded")
-    else { throw .invalidChoice("teardownEndingsMustIncludeSucceeded") }
+    else { throw .choice(.teardown(.endingsMustIncludeSucceeded)) }
   }
 }

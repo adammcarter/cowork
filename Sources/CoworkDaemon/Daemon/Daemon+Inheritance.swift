@@ -18,6 +18,9 @@ extension Daemon {
   /// work that had just survived one death.
   func inherit() async throws {
     let inventory = try await records.inventory()
+    for refusal in inventory.refusals {
+      await failures.report(refusal)
+    }
     await attachments.refusedInheritance(inventory.refusals)
     for record in try await records.uncompleted() {
       do { try await ownership.claim(record.id) } catch {

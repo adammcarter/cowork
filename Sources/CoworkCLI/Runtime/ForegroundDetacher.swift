@@ -15,4 +15,8 @@ struct ForegroundDetacher: Detaching {
   func recordServingProcess(at path: String) throws(DetachRefusal) -> Int32 {
     try Detacher().recordServingProcess(at: path)
   }
+
+  func withdrawServingProcess(at path: String) {
+    Detacher().withdrawServingProcess(at: path)
+  }
 }
