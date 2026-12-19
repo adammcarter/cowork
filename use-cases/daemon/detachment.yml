@@ -1,0 +1,227 @@
+# Feature (old id daemon.detachment): It outlives whoever started it
+# The daemon is started by whichever shim happened to look first, and without detaching
+# it inherits that shim's process group, controlling terminal and working directory.
+# Closing one terminal would then send SIGHUP to the cowork serving every session on the
+# machine and take all of their workers with it, and holding a directory open would keep
+# a worktree from being removed under it. Detaching is what makes "outlives the client
+# that started it" true rather than intended.
+prefix: daemon.detachment
+use_cases:
+  - id: it-gets-a-session-of-its-own
+    title: The daemon takes a session of its own, so the terminal that started it cannot kill it
+    description: "Actor: Cowork, serving every session on the machine."
+    value_tier: critical
+    intent: Outlive whichever shim happened to start it, so a closed terminal never takes the machine's workers with it.
+    scenarios:
+      - id: golden
+        given: [A daemon that has just won the lock.]
+        when:
+          - The daemon detaches.
+          - Detach on the real detacher and on the fake, and read the session each says it is now in.
+        then:
+          - After detaching, the process leads a session of its own and reports which one.
+          - The detacher is asked before any session may attach and before any worker is adopted.
+      - id: edge
+        given: [A daemon that has just won the lock.]
+        when:
+          - The daemon detaches.
+          - A real test runner that already leads its process group must report a named detachment refusal unless it also leads its session. Successful detachment is idempotent.
+        then:
+          - After detaching, the process leads a session of its own and reports which one.
+          - Detaching twice changes nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py chdir"
+            - "Check it exits 0 and prints 'chdir: green'. The daemon a real shim starts for itself leads a session of its own, not the shim's. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: ed0e7ef0e9056c3693a2e35073fdf2d2b9961b091d14b23666886472ee315edf
+  - id: the-starting-terminal-takes-nothing-with-it
+    title: Closing the starting terminal leaves the daemon and every worker it holds running
+    description: "Actor: Cowork, serving every session on the machine."
+    value_tier: critical
+    intent: Outlive whichever shim happened to start it, so a closed terminal never takes the machine's workers with it.
+    scenarios:
+      - id: golden
+        given: [A daemon holding workers for one or more sessions.]
+        when:
+          - The terminal that started the daemon is closed.
+          - Detach, adopt an inherited worker, serve a session that starts another, then read the order and the live work.
+        then:
+          - Every worker the daemon ever holds is started after it has left the starting session, so nothing it holds is in that terminal's session.
+          - "A hang-up on the starting side is not a departure: the daemon is still serving and its work is still live."
+      - id: bad
+        given: [A daemon holding workers for one or more sessions.]
+        when:
+          - The terminal that started the daemon is closed.
+          - "A detacher that refuses, including setsid EPERM in a process group leader that is not a session leader: the daemon says so and never serves a session it cannot outlive."
+        then:
+          - A detacher that refuses stops the daemon before it accepts anything, in words a person can act on.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py chdir"
+            - "Check it exits 0 and prints 'chdir: green'. A real shim in a session of its own starts the daemon and a worker; its whole session is hung up, and the daemon and the worker go on, the worker in neither session, and the daemon still answers and settles the worker. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "89afb94948cf7199ebd8739da00595ff754c13e445e98e77a9000484e70c3857"
+  - id: it-leaves-the-directory-it-was-started-in
+    title: The daemon leaves the directory it was started in, so a worktree can still be removed
+    description: "Actor: Cowork, serving every session on the machine."
+    value_tier: critical
+    intent: Hold no directory open, because the daemon's own working directory means nothing here — every session states its own.
+    scenarios:
+      - id: golden
+        given: [A daemon started inside some project's worktree.]
+        when:
+          - The daemon detaches.
+          - Detach on the real detacher, handed a working directory of the test's own rather than the test runner's, and on the fake; read the directory each says it is now in. Nothing moves the test runner's own directory.
+        then:
+          - After detaching the process is in the directory the detacher names, and that is never the one it was started in.
+      - id: edge
+        given: [A daemon started inside some project's worktree.]
+        when:
+          - The daemon detaches.
+          - Detach on the real detacher over a working directory that refuses the move, and over one that allows it; it answers the directory it is really in, read back after the move, never the one it meant to go to. A real daemon started by a shim in a directory of its own is read with lsof and found elsewhere, and the starting directory is then removed while it serves, by scripts/tests/daemon-journey.py chdir.
+        then: [Removing the starting directory afterwards succeeds and the daemon goes on serving.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py chdir"
+            - "Check it exits 0 and prints 'chdir: green'. The real daemon a shim starts in a directory of its own is read with lsof -a -p <pid> -d cwd and found elsewhere; the starting directory is then removed and the daemon goes on serving. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: d71b0a7ccb887a0c032e4a855177b2a1095c073c4effb8832634dd80f90aeab6
+  - id: which-process-is-serving-is-written-down
+    title: Which process is serving is written beside the configuration, where anything can read it
+    description: "Actor: Anything that needs to address this daemon rather than every cowork on the machine."
+    value_tier: critical
+    intent: Address one daemon by name, which killing by program name cannot do without reaching somebody else's session.
+    scenarios:
+      - id: golden
+        given: [A daemon that has won the lock and is about to serve.]
+        when:
+          - The daemon detaches.
+          - Detach on the real detacher and on the fake and read what was written.
+        then:
+          - The file beside the configuration holds the serving process and nothing else, and reads back as a number.
+          - It is written only after the lock is won, so a cowork that lost the race never claims to be serving.
+      - id: bad
+        given: [A daemon that has won the lock and is about to serve.]
+        when: [The daemon detaches., A path that cannot be written is refused by path.]
+        then:
+          - An unwritable path is refused by path, and the daemon stops rather than serving unaddressably.
+      - id: edge
+        given: [A daemon that has won the lock and is about to serve.]
+        when:
+          - The daemon detaches.
+          - A stale pid left by a daemon that died is replaced, not appended to.
+        then:
+          - The file beside the configuration holds the serving process and nothing else, and reads back as a number.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e87ae4ed3bf09e098141c73d27b20ef81f444af6f4eba43dbc4e01b73866e083
+  - id: the-serving-note-goes-with-the-daemon
+    title: A daemon that lets go of serving takes its note of who is serving with it
+    description: "Actor: Anything that reads the note to address this daemon, and the next cowork to start."
+    value_tier: critical
+    intent: Never leave a note naming a process that is not serving, which a reader would signal after the kernel has handed that pid to something else.
+    scenarios:
+      - id: golden
+        given: [A daemon that has won the lock and written which process is serving.]
+        when:
+          - "The daemon lets go of serving: it is stopped, or it retires."
+          - Stop a daemon whose note is on disk, and retire one through its only session asking it to; read the note's path. Retiring for a newer build lets go through the same surrender.
+        then:
+          - The note is gone once the daemon has let go, and it is taken back before either lock is released, so no successor's note is ever the one removed.
+          - "The lock file stays: unlinking a lock splits exclusion."
+      - id: bad
+        given: [A daemon that has won the lock and written which process is serving.]
+        when:
+          - "Startup is refused after the lock was won: the configuration will not load (exit 78), inheritance cannot read the records (exit 74), or the note cannot be written (exit 74); or the way in fails after startup."
+          - Run a daemon whose configuration will not load, one whose records cannot be enumerated, one whose detacher refuses to write the note, and one whose listener fails after it began accepting; read the note's path. The real binary is started on a file that will not load, by scripts/tests/daemon-journey.py refused.
+        then:
+          - The daemon departs with the same refusal and status as before, and leaves neither a note nor a socket behind; the lock file stays.
+          - cowork status then says not running, and the next start on a mended file serves cleanly and writes its own note.
+      - id: edge
+        given: [A note that is not this daemon's own.]
+        when:
+          - A cowork loses the race for the lock, or a daemon lets go after a successor has written its own note.
+          - Lose the race over a note already on disk; withdraw on the real detacher and the fake over a note naming another process and over one naming no process at all.
+        then:
+          - A note naming another process is left exactly as it was; only a note naming this process is taken back.
+          - A note that is already gone is not an error.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden, bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py refused"
+            - "Check it exits 0 and prints 'refused: green'. The real daemon started on a configuration that will not load exits 78 naming the file and leaves no pid file and no socket, only its lock file; cowork status says not running; once the file is mended the next daemon serves, writes its own pid, and a cowork stop leaves no pid file and no socket, only the lock file. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: a1be17f093e9717f880657d6a3765b35cf60327fcbfccd505d83e96e6da1d531

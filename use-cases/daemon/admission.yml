@@ -1,0 +1,300 @@
+# Feature (old id daemon.admission): It decides who it serves
+# A connection is three things in order: the session says who it is, the daemon says
+# whether it is serving that session, and only then does a protocol start. The middle
+# line exists because every way this can go wrong has to have a name a person reads — a
+# records root that is not this daemon's, a build the daemon is not running, a
+# configuration edit that will not load — and none of them can be said in JSON-RPC,
+# because at that point there is no session to say it to. The daemon has no way to
+# observe who is calling: its own pid, cwd and environment are its own, and a record
+# stamped from them would say every dispatch on the machine came from one place.
+prefix: daemon.admission
+use_cases:
+  - id: a-record-is-stamped-with-what-the-session-said
+    title: Records are stamped with what the session said about itself, never with the daemon's own pid, directory or environment
+    description: "Actor: A Claude session attaching to the cowork serving this machine."
+    value_tier: critical
+    intent: Have my dispatches filed under me, not under the process that happens to be serving them.
+    scenarios:
+      - id: golden
+        given: ["A daemon serving, and a session that has said who it is."]
+        when:
+          - The session asks the daemon to start a worker.
+          - Two sessions with different lineage each start a worker.
+        then:
+          - The record's origin is the one derived from what the session said, and never the daemon's own process.
+      - id: bad
+        given: ["A daemon serving, and a session that has said who it is."]
+        when:
+          - The session asks the daemon to start a worker.
+          - A session asks for a launch carrying somebody else's origin.
+        then:
+          - An origin the session tried to state for itself is replaced by the daemon's; a session cannot file work under another session's name.
+      - id: edge
+        given: ["A daemon serving, and a session that has said who it is."]
+        when:
+          - The session asks the daemon to start a worker.
+          - A session that names no workspace; a session stating no lineage at all; record creation finishing after admission has reserved the dispatch.
+        then:
+          - A worker whose ask names no workspace runs in the directory the session stated, never in the daemon's own.
+          - A session that states no lineage is filed under its own process, not the daemon's.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "79a3a8882762936ee431e63e192389512af7433d804fb426a687e95477db2288"
+  - id: the-sessions-whole-environment-travels
+    title: The session's whole environment travels, because its lineage and its credentials live in it
+    description: "Actor: A Claude session attaching to the cowork serving this machine."
+    value_tier: critical
+    intent: Have my own shell's keys and my own lineage reach my own workers, without anybody deciding which of my variables I am allowed to see.
+    scenarios:
+      - id: golden
+        given: ["A daemon serving, and a session whose environment holds a key and a lineage root."]
+        when:
+          - The session attaches and starts a worker.
+          - A session states two hundred variables including its lineage and a key.
+        then:
+          - Every variable the session stated is held for that session, byte for byte, with nothing dropped or renamed.
+          - A credential the row names is answered from the attaching session's environment, not from the daemon's.
+      - id: edge
+        given: ["A daemon serving, and a session whose environment holds a key and a lineage root."]
+        when:
+          - The session attaches and starts a worker.
+          - Hostile names and values; an empty environment; two sessions whose keys differ.
+        then:
+          - Every variable the session stated is held for that session, byte for byte, with nothing dropped or renamed.
+          - Two sessions holding different values for one variable each get their own.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5ddf891339fc4106e7ec816dbc59e358abd371e94a10bb0df49c5f1999585e09"
+  - id: retiring-is-answered-first
+    title: Whether the daemon is retiring is answered before the session's build is even looked at
+    description: "Actor: A Claude session attaching to a cowork that is on its way out."
+    value_tier: critical
+    intent: Be told the daemon is going, rather than kept waiting behind work it should not have taken.
+    scenarios:
+      - id: bad
+        given: [A daemon that has been retired and is draining.]
+        when:
+          - Any session connects.
+          - A retiring daemon meets a same-build session, a different-build session and a wrong-root session.
+        then:
+          - Every one of them is told the daemon is retiring, with the reason, and none of them is refused for any other cause.
+          - "A retiring daemon takes no new work: nothing it is asked for is ever started."
+          - A daemon that goes on serving same-build sessions while draining would extend its own drain indefinitely; it does not.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d427d65dbb5c2d1f76acccf11db1b0fae90daf41dc3c317115bff92ccdebd04a
+  - id: a-different-build-drains-this-daemon
+    title: A session on a different build at the daemon's own path retires it; one from anywhere else is a stray and is refused
+    description: "Actor: A freshly installed cowork attaching to the one it replaced."
+    value_tier: critical
+    intent: Take over from the code the user has since replaced, without a debug build from a worktree retiring the daemon everybody else is using.
+    scenarios:
+      - id: golden
+        given: ["A daemon serving, knowing its own build and where its own binary lives."]
+        when:
+          - A session whose build differs connects.
+          - A different build at the daemon's own path connects.
+        then:
+          - Retirement requires the current installed digest to differ from the running build and equal the claimed build; path equality alone, an unreadable file, and unknown digests are refused.
+          - A verified new install is told what remains and the socket is released immediately.
+      - id: bad
+        given: ["A daemon serving, knowing its own build and where its own binary lives."]
+        when:
+          - A session whose build differs connects.
+          - A different build from a worktree connects while three workers run.
+        then:
+          - A stray build is refused by name without disclosing the serving executable pathname, and the daemon is not retired.
+          - A stray build never takes the machine's daemon away from the sessions using it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2d3d18c52a9df74cf22902aa20460ab035e93636af5dcd023c92f22627d17539"
+  - id: a-different-records-root-is-refused-by-name
+    title: A session expecting a different records root is refused by name
+    description: "Actor: A session pointed at a records root this daemon does not serve."
+    value_tier: critical
+    intent: Be told where my work would have gone, rather than have it filed somewhere I will never look for it.
+    scenarios:
+      - id: bad
+        given: [A daemon serving one records root.]
+        when: [A session expecting another root connects., A session naming another root connects.]
+        then:
+          - The refusal names both roots and says that one cowork is one records root.
+          - Nothing is started for that session and it holds no live work.
+      - id: edge
+        given: [A daemon serving one records root.]
+        when:
+          - A session expecting another root connects.
+          - A root differing only by a trailing separator; an empty root.
+        then:
+          - The refusal names both roots and says that one cowork is one records root.
+          - Nothing is started for that session and it holds no live work.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "19683ee1c876527a92fb6fed89ba818c0138fe9610e0ce816d446df5dcf82735"
+  - id: a-refusal-is-said-in-plain-words
+    title: Every refusal is said in plain words, because there is no session yet to say JSON-RPC to
+    description: "Actor: A person reading why their session was not served."
+    value_tier: critical
+    intent: Read one sentence that says what is wrong and what to do about it.
+    scenarios:
+      - id: bad
+        given: [A daemon with every refusal path reachable.]
+        when:
+          - Any refusal is answered on a connection.
+          - Every greeting the daemon can say, read as words.
+        then:
+          - Every greeting reads as one sentence a person can act on, with no type names, no error codes and no empty text.
+          - A refusal carries a status a shell can exit with.
+      - id: edge
+        given: [A daemon with every refusal path reachable.]
+        when:
+          - Any refusal is answered on a connection.
+          - A session that hangs up before saying who it is; a session that says nothing at all.
+        then:
+          - A session that hangs up before saying who it is is closed and never greeted, and leaves nothing behind.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "9766447db2f602948ec6f8387a7de619acc574176f7aa9022b81cd930d473da5"
+  - id: departure-refuses-new-starts-by-name
+    title: Existing sessions cannot extend a stopped or retiring daemon
+    description: "Actor: Cowork daemon and its successor."
+    value_tier: critical
+    intent: Existing sessions cannot extend a stopped or retiring daemon
+    scenarios:
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Start work through an already attached session before departure.
+        then: [No new work enters after the drain snapshot.]
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - After stop or retirement begins, ask that same session to start and read the named refusal.
+        then: [Every start after stopping or retirement is refused by name on its connection.]
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Keep a cancellation suspended while another session asks to start; no new record or spawn is allowed.
+        then: [No new work enters after the drain snapshot.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d814d4d29fec48266289ee1094842c55763494cf8fce3df8fb6cdb6489f5c132
+  - id: a-successor-serves-while-the-old-workers-drain
+    title: A new build serves immediately while the retiring build finishes workers
+    description: "Actor: Cowork daemon and its successor."
+    value_tier: critical
+    intent: A new build serves immediately while the retiring build finishes workers
+    scenarios:
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - "Start two Daemon instances over real locks and sockets: retire the old build with a live worker, then admit a session through the successor once it has taken the address, while the old worker is still live."
+        then:
+          - "Option (a): retirement releases the socket before both serving locks (configuration and records root), retaining only per-record draining ownership markers under the records root."
+          - Each marker is a kernel-held lock claimed before launch or adoption, retained through settlement; the successor skips held markers and adopts abandoned ones.
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - A third daemon is refused alreadyServed; the old daemon cannot accept or start work, and the successor must not adopt or cancel old owned records.
+        then:
+          - Each marker is a kernel-held lock claimed before launch or adoption, retained through settlement; the successor skips held markers and adopts abandoned ones.
+          - Serving locks prevent concurrent admission; draining markers prevent concurrent ownership, and process death releases both without trusting stale files.
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Stop the successor while the predecessor is draining; only successor workers end. The predecessor natural ending permits retirement.
+        then:
+          - Each marker is a kernel-held lock claimed before launch or adoption, retained through settlement; the successor skips held markers and adopts abandoned ones.
+      - id: stress
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Repeat takeovers while record claims remain live under the soak trait.
+        then:
+          - Each marker is a kernel-held lock claimed before launch or adoption, retained through settlement; the successor skips held markers and adopts abandoned ones.
+          - Serving locks prevent concurrent admission; draining markers prevent concurrent ownership, and process death releases both without trusting stale files.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "48503b6ede52399bfd71a78702b12e2e6c85b1874a592b79327c2e85dbaa80e3"
+  - id: a-different-configuration-is-refused-by-name
+    title: A foreign configuration is refused by name
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: A foreign configuration is refused by name
+    scenarios:
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Attach with the served build and records root but a different configuration path
+          - Attach with the served build and records root but a different configuration path
+        then:
+          - The refusal names the served and requested configuration paths.
+          - No launcher is created for the foreign configuration and the daemon continues serving.
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Attach with the served build and records root but a different configuration path
+          - A different build cannot use the configuration mismatch to retire the daemon
+        then:
+          - No launcher is created for the foreign configuration and the daemon continues serving.
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Attach with the served build and records root but a different configuration path
+          - A matching configuration is still admitted after the refusal
+        then:
+          - No launcher is created for the foreign configuration and the daemon continues serving.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "7cbc36b41f4582ce0c1ac1f402c2304fb3d3856c4416898521ff44a0f5c52981"

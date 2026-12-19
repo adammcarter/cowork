@@ -266,6 +266,7 @@ let package = Package(
         "CoworkFailures",
         "CoworkContract",
         "CoworkConfig",
+        "CoworkRecords",
         "CoworkWorkers",
       ],
       swiftSettings: strict,
@@ -303,6 +304,24 @@ let package = Package(
         "CoworkWorkers",
         "CoworkRegistry",
         "CoworkBackends",
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// Proves the daemon's lifecycle: detachment from the starting terminal,
+    /// admission, configuration reread per session, and that detached work
+    /// survives the death of whoever started it.
+    .testTarget(
+      name: "CoworkDaemonTests",
+      dependencies: [
+        "CoworkDaemon",
+        "CoworkTransport",
+        "CoworkFiles",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkWorkers",
+        "TestSupport",
       ],
       swiftSettings: strict,
     ),
@@ -459,6 +478,7 @@ let package = Package(
         "CoworkTools",
         "CoworkRegistry",
         "CoworkBackends",
+        "CoworkDaemon",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,
