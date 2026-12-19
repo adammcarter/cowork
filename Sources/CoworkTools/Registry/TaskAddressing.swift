@@ -75,7 +75,7 @@ enum TaskAddressing {
       _ = try read.identifier()
       return nil
     } catch let failure as ToolFailure {
-      return ToolResult(failure: failure.kind, lines: [failure.message] + wanted)
+      return failure.result(adding: wanted)
     } catch {
       return nil
     }

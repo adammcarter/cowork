@@ -26,9 +26,9 @@ enum ChildFinishAnswer {
     ]
     let bytes = try report.bytes()
     guard bytes.count <= 65536
-    else { throw ToolFailure(message: "finish report exceeds journal text ceiling") }
+    else { throw ToolFailure(prose: "finish report exceeds journal text ceiling") }
     guard let state = DispatchState(rawValue: outcome)
-    else { throw ToolFailure(message: "invalid outcome") }
+    else { throw ToolFailure(prose: "invalid outcome") }
     let declaration = DeclaredOutcome(
       outcome: state,
       summary: summary,
@@ -55,7 +55,7 @@ enum ChildFinishAnswer {
   private static func reportDeliverables(_ arguments: ReadArguments) throws -> [JSON] {
     guard let list = arguments.values["deliverables"]?.array,
           list.count <= 32
-    else { throw ToolFailure(message: "deliverables must be an array of at most 32 entries") }
+    else { throw ToolFailure(prose: "deliverables must be an array of at most 32 entries") }
     for item in list {
       guard let fields = item.object, Set(fields.keys) == [
         "name",
@@ -65,7 +65,7 @@ enum ChildFinishAnswer {
         fields["detail"]?.string != nil
       else {
         throw ToolFailure(
-          message: "deliverable must be an object with exactly name and detail strings",
+          prose: "deliverable must be an object with exactly name and detail strings",
         )
       }
     }

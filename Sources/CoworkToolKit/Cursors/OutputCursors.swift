@@ -5,7 +5,7 @@ package actor OutputCursors {
   private var entries: [String: OutputCursor] = [:]
   private var order: [String] = []
   package func read(_ key: String) throws -> OutputCursor {
-    guard let value = entries[key] else { throw ToolFailure(message: "cursor.invalid") }
+    guard let value = entries[key] else { throw ToolFailure(.cursorInvalid) }
     return value
   }
 

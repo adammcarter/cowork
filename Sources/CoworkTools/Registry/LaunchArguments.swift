@@ -23,7 +23,7 @@ enum LaunchArguments {
     let parts = backend.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
     let model = parts.count == 2 ? String(parts[1]) : try arguments.string("model")
     if model?.isEmpty == true {
-      throw ToolFailure(message: "backend model must not be empty")
+      throw ToolFailure(prose: "backend model must not be empty")
     }
     let effort = try arguments.string("effort")
     if effort != nil {
@@ -72,12 +72,13 @@ enum LaunchArguments {
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
           !text.contains("\u{0}")
     else { throw ToolFailure(
-      message: "standing.empty: standing must be text that instructs something, without a NUL",
+      .standingEmpty,
+      "standing must be text that instructs something, without a NUL",
     ) }
     guard text.utf8.count <= standingCeiling else {
       throw ToolFailure(
-        message: "standing.too-large: standing takes at most \(standingCeiling) UTF-8 bytes; "
-          + "this is \(text.utf8.count)",
+        .standingTooLarge,
+        "standing takes at most \(standingCeiling) UTF-8 bytes; this is \(text.utf8.count)",
       )
     }
   }
@@ -97,7 +98,7 @@ enum LaunchArguments {
     guard let value = arguments.values["workspace"]
     else {
       if required {
-        throw ToolFailure(message: "workspace is required")
+        throw ToolFailure(prose: "workspace is required")
       }
       return nil
     }
@@ -109,8 +110,8 @@ enum LaunchArguments {
     }
     guard let path = value.string, path.hasPrefix("/"), !path.contains("\u{0}") else {
       throw ToolFailure(
-        message: "workspace.unsupported: workspace is an absolute path, or the word "
-          + "provisioned or none",
+        .workspaceUnsupported,
+        "workspace is an absolute path, or the word provisioned or none",
       )
     }
     return path
@@ -121,7 +122,7 @@ enum LaunchArguments {
   private static func interactive(_ arguments: ReadArguments) throws -> Bool {
     guard let value = arguments.values["interactive"] else { return false }
     guard case let .bool(flag) = value
-    else { throw ToolFailure(message: "interactive must be boolean") }
+    else { throw ToolFailure(prose: "interactive must be boolean") }
     return flag
   }
 
@@ -131,10 +132,10 @@ enum LaunchArguments {
   }
 
   private static func strings(_ value: JSON, name: String) throws -> [String] {
-    guard let entries = value.array else { throw ToolFailure(message: "\(name) must be an array") }
+    guard let entries = value.array else { throw ToolFailure(prose: "\(name) must be an array") }
     return try entries.map {
       guard let string = $0.string
-      else { throw ToolFailure(message: "\(name) must contain strings") }
+      else { throw ToolFailure(prose: "\(name) must contain strings") }
       return string
     }
   }
@@ -142,7 +143,7 @@ enum LaunchArguments {
   private static func workers(_ arguments: ReadArguments) throws -> Attachment? {
     guard let word = try arguments.string("workers") else { return nil }
     guard let value = Attachment(rawValue: word) else {
-      throw ToolFailure(message: "workers must be attached or detached")
+      throw ToolFailure(prose: "workers must be attached or detached")
     }
     return value
   }
@@ -150,7 +151,7 @@ enum LaunchArguments {
   private static func teardown(_ arguments: ReadArguments) throws -> TeardownPolicy? {
     guard let value = arguments.values["teardown"] else { return nil }
     guard let fields = value.object, Set(fields.keys).isSubset(of: ["command", "on"]),
-          let command = fields["command"] else { throw ToolFailure(message: "invalid teardown") }
+          let command = fields["command"] else { throw ToolFailure(prose: "invalid teardown") }
     let policy = try TeardownPolicy(
       command: strings(command, name: "command"),
       on: fields["on"].map { try strings($0, name: "on") },
@@ -171,7 +172,7 @@ enum LaunchArguments {
           let current = fields["current_fingerprint"]?.string, !current.isEmpty
     else {
       throw ToolFailure(
-        message: "acknowledge_changed_backend requires the exact predecessor and both fingerprints",
+        prose: "acknowledge_changed_backend requires the exact predecessor and both fingerprints",
       )
     }
     return BackendTransition(
@@ -184,11 +185,11 @@ enum LaunchArguments {
   private static func servers(_ arguments: ReadArguments) throws -> [ToolServerRequest] {
     guard let value = arguments.values["tool_servers"] else { return [] }
     guard let entries = value.array
-    else { throw ToolFailure(message: "tool_servers must be an array") }
+    else { throw ToolFailure(prose: "tool_servers must be an array") }
     return try entries.map { entry in
       if let name = entry.string {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { throw ToolFailure(message: "empty tool server name") }
+        else { throw ToolFailure(prose: "empty tool server name") }
         return ToolServerRequest(name: name)
       }
       guard let fields = entry.object, Set(fields.keys).isSubset(of: [
@@ -199,16 +200,16 @@ enum LaunchArguments {
         !name.isEmpty
       else {
         throw ToolFailure(
-          message: "tool_servers entries name a declared server; command and args are refused",
+          prose: "tool_servers entries name a declared server; command and args are refused",
         )
       }
       var environment: [String: String] = [:]
       if let supplied = fields["env"] {
         guard let values = supplied.object
-        else { throw ToolFailure(message: "server env must be an object") }
+        else { throw ToolFailure(prose: "server env must be an object") }
         for (key, value) in values {
           guard let text = value.string
-          else { throw ToolFailure(message: "server env values must be strings") }
+          else { throw ToolFailure(prose: "server env values must be strings") }
           environment[key] = text
         }
       }

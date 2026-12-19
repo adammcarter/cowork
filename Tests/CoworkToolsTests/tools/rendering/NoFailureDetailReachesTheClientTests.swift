@@ -350,7 +350,7 @@ private extension NoFailureDetailReachesTheClientTests {
     {
       results.append(result)
     } else {
-      results.append(ToolResult(message: "the launch was not answered"))
+      results.append(ToolResult(refusal: "the launch was not answered"))
     }
     return results
   }

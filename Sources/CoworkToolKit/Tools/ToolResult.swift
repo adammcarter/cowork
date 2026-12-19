@@ -48,7 +48,7 @@ public struct ToolResult: Sendable {
     if let size = try? candidate.bytes().count, size <= 4 * 1024 * 1024 - 1024 {
       value = candidate
     } else {
-      value = ToolResult(failure: "fault", message: "answer.too_large").value
+      value = ToolResult(said: SaidFailure(word: .fault("answer.too_large"), id: nil)).value
     }
   }
 
@@ -70,9 +70,20 @@ public struct ToolResult: Sendable {
 
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#renderer
 
-  public init(failure kind: String = "refused", message: String) {
+  /// A refusal that says a typed word, then the sentence after it when there
+  /// is one.
+  package init(failure word: FailureWord, message: String? = nil) {
+    self.init(kind: word.kind, text: Excerpt.of(message.map { word.text + ": " + $0 } ?? word.text))
+  }
+
+  /// A refusal that names no word: a sentence about the caller's own arguments.
+  package init(refusal prose: String) {
+    self.init(kind: .refused, text: Excerpt.of(prose))
+  }
+
+  private init(kind: FailureKind, text: String) {
     value = [
-      "content": [["type": "text", "text": .string("\(kind): \(Excerpt.of(message))")]],
+      "content": [["type": "text", "text": .string("\(kind.rawValue): \(text)")]],
       "isError": true,
     ]
     // A refusal has no fields to compose onto, and saying so keeps a composer
@@ -89,9 +100,13 @@ public struct ToolResult: Sendable {
   /// caller a question they cannot ask. So the bound is per line, and the number
   /// of lines is bounded too: a refusal is still an answer, not a channel for an
   /// unbounded configuration to arrive down.
-  package init(failure kind: String = "refused", lines: [String]) {
-    let shown = lines.prefix(Self.refusalLines).map(Excerpt.of)
-    let remainder = lines.count - shown.count
+  package init(failure word: FailureWord?, lines: [String]) {
+    let worded = word.map { word in
+      lines.isEmpty ? [word.text] : [word.text + ": " + lines[0]] + lines.dropFirst()
+    } ?? lines
+    let kind = word?.kind.rawValue ?? FailureKind.refused.rawValue
+    let shown = worded.prefix(Self.refusalLines).map(Excerpt.of)
+    let remainder = worded.count - shown.count
     let text = (shown + (remainder > 0 ? ["…and \(remainder) further lines"] : []))
       .joined(separator: "\n")
     value = [

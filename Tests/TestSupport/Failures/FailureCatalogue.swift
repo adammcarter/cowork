@@ -46,5 +46,6 @@ public enum FailureCatalogue {
     DaemonControlFailureSamples.catalogued,
     CommandLineRefusalSamples.catalogued,
     SessionFailureSamples.catalogued,
+    ToolRefusalSamples.catalogued,
   ]
 }
