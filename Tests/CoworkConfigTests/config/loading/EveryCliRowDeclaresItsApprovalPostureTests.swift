@@ -1,3 +1,4 @@
+import CoworkContract
 import Foundation
 import Testing
 @testable import CoworkConfig

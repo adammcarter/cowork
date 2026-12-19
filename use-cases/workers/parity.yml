@@ -1,0 +1,46 @@
+# Feature (old id workers.parity): Worker parity
+# Preserve the worker contract before retention and settlement.
+prefix: workers.parity
+use_cases:
+  - id: unwired-standing-is-refused
+    title: Unwired standing is refused
+    description: "Actor: A caller launching a worker."
+    value_tier: critical
+    intent: Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+    scenarios:
+      - id: golden
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+      - id: bad
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Refuse unsupported or malformed evidence without inventing success or a grant.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+      - id: edge
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Empty text is still requested; missing file, missing or empty arguments, empty path.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+      - id: stress
+        given: [A configured backend and isolated stores.]
+        when:
+          - Launch and consume the process stream.
+          - Repeat boundary cases with bounded memory and independent streams.
+        then:
+          - Standing without a usable file and arguments refuses before provisioning, records, files or spawn; actual carrier evidence is separate from requested presence.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "53d46db73fbd0166bf3722dc1aba3eec5e2b7a39cbde8524bd38c6bd2b75d38b"

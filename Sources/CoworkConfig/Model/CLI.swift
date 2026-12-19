@@ -1,3 +1,4 @@
+import CoworkContract
 import CoworkFiles
 
 /// A `[cli.<id>]` row, as loaded.

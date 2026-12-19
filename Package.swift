@@ -219,8 +219,12 @@ let package = Package(
         "CoworkWorkers",
         "CoworkContract",
         "CoworkConfig",
+        "CoworkFiles",
         "CoworkRecords",
         "TestSupport",
+      ],
+      resources: [
+        .copy("Fixtures"),
       ],
       swiftSettings: strict,
     ),

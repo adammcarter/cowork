@@ -45,6 +45,31 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "80106c0ef08ea3a74633068fb986b7ec90b0fe866d2163791dd81c144b9166cf"
+  - id: tokens-fill-args-and-env-but-never-the-command
+    title: Tokens are filled in a server's args and env values, never its command
+    description: "Actor: A dispatch naming tool servers."
+    value_tier: core
+    intent: Let the worker reach the servers it was given, and nothing it was not.
+    scenarios:
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., Resolve with a model value.]
+        then: ["{model} in args and env is filled; the command is unchanged."]
+      - id: launch
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Launch with command {model}, args and env containing values with token text; inspect the final spawned argv, with and without mcp_args.
+        then:
+          - The final server flags equal the resolver output with only {mcp_config} filled; a command and inserted token text stay verbatim.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, launch]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1a620f01f3f3a6362ce687e99fd4bce40113e2ddc596b79c9c9e4a51c1b7ee5e"
   - id: a-dispatchs-override-applies-except-to-protected-names
     title: A dispatch's per-server env override replaces or adds an entry, filled; a protected name is refused by server and variable
     description: "Actor: A dispatch naming tool servers."
@@ -75,6 +100,36 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: c0daad1f6939197d3f55cd60dc9596055a2c972f3ef7852e1f4533d9896cceed
+  - id: a-flag-row-gets-flags-per-server-and-per-entry
+    title: A flag row gets mcp_args once, mcp_server_args once per server and mcp_env_args once per env entry, in codex's -c shape too
+    description: "Actor: A dispatch naming tool servers."
+    value_tier: core
+    intent: Let the worker reach the servers it was given, and nothing it was not.
+    scenarios:
+      - id: golden
+        given:
+          - Declared servers, a row declaring mcp_protocol 2026-07-28, and a dispatch naming some.
+        when: [The servers are resolved., Resolve on the claude shape and on the codex shape.]
+        then:
+          - The argument list is exactly the row's templates filled per server and per entry, with TOML spellings for codex.
+          - No file is produced.
+      - id: required
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Load the shipped Codex template and launch fresh and resumed dispatches naming zero, one or several servers.
+          - "Inspect the spawned argv: every selected server is required=true, before any resume arguments; naming none hands over nothing."
+        then:
+          - The shipped Codex handoff makes every selected server required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools.
+          - "The built-in worker server is never among them: the template declares mcp_protocol 2025-06-18, which cowork's worker server does not speak."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, required]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e194e6e4594ffbbf047d8fe85a7316d126c37094643014c5e4f8bd6549bfc42a
   - id: a-file-row-gets-a-file-in-its-provisioned-workspace
     title: A file row gets no arguments and a JSON or TOML file to write into its workspace, and is refused by name without a provisioned one
     description: "Actor: A dispatch naming tool servers."

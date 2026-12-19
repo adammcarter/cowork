@@ -1,0 +1,758 @@
+# Feature (old id workers.launch): Starting a worker for real
+# The launcher puts the pure pieces together: it creates the record, writes any files
+# the row needs, builds the process, streams what it says into the output store, and
+# settles the record when it ends, by exit, cancel or timeout. Nothing is ever left
+# running on paper that is not running in fact.
+prefix: workers.launch
+use_cases:
+  - id: the-record-exists-before-the-process-starts
+    title: A launch creates the record as running before the process starts, and a refused spawn ends it as failed
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch on a fake spawner and read the record while the worker runs.
+        then:
+          - The output store creates and owns the ledger before spawn; all honest worker output counts toward its live total.
+          - The record is running before spawn is called.
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Launch against a spawner that refuses.]
+        then:
+          - A refused spawn ends the record as failed with the refusal in its reason; it is never left running.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b22caae80dd6b4954e5ded7c384b163648e8e3b0e9a8d1d2d475c42aa60c867a
+  - id: the-worker-gets-what-the-pure-pieces-built
+    title: The spawner receives exactly the invocation's argv, the built environment, the shaped stdin and the workspace
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch on the fake spawner and read the spec it was handed; launch the whole Launcher on the fake spawner and read what it handed over.
+        then:
+          - argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item.
+          - The whole launch hands the spawner exactly that spec; a real process receiving a launch is proven by scripts/tests/e2e/run.py (use-cases/e2e/launch.yml).
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - A task with newlines and shell syntax; a workspace with spaces.
+        then:
+          - argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item.
+          - The whole launch hands the spawner exactly that spec; a real process receiving a launch is proven by scripts/tests/e2e/run.py (use-cases/e2e/launch.yml).
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "9267f40dd863d04114ffd56924c7f5c70e417ddad884e54997f3480e9a401b27"
+  - id: a-servers-file-is-written-before-launch-and-gone-at-settlement
+    title: A file row's servers file is written owner-only into the provisioned workspace before spawn and removed once the dispatch settles
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch a file row naming a server with a provisioned workspace.
+        then:
+          - Real launch files begin at 0600 and every newly created intermediate directory is 0700; existing workspace modes are preserved.
+          - Cleanup removes only the regular inode written by this launch; replacements, symlinks and redirected ancestors survive unchanged.
+          - The file exists with the resolved contents and mode 0600 when spawn is called.
+          - The file is gone after the ending is recorded.
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Launch a file row naming a server without a provisioned workspace.
+        then:
+          - Without a provisioned workspace the launch is refused by name and no record is left running.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b34171eb0d84921f335b994790aac2a5b9524d2cac6f177312eb04587882867c
+  - id: a-standing-file-is-written-before-launch
+    title: The carrier is written under cowork's records at the path the invocation named, owner-only, before spawn
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Launch a row with a standing file and text.]
+        then:
+          - The file exists at the named path with cowork's denial rule, then the caller's text, at mode 0600 when spawn is called.
+          - The named path is under the dispatch's own standing directory in the records root, and nothing is written into the caller's workspace.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Empty standing text; no caller prose at all; an unprovisioned caller workspace remains supported; a dispatch with no workspace at all; an existing name refuses without replacement.
+        then:
+          - The named path is under the dispatch's own standing directory in the records root, and nothing is written into the caller's workspace.
+          - A dispatch with no caller prose still gets a carrier, holding cowork's rule on its own; a row that declares no standing file gets none.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5d44ba92184d3802a8dd058cff4d049e7168fc0577f5350f9f9c867e7aaeb5a6"
+  - id: output-reaches-the-store-as-it-arrives
+    title: Everything the worker writes is appended to its stream while it runs, and the record stays running throughout
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., A scripted worker writes on both streams and lingers.]
+        then:
+          - Queued stdout and stderr are appended before any seal; retention trims remain visible as dropped-byte counts.
+          - Each chunk is in the output store on its stream before the worker ends.
+          - The record reads as running while the worker lingers.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Binary bytes; a hostile string.]
+        then:
+          - Queued stdout and stderr are appended before any seal; retention trims remain visible as dropped-byte counts.
+          - Each chunk is in the output store on its stream before the worker ends.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "81e394b5a9345b678f77f147254e799c97b10d2efa2a403879958b96d03bd0e4"
+  - id: an-exit-settles-the-record-and-seals-the-output-in-that-order
+    title: Exit 0 settles as succeeded, non-zero as failed with the status; output is sealed after the ending is written, never before
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Workers that exit 0 and 3.]
+        then:
+          - Cancellation and timeout join the follower after process stop, then record the ending and seal.
+          - Exit 0 is succeeded with exit status 0; exit 3 is failed with exit status 3.
+          - At the moment the ending is written the output is not yet sealed; afterwards it is.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "8b93ff0a38321d805d005fa8e707fa3668a89675ae27563f2991b8467062bde3"
+  - id: a-timeout-stops-the-worker-and-says-so
+    title: Past the row's timeout the worker is stopped and the record ends timed out, naming the bound
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., A row with a one-second timeout and a worker that lingers.]
+        then:
+          - The worker is stopped once the bound passes; the ending is timed_out and its reason names the bound.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - A row with no timeout and a lingering worker is not stopped.
+        then: [Without a timeout nothing stops the worker.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d0d981f7a25b0160797247f23d47804b150849ad7ac92bff29c0fbf38fb24c21
+  - id: a-cancel-stops-the-worker-and-says-so
+    title: Cancellation persists its cause, stops the worker and completes settlement
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Keep the first chosen outcome and discharge cancellation obligations before announcing completion.
+    scenarios:
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Cancel a lingering worker.]
+        then:
+          - A cancellation decision is durable before the signal that provokes exit.
+          - Stopping and output consumption finish before sealing, launch-file cleanup and completion.
+      - id: edge
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - An ending without completion is unfinished; cancellation after completed settlement changes nothing. An earlier durable outcome remains authoritative.
+        then:
+          - A completed dispatch keeps its ending and receives no new stop; a settlement fault never invents completion.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1563430da60c8360e53ce417106dea0da54da76bd1cec6d5adfe44809665917f"
+  - id: a-launch-cannot-be-settled-twice
+    title: A second exit, cancel or timeout after an ending is ignored and the first ending stands
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: bad
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when: [A dispatch is launched., Cancel after exit; a timeout firing after a cancel.]
+        then: [The first ending stands; no second ending is written; nothing is thrown.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d09c21f10745f81ad1c1e4976df4c7e826a6f24eaecd8283bacc198147b4fd02
+  - id: a-worker-that-exits-before-reading-stdin-settles-cleanly
+    title: A worker that exits with any of its task unread is not a success, and cowork is untouched by the broken pipe
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Never hand a caller a success verdict for a run whose worker did not read its whole brief, judged by what it left unread when it exited and never by the brief's size or by which came first, its exit or cowork's write; and never let one worker's broken pipe touch cowork or another dispatch.
+    scenarios:
+      - id: bad
+        given:
+          - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
+        when:
+          - A worker exits 0 having read none of its task, or only part of it, attached or detached.
+          - Tasks of one byte, of a few bytes and of four times a pipe buffer, to in-process programs; and in python3 scripts/tests/process-journey.py stdin, tasks of 5 bytes, 60,000 bytes and the largest a dispatch takes, 64 KiB, to /bin/sh -c "exit 0" over a real pipe, and a 5-byte task to the same worker detached.
+        then:
+          - Every one of them ends failed with the reason task_not_taken, never succeeded off its exit code, whatever the task's size.
+          - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
+      - id: golden
+        given:
+          - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
+        when:
+          - "A worker reads its whole task and exits 0: in-process, a task four times a pipe buffer; in the journey, a 5-byte task and a 64 KiB task attached and a 5-byte task detached, each to a sibling that writes its stdin to a file."
+        then:
+          - It ends succeeded, so the rule is not a way to fail everything, however small the task.
+          - "The output is sealed and no signal reaches cowork: only that dispatch pays, and a sibling that read its own task whole keeps its own outcome."
+      - id: edge
+        given:
+          - A loaded row delivering its task on stdin, a request, a record store, an output store and a spawner.
+        when:
+          - A row with no stdin task at all, and a worker that exits non-zero without reading its task.
+        then:
+          - A run with no task bytes to deliver ends on its own exit, and a worker that failed on its own keeps its own exit as the reason.
+          - "What decides task_not_taken is what the worker left unread when cowork let go of its stdin: bytes still in cowork's hands and bytes still in the pipe both count, so the same worker gets the same verdict whether its exit or cowork's write came first."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [bad, golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py stdin"
+            - "Check it exits 0 and prints 'process stdin: green'"
+            - Each unread dispatch (5 bytes, 60,000 bytes and 64 KiB attached, 5 bytes detached) settles failed with reason task_not_taken, each reading sibling (5 bytes and 64 KiB attached, 5 bytes detached) settles succeeded having written every byte, and the daemon is still running.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "40362ffed1739e633c37e9cb94fbcf8e9de3bfcd367eaa791c534f0304577746"
+  - id: many-launches-at-once-keep-their-records-apart
+    title: Twenty launches at once each keep their own record, output and ending
+    description: "Actor: Cowork, starting a worker for a dispatch."
+    value_tier: critical
+    intent: Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact.
+    scenarios:
+      - id: stress
+        given: ["A loaded row, a request, a record store, an output store and a spawner."]
+        when:
+          - A dispatch is launched.
+          - Twenty scripted workers at once, each writing its own number.
+        then: ["Twenty records, each ended with its own status and holding only its own bytes."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [stress]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py twenty"
+            - "Check it exits 0 and prints 'process twenty: green'"
+            - "Twenty real children at once: twenty records, each succeeded and holding only its own child's output."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "7a1a8e730f8629109a09b60baa28293069fac4f9e6214e41bc4b0d1113a7269c"
+  - id: credential-file-faults-refuse-the-launch
+    title: A credential file fault refuses launch with its own name and never falls through to the shell
+    description: "Actor: Cowork."
+    value_tier: critical
+    intent: A credential file fault refuses launch with its own name and never falls through to the shell
+    scenarios:
+      - id: golden
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - A missing file or absent key may use the shell; a trusted file wins.
+        then:
+          - The launcher returns the named credential-source fault, spawns no process and settles its record failed.
+      - id: bad
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - Launch with an untrusted or malformed .env and a shell fallback present or absent.
+        then:
+          - The launcher returns the named credential-source fault, spawns no process and settles its record failed.
+      - id: edge
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - Both row credentials and fronted-provider credentials use the throwing source.
+        then:
+          - The launcher returns the named credential-source fault, spawns no process and settles its record failed.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a8410e4660b08a1f8454f34bb81b64a54d565d824ba39a88ecdd52057715db81
+  - id: settlement-failures-are-faults
+    title: Settlement failures are faults
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Settlement failures are faults.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Successful settlement returns the ending actually held by the record, including a previously installed ending.
+        then:
+          - A fault is terminal for this launch; storage is not assumed repairable. Successful settlement is published only after ending, seal and cleanup.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Fail records.end or output.seal; return a distinct typed settlement fault, never a successful ending; notify the watcher of the same fault.
+        then:
+          - An append refusal is retained as an output settlement fault and delivered to early and late waiters and the settlement watcher; the transcript is not sealed as complete.
+          - LaunchHandle.settled throws SettlementFault naming the failed stage and original storage error. No unwritten fallback ending is published.
+          - A fault is terminal for this launch; storage is not assumed repairable. Successful settlement is published only after ending, seal and cleanup.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Early and late launch waiters receive the same fault; a failed record write leaves a running ledger explicitly reported as a fault, and a failed seal leaves the recorded ending intact.
+        then:
+          - An append refusal is retained as an output settlement fault and delivered to early and late waiters and the settlement watcher; the transcript is not sealed as complete.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a42385638e64806c554416210d57ddbe43860ef9458924656ab88459d2bed950
+  - id: late-waiters-wait-for-persistence
+    title: Late waiters wait for persistence
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Late waiters wait for persistence.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Hold records.end, start a late waiter, then release the write.
+        then:
+          - Settled waiters return only after both durable operations complete, including waiters arriving during actor reentrancy.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Hold output.seal and repeat; neither waiter nor watcher can finish early.
+        then:
+          - Settled waiters return only after both durable operations complete, including waiters arriving during actor reentrancy.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "3727c9d124c5e3d5148797ee38e40b771d98c209a7360ec2f4e3167ae14656f5"
+  - id: stop-causes-precede-competing-exits
+    title: Stop causes precede competing exits
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Stop causes precede competing exits.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Cancel a worker whose stop emits exited(0) before returning.
+        then:
+          - Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged.
+          - Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Timeout a worker whose stop emits signalled(SIGTERM) before returning; prove both events for both causes.
+        then:
+          - Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged.
+          - Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "8248238578f997a851fadc2910b6e82ba9b2b0c4585a19cb463a0b744d928f49"
+  - id: completion-follows-every-settlement-obligation
+    title: Completion follows durable ending, output seal and launch-file cleanup
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Completion follows durable ending, output seal and launch-file cleanup
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold sealing, then finish settlement and inspect the completed record.
+        then:
+          - Completion is never published before cleanup; every settlement failure remains durable or uncompleted.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Ending, seal, cleanup and completion-write faults leave completion absent and persist the fault when possible.
+        then:
+          - Completion is never published before cleanup; every settlement failure remains durable or uncompleted.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Retry an existing seal by reapplying stream permissions before completion, including legacy seal-before-permissions history. A failed fault write leaves completion absent. A pre-spawn refusal records that no process was launched.
+        then:
+          - Completion is never published before cleanup; every settlement failure remains durable or uncompleted.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b03c26e4b41d36f61219221af65eed03792391c8e17fdad629f52c0f5757b99f
+  - id: launch-file-cleanup-survives-its-writer
+    title: Launch-file cleanup survives the writer and preserves replacement files
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Launch-file cleanup survives the writer and preserves replacement files
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Persist the manifest before writing each file; a fresh writer cleans the original.
+        then:
+          - Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Refuse a manifest write before materializing a file; cleanup errors refuse settlement.
+        then:
+          - Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Missing files are already cleaned; replacement files, symlinks and redirected ancestors are retained and reported by a successor. The live writer uses its held directory descriptor to clean its original after an ancestor rename.
+        then:
+          - Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "51cfc08c9a59b39ebe915f8e2afcc70cf89ae2b12d6b905e98b850f60c67afb5"
+  - id: attachment-uses-the-most-specific-choice
+    title: Attachment uses the most specific choice
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Attachment uses the most specific choice
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Explicit workers overrides row then general attachment; retain the effective choice.
+        then: [Explicit workers overrides row then general attachment; retain the effective choice.]
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Refuse detached interactive conversations before provisioning or spawn.
+        then: [Refuse detached interactive conversations before provisioning or spawn.]
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Omitted workers is distinct from attached; credentials do not prohibit detached.
+        then: [Explicit workers overrides row then general attachment; retain the effective choice.]
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Concurrent mixed choices do not leak across launches.
+        then: [Explicit workers overrides row then general attachment; retain the effective choice.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "10c80d56106a93bcdd9015910186bbc0b3f2c736b037bab433fdf1e6cc308e38"
+  - id: launch-facts-are-frozen
+    title: Launch facts are frozen
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Launch facts are frozen
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+        then:
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Standing text and resolved credentials never enter launch facts.
+        then: [Standing text and resolved credentials never enter launch facts.]
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Absent optional choices remain proven absences; serialized facts round trip.
+        then:
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when: [Start or follow up a dispatch., Independent launches keep independent facts.]
+        then:
+          - Retain model, effort, workspace, named tool servers with overrides, standing presence, provider, attachment and backend fingerprint.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5c516a24a38fd6252a2802989b0c449e54ab500bd67467cda813152ae70077c7"
+  - id: a-replaced-executable-is-refused-before-the-spawn
+    title: A file that replaced the one the snapshot admitted is refused, rather than launched under the same name
+    description: "Actor: Cowork itself, re-verifying what it is about to run."
+    value_tier: critical
+    intent: Never launch a file the operator did not review, however it came to occupy a reviewed path.
+    scenarios:
+      - id: bad
+        given:
+          - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
+          - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
+        when:
+          - A dispatch to that row is launched.
+          - Load a real configuration naming a planted executable, replace that file with different bytes, and launch on the fake spawner.
+        then:
+          - The dispatch ends failed with the reason executable_replaced, its word alone, and the path it names is kept beside it in the record's detail; it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - "The spawner is never asked to start anything: the impostor did not run, rather than running and being objected to. Against a real process, python3 scripts/tests/process-journey.py replaced loads a configuration naming a script, launches it once, renames different bytes over it, and checks dispatch_start is refused saying executable_replaced without the path, the record ends failed with the reason executable_replaced and that path in its detail, and a marker the impostor would write is never written."
+      - id: golden
+        given:
+          - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
+          - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
+        when:
+          - A dispatch to that row is launched.
+          - Launch the same row with nothing changed at all, and again after a refusal; in the journey, launch another row after the refusal.
+        then:
+          - The executable the snapshot admitted still launches and still settles, and the launcher is still usable after a refusal — one bad row ends its own dispatch and nothing else.
+      - id: edge
+        given:
+          - A configuration row naming an executable is loaded, and the snapshot records a digest of the bytes that were there.
+          - The file at that path is then replaced by a different one, as a package upgrade or a retargeted symlink produces.
+        when:
+          - A dispatch to that row is launched.
+          - Delete the admitted file outright, and launch a row whose path held nothing when the snapshot looked.
+        then:
+          - The dispatch ends failed with the reason executable_replaced, its word alone, and the path it names is kept beside it in the record's detail; it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
+          - A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer, exactly as before.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [bad, golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py replaced"
+            - "Check it exits 0 and prints 'process replaced: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "211a145c270c928cb84eaf904ee3426fdcafac21fe13b042f641b1a38396591c"
+  - id: a-workspace-cannot-choose-which-program-runs
+    title: A repository carrying a file named after an agent never becomes the worker
+    description: "Actor: Anyone dispatching work into a repository they did not write."
+    value_tier: critical
+    intent: Send work to the agent they configured, not to whatever the repository is carrying.
+    scenarios:
+      - id: bad
+        given:
+          - A workspace holds an ordinary executable file named after a configured agent.
+          - A row names its executable as a bare or relative value.
+        when:
+          - A dispatch to that row, granted that workspace.
+          - Launch a row whose executable is a bare name, granting a workspace that holds an executable file of exactly that name, on the fake spawner.
+          - Launch a row whose executable is a relative path with a slash in it, pointing at the same planted file.
+        then:
+          - "The file the workspace was carrying is never executed: the spawner is never asked to start it, so the impostor did not run rather than running and being objected to. Against the real binary, python3 scripts/tests/process-journey.py planted proves the first of the three guards only: a configuration naming the program as agent or ./agent is refused at load (exit 78, naming cli.agent.executable), even with the daemon started from inside a workspace holding an executable agent, and that program never runs. The launcher's and the spawner's guards behind it cannot be reached from a real configuration, so only the unit tests prove them."
+          - A bare or relative image is refused as the caller's CONFIGURATION to fix, by a name that says so, and before any workspace is provisioned or file written.
+      - id: golden
+        given:
+          - A workspace holds an ordinary executable file named after a configured agent.
+          - A row names its executable as a bare or relative value.
+        when:
+          - A dispatch to that row, granted that workspace.
+          - Launch an ordinary row naming an absolute executable in the same workspace, before and after a refusal.
+        then:
+          - An absolute executable in the same workspace still launches and still settles, and the launcher is still usable after a refusal.
+      - id: edge
+        given:
+          - A workspace holds an ordinary executable file named after a configured agent.
+          - A row names its executable as a bare or relative value.
+        when:
+          - A dispatch to that row, granted that workspace.
+          - Launch a row whose executable is a tilde path, and one whose executable is empty.
+        then:
+          - A tilde executable is expanded to an absolute pathname and launches; an empty executable is refused by the same name.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [bad]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py planted"
+            - "Check it exits 0 and prints 'process planted: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: ff86e33fb6a0f9a4f20d9bf827c736c04b8bc7aac083aedc7a5fe3d2634a49e1
+  - id: a-declaration-channel-is-read-under-a-bound-or-not-at-all
+    title: A file declaration channel is opened as a small regular file with links never followed, or refused by name
+    description: "Actor: A worker that is hostile, broken, or merely enormous."
+    value_tier: critical
+    intent: Never let the one door into cowork become the way to wedge or exhaust it.
+    scenarios:
+      - id: golden
+        given:
+          - A dispatch is given a file declaration channel and its worker abuses the path it was handed.
+        when:
+          - Cowork opens the declaration channel.
+          - Read a small well-formed declaration for the active turn.
+        then:
+          - "Replacing the path after the open changes nothing: the opened file is the one read."
+      - id: bad
+        given:
+          - A dispatch is given a file declaration channel and its worker abuses the path it was handed.
+        when:
+          - Cowork opens the declaration channel.
+          - Point the path at a symlink, at a named pipe nobody will write to, and at a file another user owns.
+        then:
+          - A declaration path that is not a regular file is refused by name, and a link is never followed.
+          - A path that would block on open never holds the run.
+          - Each refusal is distinguishable from a worker that simply did not declare.
+      - id: edge
+        given:
+          - A dispatch is given a file declaration channel and its worker abuses the path it was handed.
+        when:
+          - Cowork opens the declaration channel.
+          - Grow the file past the declared maximum, and replace the path after it was opened.
+        then:
+          - A file past the declared maximum is refused by name before its bytes are read.
+          - "Replacing the path after the open changes nothing: the opened file is the one read."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e1ea822f65638b88b3dfc129a8cde27076ce5a566bc46206064a50538bce4126

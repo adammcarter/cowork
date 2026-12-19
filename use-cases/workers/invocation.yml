@@ -162,3 +162,30 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "57e347d481a52e3c02c9f6c37634f3c22c6d42906e6aaddeeca83f78b323b1e5"
+  - id: standing-args-are-appended-only-when-a-standing-file-is-written
+    title: standing_args are appended exactly when cowork writes the carrier they name, and never otherwise
+    description: "Actor: Cowork, about to launch a worker."
+    value_tier: critical
+    intent: Never tell a program to read a file cowork did not write.
+    scenarios:
+      - id: golden
+        given: [A loaded CLI row with standing_file and standing_args.]
+        when: [The invocation is built., Build with standing text and a workspace.]
+        then:
+          - On a row that declares a standing file and args the path is filled and the args appended, prose or no prose, because cowork writes the carrier either way.
+      - id: bad
+        given: [A loaded CLI row with standing_file and standing_args.]
+        when:
+          - The invocation is built.
+          - Build on a row that declares no standing file or args; build with standing text but no workspace on a {workspace} template.
+        then:
+          - A row that declares no standing file or args is never told to read one, and carries no path.
+          - "Measured on a real claude row: claude exited 1 at once with 'Append system prompt file not found: .../{workspace}/.cowork-standing.md' because the args were appended with nothing written. The pairing is what this row holds: args and carrier stand or fall together."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "798995a03c57a5b287d0f66a31ffd8d7a5d93f258abbec92024499abb5bd06a1"

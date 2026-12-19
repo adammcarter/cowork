@@ -1,3 +1,5 @@
+import CoworkContract
+
 // swiftlint:disable multiline_arguments
 // A declarative table, not code: each key's facts sit together on a line so the
 // schema reads as a map. One-per-line here would triple its length and hide the

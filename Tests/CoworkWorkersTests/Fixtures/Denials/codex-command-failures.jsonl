@@ -1,0 +1,22 @@
+{"type":"item.completed","item":{"id":"item_9","type":"command_execution","command":"recorded-command","aggregated_output":"Sources/CoworkConfig/Model/ApprovalPosture.swift\n","exit_code":2,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_15","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":2,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_18","type":"command_execution","command":"recorded-command","aggregated_output":"approval = \"allow_list\"\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_20","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_27","type":"command_execution","command":"recorded-command","aggregated_output":"    } else if try FilePermissions.hasACL(descriptor) {\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_29","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":3,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_26","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_36","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_38","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_41","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_46","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_45","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_53","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":2,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_59","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_60","type":"command_execution","command":"recorded-command","aggregated_output":"    fields[\"approval\"] = row.approval.map(JSON.string)\n","exit_code":2,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_71","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_73","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_78","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_95","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_107","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_113","type":"command_execution","command":"recorded-command","aggregated_output":"ordinary command output\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_111","type":"command_execution","command":"recorded-command","aggregated_output":"","exit_code":1,"status":"failed"}}

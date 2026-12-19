@@ -1,0 +1,81 @@
+# Feature (old id workers.detached): Detached process durability
+# Kernel-owned streams survive daemon death.
+prefix: workers.detached
+use_cases:
+  - id: a-detached-worker-ends-with-its-answer
+    title: A detached worker ends with its answer, like an attached one
+    description: "Actor: the caller who started a detached worker and reads its record when it ends. A detached worker writes its stream straight to its kept files, so no capture sees the bytes while it runs."
+    value_tier: critical
+    intent: The row's output rule reads the answer, the declared verdict and the continuation out of the stream the kernel kept, before the ending is written, so a detached worker's record says the same as an attached one's.
+    scenarios:
+      - id: golden
+        given:
+          - A stream_json_result row launched detached, whose worker writes a turn ending with the agent message 391 to its kept stdout.
+        when: [The worker exits 0 while the launching daemon still follows it.]
+        then:
+          - The record reads succeeded with the answer 391 and the stream's continuation, and no stream.result.absent reason.
+      - id: bad
+        given:
+          - A declared_result row launched detached, whose worker exits 0 having written no result.
+        when: [The worker exits.]
+        then:
+          - The ending carries stream.result.absent exactly once, as an attached worker's would.
+      - id: edge
+        given:
+          - A detached worker whose kept stdout carries a resolved credential inside its answer.
+        when: [The worker exits 0.]
+        then:
+          - "The answer on the record is redacted with the values the launch resolved, and the sealed transcript holds exactly the bytes an attached worker's pipe would have written for the same stream: redacted by the same pipeline, and written once."
+      - id: declared-error
+        given:
+          - A declared_result row launched detached, whose kept stdout declares an error result with the text it broke.
+        when: [The worker exits 0.]
+        then:
+          - The record reads failed with the answer it broke, as an attached worker whose pipe carried the same line would.
+      - id: stopped
+        given: [A detached worker whose kept stdout has already named its thread.]
+        when: [It is stopped before it ends.]
+        then:
+          - The record reads cancelled, and still carries the continuation the stream named, so the work can be resumed as an attached worker's can.
+      - id: bounded
+        given:
+          - A detached worker whose kept stdout is many times larger than one chunk, with its answer at the end.
+        when: [It exits 0 and the ending is judged.]
+        then:
+          - The kept stream is fed to the capture in bounded chunks, in order, through the same entry point an attached pipe uses; it is never read whole, and the answer is still found.
+      - id: denied
+        given:
+          - A detached worker whose kept stdout reports a command the backend declined by policy.
+        when: [It exits 0.]
+        then:
+          - The denial becomes one conversation message of kind denied, naming the tool and the reason, written before the ending, as an attached worker's denial is.
+      - id: stopped-denied
+        given:
+          - A detached worker whose kept stdout already reports a command the backend declined by policy, and has named its thread.
+        when: [It is stopped before it ends.]
+        then:
+          - "The kept stream is read before the stop writes the ending, as an attached pipe had already been read: the denial becomes one conversation message of kind denied and the continuation is kept."
+          - The record then reads cancelled, and an ended record still refuses any message after it.
+      - id: stopped-read-once
+        given: [A stopped detached worker whose kept stream is several chunks long.]
+        when:
+          - The stop reads the kept stream before writing its ending, and the worker then settles.
+        then:
+          - "The kept stream is walked once: settlement reuses what the stop read (continuation kept, denials published) instead of reading the file again."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers:
+          - golden
+          - bad
+          - edge
+          - declared-error
+          - stopped
+          - bounded
+          - denied
+          - stopped-denied
+          - stopped-read-once
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "732e94e6a25e0bae1d17c7719a18b2c90f595ba445725ec5c874997779c63cbc"

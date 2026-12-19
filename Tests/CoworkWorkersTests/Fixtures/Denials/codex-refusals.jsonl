@@ -1,0 +1,11 @@
+{"type":"item.completed","item":{"id":"refusal_0","type":"command_execution","command":"echo hello","aggregated_output":"exec command rejected by user","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_1","type":"command_execution","command":"echo hello","aggregated_output":"rejected by configuration","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_2","type":"command_execution","command":"echo hello","aggregated_output":"automatic approval review denied the action","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_3","type":"command_execution","command":"echo hello","aggregated_output":"approval policy disallowed sandbox approval prompt","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_4","type":"command_execution","command":"echo hello","aggregated_output":"approval required by policy, but AskForApproval is set to Never","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_5","type":"command_execution","command":"echo hello","aggregated_output":"approval required by policy, but AskForApproval::Granular.sandbox_approval is false","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_6","type":"command_execution","command":"echo hello","aggregated_output":"approval required by policy rule, but AskForApproval::Granular.rules is false","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_7","type":"command_execution","command":"echo hello","aggregated_output":"attachment-owned network policy cannot be bypassed by sandbox escalation","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_8","type":"command_execution","command":"echo hello","aggregated_output":"`echo hello` rejected: blocked by policy","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_9","type":"command_execution","command":"echo hello","aggregated_output":"`echo hello` rejected: policy forbids commands starting with `echo`","exit_code":-1,"status":"declined"}}
+{"type":"item.completed","item":{"id":"refusal_10","type":"command_execution","command":"echo hello","aggregated_output":"`echo hello` rejected: custom rule explanation","exit_code":-1,"status":"declined"}}

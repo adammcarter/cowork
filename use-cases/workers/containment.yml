@@ -1,0 +1,57 @@
+# Feature (old id workers.containment): Nothing of it is still running
+# After a CLI worker ends, cowork looks for processes it started that outlived it. The
+# answer is a settlement fact of its own: earned from a search that actually ran, or
+# admitted as unchecked.
+prefix: workers.containment
+use_cases:
+  - id: every-cli-ending-is-surveyed-and-clean-is-earned
+    title: Every CLI ending — exit, cancel, timeout or stop — is followed by a survivor survey, and clean is earned from it rather than assumed
+    description: "Actor: A caller who wants \"it finished\" to also mean \"nothing of it is still running\"."
+    value_tier: critical
+    intent: Read a settled dispatch and know whether anything it started is still alive, on the strength of a search that actually ran.
+    scenarios:
+      - id: golden
+        given:
+          - A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by a stop.
+        when:
+          - The run concludes, after the process group has been signalled and before settlement is written.
+          - A survey over a world holding no process of this dispatch's returns clean.
+          - A helper that left the group but still carries the dispatch mark is found, identity-checked, killed, and the rescan earns clean.
+        then:
+          - Discovery is the union of the exec-time COWORK_DISPATCH_ID mark, matched on this dispatch's EXACT id, and membership of the worker's process group. Each finds processes the other misses.
+          - A pid is signalled only after its kernel identity has been read, so a recycled number is never killed on the strength of the number alone.
+          - Every rescan is a fresh full scan, never a re-read of the first list; the retry is bounded by a count of scans rather than a clock, so a loaded machine cannot turn a kill that worked into a fault.
+          - clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it.
+      - id: bad
+        given:
+          - A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by a stop.
+        when:
+          - The run concludes, after the process group has been signalled and before settlement is written.
+          - A survivor the kill cannot remove outlives the bounded rescans and settles survivors(1), never clean.
+          - A scan the kernel refuses settles fault — a search that could not look must not report that looking found nothing.
+        then:
+          - Every rescan is a fresh full scan, never a re-read of the first list; the retry is bounded by a count of scans rather than a clock, so a loaded machine cannot turn a kill that worked into a fault.
+          - clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it.
+      - id: edge
+        given:
+          - A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by a stop.
+        when:
+          - The run concludes, after the process group has been signalled and before settlement is written.
+          - A process carrying a DIFFERENT dispatch's mark, outside this group, is neither counted nor signalled.
+          - A recorded pid whose start time no longer matches is never signalled on the strength of the number.
+          - An un-reaped leader — no identity — is read as gone rather than false-faulting every dispatch.
+          - "A stranger whose arguments cannot be read is outside all mechanisms: never cleared, never signalled, and the record claims nothing about it."
+          - Every ending path — exit 0, exit non-zero, cancel, timeout and stop — reaches the survey; a handle that never started a real process group says unchecked instead of borrowing clean.
+        then:
+          - Discovery is the union of the exec-time COWORK_DISPATCH_ID mark, matched on this dispatch's EXACT id, and membership of the worker's process group. Each finds processes the other misses.
+          - A pid is signalled only after its kernel identity has been read, so a recycled number is never killed on the strength of the number alone.
+          - clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it.
+          - "Not covered, and stated rather than implied: a cowork killed with SIGKILL runs no survey at all, and an inherited worker adopted across a daemon restart is not surveyed. Both say unchecked."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6d1427e50831efaf605ec5ed5a6b302b8e90aa90e334dc2d0848ad3458bceea6"

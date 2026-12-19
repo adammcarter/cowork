@@ -1,0 +1,40 @@
+# Feature (old id workers.drivers): drivers
+# Engine session and launch parity
+prefix: workers.drivers
+use_cases:
+  - id: interactive-requires-a-selected-driver
+    title: Configured interactive driver selects session arguments
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Configured interactive driver selects session arguments
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Configured interactive driver selects session arguments
+        then: [Configured interactive driver selects session arguments]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Missing and unknown drivers refused before spawn
+        then: [Missing and unknown drivers refused before spawn]
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when: [Launch or advance an interactive worker., One-shot dispatch ignores session args]
+        then: [Configured interactive driver selects session arguments]
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then: [Configured interactive driver selects session arguments]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "4c6b921b89a69479bc2295d1f5ef7e9c5bc26506a40c00dbad754817da95f62d"

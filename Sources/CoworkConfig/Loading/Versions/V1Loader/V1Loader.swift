@@ -1,3 +1,5 @@
+import CoworkContract
+
 /// Loads a version 1 document. Shape first, through the schema; then the rules
 /// only a loader can see; then the values.
 public struct V1Loader: ConfigurationLoading {

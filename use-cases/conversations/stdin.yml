@@ -1,0 +1,41 @@
+# Feature (old id conversations.stdin): stdin
+# Live input transfers frames and finish sends EOF
+prefix: conversations.stdin
+use_cases:
+  - id: live-input-transfers-frames-and-finish-sends-eof
+    title: Live input transfers frames and finish sends EOF
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Live input transfers frames and finish sends EOF
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
+        then:
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
+      - id: bad
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Closed input refuses further writes.]
+        then: [Closed input refuses further writes.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Initial stdin remains compatible with one-shot launches.
+        then:
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
+      - id: stress
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Large input uses suspending pipe readiness.]
+        then:
+          - A conversation stdin kept open over a real pipe carries framed input, and finishing gives the reader end of file. The test reads where the child would; a real worker conversing is proven end to end by python3 scripts/tests/e2e/run.py talk-back.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "9e1b1955c4a2ee4c46f78e2ae5448ce69c4a49f142ed5eb3cd3dc54ac2e417fe"

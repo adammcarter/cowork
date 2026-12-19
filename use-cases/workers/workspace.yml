@@ -1,0 +1,171 @@
+# Feature (old id workers.workspace): Outcomes parity
+# Retain separately bounded redacted teardown streams and expose their combined output
+#
+# Feature (old id workers.workspace): workspace
+# Private provisioned workspaces and declared teardown
+prefix: workers.workspace
+use_cases:
+  - id: provisioning-creates-private-workspaces
+    title: Provisioning creates private workspaces
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Provisioning creates private workspaces
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Protocol-backed provisioning creates unique per-dispatch directories under records root or an injected root; mode 0700 and no ACL.
+        then:
+          - Protocol-backed provisioning creates unique per-dispatch directories under records root or an injected root; mode 0700 and no ACL.
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Occupied names, symlinks and provisioning faults refuse without spawning or adopting existing directories.
+        then:
+          - Occupied names, symlinks and provisioning faults refuse without spawning or adopting existing directories.
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Explicit caller directories are never provisioned or reclaimed; rollback on pre-spawn failure reclaims only newly provisioned workspaces, never inherited leases.
+        then:
+          - Occupied names, symlinks and provisioning faults refuse without spawning or adopting existing directories.
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when: [Start or follow up a dispatch., Concurrent dispatches receive separate directories.]
+        then:
+          - Protocol-backed provisioning creates unique per-dispatch directories under records root or an injected root; mode 0700 and no ACL.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "35f67cc27f2af79feec4b6aa82e38033af79713d870054490c099fb0adc4dc1b"
+  - id: teardown-declarations-are-validated
+    title: Teardown declarations are validated
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Teardown declarations are validated
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - A provisioned workspace accepts absolute cleanup argv and defaults to succeeded.
+        then: [A provisioned workspace accepts absolute cleanup argv and defaults to succeeded.]
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Refuse non-provisioned teardown, empty argv, relative executable, NUL, entangled workspace token, unknown/nonterminal/duplicate endings and omission of succeeded.
+        then:
+          - Refuse non-provisioned teardown, empty argv, relative executable, NUL, entangled workspace token, unknown/nonterminal/duplicate endings and omission of succeeded.
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Whole-element workspace substitution; terminal vocabulary matches legacy, including blocked and needs_input.
+        then: [A provisioned workspace accepts absolute cleanup argv and defaults to succeeded.]
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Validation remains pure under repeated hostile inputs.
+        then:
+          - Refuse non-provisioned teardown, empty argv, relative executable, NUL, entangled workspace token, unknown/nonterminal/duplicate endings and omission of succeeded.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "84080451610ae098b764960a3de2c34e86464af504c9f2a12deee93b54a5d3da"
+  - id: completion-obeys-teardown-policy
+    title: Completion obeys teardown policy
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Completion obeys teardown policy
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Settler runs the declared hook and reclaims owned workspace before completion when the ending is selected.
+        then:
+          - Settler runs the declared hook and reclaims owned workspace before completion when the ending is selected.
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - A failed or timed-out hook does not prevent reclaim; reclaim faults prevent false completion.
+        then:
+          - A failed or timed-out hook does not prevent reclaim; reclaim faults prevent false completion.
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - No declaration or unmatched ending retains workspace; replaced workspace identities are not deleted.
+          - A recovered dispatch reclaims its recorded location once its containment is clean.
+        then:
+          - Settler runs the declared hook and reclaims owned workspace before completion when the ending is selected.
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when: [Start or follow up a dispatch., Competing endings trigger cleanup once.]
+        then:
+          - Settler runs the declared hook and reclaims owned workspace before completion when the ending is selected.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "892e6a2bcf7ca632e6c5fca27ea66d8c065341a8e0827244da1953b2b0f3fbdd"
+  - id: teardown-after-a-run-waits-for-containment-and-says-so
+    title: Teardown after a worker has run is refused while containment is anything but clean, and the refusal is stated not silent
+    description: "Actor: An orchestrating agent whose dispatch has settled."
+    value_tier: core
+    intent: Know why a directory is still there rather than discovering it filling the disk.
+    scenarios:
+      - id: golden
+        given:
+          - A dispatch provisioned a directory, declared a teardown command, and has reached a selected terminal state.
+        when:
+          - The dispatch settles and teardown is considered.
+          - A run whose survey earned clean tears down as declared and reclaims the directory.
+        then:
+          - clean is the absence of a known fault under a same-UID survey, never proof of idleness — which is why fault, survivors AND unchecked all suppress.
+      - id: bad
+        given:
+          - A dispatch provisioned a directory, declared a teardown command, and has reached a selected terminal state.
+        when:
+          - The dispatch settles and teardown is considered.
+          - Force the survey to fault at the ending; read the dispatch's own account of the directory.
+          - Settle a declared dispatch along a path that ran no survey — containment unchecked — and read the account again.
+          - Settle one whose survey counted a survivor, and read the account again.
+        then:
+          - The directory is retained, and neither the caller's teardown command nor cowork's own reclaim ran.
+          - The hold is named on the record's completion notes — containment_fault, containment_unchecked or containment_survivors — rather than reported as a teardown failure or left for the caller to notice on disk.
+          - Suppression changes nothing about the worker's own outcome; the stored record carries only what happened.
+          - clean is the absence of a known fault under a same-UID survey, never proof of idleness — which is why fault, survivors AND unchecked all suppress.
+      - id: edge
+        given:
+          - A dispatch provisioned a directory, declared a teardown command, and has reached a selected terminal state.
+        when:
+          - The dispatch settles and teardown is considered.
+          - The pre-spawn rollback path, which reclaims a workspace no worker ever ran in, is unaffected by containment.
+        then:
+          - Suppression changes nothing about the worker's own outcome; the stored record carries only what happened.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "856772924c4331f0b0e246af6731f3aff2c806928d998bc4e9e55e7d02dbc7d5"

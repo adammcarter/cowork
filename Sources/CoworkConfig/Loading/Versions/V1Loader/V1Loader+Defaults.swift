@@ -1,3 +1,5 @@
+import CoworkContract
+
 extension V1Loader {
   /// The two keys a version 1 row may leave out, and what an absent one means:
   /// the answer is all of stdout, and success is the exit status.

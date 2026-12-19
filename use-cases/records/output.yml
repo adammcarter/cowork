@@ -476,6 +476,36 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: a2586cedc826a2ed99e058b32ff6718d12c822fcb8882b7283823f0ef74f0c9a
+  - id: a-held-pipe-is-a-cutoff-not-an-ending
+    title: A channel cowork stopped listening to is a forced cutoff with an unknown suffix, per channel
+    description: "Actor: A user whose agent leaves helpers running."
+    value_tier: core
+    intent: Get the answer promptly, and be told plainly that the end of it is unproven.
+    scenarios:
+      - id: golden
+        given: [A worker backgrounds a helper that inherits its output channel.]
+        when:
+          - The worker exits while its helper keeps the pipe open.
+          - On the parts a running process reads its worker through, wired to in-process pipes, the test says what the worker would and holds stdout open where its helper would; read the run's ending and its output accounting. No journey yet runs a real worker whose helper holds its pipe.
+        then:
+          - The run ends when the worker ends, rather than waiting for an end-of-file the helper will never allow.
+          - The held channel is accounted forced_cutoff with an unknown suffix, never a clean end-of-file.
+          - What the worker said before exiting is still retained and readable.
+      - id: edge
+        given: [A worker backgrounds a helper that inherits its output channel.]
+        when:
+          - The worker exits while its helper keeps the pipe open.
+          - The channel that genuinely reached end-of-file in the same run is still accounted complete.
+        then:
+          - "The cutoff is a per-channel fact: a channel that reached end-of-file in the same run still reads eof."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d97800c583ee15ea420187a4454ec90ac8c5320bcee1f82380b51deaf790c0da
   - id: a-stream-reads-back-in-bounded-chunks
     title: A kept stream reads back in bounded chunks
     description: "Actor: a reader of a kept stream that may be far larger than memory should hold, such as the settlement of a detached worker whose stream the kernel wrote."

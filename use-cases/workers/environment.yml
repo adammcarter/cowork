@@ -128,3 +128,38 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "05eb2da91e8278cf995d3668e386ea9599a03b3faee35d45d121dc17890f0119"
+  - id: protected-variables-are-refused-from-every-source
+    title: Protected variables cannot enter a worker through row env, row credentials or fronted-provider credentials
+    description: "Actor: Cowork."
+    value_tier: critical
+    intent: Protected variables cannot enter a worker through row env, row credentials or fronted-provider credentials
+    scenarios:
+      - id: golden
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - An ordinary environment entry and credential preserve the fixed base PATH.
+        then:
+          - EnvironmentBuilder refuses by variable name before assigning or resolving any protected entry.
+      - id: bad
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - Every protected exact name and a name under each protected prefix is offered through each of the three sources, bypassing the loader.
+        then:
+          - EnvironmentBuilder refuses by variable name before assigning or resolving any protected entry.
+      - id: edge
+        given: [A declared CLI row and its dispatch.]
+        when:
+          - The configuration is loaded or a worker launch is prepared.
+          - A protected credential with no available value is refused as protected before credential lookup.
+        then:
+          - EnvironmentBuilder refuses by variable name before assigning or resolving any protected entry.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d2e1963a805db2ea2b0986fb9ea150d4621aa247807c4f3a2bf6600a79c81134

@@ -1,3 +1,4 @@
+import CoworkContract
 import CoworkFiles
 
 extension V1Loader {

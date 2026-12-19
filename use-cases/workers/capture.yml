@@ -4,6 +4,63 @@
 # denial is ever inferred from an exit status.
 prefix: workers.capture
 use_cases:
+  - id: a-reported-denial-becomes-a-worker-message
+    title: A denial the CLI reported in its stream becomes a worker message of kind denied
+    description: "Actor: An orchestrator who is not watching the worker's transcript."
+    value_tier: critical
+    intent: Find out that a worker was blocked, and by what, without reading its output.
+    scenarios:
+      - id: golden
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - Feed a claude stream-json run whose result message carries permission_denials.
+          - Feed a denied tool_result frame carrying is_error and the refusal text.
+          - Feed codex command_execution items with status declined and backend approval or policy rejection reasons.
+        then:
+          - Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave.
+          - The denial counts towards unread messages on dispatch_status and a task's completed answer, and is rendered in messages.
+      - id: bad
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - A worker that exits non-zero having reported no denial produces no denial message.
+          - Replay all 22 non-zero command exits from the reported codex dispatch, including the four whose output mentioned approval or permission; none becomes a message or warning and the transcript remains intact.
+          - Codex failed, completed and in_progress items never become denials from their output, including exact backend refusal prose; unrelated item types are not classified as command refusals.
+          - A declined codex setup error or failed approval request is not a permission refusal.
+          - A tool_result carrying is_error for an ordinary failure is not a denial, even when its output quotes permission, approval, sandbox or refusal text.
+        then:
+          - No exit status or word in executed-command output ever produces a denial message.
+          - Ordinary failed commands remain in the worker transcript without creating a conversation message or denial warning.
+      - id: edge
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - The same denial named by both a tool_result and the result array is recorded once.
+          - A denial in Claude permission_denials with no reason text still records its tool.
+          - Claude permission-rule metadata is matched exactly, by tool-use id, including opaque or block-array reason text; ordinary metadata containing permission is not a denial.
+          - Codex updated and completed notifications for the same refusal are recorded once, even across separate drains and byte-split input.
+        then:
+          - Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave.
+      - id: stress
+        given:
+          - A CLI row whose output is a JSON stream, and a records store holding the dispatch's conversation.
+        when:
+          - The worker's stream reports a permission denial.
+          - Many denials in one stream are all recorded, in order.
+        then:
+          - Each reported denial is one conversation message of kind denied, carrying the tool and the reason the stream gave.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "958fd99ff4bf275654d14c5df4b606c24aa79c6779c5e280bf4feb8720028390"
   - id: the-transcript-is-written-as-the-worker-writes-it
     title: The transcript is written as the worker writes it, under every output rule
     description: "Actor: Anyone watching a dispatch that is still running."

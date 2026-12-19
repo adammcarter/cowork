@@ -1,3 +1,5 @@
+import CoworkContract
+
 /// `[general]`, as loaded.
 public struct General: GeneralDescribing {
   public let attachment: Attachment

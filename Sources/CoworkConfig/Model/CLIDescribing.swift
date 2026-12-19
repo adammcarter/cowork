@@ -1,3 +1,5 @@
+import CoworkContract
+
 /// One `[cli.<id>]` row: a program run as a worker, and the whole truth about
 /// how to start it, hand it the task, read its answer and judge it.
 public protocol CLIDescribing: Sendable {
