@@ -74,6 +74,16 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves a file is written, locked, published and permitted the way the
+    /// kernel is asked to, and that a committed value says nothing of itself.
+    .testTarget(
+      name: "CoworkFilesTests",
+      dependencies: [
+        "CoworkFiles",
+      ],
+      swiftSettings: strict,
+    ),
+
     /// Byte channels, framing, unix sockets, readiness and process identity:
     /// the plumbing every process boundary crosses.
     .target(
@@ -296,6 +306,7 @@ let package = Package(
       name: "TestSupport",
       dependencies: [
         "CoworkFailures",
+        "CoworkFiles",
         "CoworkContract",
       ],
       path: "Tests/TestSupport",

@@ -1,0 +1,90 @@
+# Feature (old id files.status): Everything cowork creates belongs to one account, and a refusal says only which rule failed
+# One account boundary, shared by every filesystem creator in cowork: new directories
+# are private, extended permissions somebody else attached are stripped, and directories
+# that already existed are left alone. The umask is never changed. A refusal names the
+# path and the rule, and nothing from inside the file.
+prefix: files.status
+use_cases:
+  - id: a-refusal-names-the-path-and-rule-never-the-contents
+    title: A filesystem refusal states the path and the rule it broke, and never anything it read
+    description: "Actor: Cowork, refusing a file it will not use."
+    value_tier: core
+    intent: Say enough to fix the problem and nothing about what the file held.
+    scenarios:
+      - id: bad
+        given: [A file fails one of the trust rules.]
+        when:
+          - The refusal is rendered.
+          - Refuse a file for its owner, for its kind, and for its mode, and read each refusal.
+        then:
+          - The refusal names the path it was given and the rule that failed.
+          - The refusal carries no byte the file held, whether or not it was readable.
+          - Two refusals of the same rule read the same way, so a message can be recognised rather than parsed.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1d58d7c83aff354d8545143fef96ecf7a4d8faefc4857c186021d626a2736e60"
+  - id: only-new-directories-are-created-and-they-are-private
+    title: A missing directory is created private at 0700; one that already exists is left exactly as it was
+    description: "Actor: Cowork, making room for something it is about to write."
+    value_tier: core
+    intent: Own what cowork makes, and touch nothing that was already somebody else's.
+    scenarios:
+      - id: golden
+        given: [A path is named whose parents may or may not exist.]
+        when:
+          - The directories are created.
+          - Create a directory several levels below one that exists; read the mode of each level made.
+        then:
+          - Every directory created is 0700, at each level made.
+          - The process umask is the same after the call as before it.
+      - id: edge
+        given: [A path is named whose parents may or may not exist.]
+        when:
+          - The directories are created.
+          - Create a directory that already exists at a wider mode; create one while another creator is making the same path.
+        then:
+          - "A directory that already exists is left at whatever mode it had: cowork never narrows or widens somebody else's."
+          - Losing the creation race to another process is not an error; the directory is there either way, and callers validate what they rely on.
+          - The process umask is the same after the call as before it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "08492edaf181f9e4248616726365a85b40efb66c096ef768397cd1eedbe7174f"
+  - id: an-extended-acl-is-detected-and-stripped
+    title: An extended ACL is seen for what it is, including when empty or absent, and removed
+    description: "Actor: Cowork, making a file private before it trusts it."
+    value_tier: core
+    intent: Stop a permission somebody else attached from outliving the mode cowork set.
+    scenarios:
+      - id: golden
+        given: [A descriptor is open on a file or directory.]
+        when:
+          - Its extended ACL is inspected, then stripped.
+          - Inspect a file carrying an extended ACL, strip it, and inspect it again.
+        then: ["A file carrying an extended ACL reports one, and reports none once stripped."]
+      - id: edge
+        given: [A descriptor is open on a file or directory.]
+        when:
+          - Its extended ACL is inspected, then stripped.
+          - Inspect a file with no extended ACL at all; inspect one carrying an ACL with no entries; strip a socket, which cannot be opened as a file.
+        then:
+          - A file that never had one reports none rather than failing.
+          - "An ACL with no entries reports none: an empty ACL is not an ACL."
+          - A socket is stripped by path, since it cannot be opened as a file, and its already-private parent is what protects that.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1a2b3a60213a9abd31db3038c342f64e96a2bfe3bf45ce7ecd3b440f2ca7c990"

@@ -3,5 +3,6 @@ public enum FailureCatalogue {
   public static let all: [CataloguedFailure] = [
     UnwordedFailureSamples.catalogued,
     FailureAboutSamples.catalogued,
+    FileAccessFailureSamples.catalogued,
   ]
 }

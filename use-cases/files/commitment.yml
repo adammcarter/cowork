@@ -1,0 +1,70 @@
+# Feature (old id files.commitment): A configured value is comparable without being written down
+# A configured secret decides what a process is, so equality has to be decidable across
+# processes and hours. Storing the value would make it recoverable from the record;
+# storing only the name it was configured under misses the change entirely. A keyed
+# commitment is the third answer.
+prefix: files.commitment
+use_cases:
+  - id: a-value-is-comparable-without-being-written-down
+    title: The same value under the same key commits alike, a different key does not, and an absent value says so
+    description: "Actor: Cowork, recording what issued a continuation handle."
+    value_tier: core
+    intent: Decide whether a configured value is the one it was, without keeping it.
+    scenarios:
+      - id: golden
+        given: [A commitment is built over a key.]
+        when:
+          - A value is committed to under a name.
+          - Commit to one value twice under one key; commit to a different value under the same key.
+        then:
+          - One value under one key commits to the same string every time, and a different value does not.
+      - id: bad
+        given: [A commitment is built over a key.]
+        when: [A value is committed to under a name., Commit to one value under two different keys.]
+        then:
+          - "One value under two keys commits differently: a commitment is comparable only against its own key."
+      - id: edge
+        given: [A commitment is built over a key.]
+        when:
+          - A value is committed to under a name.
+          - Commit to no value at all; commit to the empty string; commit to one value under two different names.
+        then:
+          - An absent value commits to `absent`, which is not the commitment of any present value, the empty string included.
+          - The name is part of what is committed to, so one value under two names commits differently.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1ed37ee03f90ae1af61333a08467019f81c1b8a2df002cf55d268c3d43198dff"
+  - id: a-commitment-discloses-nothing-about-its-value
+    title: A commitment is keyed, and its encoding lets no two different name and value pairs collide
+    description: "Actor: Anyone holding a record cowork wrote."
+    value_tier: core
+    intent: Keep a low-entropy secret unrecoverable from the commitment that names it.
+    scenarios:
+      - id: bad
+        given: [A commitment exists over a value.]
+        when:
+          - The commitment is read by someone without the key.
+          - Hold the commitment of a short, guessable value and try to recover it without the key.
+        then:
+          - The commitment is keyed, so an unkeyed digest of a guessable value cannot be enumerated against it.
+          - "The commitment carries no part of the value: its length, its bytes and its shape are all absent from it."
+      - id: edge
+        given: [A commitment exists over a value.]
+        when:
+          - The commitment is read by someone without the key.
+          - Commit to a name and value whose concatenation matches another pair's, split differently.
+        then:
+          - Name and value are length-delimited, so two different pairs never encode the same way and never commit alike.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "22e29e6db1685fdf93a5cede4ecb934028ad864fb65b64fd4c265b337d2515b0"
