@@ -28,7 +28,6 @@ extension ExpectedFailureWords {
     ],
     "CommandLineRefusal": [
       "pathInvalid": refused("path.invalid"),
-      "rolesUnavailable": fault("roles.unavailable"),
     ],
     "DaemonRefusal": [
       "cancelNotOwned": refused("cancel.not_owned"),

@@ -48,6 +48,7 @@ check "neutral" scripts/tests/nothing-personal.sh
 check "boundaries" scripts/tests/boundaries.sh
 check "contract" scripts/tests/contract-imports.sh
 check "words" scripts/tests/failure-words.sh
+check "version" scripts/tests/version-matches-tag.sh
 
 # The suites, run once. Soak cases carry the `.soak` trait and run only under
 # COWORK_STRESS=1, so every landing stays fast and the soak still exists.

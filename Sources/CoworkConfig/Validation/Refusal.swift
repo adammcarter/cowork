@@ -4,7 +4,6 @@
 /// it in one sentence. Validation collects every refusal rather than stopping at
 /// the first, so one run shows the whole picture.
 public enum Refusal: Equatable, Sendable {
-  case unsupported(at: String)
   case missingSchemaVersion
   case unsupportedSchemaVersion(Int)
   case unknownTable(String)
@@ -58,7 +57,6 @@ public enum Refusal: Equatable, Sendable {
   public var path: String {
     switch self {
     case .missingSchemaVersion, .unsupportedSchemaVersion: ""
-    case let .unsupported(at: path): path
     case let .unknownTable(name): name
     case let .unknownKey(at: path), let .missingKey(at: path): path
     case let .emptyListOrElement(at: path), let .duplicateElements(at: path): path
@@ -79,8 +77,6 @@ public enum Refusal: Equatable, Sendable {
 
   public var message: String {
     switch self {
-    case let .unsupported(at: path):
-      "`\(path)` is recognised but unsupported by this build."
     case .missingSchemaVersion:
       "The first line must be `schema = <version>`; this file has none."
     case let .unsupportedSchemaVersion(version):

@@ -8,7 +8,6 @@ public protocol ConversationServing: QuestionWatching {
   func view(_ id: DispatchID, caller: String) async throws(ConversationFailure) -> ConversationView
   func attach(_ input: any ConversationInput, to id: DispatchID) async
   func detach(_ id: DispatchID) async
-  func noticeQuestions(with observer: any QuestionNoticing) async
   func showedTheCaller(
     _ id: DispatchID,
     count: Int,

@@ -2,13 +2,12 @@ import CoworkContract
 import CoworkRecords
 import CoworkWorkers
 
-actor Conversations: ConversationServing, TurnNoticing {
+actor Conversations: ConversationServing {
   private let records: any RecordStoring
   private var inputs: [DispatchID: any ConversationInput] = [:]
   private var transfers: [DispatchID: Task<Void, Never>] = [:]
   private var failed: Set<DispatchID> = []
   private var seen: [String: [DispatchID: Int]] = [:]
-  private var observer: (any QuestionNoticing)?
 
   init(records: any RecordStoring) {
     self.records = records
@@ -17,11 +16,6 @@ actor Conversations: ConversationServing, TurnNoticing {
   func attach(_ input: any ConversationInput, to id: DispatchID) async {
     guard inputs[id] == nil else { return }
     inputs[id] = input
-    await (input as? any TurnObserving)?.noticeTurns(with: self)
-  }
-
-  func awaitingInput(_ id: DispatchID, turn: Int) async {
-    await observer?.awaitingInput(id, turn: turn)
   }
 
   func detach(_ id: DispatchID) async {
@@ -30,10 +24,6 @@ actor Conversations: ConversationServing, TurnNoticing {
     let input = inputs.removeValue(forKey: id)
     await input?.closeInput()
     await transfer?.value
-  }
-
-  func noticeQuestions(with observer: any QuestionNoticing) {
-    self.observer = observer
   }
 
   func perform(_ command: ConversationCommand, for id: DispatchID)
@@ -47,10 +37,6 @@ actor Conversations: ConversationServing, TurnNoticing {
     let input = try driver(command, for: id, record: record)
     let journal = try await records.converse(id, command)
     switch command {
-    case .ask:
-      if let pending = journal.pending {
-        await observer?.asked(id, Question(number: pending.number, text: pending.text))
-      }
     case let .reply(_, text):
       if let input {
         transfers[id] = Task {
@@ -60,8 +46,6 @@ actor Conversations: ConversationServing, TurnNoticing {
           }
         }
       }
-    case .awaitTurn:
-      await observer?.awaitingInput(id, turn: journal.turn)
     case .finish:
       await input?.closeInput()
     default: break
