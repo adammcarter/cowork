@@ -50,6 +50,9 @@ extension V1Loader {
     if row["isolate"]?.table?["var"]?.string == variable {
       found.append(.conflicts(at: key, with: "isolate.var"))
     }
+    if row["isolate"]?.table?["also"]?.strings?.contains(variable) == true {
+      found.append(.conflicts(at: key, with: "isolate.also"))
+    }
     return found
   }
 

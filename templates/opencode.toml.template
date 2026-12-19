@@ -66,18 +66,26 @@ mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "e
   OPENCODE_DISABLE_PROJECT_CONFIG = "1"
 
   # OpenCode merges its content with the person's own configuration under
-  # XDG_CONFIG_HOME/opencode: its servers, plugins and permissions. Each dispatch
-  # gets a fresh, empty configuration home instead, so the worker reads only what
-  # cowork hands it.
+  # XDG_CONFIG_HOME/opencode: its servers, plugins and permissions. It also loads
+  # every provider key the person has stored under XDG_DATA_HOME/opencode. Each
+  # dispatch gets a fresh, empty configuration home and data home instead, so the
+  # worker reads only what cowork hands it and holds only the one credential of
+  # the provider its dispatch fronts. The data home also keeps the session a
+  # follow-up turn resumes; it lasts as long as the dispatch's home does.
   [cli.opencode.isolate]
   var = "XDG_CONFIG_HOME"
   # No seed: the home starts empty.
   seed = ""
+  also = ["XDG_DATA_HOME"]
 
-  # Discover installed provider/model IDs with: opencode models
+  # The models this row can use, listed in homes isolated as a dispatch's are.
+  # --standalone lists from a private server, never the person's background
+  # service. In fresh homes OpenCode 2.5.1 prints its built-in catalogue, which
+  # leaves out a model it has not yet run there; such a model may still be named
+  # on a dispatch.
   [cli.opencode.models]
   source = "command_output"
-  args = ["models"]
+  args = ["models", "--standalone"]
 
   [cli.opencode.session]
   protocol = "stream_json"

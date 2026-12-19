@@ -147,7 +147,7 @@ private extension ConfigurationFingerprint {
 
   static func isolation(_ isolation: (any IsolationDescribing)?) -> String {
     guard let isolation else { return "absent" }
-    return BackendSnapshot.list([isolation.variable, isolation.seed])
+    return BackendSnapshot.list([isolation.variable, isolation.seed] + isolation.also)
   }
 
   static func session(_ session: (any SessionDescribing)?) -> String {

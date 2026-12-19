@@ -207,6 +207,11 @@ public struct SchemaV1: SchemaDescribing {
           "seed", .path, .required,
           meaning: "One file copied into the fresh home before launch, e.g. the auth file.",
         ),
+        Key(
+          "also", .stringList,
+          meaning: "More environment variables, each naming an empty directory of its own "
+            + "inside the home, e.g. XDG_DATA_HOME.",
+        ),
       ]),
       Table("session", keys: [
         Key(

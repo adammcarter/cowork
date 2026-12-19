@@ -10,9 +10,11 @@ public func backendServices(
   credentials: any Credentials,
   clock: any Clock<Duration> = ContinuousClock(),
   bounds: BackendBounds = BackendBounds(),
+  homes: any ThrowawayHomeProviding = throwawayHomes(),
 ) -> any BackendServing {
   BackendServices(
     programs: programs ?? backendProgramRunner(clock: clock),
+    homes: homes,
     http: http,
     probes: probes,
     files: files,
@@ -24,6 +26,7 @@ public func backendServices(
 
 struct BackendServices: BackendServing {
   let programs: any BackendProgramRunning
+  let homes: any ThrowawayHomeProviding
   let http: any CatalogueHTTP
   let probes: any EndpointProbing
   let files: any ProofFiles
@@ -106,18 +109,19 @@ struct BackendServices: BackendServing {
       )
     } catch { throw BackendFailure.credentialSource }
     let redaction = BackendRedaction(secrets: [secret].compactMap(\.self))
-    let spec = ProcessSpec(
-      executable: (row.executable as NSString).expandingTildeInPath,
-      arguments: recipe.args,
-      environment: environment.variables,
-    )
     let rpc = recipe.source == .stdioJSONRPCModelList
-    let result = try await programs.run(
-      spec,
-      mode: rpc ? .rpc : .printed,
-      within: bounds.catalogueTime,
-      bytes: bounds.outputBytes,
-    )
+    let result = try await isolated(row.isolation) { variables in
+      try await programs.run(
+        ProcessSpec(
+          executable: (row.executable as NSString).expandingTildeInPath,
+          arguments: recipe.args,
+          environment: environment.variables.merging(variables) { _, isolated in isolated },
+        ),
+        mode: rpc ? .rpc : .printed,
+        within: bounds.catalogueTime,
+        bytes: bounds.outputBytes,
+      )
+    }
     guard result.output.count <= bounds.outputBytes else { throw BackendFailure.responseTooLarge }
     if rpc {
       return try CatalogueParsing.structured(
@@ -138,6 +142,18 @@ struct BackendServices: BackendServing {
   }
 
   // @use-case:end backends.allowed-models.catalogues-offer-only-admitted-models#catalogue
+
+  // @use-case:backends.catalogue.a-listing-runs-in-the-rows-own-isolated-homes#listing
+  /// Runs `body` in the row's isolated homes, as a dispatch on it would run.
+  private func isolated<Value: Sendable>(
+    _ isolation: (any IsolationDescribing)?,
+    _ body: ([String: String]) async throws -> Value,
+  ) async throws -> Value {
+    guard let isolation else { return try await body([:]) }
+    return try await homes.withHomes(for: isolation, body)
+  }
+
+  // @use-case:end backends.catalogue.a-listing-runs-in-the-rows-own-isolated-homes#listing
 
   private func providerCatalogue(
     _ row: any ProviderDescribing,

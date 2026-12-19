@@ -39,6 +39,7 @@ extension V1Loader {
     found += tokenRefusals(row, at: path)
     found += companionRefusals(row, at: path)
     found += variableRefusals(row, at: path)
+    found += isolationRefusals(row, at: path)
     found += allowedModelRefusals(row, at: path)
     if let template = row["standing_file"]?.string, StandingFileTemplate(template) == nil {
       found.append(.notAStandingFileTemplate(at: "\(path).standing_file"))

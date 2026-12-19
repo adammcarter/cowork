@@ -35,7 +35,9 @@ extension V1Loader {
     }
     if let isolate = row["isolate"]?.table {
       cli.isolation = Isolation(
-        variable: isolate["var"]?.string ?? "", seed: isolate["seed"]?.string ?? "",
+        variable: isolate["var"]?.string ?? "",
+        seed: isolate["seed"]?.string ?? "",
+        also: isolate["also"]?.strings ?? [],
       )
     }
     if let session = row["session"]?.table {

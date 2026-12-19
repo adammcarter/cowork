@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkFiles
 import CoworkRecords
 import Foundation
 import Testing
@@ -25,7 +26,9 @@ struct AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
     let spec = try #require(await spawner.specs.first)
     let home = try #require(spec.environment["XDG_CONFIG_HOME"])
     #expect(home.hasPrefix(root.url.appending(path: "dispatches/\(Self.first.value)/").path))
-    #expect(try FileManager.default.contentsOfDirectory(atPath: home).isEmpty)
+    // Nothing but the data home's own directory, which lives inside it.
+    let contents = try FileManager.default.contentsOfDirectory(atPath: home)
+    #expect(contents.allSatisfy { home + "/" + $0 == spec.environment["XDG_DATA_HOME"] })
     #expect(spec.environment["OPENCODE_CONFIG_CONTENT"] != nil)
   }
 
@@ -45,7 +48,88 @@ struct AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
     #expect(Set(homes).count == 2)
     #expect(homes.last?.contains(Self.second.value) == true)
   }
+
   // @use-case:end workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.each-dispatch-gets-its-own-home
+
+  // @use-case:workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.the-data-home-is-fresh-and-empty
+  @Test func `the worker's data home is fresh, empty and inside the dispatch's home`(
+  ) async throws {
+    let root = try TemporaryRoot()
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(60)))
+    let launcher = try Self.launcher(root: root.url, spawner: spawner)
+
+    _ = try await launcher.launch(Self.request(Self.first), as: "opencode")
+
+    let environment = try #require(await spawner.specs.first).environment
+    let configuration = try #require(environment["XDG_CONFIG_HOME"])
+    let data = try #require(environment["XDG_DATA_HOME"])
+    #expect(data.hasPrefix(configuration + "/"))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: data).isEmpty)
+  }
+
+  // @use-case:end workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.the-data-home-is-fresh-and-empty
+
+  // @use-case:workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.a-stored-key-home-in-the-env-is-replaced
+  @Test func `a data home the row's env names is replaced by the dispatch's own`(
+  ) async throws {
+    let root = try TemporaryRoot()
+    let spawner = MockSpawner(fallback: .init(lingers: .seconds(60)))
+    var row = try Self.templateRow()
+    row.environment["XDG_DATA_HOME"] = "/stand-in/with/stored/keys"
+    let launcher = try Self.launcher(root: root.url, spawner: spawner, row: row)
+
+    _ = try await launcher.launch(Self.request(Self.first), as: "opencode")
+
+    let data = try #require(await spawner.specs.first?.environment["XDG_DATA_HOME"])
+    #expect(data != "/stand-in/with/stored/keys")
+    #expect(data.hasPrefix(root.url.appending(path: "dispatches/\(Self.first.value)/").path))
+  }
+
+  // @use-case:end workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.a-stored-key-home-in-the-env-is-replaced
+
+  // @use-case:workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.every-turn-gets-the-same-homes
+  @Test func `a resumed turn's process gets the same homes as the first`() async throws {
+    let root = try TemporaryRoot()
+    // The records a file store would keep; the homes go beside them.
+    try FilePermissions.createDirectory(at: root.url.appending(path: "dispatches"))
+    try FilePermissions
+      .createDirectory(at: root.url.appending(path: "dispatches/\(Self.first.value)"))
+    let records = MemoryRecordStore()
+    let spawner = MockSpawner(fallback: .init(stdout: Self.oneStep))
+    let launcher = try Launcher(
+      configuration: MockScriptedConfiguration.oneRow(Self.templateRow(), named: "opencode"),
+      records: records,
+      output: MemoryOutputStore(records: records),
+      spawner: spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/opt/cowork",
+      clock: ManualClock(),
+      homes: isolatedHomes(root: root.url),
+    )
+    var request = Self.request(Self.first)
+    request.conversation = .streamJSON
+    let handle = try await launcher.launch(request, as: "opencode")
+    let awaited = await records.until { Self.awaits($0, Self.first) }
+    #expect(awaited)
+    if awaited {
+      _ = try await records.converse(Self.first, .reply(expected: 1, text: "next"))
+      try await (handle as? any ConversationInput)?.send(ConversationFrame(
+        turn: 2,
+        message: "next",
+      ))
+      await spawner.spawned(2)
+      let specs = await spawner.specs
+      for variable in ["XDG_CONFIG_HOME", "XDG_DATA_HOME"] {
+        #expect(specs.first?.environment[variable] != nil)
+        #expect(specs.first?.environment[variable] == specs.last?.environment[variable])
+      }
+      await (handle as? any ConversationInput)?.closeInput()
+    } else {
+      await handle.cancel()
+    }
+  }
+
+  // @use-case:end workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.every-turn-gets-the-same-homes
 }
 
 // MARK: - Helpers
@@ -63,10 +147,10 @@ private extension AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
     )
   }
 
-  static func launcher(root: URL, spawner: MockSpawner) throws -> Launcher {
+  static func launcher(root: URL, spawner: MockSpawner, row: CLI? = nil) throws -> Launcher {
     let records = FileRecordStore(root: root)
     return try Launcher(
-      configuration: MockScriptedConfiguration.oneRow(templateRow(), named: "opencode"),
+      configuration: MockScriptedConfiguration.oneRow(row ?? templateRow(), named: "opencode"),
       records: records,
       output: FileOutputStore(root: root),
       spawner: spawner,
@@ -74,6 +158,20 @@ private extension AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
       coworkExecutable: "/opt/cowork",
       clock: ManualClock(),
     )
+  }
+
+  /// One whole opencode step answering "hi" in session ses-1.
+  static let oneStep = Data([
+    #"{"type":"step_start","sessionID":"ses-1","part":{"messageID":"m","type":"step-start"}}"#,
+    #"{"type":"text","sessionID":"ses-1","part":{"messageID":"m","type":"text","text":"hi"}}"#,
+    #"{"type":"step_finish","sessionID":"ses-1","part":{"messageID":"m","type":"step-finish","#
+      + #""reason":"stop"}}"#,
+  ].map { $0 + "\n" }.joined().utf8)
+
+  /// Whether `id` is durably awaiting the caller after its first turn.
+  static func awaits(_ records: isolated MemoryRecordStore, _ id: DispatchID) -> Bool {
+    let journal = records.read(id)?.conversation
+    return journal?.phase == .awaiting && journal?.turn == 1
   }
 
   /// The row the shipped template declares, loaded as a user's configuration would be.

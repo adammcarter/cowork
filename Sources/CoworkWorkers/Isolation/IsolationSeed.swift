@@ -29,4 +29,17 @@ struct IsolationSeed {
     else { throw LaunchRefusal.choice(.isolation(.seedOversized)) }
     name = URL(filePath: path).lastPathComponent
   }
+
+  /// A private copy in `directory`, never through a link and never over a file.
+  func write(into directory: URL) throws {
+    let path = directory.appending(path: name).path
+    let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+    guard descriptor >= 0 else { throw LaunchRefusal.choice(.home(.seedCopyFailed)) }
+    defer { close(descriptor) }
+    guard fchmod(descriptor, 0o600) == 0 else {
+      throw LaunchRefusal.choice(.home(.seedCopyFailed))
+    }
+    try FilePermissions.stripACL(descriptor)
+    try FileHandle(fileDescriptor: descriptor, closeOnDealloc: false).write(contentsOf: bytes)
+  }
 }
