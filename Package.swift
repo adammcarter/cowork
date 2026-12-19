@@ -99,6 +99,17 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves the words every box shares mean the same everywhere: an id's
+    /// grammar, a state's future, and a snapshot compared field by field.
+    .testTarget(
+      name: "CoworkContractTests",
+      dependencies: [
+        "CoworkContract",
+        "TestSupport",
+      ],
+      swiftSettings: strict,
+    ),
+
     // MARK: - Config
 
     /// Turns ~/.cowork/config.toml into typed rows: the schema every key is
@@ -285,6 +296,7 @@ let package = Package(
       name: "TestSupport",
       dependencies: [
         "CoworkFailures",
+        "CoworkContract",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,

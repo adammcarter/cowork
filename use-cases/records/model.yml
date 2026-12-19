@@ -1,0 +1,95 @@
+# Feature (old id records.model): What cowork remembers about a dispatch
+# A dispatch id is a closed grammar because it becomes a directory name and a word in a
+# shell command. An ending fixes the outcome; a separate durable completion records
+# discharged lifecycle obligations.
+prefix: records.model
+use_cases:
+  - id: a-minted-id-is-unique-time-ordered-and-parses-back
+    title: A minted id is d_ plus twenty-six characters from the alphabet, unique, sorts by creation, and parses back to itself
+    description: "Actor: Cowork, minting and reading ids."
+    value_tier: core
+    intent: Mint ids that are safe as directory names and shell words and list in creation order.
+    scenarios:
+      - id: golden
+        given: [A seeded generator and a time.]
+        when: [An id is minted., Mint an id; mint two at the same time; mint at two times.]
+        then:
+          - The value is d_ and 26 characters; it parses back to itself.
+          - Two ids minted at once differ; an id minted later sorts later.
+      - id: stress
+        given: [A seeded generator and a time.]
+        when: [An id is minted., "Two hundred seeds: unique and within the alphabet."]
+        then:
+          - The value is d_ and 26 characters; it parses back to itself.
+          - Two ids minted at once differ; an id minted later sorts later.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "0a64b1e197bf3db8ce309b70c79791bf3cd8b7629cedab8a3ef71996d24f5d5b"
+  - id: anything-outside-the-grammar-is-not-an-id
+    title: Every hostile string and every near-miss spelling is refused as an id, on parse and on decode
+    description: "Actor: Cowork, minting and reading ids."
+    value_tier: core
+    intent: Never let a caller-supplied string become a directory name.
+    scenarios:
+      - id: golden
+        given: [A spelling arrives from outside.]
+        when: ["It is parsed, or decoded from JSON.", Parse the one valid spelling.]
+        then:
+          - The valid spelling parses; everything else is nil.
+          - A bad id inside JSON is refused on decode; a good one round-trips.
+      - id: bad
+        given: [A spelling arrives from outside.]
+        when:
+          - It is parsed, or decoded from JSON.
+          - Every hostile string; too short, too long, lower case, capital prefix, wrong letters, leading space, trailing slash.
+        then:
+          - The valid spelling parses; everything else is nil.
+          - A bad id inside JSON is refused on decode; a good one round-trips.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: aa28e99edc900f45710f1a22ed2a3e7d396802102eabc18b1a96673ec76e6afc
+  - id: running-is-the-only-state-with-a-future
+    title: An ending fixes the outcome; completion fixes the lifecycle
+    description: "Actor: Cowork, minting and reading ids."
+    value_tier: core
+    intent: Keep outcome transitions final without inferring that custody and settlement are finished.
+    scenarios:
+      - id: golden
+        given: [The state set exists.]
+        when: [A transition is asked for., Check every transition from every state.]
+        then:
+          - Running may become each ending; an ending cannot change to another state.
+          - Queued and launching are the two states before running, and neither is an ending.
+          - States retain their lower snake case disk spellings.
+      - id: bad
+        given: [The state set exists.]
+        when: [A transition is asked for., An ending to any state; running to running.]
+        then:
+          - Running may become each ending; an ending cannot change to another state.
+          - States retain their lower snake case disk spellings.
+      - id: edge
+        given: [The state set exists.]
+        when:
+          - A transition is asked for.
+          - A cancelled or succeeded record without completion still owes settlement; legacy records never acquire completion on decode.
+        then:
+          - A chosen ending is independent of the optional durable completion fact.
+          - States retain their lower snake case disk spellings.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e20a0be1153a0b1e3fb2f48cebff301ffabe5c5908f4be137072db9ae13b8017
