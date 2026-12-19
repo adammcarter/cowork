@@ -156,11 +156,18 @@ actor AdoptedLaunch: LaunchHandle {
 
   private func escalate(group: Int32?, birth: ProcessStartTime) async {
     let current = await identifying.startTime(of: pid)
-    guard current == birth || (current == nil && exited) else {
+    // A pid nobody holds is the worker gone, not a stranger: its exit may be
+    // seen and not yet handed over when the grace runs out, and calling that a
+    // lost identity would throw the observed exit away.
+    var gone = current == nil && exited
+    if current == nil, !gone {
+      gone = await identifying.isAbsent(pid)
+    }
+    guard current == birth || gone else {
       await abandonIdentity()
       return
     }
-    if !exited {
+    if !exited, !gone {
       signalling.send(SIGKILL, to: pid)
     }
     if let group {

@@ -9,7 +9,7 @@ import CoworkFailures
 public enum DaemonRefusalSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
     case cancelNotOwned, cancelNotLive, taskMalformedID, taskNoSuchDispatch, taskUnknown,
-         taskUnreadable, launchRefused, cursorInvalid, answerTooLarge, backendUnavailable,
+         taskUnreadable, launchRefused, answerTooLarge, backendUnavailable,
          invalidSelection, requestMalformed, stopping, retiring, alreadyHeld, retireInUse
   }
 
@@ -27,7 +27,6 @@ public enum DaemonRefusalSamples: FailureSampling {
       case .taskUnknown: .taskUnknown
       case .taskUnreadable: .taskUnreadable(detail)
       case .launchRefused: .launchRefused
-      case .cursorInvalid: .cursorInvalid(detail)
       case .answerTooLarge: .answerTooLarge
       case .backendUnavailable: .backendUnavailable
       case .invalidSelection: .invalidSelection
@@ -62,7 +61,6 @@ private extension DaemonRefusal {
     case .taskUnknown: .taskUnknown
     case .taskUnreadable: .taskUnreadable
     case .launchRefused: .launchRefused
-    case .cursorInvalid: .cursorInvalid
     case .answerTooLarge: .answerTooLarge
     case .backendUnavailable: .backendUnavailable
     case .invalidSelection: .invalidSelection

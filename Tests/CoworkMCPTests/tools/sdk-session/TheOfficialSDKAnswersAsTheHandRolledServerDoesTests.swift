@@ -234,7 +234,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     (["name": "dispatch_list", "arguments": ["scope": "session", "undeclared": true]], [
       "content": [
         [
-          "text": "refused: Undeclared argument: undeclared",
+          "text": "refused: argument.undeclared: Undeclared argument: undeclared",
           "type": "text",
         ],
       ],
@@ -244,7 +244,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     (["name": "dispatch_list", "arguments": [:]], [
       "content": [
         [
-          "text": "refused: Missing required argument: scope",
+          "text": "refused: argument.missing: Missing required argument: scope",
           "type": "text",
         ],
       ],
@@ -254,7 +254,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     (["name": "dispatch_status", "arguments": ["id": .string(ToolsRig.id), "timeout_ms": 0]], [
       "content": [
         [
-          "text": "refused: Undeclared argument: timeout_ms",
+          "text": "refused: argument.undeclared: Undeclared argument: timeout_ms",
           "type": "text",
         ],
       ],
@@ -264,7 +264,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     (["name": "dispatch_status", "arguments": [:]], [
       "content": [
         [
-          "text": "refused: Missing required argument: id",
+          "text": "refused: argument.missing: Missing required argument: id",
           "type": "text",
         ],
       ],

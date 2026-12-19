@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Failure words. Two rules about the source that no behaviour test can hold,
+# Failure words. Rules about the source that no behaviour test can hold,
 # kept here beside shape and neutral rather than in a test that reads files.
 #
 #   edge       CoworkTools, CoworkToolKit and CoworkMCP are where words reach a
@@ -12,18 +12,10 @@
 #              so one vocabulary reads the same on every surface.
 #
 #   prefixed   a word can also reach a surface as the head of a message, as in
-#              ToolFailure(message: "workspace.unsupported: …") or an error's
+#              a literal "workspace.unsupported: …" or an error's
 #              description. A string literal that opens with one token and a
 #              colon is such a word, and is held to the same rule: no camelCase.
 #              (A sentence-case lead such as "Required: " is prose, not a word.)
-#
-#   typed      a tool's own refusal says its word as a type: ToolFailure takes a
-#              ToolRefusal case or prose, and ToolResult a FailureWord, a
-#              SaidFailure or prose, so the compiler holds which words exist and
-#              the walk test holds how each is spelt. What is left to read here
-#              is the prose: no free-text failure constructor, and no prose in an
-#              edge module that opens with a dotted word, which is a word written
-#              as text where a type was meant.
 #
 #   catalogue  every type in Sources that adopts FailureNaming has its samples
 #              in Tests/TestSupport/Failures/FailureCatalogue.swift, so the walk
@@ -57,25 +49,6 @@ prefixed="$(grep -rnoE --include='*.swift' \
 if [[ -n "$prefixed" ]]; then
   echo "a message opens with a camelCase word:"
   echo "$prefixed"
-  bad=1
-fi
-
-untyped="$(grep -rnE --include='*.swift' \
-  'ToolFailure\((kind|message):|ToolResult\((failure: "|message:)' Sources || true)"
-worded="$(grep -rnoE --include='*.swift' \
-  '"[a-z][a-z0-9_-]*\.[a-z0-9_.-]*[a-z0-9]: ' \
-  Sources/CoworkTools Sources/CoworkToolKit Sources/CoworkMCP || true)"
-worded+="$(grep -rnE --include='*.swift' \
-  '(prose|refusal):[[:space:]]*"[a-z][a-z0-9_-]*\.[a-z0-9_.-]*[a-z0-9]"' \
-  Sources/CoworkTools Sources/CoworkToolKit Sources/CoworkMCP || true)"
-if [[ -n "$untyped" ]]; then
-  echo "a tool refusal is built from free text, not a typed word:"
-  echo "$untyped"
-  bad=1
-fi
-if [[ -n "$worded" ]]; then
-  echo "an edge module writes a word as text where a type was meant:"
-  echo "$worded"
   bad=1
 fi
 

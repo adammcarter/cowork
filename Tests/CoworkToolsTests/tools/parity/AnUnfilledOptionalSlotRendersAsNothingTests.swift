@@ -74,7 +74,7 @@ private extension AnUnfilledOptionalSlotRendersAsNothingTests {
     Review {brief}, focusing on {focus}
     """, project: false),
     let tool = roleTools([role], daemon: daemon, session: "s").first
-    else { return ToolResult(refusal: "the role was not served") }
+    else { return ToolFailure(.toolUnknown, "the role was not served").result }
     var arguments: [String: JSON] = [
       "backend": "cli",
       "workspace": .null,

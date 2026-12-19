@@ -26,10 +26,10 @@ struct DaemonClientCorrelatesAnswersTests {
     )) + [10])
     try channel.arrive(WireCoder().encode(SessionAnswer(
       request: "first",
-      result: .failed(DaemonRefusal.cursorInvalid("").said),
+      result: .failed(CursorRefusal.invalid("").said),
     )) + [10])
     guard case let .failed(said) = try await first.value,
-          said == DaemonRefusal.cursorInvalid("").said
+          said == CursorRefusal.invalid("").said
     else { Issue.record("wrong first reply")
       return
     }

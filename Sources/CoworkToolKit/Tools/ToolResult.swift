@@ -71,19 +71,14 @@ public struct ToolResult: Sendable {
   // @use-case:end tools.rendering.no-failure-detail-reaches-the-client#renderer
 
   /// A refusal that says a typed word, then the sentence after it when there
-  /// is one.
+  /// is one. The word is fixed text, so only the sentence is bounded: what
+  /// the caller sent and is echoed back never pushes the word out.
   package init(failure word: FailureWord, message: String? = nil) {
-    self.init(kind: word.kind, text: Excerpt.of(message.map { word.text + ": " + $0 } ?? word.text))
-  }
-
-  /// A refusal that names no word: a sentence about the caller's own arguments.
-  package init(refusal prose: String) {
-    self.init(kind: .refused, text: Excerpt.of(prose))
-  }
-
-  private init(kind: FailureKind, text: String) {
     value = [
-      "content": [["type": "text", "text": .string("\(kind.rawValue): \(text)")]],
+      "content": [[
+        "type": "text",
+        "text": .string("\(word.kind.rawValue): " + Self.worded(word, message.map(Excerpt.of))),
+      ]],
       "isError": true,
     ]
     // A refusal has no fields to compose onto, and saying so keeps a composer
@@ -100,17 +95,13 @@ public struct ToolResult: Sendable {
   /// caller a question they cannot ask. So the bound is per line, and the number
   /// of lines is bounded too: a refusal is still an answer, not a channel for an
   /// unbounded configuration to arrive down.
-  package init(failure word: FailureWord?, lines: [String]) {
-    let worded = word.map { word in
-      lines.isEmpty ? [word.text] : [word.text + ": " + lines[0]] + lines.dropFirst()
-    } ?? lines
-    let kind = word?.kind.rawValue ?? FailureKind.refused.rawValue
-    let shown = worded.prefix(Self.refusalLines).map(Excerpt.of)
-    let remainder = worded.count - shown.count
-    let text = (shown + (remainder > 0 ? ["…and \(remainder) further lines"] : []))
-      .joined(separator: "\n")
+  package init(failure word: FailureWord, lines: [String]) {
+    let shown = lines.prefix(Self.refusalLines).map(Excerpt.of)
+    let remainder = lines.count - shown.count
+    let rest = Array(shown.dropFirst()) + (remainder > 0 ? ["…and \(remainder) further lines"] : [])
+    let text = ([Self.worded(word, shown.first)] + rest).joined(separator: "\n")
     value = [
-      "content": [["type": "text", "text": .string("\(kind): \(text)")]],
+      "content": [["type": "text", "text": .string("\(word.kind.rawValue): \(text)")]],
       "isError": true,
     ]
     fields = .null
@@ -119,6 +110,10 @@ public struct ToolResult: Sendable {
   }
 
   private static let refusalLines = 128
+
+  private static func worded(_ word: FailureWord, _ sentence: String?) -> String {
+    sentence.map { word.text + ": " + $0 } ?? word.text
+  }
 
   /// The text view of an answer already rendered.
   ///

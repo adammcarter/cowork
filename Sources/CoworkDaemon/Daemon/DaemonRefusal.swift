@@ -19,9 +19,6 @@ public enum DaemonRefusal: FailureNaming, Equatable {
   case taskUnreadable(String)
   /// A launch was refused and said nothing more.
   case launchRefused
-  /// A cursor that is expired, foreign, malformed or for another query; what
-  /// was wrong with it.
-  case cursorInvalid(String)
   /// The answer would not fit the wire.
   case answerTooLarge
   /// The backends listing could not be read.
@@ -48,7 +45,6 @@ public enum DaemonRefusal: FailureNaming, Equatable {
     case .taskUnknown: .refused("task.unknown")
     case .taskUnreadable: .fault("task.unreadable")
     case .launchRefused: .refused("launch.refused")
-    case .cursorInvalid: .refused("cursor.invalid")
     case .answerTooLarge: .fault("answer.too_large")
     case .backendUnavailable: .refused("backend.unavailable")
     case .invalidSelection: .refused("project.invalid_selection")
@@ -67,7 +63,7 @@ public enum DaemonRefusal: FailureNaming, Equatable {
 
   public var detail: String? {
     switch self {
-    case let .taskUnreadable(text), let .cursorInvalid(text), let .requestMalformed(text),
+    case let .taskUnreadable(text), let .requestMalformed(text),
          let .retiring(text):
       text
     default:

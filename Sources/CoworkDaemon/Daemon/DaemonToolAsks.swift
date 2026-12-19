@@ -167,10 +167,10 @@ extension Daemon {
         : offset ?? retained.droppedBytes
       // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#end-page-start
       guard start >= retained.droppedBytes
-      else { return await say(DaemonRefusal.cursorInvalid("output was trimmed"), about: id) }
+      else { return await say(CursorRefusal.invalid("output was trimmed"), about: id) }
       let relative = start - retained.droppedBytes
       guard relative <= retained.bytes.count
-      else { return await say(DaemonRefusal.cursorInvalid("offset exceeds stream"), about: id) }
+      else { return await say(CursorRefusal.invalid("offset exceeds stream"), about: id) }
       let count = min(limit, retained.bytes.count - relative)
       let bytes = retained.bytes.subdata(in: relative ..< relative + count)
       let end = start + count

@@ -147,9 +147,11 @@ use_cases:
         when:
           - Launch, depart, or take over the daemon.
           - An ended-but-uncompleted cancelled worker is stopped; succeeded and failed workers are only observed. Unverified identity is noted without signalling.
+          - A cancelled worker's exit is seen but not yet handed to the successor when the two-second grace runs out.
         then:
           - Cancellation is durable before signalling and process-group cleanup precedes completion.
           - Process evidence that cannot be established is recorded in completion notes and surfaced to sessions.
+          - "A pid nobody holds is the worker gone, not a stranger: no KILL goes to it, the group is still cleaned, and the completion keeps the observed exit rather than calling the identity lost."
     validation:
       - id: unit-tests
         type: { kind: unit }

@@ -5,14 +5,14 @@ package struct ReadArguments {
   package let values: [String: JSON]
   package init(_ arguments: JSON, schema: JSON) throws {
     guard let values = arguments.object
-    else { throw ToolFailure(prose: "Arguments must be an object") }
+    else { throw ToolFailure(.argumentsNotObject, "Arguments must be an object") }
     let properties = schema["inputSchema"]["properties"].object ?? [:]
     if let stray = values.keys.sorted().first(where: { properties[$0] == nil }) {
-      throw ToolFailure(prose: "Undeclared argument: " + Excerpt.of(stray))
+      throw ToolFailure(.argumentUndeclared, "Undeclared argument: " + Excerpt.of(stray))
     }
     for name in schema["inputSchema"]["required"].array ?? [] {
       guard let key = name.string, values[key] != nil else {
-        throw ToolFailure(prose: "Missing required argument: " + (name.string ?? ""))
+        throw ToolFailure(.argumentMissing, "Missing required argument: " + (name.string ?? ""))
       }
     }
     self.values = values
@@ -20,13 +20,16 @@ package struct ReadArguments {
 
   package func string(_ key: String) throws -> String? {
     guard let value = values[key] else { return nil }
-    guard let word = value.string else { throw ToolFailure(prose: key + " must be a string") }
+    guard let word = value.string else { throw ToolFailure(
+      .argumentNotString,
+      key + " must be a string",
+    ) }
     return word
   }
 
   package func identifier() throws -> DispatchID {
     guard let word = try string("id"), let id = DispatchID(word) else {
-      throw ToolFailure(.invalidID, "id must be a dispatch identifier")
+      throw ToolFailure(owner: LedgerFailure.invalidID, "id must be a dispatch identifier")
     }
     return id
   }
@@ -34,7 +37,10 @@ package struct ReadArguments {
   package func pageSize() throws -> Int {
     guard let value = values["max_rows"] else { return Int.max }
     guard let count = value.integer, count > 0, let size = Int(exactly: count) else {
-      throw ToolFailure(prose: "max_rows must be an integer of at least 1")
+      throw ToolFailure(
+        owner: LedgerFailure.invalidLimit,
+        "max_rows must be an integer of at least 1",
+      )
     }
     return size
   }
@@ -42,11 +48,11 @@ package struct ReadArguments {
   package func filter(session: String) throws -> LedgerFilter {
     let scope = try string("scope")
     guard scope == "session" || scope == "global" else {
-      throw ToolFailure(prose: "scope is required: exactly session or global")
+      throw ToolFailure(.scopeRequired, "scope is required: exactly session or global")
     }
     let task = try string("task")
     if let task, task.isEmpty || task.utf8.count > 2048 {
-      throw ToolFailure(prose: "task must contain 1 through 2048 UTF-8 bytes")
+      throw ToolFailure(.filterTaskSize, "task must contain 1 through 2048 UTF-8 bytes")
     }
     var workspace: LedgerWorkspace?
     // @use-case:tools.start.a-workspace-is-a-path-or-a-word#list-workspace-none
@@ -56,14 +62,14 @@ package struct ReadArguments {
       // @use-case:end tools.start.a-workspace-is-a-path-or-a-word#list-workspace-none
     } else if let path = try string("workspace") {
       guard path.utf8.count <= 4096
-      else { throw ToolFailure(prose: "workspace exceeds 4096 UTF-8 bytes") }
+      else { throw ToolFailure(.filterWorkspaceTooLong, "workspace exceeds 4096 UTF-8 bytes") }
       // `provisioned` selects how a DISPATCH gets its directory; no record ever
       // stores it as a path. Accepting it here would answer a plausible empty
       // page to a caller who carried the value across from start, and an empty
       // page is indistinguishable from a true absence.
       guard path != "provisioned" else {
         throw ToolFailure(
-          prose: "workspace filters recorded absolute workspace paths; "
+          .filterWorkspaceNotStored, "workspace filters recorded absolute workspace paths; "
             + "provisioned is a dispatch selection, not a stored path",
         )
       }
@@ -76,7 +82,7 @@ package struct ReadArguments {
     var state: DispatchState?
     if let word = try string("state") {
       guard let parsed = DispatchState(rawValue: word) else {
-        throw ToolFailure(prose: "Unknown state: " + Excerpt.of(word))
+        throw ToolFailure(.filterStateUnknown, "Unknown state: " + Excerpt.of(word))
       }
       state = parsed
     }
@@ -94,7 +100,7 @@ package struct ReadArguments {
   package func statusDetail() throws {
     guard let detail = try string("detail") else { return }
     guard detail == "status_only" || detail == "with_full_task"
-    else { throw ToolFailure(prose: "Unknown detail: " + Excerpt.of(detail)) }
+    else { throw ToolFailure(.detailUnknown, "Unknown detail: " + Excerpt.of(detail)) }
   }
 
   package var fingerprint: JSON {
