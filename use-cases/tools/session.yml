@@ -45,3 +45,59 @@ use_cases:
       by: the maintainer
       "on": "2026-12-19"
       behaviour: cb3272d42adc05b6870f27c0aab3934e36fbbe32419f30cd01f1184f8e7d466a
+  - id: disconnect-closes-one-session
+    title: One stdio pair owns one daemon client and its pending calls
+    description: |-
+      Actor: An attached MCP client.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
+    value_tier: critical
+    intent: One stdio pair owns one daemon client and its pending calls
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when: [The client sends a framed JSON-RPC message., EOF closes client and joins tool tasks]
+        then: [One stdio pair owns one daemon client and its pending calls]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated run cannot open another session
+        then: [One stdio pair owns one daemon client and its pending calls]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - A disconnected held call sends no result; second session remains usable
+        then: [One stdio pair owns one daemon client and its pending calls]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Many independent pairs do not share cursors or request ids
+        then: [One stdio pair owns one daemon client and its pending calls]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py pair"
+            - "Check it exits 0 and prints 'stdio-probe pair: green': both calls answered on real stdout, then end of input ended the process with 0."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: ef2fa927fb083a2e4fb3f05f6b39d10b62808bace4bfd7c5534861b905a59394

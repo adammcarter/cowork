@@ -168,6 +168,53 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "30a8249e87bcf28bb3d32fceca36862ca099d6caca822d58130a95ed9cfb766a"
+  - id: the-pid-is-the-childs-and-many-run-at-once
+    title: The pid is the child's and is alive until it exits; twenty processes at once each get their own bytes
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
+    scenarios:
+      - id: golden
+        given: [A spec with a program to run.]
+        when: ["A worker is started for real, outside swift test."]
+        then:
+          - Its pid is the worker's own and is alive while it runs. Proven end to end by python3 scripts/tests/detached-journey.py, which checks the started worker leads its own session; swift test starts no real process.
+      - id: stress
+        given: [A spec with a program to run.]
+        when: ["Twenty workers are started for real at once, outside swift test."]
+        then:
+          - "Each of twenty gets its own child: all twenty are alive at once, each record names the pid of the child that ran for it, the twenty pids are distinct and none is the daemon, and each settles succeeded holding only the pid its own child printed. Proven end to end by python3 scripts/tests/process-journey.py twenty."
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/detached-journey.py"
+            - Check the worker's pid leads its own session and is alive until the worker ends.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+      - id: real-process
+        type: { kind: e2e }
+        covers: [stress]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py twenty"
+            - "Check it exits 0 and prints 'process twenty: green'"
+            - It starts twenty dispatches with every request in flight before any answer is read, holds each child until all twenty are running, and compares each record pid with the pid its child printed.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "9a7088179ac45026e12b78ee54a51c08e6eacd3cd8063fcd847f0cd298880c1d"
   - id: descendant-pipes-have-a-drain-bound
     title: Descendant pipes have a drain bound
     description: "Actor: Cowork and callers sharing durable dispatch state."

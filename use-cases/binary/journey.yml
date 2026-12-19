@@ -53,3 +53,46 @@ use_cases:
       by: the maintainer
       "on": "2026-12-19"
       behaviour: "8446b6dc0f638f2d42e78d426d6eb8637be6db6171018681c8643fc360c3935f"
+  - id: older-protocols-are-refused-on-every-surface
+    title: Every MCP surface of the real executable refuses a protocol revision older than 2026-07-28
+    description: |-
+      Actor: An MCP client that speaks only an older revision (2024-11-05, 2025-06-18 or 2025-11-25) and is pointed at `cowork stdio` or `cowork worker`.
+
+      The real binary's part is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest with fakes.
+    value_tier: core
+    intent: Serve MCP 2026-07-28 only, on every surface, so a client that has not updated is told plainly which revision cowork speaks instead of getting a half-working session.
+    scenarios:
+      - id: golden
+        given:
+          - The real executable on stdio or worker, over an isolated configuration and records root.
+        when: [A 2026-07-28 client lists the tools.]
+        then:
+          - "It gets the tools for that surface: the parent tools on stdio, tell_parent, ask_parent and finish on worker."
+      - id: bad
+        given:
+          - The real executable on stdio or worker, over an isolated configuration and records root.
+        when:
+          - A client sends initialize offering 2024-11-05, 2025-06-18 or 2025-11-25, or a request whose _meta names 2025-06-18.
+        then:
+          - Each is refused with the SDK's error -32022, whose data names the revision requested and 2026-07-28 as the only one supported.
+          - Nothing is answered as though the older revision had been accepted.
+      - id: edge
+        given: [A session that has just refused older revisions.]
+        when: ["The same client then speaks 2026-07-28, and later closes stdin."]
+        then: ["The session still answers, and exits 0 when its input ends."]
+    validation:
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, bad, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/surface-versions-journey.py stdio, then the same with worker."
+            - "Check each exits 0 and prints 'versions <surface>: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/surface-versions-journey.py

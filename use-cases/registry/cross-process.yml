@@ -15,7 +15,7 @@ use_cases:
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Round-trip wait, status, list and tags asks and their success/refusal answers through WireCoder, SocketSession and partial MemoryChannel writes.
+          - Round-trip status and list asks and their success/refusal answers through WireCoder, SocketSession and partial MemoryChannel writes.
         then: [Each accepted registry ask receives its matching typed answer.]
       - id: bad
         given: ["The daemon, connection and record seams are configured for the named scenario."]
@@ -40,9 +40,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "7959168e3e1b45a313c82957ee4a43b6e6f73ec66831d99e0bfcef652b2a0a01"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "7c57675188a9bf1c16595e2b4e17dff5aed4e6611ed9a0fdda3d003ed58886c9"
   - id: status-preserves-durable-facts
     title: Remote status preserves durable facts and named read failures
     description: "Actor: A session connected to the records-owning daemon."
@@ -297,7 +297,7 @@ use_cases:
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Encode status, wait, list and tags results within the existing LineFrames ceiling and decode them whole.
+          - Encode status and list results within the existing LineFrames ceiling and decode them whole.
         then: [A remote reader never receives a silently truncated or unframeable result.]
       - id: bad
         given: ["The daemon, connection and record seams are configured for the named scenario."]
@@ -322,9 +322,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "18de87ff4052c9361494178b0783bca441e73d1bfc6994d127d02c8a4ce734c1"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "1eb21406d729f21198ee4eeeb8c04af5034a7af0a134795584e3ba87b2bd297d"
   - id: a-failure-crosses-as-a-word-and-an-id
     title: A failure crosses the daemon socket as a word and an id, and its detail is written to the daemon's own stderr
     description: "Actor: a session process reading its daemon's answers. The daemon's stderr is the log file beside its socket."

@@ -440,7 +440,7 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
         stderr.seek(0)
         print('client stderr:', stderr.read(), flush=True)
         stderr.close()
-        daemon_log = temp / 'run/cowork-test.log'
+        daemon_log = temp / 'run/cowork.log'
         if daemon_log.exists() and daemon_log.stat().st_size:
             print('daemon:', daemon_log.read_text()[-4000:], flush=True)
         assert stopped.returncode == 0, stopped

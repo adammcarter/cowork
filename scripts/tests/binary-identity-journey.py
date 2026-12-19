@@ -147,6 +147,21 @@ protocol = "stream_json"
 driver = "unknown-format"
 args = []
 ''')
+            with config.open('a') as stream:
+                # MCP is a driver cowork no longer has: it reads as unknown, by name.
+                stream.write('''
+[cli.legacy-mcp]
+approval = "auto"
+executable = "/bin/sh"
+args = ["{task}"]
+task_delivery = "argv"
+output = "raw"
+verdict = "exit_code"
+[cli.legacy-mcp.session]
+protocol = "stream_json"
+driver = "mcp"
+args = []
+''')
             for driver in ['cowork-session-v1', 'acp']:
                 with config.open('a') as stream:
                     stream.write(f"""
@@ -169,11 +184,7 @@ driver = "{driver}"
             # The driver rides beside the word as its own field, never joined into it.
             assert rows['unknown']['warnings']==[{'word':'interactive.unknown_driver','driver':'unknown-format'}],rows['unknown']
             assert 'interactive.unknown_driver: unknown-format' not in json.dumps(discovered),discovered
-            refused_config=temp/'refused.toml'
-            refused_config.write_text(config.read_text().replace('unknown-format', 'mcp'))
-            refused_config.chmod(0o600)
-            denied=run(['serve','--config',str(refused_config),'--records',str(temp/'refused-records')])
-            assert denied.returncode==78 and b'session.driver.mcp' in denied.stderr,denied.stderr
+            assert rows['legacy-mcp']['warnings']==[{'word':'interactive.unknown_driver','driver':'mcp'}],rows['legacy-mcp']
         elif mode=='history':
             records.mkdir()
             ident='d_12345678-1234-4321-ABCD-123456789ABC'

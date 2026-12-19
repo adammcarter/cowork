@@ -402,6 +402,7 @@ let package = Package(
         .product(name: "MCP", package: "swift-sdk"),
         "CoworkDaemon",
         "CoworkRecords",
+        "CoworkRegistry",
         "CoworkWorkers",
       ],
       swiftSettings: strict,
