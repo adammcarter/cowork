@@ -42,6 +42,18 @@ public struct Ending: Equatable, Sendable, Codable {
     self.detail = detail
   }
 
+  /// The same ending answering with `answer` in place of what it held.
+  public func answering(_ answer: String) -> Ending {
+    Ending(
+      state: state,
+      at: at,
+      exitStatus: exitStatus,
+      reason: reason,
+      answer: answer,
+      detail: detail,
+    )
+  }
+
   /// The same ending with nothing kept beside its word: what the daemon sends.
   public var withoutDetail: Ending {
     Ending(state: state, at: at, exitStatus: exitStatus, reason: reason, answer: answer)
