@@ -1,7 +1,7 @@
 import CoworkFailures
 
 /// Every case of FailureAbout, built with a detail: a wordless error said about
-/// a dispatch id written out, so failure words need nothing above themselves.
+/// the sample dispatch.
 public enum FailureAboutSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
     case about
@@ -19,7 +19,7 @@ public enum FailureAboutSamples: FailureSampling {
     switch kind {
     case .about: FailureAbout(
         UnwordedFailureSamples.sample(.whole, detail: detail),
-        subject: "d_00000000000000000000000007",
+        subject: SampleSubjects.dispatch.value,
       )
     }
   }

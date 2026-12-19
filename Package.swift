@@ -178,6 +178,19 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves a record is written whole, once, under its own lock, and reads
+    /// back equal from disk and from memory alike.
+    .testTarget(
+      name: "CoworkRecordsTests",
+      dependencies: [
+        "CoworkRecords",
+        "CoworkContract",
+        "CoworkTransport",
+        "TestSupport",
+      ],
+      swiftSettings: strict,
+    ),
+
     // MARK: - Engine
 
     /// Runs exactly one dispatch: builds the invocation from the configured
@@ -338,6 +351,7 @@ let package = Package(
         "CoworkTransport",
         "CoworkContract",
         "CoworkConfig",
+        "CoworkRecords",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,

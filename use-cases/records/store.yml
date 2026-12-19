@@ -1,0 +1,396 @@
+# Feature (old id records.store): Where records live
+# RecordStoring is the protocol; the file store and the memory store pass the same
+# contract, so the memory one is a true stand-in above Records.
+prefix: records.store
+use_cases:
+  - id: a-created-record-reads-back-equal
+    title: A created record reads back equal, on disk and in memory
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
+    scenarios:
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", Create and read.]
+        then:
+          - The record read equals the record written.
+          - On disk the directory is 0700 and the file 0600.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a119d380c4aa95bb01a16ff0ec05df756f6747a135606feac41cabebdac43aec
+  - id: an-unknown-id-reads-nil-and-every-change-to-it-is-refused
+    title: An unknown id reads nil; ending, continuing or removing it is refused as not found
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
+    scenarios:
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - End, continue and remove an id that was never created.
+        then: [read is nil; each change is refused by name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "4c5a4cb0e90a921f4d3d28ecbfb49ff61992c5b8e67e6ccfb25866c936ea88d3"
+  - id: creating-twice-is-refused-and-the-first-stands
+    title: Creating the same id twice is refused and the first record stands untouched
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
+    scenarios:
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Create, then create again with a different continuation.
+        then:
+          - The second is refused as already existing; the first reads back unchanged.
+          - On disk mkdir is the lock, so two creators cannot both succeed.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6915b01a5759a64a5d4eb13d4ee59e9a2329eebd74e7fe8fe542920f51bebfd5"
+  - id: an-ending-is-written-once
+    title: An ending is written once; a second is refused and the first stands
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
+    scenarios:
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", End a running record.]
+        then:
+          - The state is the ending's; the second is refused as already ended; the first ending stands.
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", End it again.]
+        then:
+          - The state is the ending's; the second is refused as already ended; the first ending stands.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: bcc6b70db4590de53c9e71bfcaec8f71c09d289ecfb14e3af4c70a5e591d4b26
+  - id: a-continuation-lands-and-removal-needs-an-ending
+    title: A continuation lands; removal requires completion and released custody
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Preserve records while any owner or uncompleted settlement still needs their files.
+    scenarios:
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Continue, end, complete, release custody, then remove.
+        then:
+          - The continuation reads back without changing ending or completion.
+          - A completed dispatch is removed with its directory only while holding the previously released custody claim.
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", Remove while running.]
+        then: [Running and ended-but-uncompleted records refuse removal.]
+      - id: edge
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - An ending without completion is retained; even a completed record cannot be removed while its ownership claim is held.
+        then:
+          - Running and ended-but-uncompleted records refuse removal.
+          - A completed dispatch is removed with its directory only while holding the previously released custody claim.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "878631f06b5803eca4f57395e2c1a329571b8fbdb89ee2661ecffebb7ae6c834"
+  - id: listing-is-oldest-first-with-session-and-running-filters
+    title: Listing is oldest first; running and uncompleted are separate filters
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Distinguish outcome selection from recovery obligations while retaining stable order and session filters.
+    scenarios:
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Create four out of order, end one, list, filter.
+        then:
+          - All listings are oldest start first, with id as tie-breaker.
+          - list(session:) filters by origin; running() means ending == nil.
+          - uncompleted() means completion == nil and includes chosen endings awaiting reconciliation.
+      - id: edge
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - An ended record stays in uncompleted() until complete() lands; a legacy ending never implies completion.
+        then:
+          - uncompleted() means completion == nil and includes chosen endings awaiting reconciliation.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "28d58b6ec6928f6bdfb557d271c4289e5fd700afd4f9e3f4264f776c86a55644"
+  - id: the-disk-is-never-half-written-and-never-over-read
+    title: Writes are temp-then-rename with no temp file left; a stray directory is not a record; corrupt bytes are refused, not read as empty
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
+    scenarios:
+      - id: golden
+        given: [A store exists on disk or in memory.]
+        when: ["A dispatch is created, changed, listed or removed.", Write and check the directory.]
+        then:
+          - A native record directory contains record.json and its immutable order.json traversal key; publication leaves no temporary file.
+          - Only record.json remains after a write.
+          - The file is readable JSON with sorted keys and whole-second ISO dates; fractional dates use exact reference-epoch numbers. An unwritten ending is absent, not null.
+      - id: bad
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Corrupt a record's bytes; leave a directory whose name is not an id.
+        then:
+          - A directory that is not an id is skipped; corrupt bytes throw unreadable with the dispatch id and reason. Only an absent record reads nil, so Registry reports recordUnreadable distinctly from noSuchDispatch.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "7a7cb297f258bed406ee6791903f4aac8c0aa230e88ff346441e8fa5475c0816"
+  - id: many-writers-take-turns
+    title: Fifty concurrent create, continue, end sequences all survive
+    description: "Actor: Cowork, keeping the truth about every dispatch."
+    value_tier: core
+    intent: Hold each dispatch's record so no reader ever sees a partial or a second ending.
+    scenarios:
+      - id: stress
+        given: [A store exists on disk or in memory.]
+        when:
+          - A dispatch is created, changed, listed or removed.
+          - Fifty writers at once, on disk and in memory.
+        then: ["Fifty records, each continued and ended."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6e5b7f6678626fa0fdfda5b7f3010b22049516caddca5d7eea85b59b246db9ce"
+  - id: record-updates-exclude-other-processes
+    title: Record updates exclude other processes
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Record updates exclude other processes.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Hold the dispatch lock through an open of its lock file of its own, as a second process holds it (flock contends per open, in this process or another), while independent FileRecordStore instances attempt end, continueWith and a pid; the contender waits on its store's clock until the holder lets go.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Competing endings cannot both succeed.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - The lock holder installs an ending before release; the contender cannot overwrite it or resurrect the record.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - Locks persist outside the removable record directory to avoid split lock identities. Continuation updates preserve a recorded ending.
+      - id: stress
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Race many independent stores on the same id; exactly one ending is accepted.
+        then:
+          - PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending.
+          - A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: b64449b6169478d3fedf23d2f155d6a59ffd1a490d3e51bba6c6d83d4bd82e98
+  - id: fractional-record-dates-round-trip
+    title: Fractional record dates round trip
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Fractional record dates round trip.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Write and read a fractional fixture and real Date() for start and ending.
+        then:
+          - Dates round-trip exactly. Existing whole-second ISO strings remain supported; fractional dates encode numeric seconds since the Foundation reference epoch without precision loss.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Read existing whole-second ISO records.
+        then:
+          - Dates round-trip exactly. Existing whole-second ISO strings remain supported; fractional dates encode numeric seconds since the Foundation reference epoch without precision loss.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "06ec358051906a3a4e68f1666d144f66ce51844062da42de9d1de14f8377f07a"
+  - id: completion-requires-an-ending-and-is-written-once
+    title: Completion requires an ending and is written exactly once
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Completion requires an ending and is written exactly once
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - End then complete a record through memory and file stores.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Refuse missing records, running records, and a second completion.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - An ended record stays in uncompleted() while running() excludes it.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+      - id: stress
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Concurrent stores race completion and continuation without losing either fact.
+        then:
+          - Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d4fe203e1964c8a22342f627a296ccfc87a9076b00619f45b9ddfb2fb9b84973
+  - id: removal-requires-released-custody
+    title: Removal requires durable completion and a released ownership claim
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Removal requires durable completion and a released ownership claim
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Complete a dispatch, release custody, and remove its directory.
+        then:
+          - Deletion acquires custody before taking the record mutation lock and checking completion.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Refuse removal while another owner holds the dispatch claim.
+        then:
+          - Deletion acquires custody before taking the record mutation lock and checking completion.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Daemon custody and deletion share a lock path; a completed record may still have an owner. Releasing custody unlocks even while a fork-inherited descriptor alias remains open.
+        then:
+          - Deletion acquires custody before taking the record mutation lock and checking completion.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a1feae674f6686142a328838abcbc63351e7b63dd9e55a78475271e7954fee79
+  - id: untrusted-inventory-entries-are-refused
+    title: Untrusted inventory entries are refused
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Untrusted inventory entries are refused
+    scenarios:
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Owned regular records in an owned 0700 dispatches namespace list normally.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Foreign dispatch directories or record owners and symlinked paths become named per-record refusals; no record is adopted.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - An unsafe dispatches parent refuses every matching record by id; unrelated valid records still list.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Many mixed valid and refused entries keep independent outcomes.
+        then:
+          - Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: ce3e31dce43eaab70aac970e960168b177b8ebe4f5261ace9ad1d88eb427636d

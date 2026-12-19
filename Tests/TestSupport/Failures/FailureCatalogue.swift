@@ -7,8 +7,11 @@ public enum FailureCatalogue {
     CredentialSourceFaultSamples.catalogued,
     RouteFailureSamples.catalogued,
     MalformedSamples.catalogued,
+    RecordStoreFailureSamples.catalogued,
+    ConversationFailureSamples.catalogued,
     SocketRefusalSamples.catalogued,
     FramingRefusalSamples.catalogued,
+    LockRefusalSamples.catalogued,
     WireFaultSamples.catalogued,
   ]
 }
