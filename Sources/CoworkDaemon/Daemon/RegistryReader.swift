@@ -99,7 +99,7 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
           refusals: writtenDown(view.refusals),
         )
       } catch {
-        return await say(DaemonRefusal.cursorInvalid(
+        return await say(CursorRefusal.invalid(
           "invalid continuation or ledger read: \(error)",
         ))
       }
@@ -111,7 +111,7 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
       let supplied = try? WireCoder().encode(filter)
       let unrestricted = try? WireCoder().encode(LedgerFilter())
       guard supplied == capturedFilter || supplied == unrestricted else {
-        return await say(DaemonRefusal.cursorInvalid("snapshot filters cannot change"))
+        return await say(CursorRefusal.invalid("snapshot filters cannot change"))
       }
       return await page(snapshot, token: requested, offset: offset ?? 0, limit: limit)
     }
@@ -159,7 +159,7 @@ actor RegistryReader: RegistryAnswering, FailureSaying {
 
   /// A snapshot token this connection does not hold, or a snapshot taken as
   /// the connection closed.
-  private static let snapshotGone = DaemonRefusal.cursorInvalid(
+  private static let snapshotGone = CursorRefusal.invalid(
     "daemon snapshot is no longer available",
   )
 }

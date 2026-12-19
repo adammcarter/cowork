@@ -18,7 +18,7 @@ struct ResultsShareTextAndStructuredFactsTests {
     #expect(success["result"]["structuredContent"]["id"] == JSON.string(ToolsRig.id))
     for result: RegistryResult in [
       .failed(DaemonRefusal.answerTooLarge.said),
-      .failed(DaemonRefusal.cursorInvalid("hostile").said),
+      .failed(CursorRefusal.invalid("hostile").said),
       .failed(DaemonRefusal.requestMalformed("hostile").said),
       .failed(LedgerFailure.invalidID.said),
     ] {

@@ -13,7 +13,7 @@ actor ChildQuestions {
     let task = Task {
       let journal = try await context.conversation(.ask(text), id: id)
       guard let question = journal.questions.last, question.text == text
-      else { throw ToolFailure(prose: "question was not published") }
+      else { throw ToolFailure(.questionNotPublished, "question was not published") }
       return question.number
     }
     pending[key] = task

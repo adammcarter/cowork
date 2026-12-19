@@ -28,7 +28,7 @@ enum StartAnswer {
     )
     let row = String(backend
       .split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)[0])
-    guard !row.isEmpty else { throw ToolFailure(prose: "backend row must not be empty") }
+    guard !row.isEmpty else { throw ToolFailure(.backendRowEmpty, "backend row must not be empty") }
     let result = try await context.ask { .startCorrelated(request: $0, launch: request, row: row) }
     guard case let .started(id) = result else { return (WriteResult.refusal(result), nil) }
     let fields = StatusProjection.minted(id, intent: request.intent)

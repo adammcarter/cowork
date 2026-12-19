@@ -87,7 +87,7 @@ struct AnswersCrossTheExistingWireTests {
       .waited(.badBound(.seconds(-1))),
       .waited(.gaveUp),
       .failed(LedgerFailure.storage(.unreadable(nil, "root")).said),
-      .failed(DaemonRefusal.cursorInvalid("").said),
+      .failed(CursorRefusal.invalid("").said),
       .failed(DaemonRefusal.requestMalformed("shape").said),
       .failed(DaemonRefusal.answerTooLarge.said),
     ]

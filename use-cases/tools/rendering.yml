@@ -292,11 +292,10 @@ use_cases:
     title: A tool's own refusal says a word the compiler knows, so no surface carries a word typed as text
     description: "Actor: an agent calling cowork's tools over MCP, branching on the word a refusal opens with. Follow-up to row 3.d.xv.F and bug 4.n: workspace.unsupported was once written unsupportedWorkspace inside free text, and the words check only caught it by a text pattern."
     value_tier: core
-    intent: Make every word a tool's own argument refusal says a case of one failure type, listed and tested with every other word, so a wrong or camelCase word cannot be written at a call site.
+    intent: Make every refusal a tool says open with a word the compiler knows, owned by exactly one failure type and listed with every other word, so a wrong, camelCase or missing word cannot be written at a call site.
     out_of_scope:
-      - "Refusals that say a sentence about the caller's own arguments and no word, such as an undeclared argument: their text is unchanged."
       - Failures that cross from the daemon or the engine, which already say a FailureNaming word.
-      - "How the sources are written: the typed rule of scripts/tests/failure-words.sh in the gate refuses a free-text failure constructor, and prose in an edge module that opens with a dotted word."
+      - "What the sentence after the word says: it is the sentence each refusal said before, unchanged."
     scenarios:
       - id: golden
         given:
@@ -305,14 +304,22 @@ use_cases:
           - The caller sends a workspace that is neither a path nor a word, standing prose that is empty or over the ceiling, an id that is not a dispatch id, a cursor nobody issued or one for another query; a resume meets a changed backend; an answer outgrows its ceiling; a task is cancelled.
         then:
           - "Each answer is exactly what it was before: whose it is, the word, then the sentence or lines that say what to send instead."
-          - The tools' own words are workspace.unsupported, standing.empty, standing.too-large, dispatch.invalid_id and cursor.invalid, each a case of the tools' refusal type; conversation.backend_changed, task.cancelled and answer.too_large come from their owning types or a typed word, never from text.
+          - workspace.unsupported, standing.empty and standing.too-large are cases of the tools' refusal type; dispatch.invalid_id is the ledger's own word and cursor.invalid the cursor refusal's, said through those types; conversation.backend_changed, task.cancelled and answer.too_large come from their owning types, never from text.
+      - id: wordless
+        given:
+          - "The same session, and calls whose arguments are wrong in themselves: a missing or undeclared argument, a page limit below one, an unknown state, a provisioned workspace filter, a non-boolean interactive, a zero byte limit, a read from the end that carries a cursor."
+        when: [Each call is made.]
+        then:
+          - "Each refusal opens with a dotted word, such as argument.missing, argument.undeclared, list.invalid_limit or filter.state_unknown, then the sentence it said before, unchanged: the wire text differs only by the word."
+          - "No refusal can be built without a word: the sentence-only constructors are gone."
       - id: catalogue
         given: [The failure catalogue and the list of expected words.]
         when: [The walk asks every case of every failure type for its word.]
         then:
-          - The tools' refusal type is in the catalogue, and each of its cases says the word listed for it, as a refusal.
-          - "choice.unsupported is no longer said anywhere: the only code that said it had no caller and is gone."
+          - The tools' refusal type and the cursor refusal type are in the catalogue, and each case says the word listed for it, as a refusal.
+          - "No word the tools' refusal type says is said by any other failure type: one owner per word."
+          - choice.unsupported is no longer said anywhere.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, catalogue]
+        covers: [golden, wordless, catalogue]

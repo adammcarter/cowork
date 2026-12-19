@@ -78,7 +78,7 @@ struct PagesStayWithTheirSnapshotTests {
         limit: 1,
       ))
       if case let .failed(said) = await session.answer(for: "changed")?.result,
-         said == DaemonRefusal.cursorInvalid("").said
+         said == CursorRefusal.invalid("").said
       {
         // A supplied restriction cannot be silently ignored by continuation.
       } else {
@@ -239,7 +239,7 @@ private extension PagesStayWithTheirSnapshotTests {
       limit: 1,
     ))
     if case let .failed(said) = await other.answer(for: "foreign")?.result,
-       said == DaemonRefusal.cursorInvalid("").said
+       said == CursorRefusal.invalid("").said
     {
       // The named result is the assertion.
     } else {
@@ -261,7 +261,7 @@ private extension PagesStayWithTheirSnapshotTests {
       limit: 1,
     ))
     if case let .failed(said) = await session.answer(for: "old")?.result,
-       said == DaemonRefusal.cursorInvalid("").said
+       said == CursorRefusal.invalid("").said
     {
       // The named result is the assertion.
     } else {

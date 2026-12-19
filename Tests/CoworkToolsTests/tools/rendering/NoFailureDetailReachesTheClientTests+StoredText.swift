@@ -194,7 +194,12 @@ private extension NoFailureDetailReachesTheClientTests {
     ))
     guard case .taskNote = noted else {
       Issue.record("the task was not noted: \(noted)")
-      return StoredReads(status: status, list: list, output: output, task: ToolResult(refusal: ""))
+      return StoredReads(
+        status: status,
+        list: list,
+        output: output,
+        task: ToolFailure(.toolUnknown, "").result,
+      )
     }
     let session = ToolSession(
       daemon: rig.client,
@@ -205,7 +210,7 @@ private extension NoFailureDetailReachesTheClientTests {
     )
     let task = switch await session.watchedTask(storedTask) {
     case let .ended(value, _): ToolResult(fields: value)
-    default: ToolResult(refusal: "the task did not end")
+    default: ToolFailure(.toolUnknown, "the task did not end").result
     }
     return StoredReads(status: status, list: list, output: output, task: task)
   }
@@ -216,7 +221,7 @@ private extension NoFailureDetailReachesTheClientTests {
     _ arguments: JSON,
   ) async -> ToolResult {
     guard let handler = handlers.first(where: { $0.name == name }) else {
-      return ToolResult(refusal: "no tool \(name)")
+      return ToolFailure(.toolUnknown, "no tool \(name)").result
     }
     return await handler.call(arguments: arguments)
   }

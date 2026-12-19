@@ -1,3 +1,4 @@
+import CoworkRegistry
 import Foundation
 
 package actor ReadCursors {
@@ -19,7 +20,10 @@ package actor ReadCursors {
     guard key.utf8.count <= 256, let cursor = entries[key], cursor.tool == tool,
           Self.exact(cursor.fingerprint, fingerprint)
     else {
-      throw ToolFailure(.cursorInvalid, "expired, foreign, malformed or changed query")
+      throw ToolFailure(
+        owner: CursorRefusal.invalid("expired, foreign, malformed or changed query"),
+        "expired, foreign, malformed or changed query",
+      )
     }
     return cursor
   }

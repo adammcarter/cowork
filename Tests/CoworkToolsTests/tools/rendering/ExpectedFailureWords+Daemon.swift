@@ -38,7 +38,6 @@ extension ExpectedFailureWords {
       "taskUnknown": refused("task.unknown"),
       "taskUnreadable": fault("task.unreadable", text: true),
       "launchRefused": refused("launch.refused"),
-      "cursorInvalid": refused("cursor.invalid", text: true),
       "answerTooLarge": fault("answer.too_large"),
       "backendUnavailable": refused("backend.unavailable"),
       "invalidSelection": refused("project.invalid_selection"),

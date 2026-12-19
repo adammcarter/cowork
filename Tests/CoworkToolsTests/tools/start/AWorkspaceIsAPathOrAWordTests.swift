@@ -156,7 +156,7 @@ private extension AWorkspaceIsAPathOrAWordTests {
       "task": "Work",
       "intent": "Say where",
       "workspace": workspace,
-    ]) ?? ToolResult(refusal: "no dispatch_start")
+    ]) ?? ToolFailure(.toolUnknown, "no dispatch_start").result
   }
 
   static func resume(_ daemon: MemoryToolDaemon, workspace: JSON?) async -> ToolResult {
@@ -164,7 +164,7 @@ private extension AWorkspaceIsAPathOrAWordTests {
     var fields: [String: JSON] = ["id": .string(ToolsRig.id), "task": "Work", "intent": "Again"]
     fields["workspace"] = workspace
     return await tool?.call(arguments: .object(fields))
-      ?? ToolResult(refusal: "no dispatch_resume")
+      ?? ToolFailure(.toolUnknown, "no dispatch_resume").result
   }
 
   static func launch(_ daemon: MemoryToolDaemon) async -> LaunchRequest? {
