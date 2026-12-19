@@ -8,10 +8,9 @@ import CoworkFailures
 /// to name every case for the compiler to hold the walk complete.
 public enum BackendFailureSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
-    case unknownBackend, modelsUnavailable, proofUnavailable, credentialUnavailable,
-         credentialSource, malformedBody, incompleteListing, responseTooLarge, timeout, cancelled,
-         notStarted, noAnswer, commandFailed, httpError, invalidEndpoint, workspaceFailed,
-         cleanupFailed
+    case unknownBackend, modelsUnavailable, credentialUnavailable, credentialSource,
+         malformedBody, incompleteListing, responseTooLarge, timeout, cancelled, notStarted,
+         noAnswer, commandFailed, httpError, invalidEndpoint
   }
 
   public static func kind(of failure: BackendFailure) -> Kind {
@@ -31,7 +30,6 @@ private extension BackendFailure {
     switch self {
     case .unknownBackend: .unknownBackend
     case .modelsUnavailable: .modelsUnavailable
-    case .proofUnavailable: .proofUnavailable
     case .credentialUnavailable: .credentialUnavailable
     case .credentialSource: .credentialSource
     case .malformedBody: .malformedBody
@@ -44,8 +42,6 @@ private extension BackendFailure {
     case .commandFailed: .commandFailed
     case .httpError: .httpError
     case .invalidEndpoint: .invalidEndpoint
-    case .workspaceFailed: .workspaceFailed
-    case .cleanupFailed: .cleanupFailed
     }
   }
 }
@@ -55,7 +51,6 @@ private extension BackendFailureSamples.Kind {
     switch self {
     case .unknownBackend: .unknownBackend
     case .modelsUnavailable: .modelsUnavailable
-    case .proofUnavailable: .proofUnavailable
     case .credentialUnavailable: .credentialUnavailable
     case .credentialSource: .credentialSource
     case .malformedBody: .malformedBody
@@ -68,8 +63,6 @@ private extension BackendFailureSamples.Kind {
     case .commandFailed: .commandFailed
     case .httpError: .httpError
     case .invalidEndpoint: .invalidEndpoint
-    case .workspaceFailed: .workspaceFailed
-    case .cleanupFailed: .cleanupFailed
     }
   }
 }

@@ -1,0 +1,46 @@
+# Feature (old id backends.parity): parity
+# Legacy configuration and route parity
+#
+# Feature (old id backends.parity): One bounded answer from a configured model
+# A dispatch to a `provider/model` backend sends one chat request and records what came
+# back. The ending is judged in a fixed order that stops at the first thing
+# disqualifying the response, cowork never states more than it observed, and an ending
+# cowork claimed is never overwritten by bytes that landed after it.
+prefix: backends.parity
+use_cases:
+  - id: discovery-evidence
+    title: Discovery reports executable and handover evidence
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Discovery reports executable and handover evidence
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Availability, declared server names and admission-derived warnings are returned
+        then: [Discovery reports executable and handover evidence]
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Missing executable is configured but unavailable
+        then: [Discovery reports executable and handover evidence]
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - mcpFile supports servers under the launch predicate
+        then: [Discovery reports executable and handover evidence]
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when: ["The session loads, discovers or dispatches", Repeated discovery stays bounded]
+        then: [Discovery reports executable and handover evidence]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "29d00db09fc8c707aa769ee1fc3cba5e157232953127b9fb30324b652ea8a46d"

@@ -83,7 +83,6 @@ extension ExpectedFailureWords {
     "BackendFailure": [
       "unknownBackend": refused("backend.unknown"),
       "modelsUnavailable": fault("backend.models_unavailable"),
-      "proofUnavailable": fault("backend.proof_unavailable"),
       "credentialUnavailable": fault("credential_unavailable"),
       "credentialSource": fault("credential_source"),
       "malformedBody": fault("malformed_body"),
@@ -96,8 +95,6 @@ extension ExpectedFailureWords {
       "commandFailed": fault("command_failed"),
       "httpError": fault("http_error"),
       "invalidEndpoint": fault("invalid_endpoint"),
-      "workspaceFailed": fault("workspace_failed"),
-      "cleanupFailed": fault("cleanup_failed"),
     ],
   ]
 }

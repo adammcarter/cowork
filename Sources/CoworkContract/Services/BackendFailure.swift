@@ -2,7 +2,6 @@
 public enum BackendFailure: String, Error, Codable, Sendable {
   case unknownBackend = "backend.unknown"
   case modelsUnavailable = "backend.models_unavailable"
-  case proofUnavailable = "backend.proof_unavailable"
   case credentialUnavailable = "credential_unavailable"
   case credentialSource = "credential_source"
   case malformedBody = "malformed_body"
@@ -15,6 +14,4 @@ public enum BackendFailure: String, Error, Codable, Sendable {
   case commandFailed = "command_failed"
   case httpError = "http_error"
   case invalidEndpoint = "invalid_endpoint"
-  case workspaceFailed = "workspace_failed"
-  case cleanupFailed = "cleanup_failed"
 }

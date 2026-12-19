@@ -1,0 +1,80 @@
+# Feature (old id backends.services): services
+# Resolved credentials never reach result or diagnostic
+#
+# Feature (old id backends.services): services
+# Processes and HTTP stop at time and output ceilings
+#
+# Feature (old id backends.services): services
+# Missing recipes and unknown backends refuse before side effects
+prefix: backends.services
+use_cases:
+  - id: execution-is-bounded
+    title: Processes and HTTP stop at time and output ceilings
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: Processes and HTTP stop at time and output ceilings
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models., Finite process returns output and ending]
+        then: [Processes and HTTP stop at time and output ceilings]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - timeout, response_too_large, not_started and cancelled are named
+        then: [Processes and HTTP stop at time and output ceilings]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - Exact byte ceiling accepted; stderr counts; descendant cleanup
+        then: [Processes and HTTP stop at time and output ceilings]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - A scripted process outlives its bound on a hand-turned clock, and concurrent finite calls each finish. Real CLI listings run end to end in use-cases/e2e/backends.yml; a real process running out its time is not exercised there.
+        then: [Processes and HTTP stop at time and output ceilings]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "80f022ab9b4c3170c56563f70f0801386719e21fb951df8804ab38a7b8f586ec"
+  - id: recipes-are-required
+    title: Missing recipes and unknown backends refuse before side effects
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: Missing recipes and unknown backends refuse before side effects
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - Configured recipe selects only the requested backend; nil lists sorted rows
+        then: [Missing recipes and unknown backends refuse before side effects]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models., backend.unknown; backend.models_unavailable]
+        then: [Missing recipes and unknown backends refuse before side effects]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - Empty configuration; backend/model splits at first slash
+        then: [Missing recipes and unknown backends refuse before side effects]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models., Repeated refusals run nothing]
+        then: [Missing recipes and unknown backends refuse before side effects]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "78063a8579fc5bc692a4cdd8c54a5f0df9d87a130d6708c95d113e7195cdaf01"

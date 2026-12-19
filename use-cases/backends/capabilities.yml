@@ -1,0 +1,137 @@
+# Feature (old id backends.capabilities): What a caller is told about a backend before dispatching
+# A backend listing is evidence, never advice. Each row states its layers separately —
+# what the configuration admitted, what a look at the filesystem bought, what a bounded
+# probe observed on the wire — and never recombines them into a word like available or
+# runnable that a caller would read as a promise. A listing starts nothing, records
+# nothing, and discloses nothing the caller did not already configure.
+prefix: backends.capabilities
+use_cases:
+  - id: an-endpoint-row-carries-a-live-reachability-observation
+    title: An endpoint row carries one fresh bounded probe and says when it was observed
+    description: "Actor: A caller choosing between endpoint backends."
+    value_tier: critical
+    intent: Know whether an endpoint answered just now, rather than whether it was configured.
+    scenarios:
+      - id: golden
+        given:
+          - A configuration holds an endpoint with a models path, and any declared credential resolves.
+        when:
+          - A caller lists backends.
+          - List against an endpoint that answers 200, one that answers 401 and one that answers 302; read reachability, the carried status and the observation time.
+        then:
+          - Any HTTP response means reachable; 200, 401 and 3xx are carried verbatim under reachability-http and never judged.
+          - "A row reached on the wire carries reachability-basis: live_probe and a parseable UTC reachability-observed-at."
+      - id: edge
+        given:
+          - A configuration holds an endpoint with a models path, and any declared credential resolves.
+        when:
+          - A caller lists backends.
+          - "Inspect the probe request itself: method, body, headers and path."
+        then:
+          - The probe is one GET to the models path with no body, carrying a Bearer header only where the row declares a credential.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "42202ad94ecdffea19979c020c8f0daac2c6cacd114fa700b41c255bf4cc67ef"
+  - id: an-unreachable-endpoint-names-the-stop-it-reached
+    title: An endpoint that did not answer names which transport stop it reached
+    description: "Actor: A caller whose endpoint is not answering."
+    value_tier: critical
+    intent: Tell a refused port from a hung one without reading a log.
+    scenarios:
+      - id: bad
+        given:
+          - One endpoint answers, one port has been vacated, and one listener accepts without answering.
+        when:
+          - A caller lists backends.
+          - List all three; read each row's fault word, basis and observation time.
+        then:
+          - No HTTP response means unreachable with exactly one of connection_refused, timeout, host_not_found, connection_lost or transport_fault.
+          - Refused and hanging endpoints remain distinct, and both carry live-probe basis and an observation time.
+          - The hanging row settles at the probe bound and does not prevent the other rows from answering honestly.
+      - id: stress
+        given:
+          - One endpoint answers, one port has been vacated, and one listener accepts without answering.
+        when:
+          - A caller lists backends.
+          - Time the whole call against three probes, one of which hangs to its bound.
+        then:
+          - The hanging row settles at the probe bound and does not prevent the other rows from answering honestly.
+          - Probes run concurrently, so the whole call costs less than two probe bounds rather than their sum.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "03c3fdeadd2765137a67257b9b5bdea0b465d5ffe80e2251aaa0977fdce567a7"
+  - id: a-row-that-was-not-probed-says-why
+    title: A row stopped before transport says so, and contacts nothing
+    description: "Actor: A caller whose credential is not set."
+    value_tier: critical
+    intent: Tell a backend that failed from one that was never tried.
+    scenarios:
+      - id: bad
+        given:
+          - One endpoint's credential resolves to nothing, and another declares no models path.
+        when:
+          - A caller lists backends.
+          - List both rows and read their reachability, fault word and credential reference.
+        then:
+          - Each row reads not_probed with credential_missing or no_models_path as its closed fault word.
+          - The missing credential names its env:NAME reference and never a value.
+      - id: edge
+        given:
+          - One endpoint's credential resolves to nothing, and another declares no models path.
+        when:
+          - A caller lists backends.
+          - Confirm nothing was sent, and that no live-probe basis, status or observation time appears.
+        then:
+          - A row stopped before transport contacts nothing.
+          - A not-probed row carries no live-probe basis, HTTP status or observation timestamp.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: c33eeb00c9551828e387ebb594f03f7acd0e7337f982e3e3c0de859a5829ce13
+  - id: an-endpoint-row-discloses-only-observed-facts
+    title: An endpoint row shows scheme, host and port, and nothing the endpoint wrote
+    description: "Actor: Someone whose endpoint is not entirely friendly."
+    value_tier: critical
+    intent: Keep an endpoint's own bytes, and the caller's own secret, out of what is displayed.
+    scenarios:
+      - id: bad
+        given:
+          - A provider row names a credential and a URL with a path and a query; its endpoint reflects the credential and redirects elsewhere.
+        when:
+          - A caller lists backends.
+          - List against an endpoint that answers 302 with a Location, a reason phrase and a body echoing the credential.
+        then:
+          - The endpoint row says its launch preflight is not applicable — there is no process image — and reports the HTTP status as a live observation.
+          - Nothing the endpoint wrote — body, header, reason phrase or redirect target — appears in any row.
+          - A redirect status is carried verbatim and its Location host is not contacted.
+          - The resolved credential appears nowhere in the answer.
+      - id: edge
+        given:
+          - A provider row names a credential and a URL with a path and a query; its endpoint reflects the credential and redirects elsewhere.
+        when:
+          - A caller lists backends.
+          - Read the displayed endpoint for path, query and fragment.
+        then:
+          - The endpoint is reported as scheme, host and port only, so the path, query and fragment never reach the caller.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: fc3f10f030fecfb1c0c9e1b0144890112a5677c7cd8ab60df4c248132fc81a1a

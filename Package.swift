@@ -271,6 +271,21 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves a backend row discloses only what was observed, that a listing
+    /// runs bounded in the row's own homes, and that an unreachable endpoint
+    /// names the stop it reached.
+    .testTarget(
+      name: "CoworkBackendsTests",
+      dependencies: [
+        "CoworkBackends",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkWorkers",
+        "TestSupport",
+      ],
+      swiftSettings: strict,
+    ),
+
     // MARK: - Daemon
 
     /// The one resident per user: lifecycle, admission, configuration reload,
@@ -443,6 +458,7 @@ let package = Package(
         "CoworkMCP",
         "CoworkTools",
         "CoworkRegistry",
+        "CoworkBackends",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,

@@ -129,9 +129,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "20e7836010564fe52e7e3b94412eaeca5f183907849645145b99008b35202b52"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: c15cf51d7f73e6bc729f969131faf3ca1b838c086310fb2edc53c69aa056a71e
   - id: a-standing-file-is-named-and-its-args-appended
     title: A standing file's path is filled from its template, its args appended, and the path handed to the launcher to write
     description: "Actor: Cowork, about to launch a worker."

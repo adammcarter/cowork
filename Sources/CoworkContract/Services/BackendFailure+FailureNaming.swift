@@ -6,7 +6,6 @@ extension BackendFailure: FailureNaming {
     switch self {
     case .unknownBackend: .refused("backend.unknown")
     case .modelsUnavailable: .fault("backend.models_unavailable")
-    case .proofUnavailable: .fault("backend.proof_unavailable")
     case .credentialUnavailable: .fault("credential_unavailable")
     case .credentialSource: .fault("credential_source")
     case .malformedBody: .fault("malformed_body")
@@ -19,8 +18,6 @@ extension BackendFailure: FailureNaming {
     case .commandFailed: .fault("command_failed")
     case .httpError: .fault("http_error")
     case .invalidEndpoint: .fault("invalid_endpoint")
-    case .workspaceFailed: .fault("workspace_failed")
-    case .cleanupFailed: .fault("cleanup_failed")
     }
   }
 }
