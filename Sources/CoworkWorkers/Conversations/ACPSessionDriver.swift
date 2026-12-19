@@ -4,6 +4,7 @@ import Foundation
 actor ACPSessionDriver: SessionDriving, SessionResultReading {
   nonisolated let processPerTurn = false
   private let cwd: String
+  private let servers: [ResolvedToolServer]
   private var first: ConversationFrame
   private var sessionID: String?
   private var requestID = 0
@@ -11,9 +12,10 @@ actor ACPSessionDriver: SessionDriving, SessionResultReading {
   private var answer = ""
   private var awaiting = false
 
-  init(task: String, cwd: String) {
+  init(task: String, cwd: String, servers: [ResolvedToolServer] = []) {
     first = ConversationFrame(turn: 1, message: task)
     self.cwd = cwd
+    self.servers = servers
   }
 
   static func initialize() throws -> Data {
@@ -89,7 +91,7 @@ actor ACPSessionDriver: SessionDriving, SessionResultReading {
       requestID = 1
       try await write(SessionWire.request("session/new", id: 1, params: [
         "cwd": cwd,
-        "mcpServers": [],
+        "mcpServers": mcpServers,
       ]), current: current)
       return nil
     case 1:
@@ -145,6 +147,25 @@ actor ACPSessionDriver: SessionDriving, SessionResultReading {
     }
     answer += text
   }
+
+  // @use-case:workers.tool-servers.an-acp-session-is-handed-the-talk-back-server#session-new
+  /// Each server in ACP's stdio shape: its environment is a list of name and
+  /// value pairs, in name order, never a table.
+  private var mcpServers: [[String: Any]] {
+    servers.map { server in
+      [
+        "name": server.name,
+        "command": server.command,
+        "args": server.args,
+        "env": server.environment.sorted { $0.key < $1.key }.map { [
+          "name": $0.key,
+          "value": $0.value,
+        ] },
+      ]
+    }
+  }
+
+  // @use-case:end workers.tool-servers.an-acp-session-is-handed-the-talk-back-server#session-new
 
   private func prompt(_ current: any ProcessHandle) async throws {
     guard let sessionID else { throw SessionDriverFailure.invalidSession }

@@ -11,7 +11,7 @@ extension Launcher {
     if let journal = plan.journal {
       return JournalSessionDriver(journal: journal)
     }
-    if row.session?.protocolName == .acp || row.session?.driver == "acp" {
+    if speaksACP(row) {
       // @use-case:workers.launch.the-denial-rule-precedes-every-workers-prose#acp-first-prompt
       // The first prompt is the task as this row is handed it, which on a row
       // with no carrier has cowork's denial rule in front, never the caller's
@@ -20,6 +20,7 @@ extension Launcher {
         task: plan.invocation.task,
         cwd: request.invocation.workspace ?? plan.spec
           .workingDirectory ?? FileManager.default.currentDirectoryPath,
+        servers: plan.toolServers,
       )
       // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#acp-first-prompt
     }

@@ -12,7 +12,6 @@ extension Launcher {
   ) async throws(LaunchRefusal) -> LaunchPlan {
     try demandAnAbsoluteImage(row)
     try demandTheAdmittedImage(row)
-    let request = addressed(request, to: row)
     let values = tokens(request)
 
     let servers: ToolServerHandover
@@ -25,9 +24,11 @@ extension Launcher {
         for: row,
         declared: configuration.servers,
         values: values,
-        workspaceProvisioned: request.workspaceProvisioned,
+        carrier: carrier(row, request),
       )
     } catch { throw .toolServers(error) }
+    // The rule names the talk-back tools only to a worker that was handed them.
+    let request = addressed(request, to: row, talksBack: servers.talksBack)
     let invocation: Invocation
     let asked = request.invocationForLaunch
     do { invocation = try InvocationBuilder().build(
@@ -47,14 +48,25 @@ extension Launcher {
       )
     } catch { throw .environment(error) }
 
-    let extraArguments = try await serverArguments(servers, request)
     return try await materialize(
       invocation,
       environment,
       row: row,
-      extraArguments: extraArguments,
+      servers: servers,
       request: request,
     )
+  }
+
+  /// An ACP session is handed its servers in `session/new`; every other
+  /// launch by the row's own flags or file.
+  func carrier(_ row: any CLIDescribing, _ request: LaunchRequest) -> ToolServerCarrier {
+    request.conversation != nil && speaksACP(row)
+      ? .sessionHandshake
+      : .row(workspaceProvisioned: request.workspaceProvisioned)
+  }
+
+  func speaksACP(_ row: any CLIDescribing) -> Bool {
+    row.session?.protocolName == .acp || row.session?.driver == "acp"
   }
 
   /// The row's executable is a PATHNAME, before anything is provisioned or
@@ -97,14 +109,18 @@ extension Launcher {
   /// rule, so it goes in front of the task instead — the record keeps the
   /// caller's brief as the caller wrote it, and this is the copy the worker
   /// gets. An empty task stays empty, and is refused as it always was.
-  func addressed(_ request: LaunchRequest, to row: any CLIDescribing) -> LaunchRequest {
+  func addressed(
+    _ request: LaunchRequest,
+    to row: any CLIDescribing,
+    talksBack: Bool,
+  ) -> LaunchRequest {
     let carrier = files.standingDirectory(for: request.id)
     let rule = StandingRule.of(row)
     return request.updating {
       $0.invocation = $0.invocation.updating {
         $0.standingDirectory = carrier
         if rule == .task, !$0.task.isEmpty {
-          $0.task = DenialRule.ahead(of: $0.task)
+          $0.task = DenialRule.ahead(of: $0.task, talksBack: talksBack)
         }
       }
     }
@@ -123,9 +139,10 @@ extension Launcher {
     _ invocation: Invocation,
     _ environment: WorkerEnvironment,
     row: any CLIDescribing,
-    extraArguments: [String],
+    servers: ToolServerHandover,
     request: LaunchRequest,
   ) async throws(LaunchRefusal) -> LaunchPlan {
+    let extraArguments = try await serverArguments(servers, request)
     guard request.inheritedIsolatedHome == nil || row.isolation != nil else {
       throw .choice(.isolation(.configurationRemoved))
     }
@@ -163,8 +180,9 @@ extension Launcher {
       ),
       keepInputOpen: request.conversation != nil && row.session?.driver != "resume-per-turn",
     )
-    let carrierNotes = try await standingNotes(invocation, request: request)
-    return LaunchPlan(
+    let talksBack = servers.talksBack
+    let carrierNotes = try await standingNotes(invocation, request: request, talksBack: talksBack)
+    var plan = LaunchPlan(
       journal: journal.reader,
       spec: spec,
       resolvedSecrets: environment.resolvedSecrets.union(journal.secrets),
@@ -172,18 +190,22 @@ extension Launcher {
       extraArguments: extraArguments,
       invocation: request.invocationForLaunch,
     )
+    plan.toolServers = servers.servers
+    return plan
   }
 
   /// The carrier holds cowork's rule and then the caller's prose. It is written
   /// for every dispatch on a row that can carry one, prose or no prose: the
   /// rule is cowork's to state, not the caller's to supply.
-  private func standingNotes(_ invocation: Invocation, request: LaunchRequest)
-    async throws(LaunchRefusal) -> [String]
-  {
+  private func standingNotes(
+    _ invocation: Invocation,
+    request: LaunchRequest,
+    talksBack: Bool,
+  ) async throws(LaunchRefusal) -> [String] {
     var carrierNotes: [String] = []
     if let standing = invocation.standingFile {
       do { try await files.write(
-        DenialRule.ahead(of: request.standingText),
+        DenialRule.ahead(of: request.standingText, talksBack: talksBack),
         to: standing,
         for: request.id,
         role: .standing,

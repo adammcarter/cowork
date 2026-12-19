@@ -162,6 +162,12 @@ public struct SchemaV1: SchemaDescribing {
         "mcp_file_format", .oneOf(ToolServerFileFormat.allCases.map(\.rawValue)),
         meaning: "Required with mcp_file.",
       ),
+      Key(
+        "mcp_protocol", .string,
+        meaning: "The MCP revision this program's client opens a server with, as measured. "
+          + "Cowork hands its own worker server (ask_parent, tell_parent, finish) only to a "
+          + "row declaring \(ToolServerRevision.served), the one revision it speaks.",
+      ),
       // The worker's environment.
       Key(
         "env", .table(of: .string),

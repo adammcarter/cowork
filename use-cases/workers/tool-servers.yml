@@ -3,38 +3,20 @@
 # server first, overrides applied except protected names.
 prefix: workers.tool-servers
 use_cases:
-  - id: naming-nothing-hands-over-nothing
-    title: A dispatch naming no servers hands over nothing, not even the built-in one, and needs no workspace
-    description: "Actor: A dispatch naming tool servers."
-    value_tier: core
-    intent: Let the worker reach the servers it was given, and nothing it was not.
-    scenarios:
-      - id: golden
-        given: ["Declared servers, a row, and a dispatch naming some."]
-        when:
-          - The servers are resolved.
-          - Resolve an empty list on a flag row and on a file row without a workspace.
-        then: ["The handover is none: no servers, no arguments, no file."]
-    validation:
-      - id: unit-tests
-        type: { kind: unit }
-        covers: [golden]
-    approved:
-      by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: f077dfad9df2b3c2ffb970812dba543890ebefd9baab71ea98c45705ec572644
   - id: the-built-in-worker-server-comes-first
-    title: Naming any server on a capable row adds the built-in worker server first, as this cowork in worker mode
+    title: Naming any server on a capable row whose harness speaks 2026-07-28 adds the built-in worker server first, as this cowork in worker mode
     description: "Actor: A dispatch naming tool servers."
     value_tier: core
     intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
       - id: golden
-        given: ["Declared servers, a row, and a dispatch naming some."]
+        given:
+          - Declared servers, a row declaring mcp_protocol 2026-07-28, and a dispatch naming some.
         when: [The servers are resolved., Resolve one server.]
         then: [worker is first with this cowork's path and the worker argument.]
       - id: bad
-        given: ["Declared servers, a row, and a dispatch naming some."]
+        given:
+          - Declared servers, a row declaring mcp_protocol 2026-07-28, and a dispatch naming some.
         when: [The servers are resolved., Name worker yourself.]
         then: [Naming worker yourself is refused as named twice.]
     validation:
@@ -125,7 +107,8 @@ use_cases:
     intent: Let the worker reach the servers it was given, and nothing it was not.
     scenarios:
       - id: golden
-        given: ["Declared servers, a row, and a dispatch naming some."]
+        given:
+          - Declared servers, a row declaring mcp_protocol 2026-07-28, and a dispatch naming some.
         when: [The servers are resolved., Resolve on the claude shape and on the codex shape.]
         then:
           - The argument list is exactly the row's templates filled per server and per entry, with TOML spellings for codex.
@@ -135,9 +118,10 @@ use_cases:
         when:
           - The servers are resolved.
           - Load the shipped Codex template and launch fresh and resumed dispatches naming zero, one or several servers.
-          - "Inspect the spawned argv: every selected server and the built-in worker is required=true, before any resume arguments; no server is handed over when none is selected."
+          - "Inspect the spawned argv: every selected server is required=true, before any resume arguments; naming none hands over nothing."
         then:
-          - The shipped Codex handoff makes selected servers required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools.
+          - The shipped Codex handoff makes every selected server required, so startup waits up to startup_timeout_sec and fails if a server cannot initialize instead of silently omitting its tools.
+          - "The built-in worker server is never among them: the template declares mcp_protocol 2025-06-18, which cowork's worker server does not speak."
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -185,3 +169,88 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: e72e8572e6fea9720448fefa78edc724faa3a826fe78fe9a353928053e57d9d3
+  - id: an-acp-session-is-handed-the-talk-back-server
+    title: An ACP session whose agent speaks MCP 2026-07-28 gets the built-in worker server in session/new, in ACP's stdio shape
+    description: "Actor: An interactive dispatch on an ACP row. An ACP row's own arguments carry no servers; the session handshake does, and every ACP agent must accept a stdio server there."
+    value_tier: core
+    intent: Give an ACP worker the same way to talk back as any other worker, and nothing else.
+    scenarios:
+      - id: golden
+        given:
+          - An ACP row declaring mcp_protocol 2026-07-28 and no other mcp_* keys, and a dispatch naming no servers.
+        when: [The session starts.]
+        then:
+          - "session/new's mcpServers holds exactly one entry: name worker, this cowork's path, args [worker], and env as name/value pairs naming this dispatch in COWORK_DISPATCH_ID."
+      - id: bad
+        given: ["An ACP row, and a dispatch naming a declared server."]
+        when: [The session is asked for.]
+        then:
+          - "It is refused by name before anything starts, as before: an ACP session carries the built-in server only."
+      - id: older
+        given: ["An ACP row declaring an older mcp_protocol, or none."]
+        when: [The session starts.]
+        then:
+          - session/new's mcpServers is empty, and the first prompt's denial rule says to report in the final answer.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, older]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py acp"
+            - "Check it exits 0 and prints 'drivers acp: green': session/new carried the worker server alone, naming the built cowork in worker mode and this dispatch."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: scripts/tests/drivers-journey.py
+  - id: the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision
+    title: A worker whose harness speaks MCP 2026-07-28 gets the built-in worker server, named or not, on every row that can carry one; any other harness gets none
+    description: "Actor: A dispatch, naming tool servers or not. The built-in server is this cowork in worker mode: it serves only ask_parent, tell_parent and finish, for the one dispatch its environment names, and speaks MCP 2026-07-28 alone. A row declares the revision its program's MCP client opens with in mcp_protocol, as measured; cowork hands the built-in server only to a row declaring 2026-07-28, never to a row declaring another revision or none, so it never hands, let alone requires, a server the harness cannot speak to. A row with no carrier (no mcp_args, mcp_server_args or mcp_file) gets nothing; a file row whose workspace is the caller's own gets nothing rather than a file written into the caller's tree."
+    value_tier: core
+    intent: Give every worker whose harness can speak to cowork a way to talk back to whoever sent it, and nothing that can start or reach other work; leave a harness that cannot exactly as it was.
+    scenarios:
+      - id: golden
+        given:
+          - Rows declaring mcp_protocol 2026-07-28, declared servers, and a dispatch naming none of them.
+        when: [Resolve an empty list on the claude flag shape and on the codex -c shape.]
+        then:
+          - "The handover is the built-in worker server alone: its flags once, no declared server."
+      - id: file
+        given:
+          - Rows declaring mcp_protocol 2026-07-28, declared servers, and a dispatch naming none of them.
+        when: [Resolve an empty list on a JSON and a TOML file row with a provisioned workspace.]
+        then: [The file holds the built-in worker server alone.]
+      - id: older
+        given:
+          - Rows declaring an older mcp_protocol (2025-06-18, 2025-11-25) or none, on every carrier.
+        when: ["Resolve an empty list, and a list naming one declared server."]
+        then:
+          - "Naming nothing hands over nothing: no arguments, no file."
+          - Naming a server hands over that server alone, as the row's templates say; the built-in worker server is never among them, so it is never marked required.
+      - id: edge
+        given: ["Rows declaring mcp_protocol 2026-07-28, and a dispatch naming none."]
+        when:
+          - Resolve an empty list on a row with no carrier, and on a file row without a provisioned workspace.
+        then:
+          - "The handover is none, and nothing is refused: no arguments, no file written into a workspace cowork did not make."
+      - id: routes
+        given: ["A flag row declaring mcp_protocol 2026-07-28, and a dispatch naming no servers."]
+        when:
+          - Launch it fresh, resumed, as a journal (cowork-session-v1) conversation, and to the second turn of a resume-per-turn session.
+        then:
+          - Every spawned argv carries the built-in worker server, whose environment names this dispatch.
+          - The record's tool servers stay the empty list the caller named.
+      - id: templates
+        given: [The shipped templates.]
+        when: [Load each and read its row's mcp_protocol.]
+        then:
+          - claude and opencode declare 2026-07-28; codex declares 2025-06-18 and cursor 2025-11-25, the revisions their clients were measured opening with.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, file, older, edge, routes, templates]

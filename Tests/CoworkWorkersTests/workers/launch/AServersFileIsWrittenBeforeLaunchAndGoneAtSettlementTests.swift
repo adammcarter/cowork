@@ -95,7 +95,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
   // @use-case:workers.launch.a-servers-file-is-written-before-launch-and-gone-at-settlement#unit-tests.the-file-exists-with-the-resolved-contents-at-spawn-and-is-gone-after-settlement
   @Test func `the file exists with the resolved contents at spawn, and is gone after settlement`(
   ) async throws {
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.mcpFile = ".cursor/mcp.json"
     row.mcpFileFormat = .mcpServersJSON
     let stage = LaunchStage(
@@ -122,7 +122,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
   // @use-case:workers.launch.a-servers-file-is-written-before-launch-and-gone-at-settlement#unit-tests.without-a-provisioned-workspace-the-launch-is-refused-by-name-and-the-record-ends
   @Test func `without a provisioned workspace the launch is refused by name and the record ends`(
   ) async throws {
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.mcpFile = ".cursor/mcp.json"
     row.mcpFileFormat = .mcpServersJSON
     let stage = LaunchStage(row: row, servers: ["xcode": ToolServer(command: "/x")])
@@ -142,7 +142,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
   // @use-case:workers.launch.a-servers-file-is-written-before-launch-and-gone-at-settlement#unit-tests.a-flag-row-gets-its-servers-file-beside-the-record-and-mcp-config-filled-with-it
   @Test func `a flag row gets its servers file beside the record and {mcp_config} filled with it`(
   ) async throws {
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.mcpArgs = ["--mcp-config", "{mcp_config}"]
     row.mcpServerArgs = ["--allowed-tools", "mcp__{mcp_name}"]
     let stage = LaunchStage(row: row, servers: ["xcode": ToolServer(command: "/x")])
@@ -150,7 +150,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
     let spec = try #require(await stage.spawner.specs.first)
     let path = stage.files.toolServerConfigPath(for: stage.id)
     #expect(spec.arguments == [
-      "-p", DenialRule.ahead(of: "do the thing"), "--mcp-config", path,
+      "-p", DenialRule.ahead(of: "do the thing", talksBack: true), "--mcp-config", path,
       "--allowed-tools", "mcp__worker", "--allowed-tools", "mcp__xcode",
     ])
     #expect(stage.files.written(for: stage.id)[path]?.contains("mcpServers") == true)
@@ -161,7 +161,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
   // @use-case:workers.launch.a-servers-file-is-written-before-launch-and-gone-at-settlement#unit-tests.a-file-that-cannot-be-written-refuses-the-launch-by-path-and-ends-the-record
   @Test func `a file that cannot be written refuses the launch by path and ends the record`(
   ) async throws {
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.mcpFile = ".cursor/mcp.json"
     row.mcpFileFormat = .mcpServersJSON
     let stage = LaunchStage(row: row, servers: ["xcode": ToolServer(command: "/x")])

@@ -44,6 +44,12 @@ mcp_server_args = [
   "-c", "mcp_servers.{mcp_name}.tool_timeout_sec=21600",
 ]
 mcp_env_args = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_value}"]
+# The MCP revision Codex's client opens a server with, measured on codex-cli
+# 0.155.1. Cowork's own worker server speaks 2026-07-28 only, so a row declaring
+# anything else is never handed it (nor made to require it): its worker runs
+# without ask_parent, tell_parent and finish and reports in its final answer.
+# Change this only after measuring a Codex that opens with 2026-07-28.
+mcp_protocol = "2025-06-18"
 
   # Cowork asks Codex itself for its model catalogue over JSON-RPC.
   [cli.codex.models]

@@ -278,7 +278,7 @@ private extension ProcessPerTurnResumesTheHandleTests {
   }
 
   static func resumingStage() -> LaunchStage {
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.mcpServerArgs = [
       "-c",
       "mcp_servers.{mcp_name}.command={mcp_command}",

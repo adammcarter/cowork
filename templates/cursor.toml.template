@@ -29,6 +29,10 @@ credential = "env:YOUR_CURSOR_API_KEY"
 # file for the requested servers; do not add mcp_args as well.
 mcp_file = ".cursor/mcp.json"
 mcp_file_format = "mcp_servers_json"
+# The MCP revision Cursor's agent opens a server with, measured on the Cursor CLI
+# in December 2026. Cowork's own worker server speaks 2026-07-28 only, so this row
+# is never handed it: its worker reports in its final answer instead.
+mcp_protocol = "2025-11-25"
 
   # Discover the exact IDs this CLI can use with: cursor-agent --list-models
   [cli.cursor.models]

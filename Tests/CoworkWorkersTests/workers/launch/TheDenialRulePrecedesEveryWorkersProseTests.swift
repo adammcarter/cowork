@@ -16,7 +16,7 @@ struct TheDenialRulePrecedesEveryWorkersProseTests {
     let carrier = stage.files.standingDirectory(for: stage.id) + "/s.md"
     let handle = try await stage.launch(stage.request(standingText: "# Standing\nBe brief."))
     #expect(stage.files.written(for: stage.id)[carrier] == """
-    If a permission or approval is denied, report it with tell_parent and stop; \
+    If a permission or approval is denied, report it in your final answer and stop; \
     never work around it.
 
     # Standing
@@ -130,7 +130,65 @@ struct TheDenialRulePrecedesEveryWorkersProseTests {
     let record = await rig.records.read(rig.id)
     #expect(record?.launchFacts?.standingRule == StandingRule.carrier.rawValue)
   }
+
   // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.an-acp-session-with-a-carrier-is-prompted-with-the-brief-alone
+
+  // @use-case:workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.a-worker-handed-the-talk-back-server-is-told-to-report-with-tell-parent
+  @Test(arguments: [
+    true,
+    false,
+  ])
+  func `a worker handed the talk-back server is told to report with tell_parent`(
+    _ carries: Bool,
+  ) async throws {
+    let row = Self.talkBackRow(carries ? Self.carrierRow() : LaunchStage.minimalRow())
+      .declaring(ToolServerRevision.served)
+    let stage = LaunchStage(row: row)
+    let carrier = stage.files.standingDirectory(for: stage.id) + "/s.md"
+    _ = try await stage.launch(stage.request(task: "Do the thing")).settled()
+
+    let spec = try #require(await stage.spawner.specs.first)
+    #expect(spec.arguments.contains("mcp__worker"))
+    if carries {
+      #expect(stage.files.written(for: stage.id)[carrier] == DenialRule.talkBackText)
+    } else {
+      #expect(spec.arguments.contains(DenialRule.talkBackText + "\n\nDo the thing"))
+    }
+  }
+
+  // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.a-worker-handed-the-talk-back-server-is-told-to-report-with-tell-parent
+
+  // @use-case:workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.a-worker-not-handed-it-is-never-told-of-the-talk-back-tools
+  @Test(arguments: [
+    (true, "2025-06-18"),
+    (false, "2025-06-18"),
+    (true, nil),
+    (false, nil),
+  ] as [(Bool, String?)])
+  func `a worker not handed the talk-back server is never told of its tools`(
+    _ carries: Bool,
+    _ revision: String?,
+  ) async throws {
+    let row = Self.talkBackRow(carries ? Self.carrierRow() : LaunchStage.minimalRow())
+      .declaring(revision)
+    let stage = LaunchStage(row: row)
+    let carrier = stage.files.standingDirectory(for: stage.id) + "/s.md"
+    _ = try await stage.launch(stage.request(task: "Do the thing")).settled()
+
+    let spec = try #require(await stage.spawner.specs.first)
+    #expect(!spec.arguments.contains("mcp__worker"))
+    let rule = try #require(carries
+      ? stage.files.written(for: stage.id)[carrier]
+      : spec.arguments.first { $0.hasSuffix("Do the thing") })
+    #expect(rule.hasPrefix(
+      "If a permission or approval is denied, report it in your final answer and stop; "
+        + "never work around it.",
+    ))
+    for tool in ["tell_parent", "ask_parent", "finish"] {
+      #expect(!rule.contains(tool))
+    }
+  }
+  // @use-case:end workers.launch.the-denial-rule-precedes-every-workers-prose#unit-tests.a-worker-not-handed-it-is-never-told-of-the-talk-back-tools
 }
 
 // MARK: - Helpers
@@ -140,6 +198,13 @@ private extension TheDenialRulePrecedesEveryWorkersProseTests {
     var row = LaunchStage.minimalRow()
     row.standingFile = "{workspace}/s.md"
     row.standingArgs = ["--system", "{standing_file}"]
+    return row
+  }
+
+  /// The row, able to carry servers by flag.
+  static func talkBackRow(_ row: CLI) -> CLI {
+    var row = row
+    row.mcpServerArgs = ["--allowed-tools", "mcp__{mcp_name}"]
     return row
   }
 

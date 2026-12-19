@@ -71,7 +71,7 @@ private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesT
   }
 
   static func handover() throws -> ToolServerHandover {
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.mcpArgs = ["--mcp", "{mcp_config}"]
     return try ToolServerResolver(coworkExecutable: "/bin/cowork-next")
       .resolve(

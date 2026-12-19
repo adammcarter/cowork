@@ -35,6 +35,9 @@ public protocol CLIDescribing: Sendable {
   var mcpEnvArgs: [String]? { get }
   var mcpFile: String? { get }
   var mcpFileFormat: ToolServerFileFormat? { get }
+  /// The MCP revision this program's client opens a server with, as measured,
+  /// or nil when nobody has said.
+  var mcpProtocol: String? { get }
   var environment: [String: String] { get }
   var models: (any ModelListingDescribing)? { get }
   var isolation: (any IsolationDescribing)? { get }
@@ -51,6 +54,10 @@ public extension CLIDescribing {
   }
 
   var executableDigest: String? {
+    nil
+  }
+
+  var mcpProtocol: String? {
     nil
   }
 

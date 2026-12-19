@@ -41,7 +41,7 @@ private extension IdentityAndHandoverTests {
     _ = try await handle.settled()
     let spec = try #require(await stage.spawner.specs.first)
     #expect(spec.environment["COWORK_DISPATCH_ID"] == stage.id.value)
-    var row = LaunchStage.minimalRow()
+    var row = LaunchStage.minimalRow().declaring(ToolServerRevision.served)
     row.mcpArgs = ["--mcp", "{mcp_config}"]
     let handover = try ToolServerResolver(
       coworkExecutable: "/bin/cowork-next",
