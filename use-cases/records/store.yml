@@ -352,6 +352,48 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: a1feae674f6686142a328838abcbc63351e7b63dd9e55a78475271e7954fee79
+  - id: atomic-writes-reject-redirected-parents
+    title: Atomic writes reject redirected parents
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Atomic writes reject redirected parents
+    scenarios:
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Record and ledger writes publish complete owner-only files.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A symlink substituted for the dispatch directory refuses both record and ledger writes by name.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Exclusive ledger creation never overwrites an existing ledger; failed writes leave no temporary files.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Concurrent readers see whole old or new JSON documents.
+        then:
+          - Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "9fb48e3e1046cd8c275b1d5e93ec69360f3cdf9470f682b5b3b5e0da0f92d74d"
   - id: untrusted-inventory-entries-are-refused
     title: Untrusted inventory entries are refused
     description: "Actor: The cowork daemon."

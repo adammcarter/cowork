@@ -1,0 +1,505 @@
+# Feature (old id records.output): What a worker writes
+# Output is kept beside its record, within the ceilings from [retention], sealed for
+# good at the ending, and swept oldest-first when the sealed total passes its ceiling.
+prefix: records.output
+use_cases:
+  - id: bytes-append-in-order-per-stream
+    title: Appended bytes read back in order, per stream, byte for byte, binary and hostile text included
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Append to stdout and stderr.]
+        then:
+          - Each stream reads back its own bytes in order with nothing dropped.
+          - Every hostile string and all 256 byte values survive.
+      - id: edge
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - A stream never written reads as empty, not an error.
+        then: [Every hostile string and all 256 byte values survive.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a3dc6c9b9dffae44d2f20c294f7111d49154a8c988def6681b64dcfa6142c529
+  - id: output-goes-beside-a-record-and-nowhere-else
+    title: Appending to a dispatch with no record is refused
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: bad
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Append to an id that was never created.
+        then:
+          - Stream writes never follow a symlink and refuse nonregular or foreign-owned stream files.
+          - Foreign ownership is refused on reads too; a writer cannot append to an inode replaced between open and inspection.
+          - Refused as no such dispatch.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "52b729180c0e39b2d78a5e7516f258e3917ffd28205e066d9498b8de61cebdd1"
+  - id: a-per-source-ceiling-keeps-the-newest-bytes
+    title: A per-source ceiling keeps the newest bytes and counts the dropped, per stream
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Exceed the ceiling across two appends and within one.
+        then:
+          - The tail within the ceiling is kept; the dropped count is exact; the other stream is untouched.
+      - id: stress
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Ten megabytes through a one-megabyte ceiling in bounded time.
+        then:
+          - The tail within the ceiling is kept; the dropped count is exact; the other stream is untouched.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1a84b93c7c099bee1012524fc1f97649fd1223a36cea4502cb194148ae7e6df8"
+  - id: a-live-total-ceiling-trims-the-largest-live-stream-first
+    title: A live total ceiling trims the largest live stream first and never a sealed one
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Two live dispatches past the total.]
+        then:
+          - The small one is untouched; the large one is trimmed to fit; a sealed dispatch beside them is never touched.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "589dcb1bf2302e8db7b28e6a0d8b7ae3a3589f6afca1eab4270e81a699ffe290"
+  - id: sealing-is-once-and-closes-both-streams
+    title: Sealing closes both streams; a second seal or any further write is refused; sealed files are read-only
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Seal after writing.]
+        then:
+          - Both streams read as sealed; the second seal and the append are refused as already sealed; bytes are unchanged.
+          - On disk the files become 0400.
+      - id: bad
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Seal again; append after sealing.]
+        then:
+          - Both streams read as sealed; the second seal and the append are refused as already sealed; bytes are unchanged.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d7557c36ac7c92db644ef98b10f0368e9555aa63c3acaec49310fe9ecd3e3830
+  - id: the-sweep-removes-the-oldest-sealed-output-to-the-ceiling
+    title: Sealed bytes count only sealed output; the sweep removes the oldest sealed output until under the ceiling and says which
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: golden
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Seal four, sweep with a ceiling that fits two.
+        then:
+          - Live output is never counted or swept.
+          - The two oldest go, in order, and are named; a swept dispatch still reads as sealed and empty.
+          - A second sweep does nothing; without a ceiling the sweep does nothing.
+      - id: stress
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - A thousand sealed dispatches swept to the ceiling in bounded time.
+        then:
+          - Live output is never counted or swept.
+          - The two oldest go, in order, and are named; a swept dispatch still reads as sealed and empty.
+          - A second sweep does nothing; without a ceiling the sweep does nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "753705ae685a462410ae7b39e7bfbd34f6e4af6ef952b96e0589adf95c18c19c"
+  - id: concurrent-appends-all-arrive
+    title: Two hundred concurrent appends all arrive
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: stress
+        given: [A record exists for the dispatch.]
+        when: ["The worker writes, ends, or the sweep runs.", Two hundred tasks appending at once.]
+        then: [Every appended number is present.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: ce47dff6cec66bd1b3a76f641fdbf1ff76a13cdf67c959de8517105a83636eb8
+  - id: a-corrupt-ledger-is-refused
+    title: A corrupt output ledger is refused by name, not read as a fresh one
+    description: "Actor: Cowork, capturing a worker."
+    value_tier: core
+    intent: Keep everything a worker says, within the limits the file sets, and never lose the newest bytes.
+    scenarios:
+      - id: bad
+        given: [A record exists for the dispatch.]
+        when:
+          - The worker writes, ends, or the sweep runs.
+          - Overwrite output.json with bytes that are not JSON.
+        then:
+          - Negative counters and counters beyond the exact JSON integer range (2^53 - 1) are corrupt; arithmetic crossing that bound refuses without trapping.
+          - read is refused by name.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "934f1f78cb6d66292d4d641c8dcd59c37d4de74d81558da1c280502b3aadd143"
+  - id: live-trimming-respects-store-ownership
+    title: Live trimming respects store ownership
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Live trimming respects store ownership.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - One store trims its own dispatches to its live-total ceiling.
+        then:
+          - First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream.
+          - The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - A second store appends to a different dispatch sharing the root; its global trim must not rewrite the first store output or ledger.
+        then:
+          - First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream.
+          - The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - The other dispatch is sealed or gains newest bytes during independent writes.
+        then:
+          - First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream.
+          - The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "654ea5f6d51138600ca03ebc573b9b275d8124b097b988d8091d506a6b4ebfaf"
+  - id: failed-sweeps-keep-their-accounting
+    title: Failed sweeps keep their accounting
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Failed sweeps keep their accounting.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - A successful sweep deletes both streams and books zero.
+        then:
+          - A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Make one sealed stream immutable so unlink fails; sweep throws and retains the ledger byte count.
+        then:
+          - A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - One stream deletes before the other fails; clearing the fault allows a later sweep to retry, treating already absent streams as absent.
+        then:
+          - A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: eb86afb1aa5ebdd04c319e3fac996f68d2b1ef0d19fba914286249bf4f9ea426
+  - id: fractional-seals-preserve-sweep-order
+    title: Fractional seals preserve sweep order
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Fractional seals preserve sweep order.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Seal the larger id first and the smaller id later within the same second; sweep removes the older seal.
+        then: [Fractional seal timestamps are preserved and take precedence over the id tie-break.]
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Inspect a fractional ledger fixture and verify the exact seal time survives decoding.
+        then: [Fractional seal timestamps are preserved and take precedence over the id tie-break.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5af725d558a8762624a798a0ddcd927cafefd3e5b63668fc80b7821824a88c6c"
+  - id: negative-ceilings-are-refused-by-name
+    title: Negative ceilings are refused by name
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Negative ceilings are refused by name.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Construct nil, zero and positive ceilings.
+        then:
+          - OutputCeilings construction throws a named negative-ceiling error before any store can use the value.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Construct each of liveBytesPerSource, liveBytesTotal and sealedBytesTotal with a negative value.
+        then:
+          - OutputCeilings construction throws a named negative-ceiling error before any store can use the value.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Int.min is refused at construction; no negative value reaches a suffix operation.
+        then:
+          - OutputCeilings construction throws a named negative-ceiling error before any store can use the value.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a3fe510520338b05415484cd67c2f22e278f5392cd5d4b29aefcbc47a4a1de1c
+  - id: seals-attest-durable-streams
+    title: Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+    description: "Actor: A caller."
+    value_tier: critical
+    intent: Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+    scenarios:
+      - id: golden
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Seal both streams after flushing; a fresh store returns generation, flushed and per-stream redaction counts.
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+      - id: bad
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - A failed stream flush publishes no successful seal; invalid counters refuse.
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+      - id: edge
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Old ledgers report unknown generation and unflushed; empty sealed streams retain attestation.
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+      - id: stress
+        given: [An isolated native records root.]
+        when: [Read the public capability., Concurrent stream redaction accounting remains exact.]
+        then:
+          - Persist stream redaction counts and certify fsync before publishing a unique seal generation.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "51721e3310ad9eb545fd5f32cb0ec8d6794ca5d36f95742fdf5bf6d11ec08932"
+  - id: each-channel-states-how-it-ended
+    title: A stream states end-of-file, a read fault, a forced cutoff or a lost owner in its own words
+    description: "Actor: An agent deciding whether it has the whole answer."
+    value_tier: critical
+    intent: Know whether the bytes in hand are the end of what the worker said.
+    scenarios:
+      - id: golden
+        given: [A record exists and its streams are captured.]
+        when:
+          - The channel closes, faults, is cut off, or its owner is lost.
+          - Record a clean end-of-file on stdout and read the accounting back.
+        then:
+          - A channel ending is one of eof, read_fault, forced_cutoff or lost_owner, per stream, in those words.
+          - Only a clean eof makes the retained bytes a complete suffix; every other ending says the suffix is unknown.
+      - id: bad
+        given: [A record exists and its streams are captured.]
+        when:
+          - The channel closes, faults, is cut off, or its owner is lost.
+          - Record an ending twice, and record one after the seal.
+        then:
+          - A channel ending is one of eof, read_fault, forced_cutoff or lost_owner, per stream, in those words.
+      - id: edge
+        given: [A record exists and its streams are captured.]
+        when:
+          - The channel closes, faults, is cut off, or its owner is lost.
+          - One channel ends cleanly while the other is cut off; a historical ledger states no ending at all.
+        then:
+          - The two channels carry their own endings, so one cutoff never speaks for the whole run.
+          - A ledger written before endings were recorded states no ending rather than inventing eof.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "161f616307ce17db744d7f7f659774ec6108e8920b56a2d9892819209dc5cfe0"
+  - id: a-swept-generation-answers-purged
+    title: A quota- or age-removed transcript answers purged with generation_deleted, never an empty page
+    description: "Actor: A caller who asked for output and got none."
+    value_tier: critical
+    intent: Know whether to retry, to look for a bug in the worker, or to accept the bytes are gone for good.
+    scenarios:
+      - id: golden
+        given:
+          - One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing.
+        when:
+          - The caller reads output for each of them.
+          - Sweep a sealed generation and read its accounting back.
+        then:
+          - A swept generation answers purged, with generation_deleted as the reason.
+          - "The record outlives its bytes: the dispatch is still readable after its transcript is gone."
+      - id: bad
+        given:
+          - One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing.
+        when:
+          - The caller reads output for each of them.
+          - A purged generation is never reported as an empty transcript.
+        then:
+          - purged, never_captured, lost_to_crash, truncated and empty are five different answers and none of them is available.
+          - A purged answer carries no bytes and no continuation, because an empty page would say the worker was silent.
+      - id: edge
+        given:
+          - One dispatch swept by the quota, one whose owner died before the seal, and one record whose build captured nothing.
+        when:
+          - The caller reads output for each of them.
+          - A record with no capture evidence, and an ended record nobody sealed, each answer in their own word.
+        then:
+          - purged, never_captured, lost_to_crash, truncated and empty are five different answers and none of them is available.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "363d67aa47b6a97e5efcd78f8d87af5a7636a8d1f785139cf059e3ce109001a8"
+  - id: an-untrusted-seal-time-changes-no-victim-order
+    title: A planted far-future or epoch seal time makes nothing immortal and nothing the first victim
+    description: "Actor: Cowork, choosing which generation goes."
+    value_tier: core
+    intent: Choose a victim on evidence rather than on a number anybody could have written.
+    scenarios:
+      - id: golden
+        given: [Several sealed generations exist and one carries a seal time that is nonsense.]
+        when: [The sealed ceiling is exceeded., Sweep under a ceiling with honest seal times.]
+        then: [The sealed bytes end within the ceiling in both cases.]
+      - id: edge
+        given: [Several sealed generations exist and one carries a seal time that is nonsense.]
+        when:
+          - The sealed ceiling is exceeded.
+          - Stamp the genuinely oldest generation with a far-future time and push far past the ceiling.
+          - Stamp the newest generation with the epoch and push just past the ceiling.
+        then:
+          - "A far-future seal time does not make a generation immortal: the ceiling is still honoured."
+          - An epoch seal time does not make a generation the first victim while genuinely older ones remain.
+          - A seal time is trusted only between the id's own minting and now, and is read at the nearest trusted bound otherwise.
+          - The sealed bytes end within the ceiling in both cases.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a2586cedc826a2ed99e058b32ff6718d12c822fcb8882b7283823f0ef74f0c9a
+  - id: a-stream-reads-back-in-bounded-chunks
+    title: A kept stream reads back in bounded chunks
+    description: "Actor: a reader of a kept stream that may be far larger than memory should hold, such as the settlement of a detached worker whose stream the kernel wrote."
+    value_tier: core
+    intent: Read any part of a kept stream by offset and length, so a huge transcript can be walked from its start without ever being loaded whole.
+    scenarios:
+      - id: golden
+        given: [A dispatch whose stdout holds more bytes than one chunk.]
+        when:
+          - It is read from offset 0 in chunks of a fixed size, each read starting where the last ended.
+        then:
+          - Every chunk is at most the size asked for, and the chunks joined are exactly the bytes a whole read returns.
+      - id: bad
+        given:
+          - A dispatch that wrote nothing to a stream, and a read that starts at or past the end of what is kept.
+        when: [A ranged read is asked for.]
+        then:
+          - It answers empty, never an error and never bytes from another stream, so a reader stops at the end.
+      - id: edge
+        given: ["A stream the live ceiling has trimmed, so its oldest bytes are gone."]
+        when: [It is read in chunks from offset 0.]
+        then:
+          - Offsets count from the oldest byte still kept, and the chunks joined equal what a whole read returns now.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

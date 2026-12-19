@@ -358,6 +358,43 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: c94fb78d1f59985bef452be26ab9d84c35b69d1d81434e81e2b5ec34622ba580
+  - id: retention-is-admitted-before-a-worker-starts
+    title: Live capture is committed root-wide before a worker exists, or the dispatch is refused
+    description: "Actor: An operator running many dispatches on one machine."
+    value_tier: core
+    intent: Never have cowork killed for memory it committed to output it was only keeping in case.
+    scenarios:
+      - id: golden
+        given: [A retention configuration states a per-source ring and a root-wide live commitment.]
+        when:
+          - A configuration is loaded, and a dispatch is started when the commitment is already spent.
+          - Load coherent retention budgets and start a dispatch the commitment can hold.
+        then:
+          - "Capture is never silently reduced after launch: an admitted dispatch keeps the ring it was admitted for."
+      - id: bad
+        given: [A retention configuration states a per-source ring and a root-wide live commitment.]
+        when:
+          - A configuration is loaded, and a dispatch is started when the commitment is already spent.
+          - Load a per-source ring larger than the root-wide live commitment.
+          - Start more concurrent dispatches than the commitment can hold.
+        then:
+          - A per-source ring larger than the root-wide live commitment is refused at load, by both key names, rather than clamped to something nobody chose.
+          - A dispatch that cannot be given its rings under the commitment is refused before anything is spawned, naming retention.
+      - id: edge
+        given: [A retention configuration states a per-source ring and a root-wide live commitment.]
+        when:
+          - A configuration is loaded, and a dispatch is started when the commitment is already spent.
+          - A configuration with no commitment admits every dispatch, and a sealed dispatch releases its share.
+        then:
+          - A sealed dispatch stops spending the live commitment, so the next dispatch is admitted.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "25031902b1c117c3135de045a7db4fc662b8a537997869d6bf35a755a9aed8f4"
   - id: every-cli-row-declares-its-approval-posture
     title: Every CLI row declares the approval posture its args implement
     description: "Actor: Whoever writes the configuration."

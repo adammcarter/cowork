@@ -9,6 +9,8 @@ public enum FailureCatalogue {
     MalformedSamples.catalogued,
     RecordStoreFailureSamples.catalogued,
     ConversationFailureSamples.catalogued,
+    OutputStoreFailureSamples.catalogued,
+    OutputCeilingFailureSamples.catalogued,
     SocketRefusalSamples.catalogued,
     FramingRefusalSamples.catalogued,
     LockRefusalSamples.catalogued,
