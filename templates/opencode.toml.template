@@ -83,11 +83,11 @@ mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "e
   seed = ""
   also = ["XDG_DATA_HOME"]
 
-  # The models this row can use, listed in homes isolated as a dispatch's are.
-  # --standalone lists from a private server, never the person's background
-  # service. In fresh homes OpenCode 2.5.1 prints its built-in catalogue, which
-  # leaves out a model it has not yet run there; such a model may still be named
-  # on a dispatch.
+  # The row's models, listed in homes isolated as a dispatch's are. --standalone
+  # lists from a private server, never the person's background service.
+  # OpenCode 2.5.1 lists a provider only when its key is in the environment, and
+  # a listing is handed no fronted provider's key, so the list holds OpenCode's
+  # own models and not those of the provider a dispatch fronts.
   [cli.opencode.models]
   source = "command_output"
   args = ["models", "--standalone"]
