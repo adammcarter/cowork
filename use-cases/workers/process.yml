@@ -1,0 +1,370 @@
+# Feature (old id workers.process): Starting a program and hearing it
+# ProcessSpawning is the one seam between cowork and the operating system. The real
+# spawner and the fake pass the same contract.
+prefix: workers.process
+use_cases:
+  - id: the-program-gets-exactly-what-was-specified
+    title: Arguments, environment, stdin and working directory arrive exactly as specified, with nothing beyond what sh itself sets
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
+    scenarios:
+      - id: golden
+        given: [A spec with a program to run.]
+        when:
+          - The spec is handed to the spawner, with what starts the program replaced by a recorder.
+          - Hostile arguments, an environment, stdin and a directory.
+        then:
+          - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
+          - "A real child receives exactly that argv and environment: python3 scripts/tests/process-journey.py argv-env, on the attached and the detached spawn paths. /usr/bin/printf as the worker prints its argv item for item, the configured items (an empty one and a newline included) followed by the task as the last item. /bin/sh, reading its stdin and then exec-ing /usr/bin/env, prints an environment of exactly PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, plus only PWD and SHLVL, which the journey measures sh adding of its own; nothing of the daemon's environment arrives. Stdin and the working directory are not in this journey."
+      - id: edge
+        given: [A spec with a program to run.]
+        when:
+          - The spec is handed to the spawner, with what starts the program replaced by a recorder.
+          - An empty argument; a newline in an argument; an empty variable.
+        then:
+          - "The recorder is handed the spec item for item: the spawner's checks change nothing in it."
+          - "A real child receives exactly that argv and environment: python3 scripts/tests/process-journey.py argv-env, on the attached and the detached spawn paths. /usr/bin/printf as the worker prints its argv item for item, the configured items (an empty one and a newline included) followed by the task as the last item. /bin/sh, reading its stdin and then exec-ing /usr/bin/env, prints an environment of exactly PATH, the declared items (an empty one included) and cowork's own COWORK_CONFIG, COWORK_RECORDS and COWORK_DISPATCH_ID, plus only PWD and SHLVL, which the journey measures sh adding of its own; nothing of the daemon's environment arrives. Stdin and the working directory are not in this journey."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py argv-env"
+            - "Check it exits 0 and prints 'process argv-env: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "3013c83493e2824ead142d4b3e5cba116161e1f7e1602e1d1dbcd3795a88e608"
+  - id: both-streams-arrive-and-the-ending-comes-last
+    title: stdout and stderr arrive on their own streams, the ending comes last, and the stream finishes after it
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
+    scenarios:
+      - id: golden
+        given: [A spec with a program to run.]
+        when:
+          - A run writes to both streams and exits 3.
+          - Once on the output path a running process reads its child through, fed from in-process pipes; once on the fake.
+        then:
+          - Each stream's bytes arrive on their own; the ending is exited(3) and is last; reading again yields nothing.
+          - The real output path and the fake agree. A real child's two streams are proven end to end by python3 scripts/tests/e2e/run.py launch and python3 scripts/tests/detached-journey.py.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "694b9106c8a74294e395c699673976d4d5b3444eab601e72d0cb1abf1727fe40"
+  - id: stdin-is-fed-whole-and-closed
+    title: No stdin means EOF at once; a megabyte of stdin is delivered whole to a slow reader
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
+    scenarios:
+      - id: golden
+        given: [A spec with a program to run.]
+        when:
+          - A run's stdin is fed through the parts a running process feeds its child through, with the test reading where the child would.
+          - No stdin; a megabyte to a reader on its own thread; eight megabytes nobody reads, then the run settles naturally or by a stop.
+        then:
+          - A reader of stdin does not hang on none; the megabyte arrives entire.
+          - The stdin writer is nonblocking and is closed before either natural or stopped settlement, even while a descendant holds stdin open.
+          - A real worker receiving its task is proven end to end by python3 scripts/tests/e2e/run.py launch; in python3 scripts/tests/process-journey.py stdin a real worker writes its stdin to a file, which holds the denial rule, a blank line and then every byte of a 64 KiB task in order, and one that never reads its task does not hold the run.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py stdin"
+            - "Check it exits 0 and prints 'process stdin: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b297f80e5f687e7bfaf8d68243632226034faaa07d0058bec68e4a8cb6ccc252
+  - id: a-lingering-program-is-stopped
+    title: "A program that lingers is stopped: TERM, a grace period, then KILL, ending by signal within the grace period"
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
+    scenarios:
+      - id: golden
+        given: [A spec with a program to run.]
+        when: ["A fake that lingers thirty seconds is stopped, on a clock nobody turns."]
+        then:
+          - The fake ends by signal at once, without its linger being waited out, as a real stop ends a real run.
+          - The real stop's TERM, grace and KILL are proven under workers.process.stopping-ends-the-process-group, on a made-up process table and a clock the test turns. A real lingering worker is stopped end to end by python3 scripts/tests/e2e/run.py cancel.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a2545b5371bd2601ff21dec22dc20eafe9d5df2ebe83be1dd268ad7a74f87cb5
+  - id: a-child-that-goes-away-mid-write-does-not-kill-cowork
+    title: A child that exits or is stopped while its stdin is still being written does not take cowork down
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
+    scenarios:
+      - id: bad
+        given: [A spec with a program to run.]
+        when:
+          - The test stands as the child, on the parts a running process feeds its child through.
+          - It closes its end of stdin while eight megabytes are being fed; a run is stopped while its writer waits on a full pipe.
+        then:
+          - Both end cleanly; no SIGPIPE reaches cowork, which here would end the test process itself.
+          - "Measured before the fix, on real children: nine runs in ten died of SIGPIPE."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1824584bf993bbee1973aa89b86828ffa0d9a33dda29e8147d39394add3851a4"
+  - id: a-missing-program-or-directory-is-refused-by-path
+    title: A program that is not there, or a directory that is not there, is refused by path and never started
+    description: "Actor: Cowork, running a worker."
+    value_tier: core
+    intent: Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes.
+    scenarios:
+      - id: bad
+        given: [A spec with a program to run.]
+        when:
+          - The spec is handed to the spawner, with what starts the program replaced by a recorder.
+          - /no/such/program; /no/such/dir.
+        then:
+          - Each is refused naming the path, and nothing is handed on to start.
+          - The real spawner's checks and the fake agree on the missing program.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "30a8249e87bcf28bb3d32fceca36862ca099d6caca822d58130a95ed9cfb766a"
+  - id: descendant-pipes-have-a-drain-bound
+    title: Descendant pipes have a drain bound
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Descendant pipes have a drain bound.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - A run's leader exits 0 while a descendant still holds both output pipes, on in-process pipes and a clock the test turns; exited(0) is seen without waiting for the descendant.
+        then:
+          - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
+          - "On a real worker, python3 scripts/tests/process-journey.py group-exit: the leader exits while a grandchild sleeping thirty seconds still holds both pipes, and the dispatch settles with the leader's output well inside the journey's ten-second deadline (measured about half a second), so the ending did not wait for the descendant. The 250 ms figure itself is proven only by the unit tests."
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Capture output emitted before the leader exit; the ending is last and both read handles close within a 250 ms post-exit drain window.
+          - "Delay reader startup until settlement: each pipe preserves its final available chunk, including empty and binary output, without waiting for another write. Hold a small send and preserve a second chunk within the same per-pipe allowance."
+        then:
+          - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
+      - id: stress
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Repeat with and without output said before the exit; the exact bytes precede the ending. Real worker capture under load is proven end to end by python3 scripts/tests/e2e/run.py launch.
+        then:
+          - Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once. Closing preserves one final nonblocking read of at most 64 KiB per pipe less any bytes in that reader's in-flight send; the existing one MiB plus two chunks memory ceiling remains.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, stress]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py group-exit"
+            - "Check it exits 0 and prints 'process group-exit: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: f543f013832379fd09ab28452b534719f114497325c52976c032701e001ad7cb
+  - id: stopping-ends-the-process-group
+    title: Stopping ends the process group
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Stopping ends the process group.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Stop a leader and its descendant on a made-up process table; TERM goes to the whole group.
+        then:
+          - Stop targets the entire group even when the leader has exited.
+          - "That each real launch gets its own process group, and that a real group ends on a stop, is proven end to end by python3 scripts/tests/process-journey.py group-cancel: a cancelled worker's grandchild is checked to be in the leader's group, and both are gone once the dispatch settles cancelled. Like group-exit it proves the outcome: the containment survey after a stop also kills group members, so only removing both the group signal and the survey turns it red; swift test starts no real process."
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Stop after the leader has exited; a surviving descendant ignoring TERM receives KILL once the grace has run out on a clock the test turns, and a group that heeds TERM is never killed.
+        then:
+          - Stop targets the entire group even when the leader has exited.
+          - That each real launch gets its own process group, and that a real group ends, is proven end to end by python3 scripts/tests/e2e/run.py cancel and python3 scripts/tests/detached-journey.py; swift test starts no real process.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py group-cancel"
+            - "Check it exits 0 and prints 'process group-cancel: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: c811cd699c2ece1d7f9bfa32de3fc770460b1e13adf2d1e07234c42172e30dc7
+  - id: an-exit-ends-the-process-group
+    title: An exit ends the process group
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: An exit ends the process group.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Let a leader exit 0 or 3 with a TERM-ignoring descendant in its group, on a made-up process table and in-process pipes.
+        then:
+          - Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved.
+          - "On a real worker, python3 scripts/tests/process-journey.py group-exit: a leader that exits 0 leaving a TERM-ignoring grandchild in its group, holding both output pipes, settles succeeded with its output, and the grandchild does not outlive the settlement. The journey proves the outcome, not which mechanism gave it: the containment survey also kills members of the trusted group, and removing either the exit kill or the survey alone leaves it green; removing both turns it red."
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Exercise a descendant retaining the output pipes and one that closed them; and a run being stopped, whose group is left to its stop.
+        then:
+          - Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/process-journey.py group-exit"
+            - "Check it exits 0 and prints 'process group-exit: green'"
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "52d11393f815857a0dd632fe31b046fe06f547c216c04a47c97b32bea082a8ca"
+  - id: output-waits-for-its-consumer
+    title: Output waits for its consumer
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Output waits for its consumer.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Pause consumption while the test, standing as the child, pours eight MiB into stdout, stderr or both, on in-process pipes; the run says when a read has to wait for its consumer; then resume.
+        then:
+          - A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Stop a run pouring output without consuming it; the stop completes and already-read bytes precede the ending.
+        then:
+          - A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "34007a370c3afc5b94810d69a0a44dc86c0f44c696b41b402514b57b93bb4124"
+  - id: the-spawn-seam-refuses-a-non-absolute-image
+    title: The spawn seam refuses a non-absolute process image by name, before the workspace is entered
+    description: "Actor: Cowork itself, at its one seam onto the operating system."
+    value_tier: critical
+    intent: Never hand the kernel a name whose meaning the working directory decides.
+    scenarios:
+      - id: bad
+        given: [A working directory holds an executable file named after the image.]
+        when:
+          - A spec naming that image without a leading slash reaches the spawner.
+          - Spawn a bare name, a relative path with a slash, a dot-relative path and an empty image, each with a working directory that holds a matching executable.
+        then:
+          - A non-absolute image is refused by its own name, distinct from the refusal for a missing program, so a reader can tell a configuration fault from an installation one.
+          - "No child is created for a refused image: nothing is handed on to start."
+      - id: golden
+        given: [A working directory holds an executable file named after the image.]
+        when:
+          - A spec naming that image without a leading slash reaches the spawner.
+          - Hand the spawner the same file by its absolute pathname in the same working directory, with what starts the program replaced by a recorder.
+        then:
+          - An absolute pathname is handed on unchanged, and a missing absolute program keeps its existing refusal.
+      - id: edge
+        given: [A working directory holds an executable file named after the image.]
+        when:
+          - A spec naming that image without a leading slash reaches the spawner.
+          - Spawn an absolute pathname that does not exist, and a non-absolute image with a working directory that does not exist.
+        then:
+          - The refusal is stated before the working directory is even checked, so a non-absolute image with a bad directory is still refused as a non-absolute image.
+          - An absolute pathname is unaffected, and a missing absolute program keeps its existing refusal.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "22ccb81b294fff0767b9bf8b4d968ce277567e3f90bccea546900b8cb6cd07d3"

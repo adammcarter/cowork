@@ -15,5 +15,7 @@ public enum FailureCatalogue {
     FramingRefusalSamples.catalogued,
     LockRefusalSamples.catalogued,
     WireFaultSamples.catalogued,
+    SpawnFailureSamples.catalogued,
+    InputFailureSamples.catalogued,
   ]
 }

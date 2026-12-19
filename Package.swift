@@ -209,6 +209,21 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves one dispatch's pieces: a process spawned exactly as specified and
+    /// stopped as a group, stdin fed whole, both streams captured in order, and
+    /// a row's tokens filled once and never in a key.
+    .testTarget(
+      name: "CoworkWorkersTests",
+      dependencies: [
+        "CoworkWorkers",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkRecords",
+        "TestSupport",
+      ],
+      swiftSettings: strict,
+    ),
+
     /// Holds the many dispatches one cowork is responsible for, fed by the
     /// Workers settlement path: the ledger, adoption and conversations.
     .target(
@@ -352,6 +367,7 @@ let package = Package(
         "CoworkContract",
         "CoworkConfig",
         "CoworkRecords",
+        "CoworkWorkers",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,
