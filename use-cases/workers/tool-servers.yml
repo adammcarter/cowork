@@ -210,7 +210,7 @@ use_cases:
             path: scripts/tests/drivers-journey.py
   - id: the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision
     title: A worker whose harness speaks MCP 2026-07-28 gets the built-in worker server, named or not, on every row that can carry one; any other harness gets none
-    description: "Actor: A dispatch, naming tool servers or not. The built-in server is this cowork in worker mode: it serves only ask_parent, tell_parent and finish, for the one dispatch its environment names, and speaks MCP 2026-07-28 alone. A row declares the revision its program's MCP client opens with in mcp_protocol, as measured; cowork hands the built-in server only to a row declaring 2026-07-28, never to a row declaring another revision or none, so it never hands, let alone requires, a server the harness cannot speak to. A row with no carrier (no mcp_args, mcp_server_args or mcp_file) gets nothing; a file row whose workspace is the caller's own gets nothing rather than a file written into the caller's tree."
+    description: "Actor: A dispatch, naming tool servers or not. The built-in server is this cowork in worker mode: it serves only ask_parent, tell_parent and finish, for the one dispatch its environment names, and speaks MCP 2026-07-28 alone. A row declares the revision its program's MCP client opens with in mcp_protocol, as measured; cowork hands the built-in server only to a row declaring 2026-07-28, never to a row declaring another revision or none, so it never hands, let alone requires, a server the harness cannot speak to. A row with no carrier (no mcp_args, mcp_server_args, mcp_file or mcp_variable) gets nothing; a file row whose workspace is the caller's own gets nothing rather than a file written into the caller's tree."
     value_tier: core
     intent: Give every worker whose harness can speak to cowork a way to talk back to whoever sent it, and nothing that can start or reach other work; leave a harness that cannot exactly as it was.
     scenarios:
@@ -254,3 +254,47 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, file, older, edge, routes, templates]
+  - id: a-variable-row-gets-its-servers-in-one-environment-variable
+    title: A variable row gets its servers, beside the row's own base document, as one JSON document in one environment variable, in any workspace
+    description: "Actor: A dispatch on a row whose program reads its servers from configuration content in an environment variable (mcp_variable, mcp_variable_format, mcp_variable_base). Cowork renders the document in the row's format: the row's base object, plus the servers under the format's own key; nothing is written to disk and nothing is added to argv, so the workspace may be the caller's own. The worker's environment is still built from nothing: this one variable is added last, so neither the row's env nor anything else replaces it."
+    value_tier: core
+    intent: Hand a harness that takes servers only from configuration content exactly the servers cowork resolved, and the row's own lock-down, with no wrapper script.
+    scenarios:
+      - id: golden
+        given:
+          - A row declaring mcp_protocol 2026-07-28, mcp_variable, mcp_variable_format mcp_local_servers_json and a base object, and a dispatch naming one declared server.
+        when: ["The servers are resolved, in a provisioned workspace and in the caller's own."]
+        then:
+          - "The handover has no arguments and no file, and one environment entry: the variable, holding the base's keys and mcp.servers with worker first and the named server, each as type local, command [command, args...] and environment."
+          - The same handover is given in either workspace.
+      - id: base-only
+        given:
+          - A variable row declaring an older mcp_protocol, or none, and a dispatch naming nothing.
+        when: [The servers are resolved.]
+        then:
+          - "The variable still carries the row's base document, with no servers: the row's lock-down never depends on whether a server was named."
+      - id: hostile
+        given:
+          - Server names, commands, args and env values holding quotes, backslashes, newlines and braces.
+        when: [The document is rendered and parsed back as JSON.]
+        then: [Every value comes back exactly as given; no value becomes a key or structure.]
+      - id: launch
+        given: ["A variable row, and a row env entry beside it."]
+        when: ["Launch it fresh, resumed, and to the second turn of a resume-per-turn session."]
+        then:
+          - Every spawned environment holds the variable exactly as rendered, naming this dispatch in the worker server's environment, and argv carries no server flags.
+      - id: refused
+        given:
+          - A row built in code whose mcp_variable is not a valid name, or is protected (PATH, HOME, DYLD_INSERT_LIBRARIES).
+        when: [A dispatch on it is resolved.]
+        then: ["It is refused naming the variable, before anything is spawned."]
+      - id: template
+        given: [The shipped opencode template.]
+        when: ["Load it as a user's configuration would be, and resolve a dispatch naming nothing."]
+        then:
+          - Its args run opencode with --standalone and carry neither --dir nor --variant, which opencode 2.5.1 refuses.
+          - It carries the worker server alone in OPENCODE_CONFIG_CONTENT, with a base that denies subagent, execute, opencode_* and automation_*, and its env sets OPENCODE_DISABLE_PROJECT_CONFIG.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, base-only, hostile, launch, refused, template]
