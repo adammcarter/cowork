@@ -86,6 +86,49 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
 
   // @use-case:end daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.the-grace-before-kill-is-the-launchs-own-clock
 
+  // @use-case:daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.a-worker-gone-before-its-exit-is-handed-over-is-still-observed
+  @Test func `a worker gone before its exit is handed over is still observed`() async throws {
+    let stage = try DaemonStage()
+    let clock = ManualClock()
+    let processes = MockProcessTable()
+    let pid = processes.start()
+    var record = stage.leftRunning(1)
+    record.pid = pid
+    record.processStartTime = processes.birth(of: pid)
+    record.launchFiles = []
+    try await stage.records.create(record)
+    let observer = MockHeldExitObserver(processes)
+    let handle = AdoptedLaunch(
+      record: record,
+      pid: pid,
+      records: stage.records,
+      output: stage.output,
+      observing: observer,
+      identifying: processes,
+      signalling: processes,
+      clock: clock,
+      wall: clock,
+    )
+
+    let cancelling = Task { await handle.cancel() }
+    // TERM ends it and the exit is seen, but the launch is not told yet: the
+    // grace runs out first, as it can on a loaded machine.
+    await observer.seen()
+    await clock.parked(atLeast: 1)
+    clock.advance(by: .seconds(2))
+    await Self
+      .firstOf { await processes.delivered(SIGKILL, to: -pid) } or: { await observer.handed() }
+    observer.release()
+    await cancelling.value
+    _ = try await handle.settled()
+
+    let ended = try #require(try await stage.records.read(record.id))
+    #expect(ended.ending?.state == .cancelled)
+    #expect(ended.completion?.processObserved == true, "a pid that is gone is not a stranger")
+  }
+
+  // @use-case:end daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.a-worker-gone-before-its-exit-is-handed-over-is-still-observed
+
   // @use-case:daemon.inheritance.adopted-workers-are-observed-and-stopped#unit-tests.a-pid-already-gone-at-adoption-gets-an-honest-ending
   @Test func `a pid already gone at adoption gets an honest ending`() async throws {
     let stage = try DaemonStage()
@@ -155,6 +198,19 @@ struct AdoptedWorkersAreObservedAndStoppedTests {
 }
 
 private extension AdoptedWorkersAreObservedAndStoppedTests {
+  /// Returns once either wait has.
+  static func firstOf(
+    _ one: @escaping @Sendable () async -> Void,
+    or other: @escaping @Sendable () async -> Void,
+  ) async {
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await one() }
+      group.addTask { await other() }
+      await group.next()
+      group.cancelAll()
+    }
+  }
+
   /// A record left running whose worker leads a group of two, both of which
   /// ignore TERM.
   func inheritAGroupIgnoringTerm(
