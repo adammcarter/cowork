@@ -1,0 +1,55 @@
+prefix: binary.journey
+use_cases:
+  - id: real-stdio-dispatch
+    title: Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
+    description: |-
+      real stdio dispatch. Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
+
+      Actor: A caller of the cowork executable.
+
+      The real binary's part is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest with fakes.
+    value_tier: critical
+    intent: Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - A 2026-07-28 client that runs tasks lists the tools, starts echo, polls the task it gets back to completion, then waits, reads output and status, all through the real binary and its automatically started daemon, with no initialize.
+        then:
+          - The real stdio caller decodes byte output from legacy content and rejects a duplicate bytes alias.
+          - Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Missing worker identity exits 78; unknown verb exits 64; invalid foreground config exits 78.
+        then:
+          - Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Daemon session equals its pid; it survives parent EOF, serves child tools, then stops; foreground daemon also stops without detaching.
+        then:
+          - Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
+    validation:
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, bad, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/real-stdio-journey.py"
+            - "Check it exits 0 and prints 'journey: green'. It drives the real binary and the daemon it starts over real stdio, with all configuration, records and daemon state in a temporary folder under /tmp."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/real-stdio-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "8446b6dc0f638f2d42e78d426d6eb8637be6db6171018681c8643fc360c3935f"

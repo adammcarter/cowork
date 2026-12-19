@@ -1,0 +1,92 @@
+prefix: binary.daemon
+use_cases:
+  - id: foreground-composition
+    title: Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+    description: |-
+      foreground composition. Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Departure stopped and alreadyServed map to success; the real journey also runs foreground serve.
+        then:
+          - Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Storage refusal message and 74 survive translation; invalid real configuration exits 78.
+        then:
+          - Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Automatic startup detaches; explicit foreground serving retains its session.
+        then:
+          - Foreground serving composes the real config, records, backends, launcher, lease, signal watcher and socket; Departure preserves exit codes.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5fc32e8294629a9deb111ccd70fd4ca88983006d5c1a147ae1d8497ed56b5007"
+  - id: safe-status-and-stop
+    title: Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+    description: |-
+      safe status and stop. Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Status reports the configured peer; stop signals that same peer and joins exit.
+          - After signalling, stop looks again every tenth of a second until the process is gone.
+        then:
+          - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - No socket means not running and no signals; a PID note alone grants no authority.
+        then:
+          - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - A foreground zombie is treated as exited; process start time prevents signalling a reused pid.
+        then:
+          - Status never starts a daemon; stop signals only the peer of the configured socket and waits for that process to exit.
+      - id: status-names-the-daemon-log
+        given: [A configuration file whose daemon may or may not be running.]
+        when: [cowork status reports the daemon.]
+        then:
+          - "Beside whether it is running, status names the daemon log: cowork.log in the daemon directory beside the configuration, the file the daemon writes each fault's detail to."
+          - The path is escaped through the one escape grammar.
+          - Status still starts nothing.
+      - id: a-stop-that-outlasts-its-wait
+        given: [A daemon that is signalled and is still there when the wait runs out.]
+        when: [cowork stop gives up waiting for it.]
+        then:
+          - It says so as one failure line, daemon.stop_timed_out, and exits 69.
+          - Status and stop's other failures (no socket, a refused connect, a peer that cannot be named or proved this user's, a signal that will not send) are each one failure line with its word, and exit 74.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, status-names-the-daemon-log, a-stop-that-outlasts-its-wait]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: b6404b80e04b3f499f8487312974a0a05775192585ec14eb27c41f9d581f014f

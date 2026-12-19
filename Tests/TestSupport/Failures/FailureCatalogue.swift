@@ -34,6 +34,7 @@ public enum FailureCatalogue {
     PlanRefusalSamples.catalogued,
     SessionStartRefusalSamples.catalogued,
     ProviderRefusalSamples.catalogued,
+    ScanFailedSamples.catalogued,
     LedgerFailureSamples.catalogued,
     CursorRefusalSamples.catalogued,
     BackendFailureSamples.catalogued,
@@ -41,6 +42,9 @@ public enum FailureCatalogue {
     ConfigurationFaultSamples.catalogued,
     DaemonRefusalSamples.catalogued,
     InheritanceFaultSamples.catalogued,
+    DaemonStartFailureSamples.catalogued,
+    DaemonControlFailureSamples.catalogued,
+    CommandLineRefusalSamples.catalogued,
     SessionFailureSamples.catalogued,
     ToolRefusalSamples.catalogued,
   ]

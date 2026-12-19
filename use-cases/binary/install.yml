@@ -1,0 +1,52 @@
+prefix: binary.install
+use_cases:
+  - id: installs-separate-binary
+    title: Release installer writes cowork, keeps a differing predecessor as cowork-v1 by rename, carries runtime, signs and proves version from a temporary prefix.
+    description: |-
+      installs separate binary. Release installer writes cowork, keeps a differing predecessor as cowork-v1 by rename, carries runtime, signs and proves version from a temporary prefix.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: Install this build as the cowork every host already launches, without destroying the binary that was there or the processes still running it.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - The installer declares bin/cowork as destination and renames a differing predecessor to cowork-v1 first; release installation is exercised under a temporary prefix.
+        then:
+          - The installer writes bin/cowork by rename of a signed, version-proven copy; a predecessor with a different --version is moved to bin/cowork-v1 unless one exists; a predecessor with the same version is replaced by rename; carried runtime dylibs sit beside the binary.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - The installer never copies over an existing cowork in place (a running process would be killed); it renames, and it never overwrites an existing cowork-v1.
+        then:
+          - The installer writes bin/cowork by rename of a signed, version-proven copy; a predecessor with a different --version is moved to bin/cowork-v1 unless one exists; a predecessor with the same version is replaced by rename; carried runtime dylibs sit beside the binary.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - The installed signed release answers --version without config or daemon startup.
+        then:
+          - The installer writes bin/cowork by rename of a signed, version-proven copy; a predecessor with a different --version is moved to bin/cowork-v1 unless one exists; a predecessor with the same version is replaced by rename; carried runtime dylibs sit beside the binary.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+      - id: real-installer
+        type: { kind: e2e }
+        covers: [golden, bad]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/install-rename-journey.py"
+            - "Check it exits 0 and prints 'install rename: green'. It runs the installer's rename step with bash against fake built binaries under a temporary prefix in /tmp: a differing predecessor becomes cowork-v1, a same version is replaced by rename, and cowork-v1 is never overwritten."
+        resources:
+          - kind: file
+            path: scripts/install.sh
+          - kind: file
+            path: scripts/tests/install-rename-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2d61b042368c7f58672f7240c9039be9f16091004bc3b46cd83f7f5af0f515b2"

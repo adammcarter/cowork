@@ -69,6 +69,62 @@ use_cases:
       by: the maintainer
       "on": "2026-12-19"
       behaviour: "41ddf49b4c697a3f46fabbefd925c890a90a769c111c8a07230c164f707f1763"
+  - id: the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does
+    title: A worker's tool server answers through the official SDK with every answer it always wrote
+    description: |-
+      Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker`, the built-in tool server every cowork session hands its workers.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
+    value_tier: critical
+    intent: Move a worker's tell_parent, ask_parent and finish onto the official MCP SDK without losing an answer the worker server always wrote, and without a worker being anyone but the dispatch its environment names.
+    scenarios:
+      - id: golden
+        given: ["A worker served through the SDK, over a daemon."]
+        when:
+          - The worker lists its tools, tells its parent something, and calls finish; then its harness closes stdin straight after the last request.
+        then:
+          - It lists three tools, tell_parent, ask_parent and finish, and tell_parent answers with what it sent and the bound.
+          - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
+          - Every session launches its workers' built-in tool server as plain `cowork worker`, which answers through the SDK; no flag, and nothing a session states, chooses another server, and `stdio --sdk` and `worker --sdk` are refused as unknown options.
+      - id: bad
+        given: [A worker served through the SDK.]
+        when:
+          - Its process has no COWORK_DISPATCH_ID, or a call it made never answers before stdin closes.
+        then:
+          - With no dispatch in its environment it exits 78 naming worker.identity_missing, and no argument can name one instead.
+          - A call that never answers holds the end of the session for at most 30 seconds, then the session ends without it.
+      - id: edge
+        given: [A worker served through the SDK with ask_parent waiting on a person.]
+        when:
+          - Its caller hangs up; or a parent session served through the SDK reaches end of input with a call in flight.
+        then:
+          - The waiting ask_parent gives up, answers that the question is still outstanding, and that answer is written before the session ends.
+          - "A parent session is not a worker: its calls are still cancelled at end of input and its daemon client is closed once."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py hangup"
+            - "Check it exits 0 and prints 'stdio-probe hangup: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "0f2af64e86bc4d52c3db6add2270af22d1a27df1ac782738c0ee3035cbc4c660"
   - id: every-reply-through-the-sdk-names-who-is-waiting
     title: Every reply through the official SDK names the workers waiting on the caller
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, whose session has workers running."

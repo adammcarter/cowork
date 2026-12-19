@@ -1,0 +1,50 @@
+prefix: binary.commands
+use_cases:
+  - id: declared-command-inventory
+    title: ArgumentParser declares stdio, serve, worker, history and daemon/stop/status; a bare cowork prints help, unknown commands fail with 64.
+    description: |-
+      declared command inventory. ArgumentParser declares stdio, serve, worker, history and daemon/stop/status controls; `cowork stdio` is the only verb a host launches, a bare `cowork` prints help and exits 0, and unknown commands, connect among them, fail with 64.
+
+      Actor: A caller of the cowork executable.
+    value_tier: critical
+    intent: ArgumentParser declares stdio, serve, worker, history and daemon/stop/status controls; `cowork stdio` is the only verb a host launches, a bare `cowork` prints help and exits 0, and unknown commands, connect among them, fail with 64.
+    scenarios:
+      - id: golden
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - stdio and worker parse as their declared commands; a bare `cowork` asks for its own help.
+        then:
+          - "Seven root verbs are declared: stdio, serve, worker, history, daemon, stop and status; there is no default verb."
+          - A bare `cowork` prints its help, listing those verbs, to stdout and exits 0; it starts no MCP session and no daemon.
+      - id: bad
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - "Pass an unknown first word: `connect` (alone or with the `--config`/`--records` a stale host registration carries), `nonsense`, the typo `stdioo`, or the retired `monitor d_1`."
+        then:
+          - Each fails with exit 64 and `unknown command '<word>'` followed by the verbs there are, in the real journey too; nothing falls through to a session, and a stale `connect --config …` is never told that `--config` is the problem.
+      - id: edge
+        given: ["An isolated config and records root, or protocol fakes."]
+        when:
+          - Invoke the command or its protocol boundary.
+          - Ask for help or the version, `cowork help <verb>`, or pass an unknown option.
+        then:
+          - Help and version are handled by ArgumentParser and exit 0; an unknown option stays ArgumentParser's own usage error, exit 64.
+      - id: handed-a-host
+        given:
+          - "A verb given the host it runs against: the user's own machine, built only by the cowork executable's entry point, or a test's fake host with a temporary home."
+        when:
+          - It resolves an unnamed configuration or records root, reaches the daemon, or finds and stops it.
+          - Or a verb runs with no host handed to it.
+        then:
+          - Unnamed paths resolve in the host's home and environment; a detached daemon start connects through the host's own way in; status and stop find and signal only the host's daemon; history refuses an empty root the host names with 64. A test's verb reaches nothing outside its fake host.
+          - A verb with no host asks for its own help and exits 0, reaching no path, socket or daemon; there is no global switch a caller could flip to reach the user's ~/.cowork.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, handed-a-host]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "48698359c9523b3192a3f9f2ebd331e80d568e96c4ff7b90931797a16b41dd68"

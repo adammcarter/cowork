@@ -58,7 +58,6 @@ extension ExpectedFailureWords {
     ],
     "PlanRefusal": [
       "executableNotAbsolute": refused("executable.not_absolute", text: true),
-      "verdictRuleUnsupported": refused("verdict.stop_reason_unsupported"),
       "standingTextMissing": refused("standing.text_missing"),
       "workspaceProvisioningUnavailable": fault("workspace.provisioning_unavailable"),
       "detachedOutputUnavailable": fault("detached.output_unavailable"),

@@ -1,0 +1,63 @@
+prefix: backends.surface2
+use_cases:
+  - id: capability-warnings
+    title: Discovery shares admission capability validation
+    description: |-
+      Discovery shares admission capability validation. Discovery shares admission capability validation
+
+      Actor: A cowork caller.
+
+      The real binary's part is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest with fakes.
+    value_tier: critical
+    intent: Discovery shares admission capability validation
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Isolation and valid retained and resume drivers have no unsupported warning
+        then:
+          - Journal and ACP drivers report supported through the admission predicate; MCP, a driver cowork no longer has, reports unknown by name
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Unsupported driver warnings equal admission refusal
+        then:
+          - Journal and ACP drivers report supported through the admission predicate; MCP, a driver cowork no longer has, reports unknown by name
+          - Discovery shares admission capability validation
+          - Each warning is the refusal's word, with the driver the row names beside it as a field of its own; the driver is never joined into the word.
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Incomplete resume-per-turn declarations warn by admission predicate
+        then: [Discovery shares admission capability validation]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Repeated discovery remains deterministic]
+        then:
+          - Journal and ACP drivers report supported through the admission predicate; MCP, a driver cowork no longer has, reports unknown by name
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, bad, edge, stress]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/binary-identity-journey.py warnings (the gate's journeys step, scripts/tests/journeys.sh, runs it and records this route)."
+            - "Check each run exits 0 and prints 'binary-identity warnings: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/binary-identity-journey.py
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: f7fcf77b4759bac471b8f12f876e07167cde76822987b4ed2346471c7d16295c

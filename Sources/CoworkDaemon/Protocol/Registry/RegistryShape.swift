@@ -80,11 +80,11 @@ enum RegistryShape {
 
   private static func toolFields(_ verb: String) throws -> Set<String> {
     switch verb {
-    case "sessionRoles", "retireIfAlone", "configurationStanding": ["request"]
+    case "retireIfAlone", "configurationStanding": ["request"]
     case "startCorrelated": ["request", "launch", "row"]
     case "cancelCorrelated": ["request", "id"]
     case "output": ["request", "id", "stream", "offset", "limit", "from"]
-    case "backends", "backendModels", "backendProve": ["request", "backend"]
+    case "backends", "backendModels": ["request", "backend"]
     case "noteTask": ["request", "task", "dispatch", "watch", "start"]
     case "readTask": ["request", "task"]
     case "endTask": ["request", "task", "progress"]

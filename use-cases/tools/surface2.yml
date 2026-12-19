@@ -1,0 +1,58 @@
+prefix: tools.surface2
+use_cases:
+  - id: attachment-provenance
+    title: Default attachment remains default across credentialed follow-ups
+    description: |-
+      Default attachment remains default across credentialed follow-ups. Default attachment remains default across credentialed follow-ups
+
+      Actor: A cowork caller.
+
+      The real binary's part is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest with fakes.
+    value_tier: critical
+    intent: Default attachment remains default across credentialed follow-ups
+    scenarios:
+      - id: golden
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - "Fresh, settled, resumed credentialed dispatches succeed through public tools; an explicit workers: detached start on the credentialed row launches and settles (decision 10, amended)"
+        then: [Default attachment remains default across credentialed follow-ups]
+      - id: bad
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - An explicit detached interactive conversation still refuses; a credentialed detached start does not
+        then: [Default attachment remains default across credentialed follow-ups]
+      - id: edge
+        given: [Isolated synthetic files and execution boundaries]
+        when:
+          - Read or invoke the public surface
+          - Repeated resumes preserve resolved default and attached override
+        then: [Default attachment remains default across credentialed follow-ups]
+      - id: stress
+        given: [Isolated synthetic files and execution boundaries]
+        when: [Read or invoke the public surface, Repeated public lifecycle remains settled]
+        then: [Default attachment remains default across credentialed follow-ups]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, bad, edge, stress]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/binary-identity-journey.py attachment (the gate's journeys step, scripts/tests/journeys.sh, runs it and records this route)."
+            - "Check each run exits 0 and prints 'binary-identity attachment: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/binary-identity-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "531b22f2ffe28fc1fcec87bfd89be4f58bd8d0c8e691c8951ea95f83a82ac595"

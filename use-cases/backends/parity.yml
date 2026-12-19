@@ -255,47 +255,43 @@ use_cases:
       "on": "2026-12-18"
       behaviour: ffd8f0dadda59019e785638a3da55468f4e92604a7d95e8c018476bfb97be959
   - id: provider-dispatch
-    title: Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+    title: Provider tasks outlive observation bounds and settle with shared launch evidence
     description: "Actor: A session caller."
     value_tier: critical
-    intent: Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+    intent: Provider tasks outlive observation bounds and settle with shared launch evidence
     scenarios:
       - id: golden
         given: [A configuration snapshot and injectable execution boundaries]
         when:
           - The session loads, discovers or dispatches
           - Configured chat_path receives POST model/task/standing; shared admission retains exact task and launch facts and exposes resolved attachment
-        then:
-          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+        then: [Provider tasks outlive observation bounds and settle with shared launch evidence]
       - id: bad
         given: [A configuration snapshot and injectable execution boundaries]
         when:
           - The session loads, discovers or dispatches
           - HTTP, malformed, oversized, credential and cancellation failures settle safely
-        then:
-          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+        then: [Provider tasks outlive observation bounds and settle with shared launch evidence]
       - id: edge
         given: [A configuration snapshot and injectable execution boundaries]
         when:
           - The session loads, discovers or dispatches
-          - Both dialects and redacted echoed credentials; no process launch; proof timeout cannot cancel task and HTTP task timeout has no practical execution ceiling
-        then:
-          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+          - Both dialects and redacted echoed credentials; no process launch; HTTP task timeout has no practical execution ceiling
+        then: [Provider tasks outlive observation bounds and settle with shared launch evidence]
       - id: stress
         given: [A configuration snapshot and injectable execution boundaries]
         when:
           - The session loads, discovers or dispatches
           - Concurrent requests keep bounded response bytes and independent records; explicit cancellation still ends work
-        then:
-          - Provider tasks outlive observation and proof bounds and settle with shared launch evidence
+        then: [Provider tasks outlive observation bounds and settle with shared launch evidence]
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "9f3c986878d855d15e676148a500ffee84b2462a28d44637ddb2c29c4199d51c"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "51ba2412ec41b01f3035ad979aafd18e0088820ec40d5e2143a9e7ee7a45ba59"
   - id: route-resolution
     title: One resolver selects CLI and endpoint routes and preserves every launch field except routed model and provider
     description: "Actor: A session caller."

@@ -238,3 +238,96 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: b7d6ba06d7e2c2038520c15082f7b80c6df20611fb32bcfe0efeb65abf138ca0
+  - id: no-failure-detail-reaches-the-client
+    title: "No failure's detail reaches the client: every failure is answered as its fixed word and a safe id"
+    description: "Actor: an agent calling cowork's tools over MCP. A failure's detail is its system text, paths, Swift type names and worker output."
+    value_tier: critical
+    intent: Keep what a failure knows out of everything the client is sent, so a refusal can be branched on by its word and can leak nothing.
+    out_of_scope:
+      - What a person reads on the command line, where detail is allowed and escaped.
+      - The sentences argument checks say about the caller's own arguments.
+      - "Words that are not dotted lowercase: every word a client already receives is kept as it is."
+      - "How the sources are written: scripts/tests/failure-words.sh in the gate holds that no edge module describes an error and that every FailureNaming type is catalogued."
+    scenarios:
+      - id: every-case-has-its-word
+        given: ["Every failure type in Sources, and one sample of every case of each."]
+        when: [Each sample is asked for its word.]
+        then:
+          - Each says the one fixed word listed for it, and a word a client already received before this change is unchanged.
+          - A failure that only passes another along says the inner failure's word; one that adds which stage failed says its own.
+          - A failure type or a case with no sample fails the build or the walk; none is skipped.
+          - "A word has one owning type where two places mean the same failure: a worker started or called without its own dispatch id says worker.identity_missing from SessionFailure alone, on the command line and from every worker tool, its detail on stderr."
+      - id: the-answer-is-the-word
+        given: [A session attached to a daemon that fails in each way in turn.]
+        when: ["A tool call, a resource read or a task cancel meets each failure."]
+        then:
+          - The answer is an error whose text is refused or fault, then the word, then the id of the dispatch or task when the failure is about one.
+          - "Nothing else is in it: no structured content and no sentence built from the failure. The one exception is the backend-changed refusal, which carries its typed diff and fingerprints (conversations.followup.a-refusal-carries-the-field-by-field-diff)."
+      - id: hostile-detail-never-arrives
+        given:
+          - Every sample carries a detail holding a path, a Swift type name, system error text, worker output, an escape sequence and a newline.
+        when:
+          - "Each sample is walked through every way an answer leaves: tool results, resource errors, task results and task status messages."
+        then:
+          - No byte of the detail is in anything sent to the client.
+          - An error that has no word is answered as failure.unworded, never by its description.
+          - A session's greeting names a record the daemon refused to adopt, and connections it refused, by word and id only; their text goes to the daemon's own stderr.
+      - id: stored-text-is-not-served
+        given:
+          - A dispatch whose launch was refused and one whose settlement faulted after this change, each for a reason holding a path.
+        when: ["The client reads the status, the list, the output page and the task's answer."]
+        then:
+          - The launch refusal's reason and the settlement fault read as words, and the text is in none of them.
+          - A record written before this change still reads, and is served as it was stored.
+          - A replaced executable reads executable_replaced alike on dispatch_start, a launch asked for as a task, dispatch_status and the stored reason; the record keeps the path alone beside it as its detail.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers:
+          - every-case-has-its-word
+          - the-answer-is-the-word
+          - hostile-detail-never-arrives
+          - stored-text-is-not-served
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "29397936662f5bd78d0437e4d608e7b0db464a8fbd594cc085a036a6b6fc4696"
+  - id: a-tool-refusal-says-a-typed-word
+    title: A tool's own refusal says a word the compiler knows, so no surface carries a word typed as text
+    description: "Actor: an agent calling cowork's tools over MCP, branching on the word a refusal opens with. workspace.unsupported was once written unsupportedWorkspace inside free text, and the words check only caught it by a text pattern."
+    value_tier: core
+    intent: Make every refusal a tool says open with a word the compiler knows, owned by exactly one failure type and listed with every other word, so a wrong, camelCase or missing word cannot be written at a call site.
+    out_of_scope:
+      - Failures that cross from the daemon or the engine, which already say a FailureNaming word.
+      - "What the sentence after the word says: it is the sentence each refusal said before, unchanged."
+    scenarios:
+      - id: golden
+        given:
+          - A session serving dispatch_start, dispatch_status, dispatch_output and dispatch_resume.
+        when:
+          - The caller sends a workspace that is neither a path nor a word, standing prose that is empty or over the ceiling, an id that is not a dispatch id, a cursor nobody issued or one for another query; a resume meets a changed backend; an answer outgrows its ceiling; a task is cancelled.
+        then:
+          - "Each answer is exactly what it was before: whose it is, the word, then the sentence or lines that say what to send instead."
+          - workspace.unsupported, standing.empty and standing.too-large are cases of the tools' refusal type; dispatch.invalid_id is the ledger's own word and cursor.invalid the cursor refusal's, said through those types; conversation.backend_changed, task.cancelled and answer.too_large come from their owning types, never from text.
+      - id: wordless
+        given:
+          - "The same session, and calls whose arguments are wrong in themselves: a missing or undeclared argument, a page limit below one, an unknown state, a provisioned workspace filter, a non-boolean interactive, a zero byte limit, a read from the end that carries a cursor."
+        when: [Each call is made.]
+        then:
+          - "Each refusal opens with a dotted word, such as argument.missing, argument.undeclared, list.invalid_limit or filter.state_unknown, then the sentence it said before, unchanged: the wire text differs only by the word."
+          - "No refusal can be built without a word: the sentence-only constructors are gone."
+      - id: catalogue
+        given: [The failure catalogue and the list of expected words.]
+        when: [The walk asks every case of every failure type for its word.]
+        then:
+          - The tools' refusal type and the cursor refusal type are in the catalogue, and each case says the word listed for it, as a refusal.
+          - "No word the tools' refusal type says is said by any other failure type: one owner per word."
+          - choice.unsupported is no longer said anywhere.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, wordless, catalogue]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: c9112b550c6386f8ee487a653bcc68c36b19d71e402d1fb2c2266e2839ffd988

@@ -402,6 +402,7 @@ let package = Package(
         .product(name: "MCP", package: "swift-sdk"),
         "CoworkDaemon",
         "CoworkRecords",
+        "CoworkWorkers",
       ],
       swiftSettings: strict,
     ),
@@ -437,6 +438,11 @@ let package = Package(
         "CoworkDaemon",
         "CoworkRecords",
         "CoworkRegistry",
+        "CoworkFiles",
+        "CoworkConfig",
+        "CoworkWorkers",
+        "CoworkBackends",
+        "CoworkMCP",
       ],
       swiftSettings: strict,
     ),
@@ -478,7 +484,49 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Drives the binary end to end: option precedence, the install script's
+    /// promises, and coexistence with a predecessor on the same PATH.
+    .testTarget(
+      name: "CoworkBinaryTests",
+      dependencies: [
+        "CoworkCLI",
+        "TestSupport",
+        "CoworkFailures",
+        "CoworkTransport",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkWorkers",
+        "CoworkRegistry",
+        "CoworkDaemon",
+        "CoworkToolKit",
+        "CoworkTools",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+      ],
+      swiftSettings: strict,
+    ),
+
     // MARK: - Test fixtures
+
+    /// A real MCP server in a separate process, so session tests can prove
+    /// behaviour across a genuine process boundary rather than in-process.
+    .executableTarget(
+      name: "MCPProbe",
+      dependencies: [
+        "CoworkContract",
+        "CoworkMCP",
+        "CoworkToolKit",
+        "CoworkTools",
+        "CoworkConfig",
+        "CoworkDaemon",
+        "CoworkTransport",
+        "CoworkRecords",
+        "CoworkFailures",
+        "CoworkRegistry",
+      ],
+      path: "Tests/TestSupport/MCPProbe",
+      swiftSettings: strict,
+    ),
 
     /// Shared across every suite: the fakes that stand in for each protocol
     /// seam and the fixtures that build a subject. It gains a dependency when
@@ -499,8 +547,12 @@ let package = Package(
         "CoworkRegistry",
         "CoworkBackends",
         "CoworkDaemon",
+        "CoworkCLI",
       ],
       path: "Tests/TestSupport",
+      exclude: [
+        "MCPProbe",
+      ],
       swiftSettings: strict,
     ),
   ],

@@ -175,7 +175,7 @@ use_cases:
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Each reader is its own connection to the daemon; after daemon settlement releases its wait, a separately constructed FileRecordStore reads Completion and the same ending. scripts/tests/detached-journey.py reads completion back from disk through a new client after the daemon stops; a wait released in a separate process, and many readers, are not exercised there.
+          - Each reader is its own connection to the daemon; once the daemon has settled, its status read and a separately constructed FileRecordStore read Completion and the same ending. scripts/tests/detached-journey.py reads completion back from disk through a new client after the daemon stops; a read in a separate process, and many readers, are not exercised there.
         then:
           - Completion is read back from the shared on-disk store, never from the daemon's memory.
       - id: bad
@@ -196,7 +196,7 @@ use_cases:
         given: ["The daemon, connection and record seams are configured for the named scenario."]
         when:
           - The session sends the registry ask or the named lifecycle event occurs.
-          - Multiple sessions wait and read the same completed record through independent store instances.
+          - Multiple sessions read the same completed record by status and through independent store instances.
         then:
           - Completion is read back from the shared on-disk store, never from the daemon's memory.
     validation:
@@ -204,9 +204,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
     approved:
-      by: the maintainer
+      by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
-      behaviour: "27663c4f329449c8b622d3fd5ff2ef148f4dc95cc92edf5b3abafd9641454a38"
+      behaviour: "8db5500922f588b7f084dd3bc7149f02ec89c96e6c12b6c55537f9582ff8d32a"
   - id: malformed-asks-are-refused-without-disconnect
     title: Malformed registry asks are refused without losing the connection
     description: "Actor: A session connected to the records-owning daemon."
@@ -325,3 +325,49 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "18de87ff4052c9361494178b0783bca441e73d1bfc6994d127d02c8a4ce734c1"
+  - id: a-failure-crosses-as-a-word-and-an-id
+    title: A failure crosses the daemon socket as a word and an id, and its detail is written to the daemon's own stderr
+    description: "Actor: a session process reading its daemon's answers. The daemon's stderr is the log file beside its socket."
+    value_tier: critical
+    intent: Let no failure text leave the daemon by the socket, while a person can still find what happened in the daemon's own log.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when: ["A registry, tool, conversation or task ask is refused or faults."]
+        then:
+          - The answer line carries the request it answers, whether it was refused or faulted, the word, and the id of the dispatch or task when there is one.
+          - Nothing else about the failure is on the line. The one exception is the backend-changed refusal, which carries its typed diff and fingerprints.
+          - A refusal that is routine and has no detail writes nothing to the daemon's stderr.
+      - id: bad
+        given:
+          - A record store that fails with system text holding a path, a type name, an escape sequence and a newline.
+        when: [The session asks for that record.]
+        then:
+          - No byte of that text is on the answer line.
+          - The daemon's stderr gains one line carrying the same word and id and the text, escaped through the one escape grammar, on one line.
+      - id: edge
+        given: ["An answer line whose word is not one of cowork's words, or whose id is not an id."]
+        when: [The session decodes it.]
+        then:
+          - The word reads failure.unworded and the id is dropped.
+          - A list answer names each unreadable record by word and id, beside the records that were read.
+      - id: stress
+        given: [Many connections whose asks all fail at once.]
+        when: [The daemon answers them.]
+        then:
+          - Each ask is answered with its own failure's word.
+          - Each fault, and each failure that has detail, is one whole line on the daemon's stderr; none is interleaved or lost.
+      - id: a-listing-refusal-is-written-once
+        given: [A records root holding a record that cannot be read.]
+        when: ["A session reads a listing a page at a time, and then a fresh listing."]
+        then:
+          - Every page of both listings names the unreadable record by word and id.
+          - The daemon's stderr gains one line for it per listing captured, at the point the read met it, never one per page.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress, a-listing-refusal-is-written-once]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "6299b9b2fa1ac2a93fdedd23c39049ae3593f141cd142a41a04c49ebb7280da2"
