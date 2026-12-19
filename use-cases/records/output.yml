@@ -330,6 +330,48 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: a3fe510520338b05415484cd67c2f22e278f5392cd5d4b29aefcbc47a4a1de1c
+  - id: transcript-age-preserves-history-and-evidence
+    title: Transcript aging retains history and unresolved evidence
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+    scenarios:
+      - id: golden
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Expire old sealed output and retain record, continuation and journal.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+      - id: bad
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Keep uncompleted, faulted, unobserved and still-owned evidence.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+      - id: edge
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Keep exact-TTL and future seals; zero expires only older output; absent timestamps never expire.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+      - id: stress
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Sweep many completed outputs twice without removing history.
+        then:
+          - Unlink only sealed transcripts older than TTL; preserve records and protected evidence under both age and byte sweeps.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5166469610feef9796166f1d944e5f02b054f381144e689dc4a1881c9c2da23b"
   - id: seals-attest-durable-streams
     title: Persist stream redaction counts and certify fsync before publishing a unique seal generation.
     description: "Actor: A caller."

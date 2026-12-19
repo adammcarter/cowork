@@ -118,3 +118,41 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "2682c8d8927fdefd309ce07688b92dfb0b15fe7c91aa29f8f18c91fa3f10819b"
+  - id: adopted-cancel-stays-with-the-daemon
+    title: A session cancels adopted work through the existing daemon
+    description: "Actor: A returning session."
+    value_tier: critical
+    intent: Stop inherited work through the owner that can verify its identity.
+    scenarios:
+      - id: golden
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Reconnect to a daemon holding an inherited worker; cancel via SessionAsk and read its durable result through the registry view.
+        then: [Stop inherited work through the owner that can verify its identity.]
+      - id: bad
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Missing process identity produces lost with processObserved false and named notes, never success or invented signal authority.
+        then: [Stop inherited work through the owner that can verify its identity.]
+      - id: edge
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - No inherited workers, one and many workers; another session cannot cancel these workers; duplicate cancellation is harmless.
+        then: [Stop inherited work through the owner that can verify its identity.]
+      - id: stress
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Cancel multiple inherited workers and await completion before teardown.
+        then: [Stop inherited work through the owner that can verify its identity.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d23970780413e42a7c984893bbdea7bc1f8c79302add98a0588e364fca45b7ac

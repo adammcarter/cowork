@@ -3,7 +3,6 @@ import CoworkFailures
 /// Why a row cannot hold a conversation the way it was asked to.
 public enum InteractiveRefusal: Error, Equatable, Sendable {
   case noDriver
-  case unsupportedDriver(String)
   case unknownDriver(String)
   case conflictingDriver(String)
   case resumeUnavailable
@@ -15,7 +14,7 @@ public extension InteractiveRefusal {
   /// beside its word.
   var driver: String? {
     switch self {
-    case let .unsupportedDriver(name), let .unknownDriver(name), let .conflictingDriver(name): name
+    case let .unknownDriver(name), let .conflictingDriver(name): name
     case .noDriver, .resumeUnavailable, .resumeOrToolServersUnsupported: nil
     }
   }
@@ -26,7 +25,6 @@ extension InteractiveRefusal: FailureNaming {
   public var word: FailureWord {
     switch self {
     case .noDriver: .refused("interactive.no_driver")
-    case .unsupportedDriver: .refused("interactive.unsupported_driver")
     case .unknownDriver: .refused("interactive.unknown_driver")
     case .conflictingDriver: .refused("interactive.conflicting_driver")
     case .resumeUnavailable: .refused("interactive.resume_unavailable")
@@ -38,7 +36,7 @@ extension InteractiveRefusal: FailureNaming {
 
   public var detail: String? {
     switch self {
-    case let .unsupportedDriver(text), let .unknownDriver(text), let .conflictingDriver(text): text
+    case let .unknownDriver(text), let .conflictingDriver(text): text
     default: nil
     }
   }

@@ -2,6 +2,48 @@
 # Continuation launches a new dispatch
 prefix: conversations.followup
 use_cases:
+  - id: continuation-launches-a-new-dispatch
+    title: Continuation launches a new dispatch
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Continuation launches a new dispatch
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
+        then:
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Refuse live, unknown, same-id and missing-continuation predecessors before launch; refuse missing, replaced, symlinked or foreign isolated homes before spawn.
+        then:
+          - Refuse live, unknown, same-id and missing-continuation predecessors before launch; refuse missing, replaced, symlinked or foreign isolated homes before spawn.
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - New origin, task and intent remain the callers; predecessor is unchanged.
+        then:
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Many followups have distinct ids and normal launcher admission.
+        then:
+          - Completed predecessor yields a fresh request with stored backend, continuation and the same isolated home; its launch hands the spawner base args, choices and declared MCP server arguments before the final resume arguments, delivers the new task on stdin when configured, and resumes the thread in the same home, which still holds the rollout its predecessor left.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "3113cc89ede18fedff27c68f77f215ced14d0e42fee4be29f3032b3dfc3002d7"
   - id: followup-inherits-launch-choices
     title: Followup inherits launch choices
     description: "Actor: A dispatch caller."

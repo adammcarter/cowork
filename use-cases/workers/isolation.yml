@@ -1,0 +1,110 @@
+# Feature (old id workers.isolation): isolation
+# Engine session and launch parity
+prefix: workers.isolation
+use_cases:
+  - id: isolated-home-is-private-and-removed
+    title: Fresh private isolated home under records gets copied seed and environment variable
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Fresh private isolated home under records gets copied seed and environment variable
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Fresh private isolated home under records gets copied seed and environment variable
+        then: [Fresh private isolated home under records gets copied seed and environment variable]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it
+        then:
+          - Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Seed remains unchanged and never shares its inode; startup TTL removes expired chain homes but preserves recent, live, claimed, legacy and foreign homes
+        then:
+          - A successor that never spawned cannot delete a retained predecessor home during rollback or recovery.
+          - Fresh private isolated home under records gets copied seed and environment variable
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - Fresh private isolated home under records gets copied seed and environment variable
+          - Completion retains the identity-recorded home only with a captured continuation; no-continuation and launch-failure cleanup remove it
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "78bed06b5a8a071da3ca18abe7f93b71a40dfffa983d4f820ee62c102d9eb3b6"
+  - id: isolation-refuses-untrusted-seeds
+    title: Trusted regular owner-only seed is accepted
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Trusted regular owner-only seed is accepted
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Trusted regular owner-only seed is accepted
+        then: [Trusted regular owner-only seed is accepted]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace
+        then:
+          - Symlink, directory, foreign owner, ACL and unsafe modes are refused before spawn; inherited homes also require the recorded device/inode and native records namespace
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when: [Launch or advance an interactive worker., Empty seed makes an empty isolated home]
+        then: [Trusted regular owner-only seed is accepted]
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then: [Trusted regular owner-only seed is accepted]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "65a8d24b48c920b75f65a30d468aed8557511ec716f76689a571777af0a8c7f2"
+  - id: an-isolated-row-can-give-more-variables-homes-of-their-own
+    title: An isolated row can give more variables homes of their own
+    description: "Actor: A dispatch on a row whose [cli.<id>.isolate] names further variables in `also`. A harness can read state from more than one home (its configuration home and its data home, say), and each would otherwise point into the person's own. Each variable in `also` gets its own fresh, private, empty directory inside the dispatch's one isolated home, so it lives, is inherited and is removed with that home and needs no lease of its own."
+    value_tier: core
+    intent: Let a row cut a worker off from every home its harness reads, not only one, with the same lifecycle the one home already has.
+    scenarios:
+      - id: golden
+        given: ["A row isolating one variable with a seed, and two more in `also`."]
+        when: [A dispatch on it is launched.]
+        then:
+          - The first variable names the dispatch's home, with the seed in it.
+          - Each `also` variable names its own empty, owner-only directory inside that home, different from the other's.
+          - Nothing the row's env sets for those variables replaces them.
+      - id: inherited
+        given: [A continuation of a dispatch whose row isolates variables in `also`.]
+        when: [The continuation is launched with the earlier home.]
+        then: [Each `also` variable names the same directory it named before.]
+      - id: refused
+        given:
+          - A row whose `also` names an invalid variable, a protected one, the isolated variable itself, the same variable twice, or the row's mcp_variable.
+        when: [The configuration is loaded.]
+        then: ["Loading refuses it, naming the key, before any dispatch can start."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, inherited, refused]

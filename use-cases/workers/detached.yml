@@ -2,6 +2,93 @@
 # Kernel-owned streams survive daemon death.
 prefix: workers.detached
 use_cases:
+  - id: owns-session-and-streams
+    title: Detached workers own a session and kernel stream files
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Detached workers own a session and kernel stream files
+    scenarios:
+      - id: golden
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - "Launch explicit detached work through the real launcher and file stores with the worker a fake: the stdin file holds the task, and what the test writes to the kept stdout and stderr, as the kernel would, is what the record keeps."
+        then:
+          - Only explicit detached launches hand on private no-follow stream files; stdin reads the task file.
+          - That the real worker gets its own session and group (setsid) and the kernel redirection is proven end to end by python3 scripts/tests/detached-journey.py, which checks the started worker leads its own session; swift test starts no real process.
+      - id: bad
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - Refuse missing executables, directories and unsafe stream leaves; explicit conversations and cowork-resolved credentials remain refused.
+        then:
+          - Only explicit detached launches use setsid and kernel redirection to private no-follow stream files; stdin reads the task file.
+      - id: edge
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - Empty stdin reaches EOF; unicode and hostile task bytes are data; output survives closure of the launching process.
+        then:
+          - Only explicit detached launches use setsid and kernel redirection to private no-follow stream files; stdin reads the task file.
+      - id: stress
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - Repeat independent launches concurrently.
+        then:
+          - Only explicit detached launches use setsid and kernel redirection to private no-follow stream files; stdin reads the task file.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "16d34a87587927d63e30cf22571772e5e39c89212e0ace826876580082dc6d6a"
+  - id: seals-kernel-streams
+    title: Kernel-written streams stay live until bounded redaction and retention at seal
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Kernel-written streams stay live until bounded redaction and retention at seal
+    scenarios:
+      - id: golden
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - Write directly through the kernel stream descriptor, read live output, then finalize through a successor store.
+        then:
+          - Detached live output is private but unredacted and disk use is unbounded until seal because no process sits in the byte path. A credentialed row detaches like any other; the seal redacts the values the launch resolved.
+          - Seal redacts the whole stream before tail retention and permissions; a successor performs the same finalization.
+      - id: bad
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - Symlinks, FIFOs, foreign ownership and multiply linked stream files refuse; sealed streams refuse append.
+        then:
+          - Seal redacts the whole stream before tail retention and permissions; a successor performs the same finalization.
+      - id: edge
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - Ceilings apply on seal, never per append for kernel-written streams; another live append cannot replace their inode. Redaction uses the same Redacting algorithm in bounded chunks, including secrets crossing chunk boundaries.
+        then:
+          - Detached live output is private but unredacted and disk use is unbounded until seal because no process sits in the byte path. A credentialed row detaches like any other; the seal redacts the values the launch resolved.
+          - Seal redacts the whole stream before tail retention and permissions; a successor performs the same finalization.
+      - id: stress
+        given: [Isolated native records and shell fixtures.]
+        when:
+          - Launch explicit detached work and end its owner.
+          - Seal large streams with bounded buffers and enforce retained-byte accounting.
+        then:
+          - Seal redacts the whole stream before tail retention and permissions; a successor performs the same finalization.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "54bc51eafa33a9d57bc3a94de07c4f723a53dbd8d0a3fb6a8be66cf9b9c46047"
   - id: a-detached-worker-ends-with-its-answer
     title: A detached worker ends with its answer, like an attached one
     description: "Actor: the caller who started a detached worker and reads its record when it ends. A detached worker writes its stream straight to its kept files, so no capture sees the bytes while it runs."

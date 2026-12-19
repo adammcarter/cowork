@@ -436,3 +436,41 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: ce3e31dce43eaab70aac970e960168b177b8ebe4f5261ace9ad1d88eb427636d
+  - id: a-held-record-lock-has-a-deadline
+    title: A held record lock has a deadline
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: A held record lock has a deadline
+    scenarios:
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A record lock released before its bound is acquired and the transaction completes.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A lock still held at the default five-second deadline refuses by dispatch, path and wait duration.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Cancellation closes the waiting descriptor immediately; an injected clock controls the deadline.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Repeated timed out attempts do not leak descriptors or retain exclusion.
+        then: [The store returns a named refusal instead of suspending startup or stop forever.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e1584ada0ede1314cc673d2eef7da49769757f0ab9d503acd99d20047b7c2cdc

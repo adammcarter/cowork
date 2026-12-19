@@ -38,3 +38,46 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "4c6b921b89a69479bc2295d1f5ef7e9c5bc26506a40c00dbad754817da95f62d"
+  - id: detached-refuses-resolved-credentials
+    title: A row holding a credential detaches, and what is sealed is redacted
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Detach work on any row, and never find the row's credential in the sealed transcript.
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when:
+          - "An explicit workers: detached launch."
+          - Detach a row with no credential; detach a row whose credential resolves and whose worker (an in-process program behind the fake spawner) writes the value into the kernel stream files cowork opened for it. The real detached child is proven by scripts/tests/detached-journey.py.
+        then:
+          - "Rows with and without a credential detach (v1 parity: the row's own choice of secret never costs it detachment)."
+          - The sealed stdout and stderr of a credentialed detached worker carry [cowork-redacted-credential] where the value was, and the value nowhere; the same for a fronted provider's key.
+          - Until seal, the kernel-written streams are private (0600 under the records root) and unredacted, as decision 10 records.
+      - id: bad
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when: ["An explicit workers: detached launch.", Detach an interactive conversation.]
+        then:
+          - A detached interactive conversation is refused by name (request.detached_conversation).
+      - id: edge
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when:
+          - "An explicit workers: detached launch."
+          - A fronted provider's credential on a detached row; a successor daemon sealing an adopted detached worker.
+        then:
+          - The sealed stdout and stderr of a credentialed detached worker carry [cowork-redacted-credential] where the value was, and the value nowhere; the same for a fronted provider's key.
+          - A successor daemon that adopts a detached worker seals with every credential the credential file can still resolve for that row and provider; a value that lived only in the vanished session's environment is not recoverable and is not claimed.
+      - id: stress
+        given: [An isolated test configuration and records store; a row whose credential resolves.]
+        when:
+          - "An explicit workers: detached launch."
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - "Rows with and without a credential detach (v1 parity: the row's own choice of secret never costs it detachment)."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "367dd5d15d998202818c236d99ccc57ff8eff5b4d9c1072fd7d77238e1ed243f"

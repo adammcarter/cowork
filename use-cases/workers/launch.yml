@@ -456,6 +456,49 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "8248238578f997a851fadc2910b6e82ba9b2b0c4585a19cb463a0b744d928f49"
+  - id: a-standing-file-never-replaces-the-users-file
+    title: A standing file never replaces a name that already exists
+    description: "Actor: Cowork."
+    value_tier: critical
+    intent: Create the carrier or refuse; never write through a name somebody else already owns.
+    scenarios:
+      - id: golden
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - An absent final name is created once with mode 0600.
+        then:
+          - The rule holds for the carrier's own path under the records root, which is where the carrier now lives.
+      - id: bad
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - An existing file, symlink, dangling symlink or directory at the carrier's path refuses launch by path before spawn and survives cleanup.
+        then:
+          - The existing file and its inode survive launch refusal; no worker is spawned.
+          - No temporary file remains after refusal; competing launches cannot overwrite or remove the winner.
+      - id: edge
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - Empty text and Unicode names still use exclusive creation.
+        then:
+          - The rule holds for the carrier's own path under the records root, which is where the carrier now lives.
+      - id: stress
+        given: [A configuration and a dispatch.]
+        when:
+          - Load the configuration or launch the dispatch.
+          - Eight concurrent creators contend for one name; exactly one succeeds and only its cleanup removes the file.
+        then:
+          - No temporary file remains after refusal; competing launches cannot overwrite or remove the winner.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e9240f718aeab8bfe33e500a35b7a89e366519f31b6c638060a28258057a08f0
   - id: completion-follows-every-settlement-obligation
     title: Completion follows durable ending, output seal and launch-file cleanup
     description: "Actor: Cowork and its successor."
@@ -756,3 +799,67 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: e1ea822f65638b88b3dfc129a8cde27076ce5a566bc46206064a50538bce4126
+  - id: the-denial-rule-precedes-every-workers-prose
+    title: Cowork's denial rule reaches every worker, ahead of the caller's standing prose
+    description: "Actor: An orchestrator who will not be watching the worker."
+    value_tier: critical
+    intent: Have a denied worker say so and stop, instead of finding a way round it.
+    scenarios:
+      - id: golden
+        given:
+          - A CLI row with standing_args, a CLI row without, and a provider row; each CLI row once declaring mcp_protocol 2026-07-28 and once not.
+        when:
+          - A dispatch is launched, with and without caller standing prose.
+          - Launch on a row with standing_args, carrying caller prose, and read the carrier.
+        then:
+          - "The carrier opens with exactly: If a permission or approval is denied, report it with tell_parent and stop; never work around it. when the worker was handed the built-in worker server, and otherwise with exactly: If a permission or approval is denied, report it in your final answer and stop; never work around it."
+          - The caller's prose follows it, byte for byte, after one blank line.
+          - "The record's launch facts say standing-rule: carrier or task, and status reports it."
+      - id: edge
+        given: ["A CLI row with standing_args, a CLI row without, and a provider row."]
+        when:
+          - A dispatch is launched, with and without caller standing prose.
+          - Launch on a row with standing_args and no caller prose.
+          - Launch on a row with no standing_args and read the task the worker was handed.
+          - Launch a provider dispatch and read the request's standing slot.
+        then:
+          - A row with standing_args gets a carrier even when the caller sent no prose.
+          - A row with no standing_args has the rule prepended to its task, one blank line before the caller's brief, and the record keeps the caller's brief unchanged.
+      - id: session
+        given: ["An interactive ACP session row with no standing_args, and one with standing_args."]
+        when:
+          - An interactive dispatch is launched on the ACP row and the caller replies once.
+          - Read every session/prompt the worker was sent.
+        then:
+          - The first session/prompt carries the rule, one blank line, then the caller's brief byte for byte, as every other route on a row without standing_args hands it.
+          - A later prompt carries the caller's reply alone; the rule is said once, at the start.
+          - On the row with standing_args the rule is in the carrier, and the first prompt is the caller's brief unchanged.
+          - "The record keeps the caller's brief unchanged and says standing-rule: task for the row without standing_args."
+      - id: talk-back
+        given: ["The same rows, with and without the built-in worker server."]
+        when:
+          - A dispatch is launched and the rule it was handed is read, from the carrier, the task, the provider's standing slot or the first ACP prompt.
+        then:
+          - A worker handed the built-in worker server is told to report with tell_parent.
+          - "A worker not handed it, a provider worker included, is never told of tell_parent, ask_parent or finish: it is told to report in its final answer and stop."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, session, talk-back]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [session]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py acp"
+            - "Check it exits 0 and prints 'drivers acp: green': the real ACP worker's first session/prompt is exactly the denial rule, one blank line, then the caller's brief, and its second is the reply alone."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: scripts/tests/drivers-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "17dc3ec997ef0fcdb837d6e4657d9c5915f476372e6db1faf2c6480188171df5"

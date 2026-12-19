@@ -30,7 +30,6 @@ extension ExpectedFailureWords {
     ],
     "InteractiveRefusal": [
       "noDriver": refused("interactive.no_driver"),
-      "unsupportedDriver": refused("interactive.unsupported_driver", text: true),
       "unknownDriver": refused("interactive.unknown_driver", text: true),
       "conflictingDriver": refused("interactive.conflicting_driver", text: true),
       "resumeUnavailable": refused("interactive.resume_unavailable"),

@@ -5,6 +5,45 @@
 # Start validates legacy choices and correlates one launch
 prefix: tools.start
 use_cases:
+  - id: an-endpoint-refuses-any-workspace-grant
+    title: An endpoint dispatch refuses ANY workspace grant — provisioned or caller-granted — before a record, an identifier or a directory exists
+    description: "Actor: An orchestrating agent asking an endpoint-backed model for a directory."
+    value_tier: core
+    intent: Learn that the request cannot be honoured before cowork creates anything.
+    scenarios:
+      - id: golden
+        given: ["A configured endpoint provider, and a dispatch addressed to one of its models."]
+        when:
+          - The dispatch asks for `provisioned`, then an absolute caller-granted path, then nothing at all.
+          - The same dispatch with no workspace is admitted, runs on the endpoint, and is recorded as no directory action.
+        then:
+          - A dispatch granted nothing passes the gate and settles on the endpoint exactly as it would with no workspace argument at all.
+      - id: bad
+        given: ["A configured endpoint provider, and a dispatch addressed to one of its models."]
+        when:
+          - The dispatch asks for `provisioned`, then an absolute caller-granted path, then nothing at all.
+          - "`workspace: provisioned` is refused by name."
+          - An absolute caller-granted directory is refused by the SAME name — a model endpoint starts no local worker to put anywhere.
+        then:
+          - Every workspace branch other than none is refused by the same name, because the refusal is about the GRANT and not about endpoints having a different flavour of directory.
+          - Narrowing the gate to `provisioned` alone would satisfy the words while admitting a caller-granted directory a model can do nothing with; the rule is the one the code holds.
+      - id: edge
+        given: ["A configured endpoint provider, and a dispatch addressed to one of its models."]
+        when:
+          - The dispatch asks for `provisioned`, then an absolute caller-granted path, then nothing at all.
+          - "A refused grant leaves no record behind: nothing was created before the gate, so there is nothing to clean up after it."
+          - A relative or empty path is refused on the same gate rather than being resolved first.
+        then:
+          - Every workspace branch other than none is refused by the same name, because the refusal is about the GRANT and not about endpoints having a different flavour of directory.
+          - The gate stands before the record is created, so a refused dispatch has no identifier, no record and no transcript.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "8052b49baad973035719025e791e81db88f75d9b45609f337da0eb58f72b552a"
   - id: standing-prose-is-refused-empty-or-oversized
     title: Prose that instructs nothing, or overruns the bound, is refused by name before a worker exists
     description: "Actor: A caller who pasted the wrong thing."

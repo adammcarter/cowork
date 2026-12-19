@@ -1,0 +1,101 @@
+# Feature (old id conversations.drivers): drivers
+# Engine session and launch parity
+prefix: conversations.drivers
+use_cases:
+  - id: process-per-turn-resumes-the-handle
+    title: Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - "Structured answers use exactly one inserted LF between answers, with no leading or trailing delimiter: READY then APPLE becomes READY\\nAPPLE. Single-turn PONG remains byte-identical."
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+        then:
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Missing continuation or failed turn ends the session; persistence failure faults settlement
+        then:
+          - Missing continuation or failed turn ends the session; persistence failure faults settlement
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction.
+          - Unicode tasks and choices survive subsequent turns, including a session initially launched with a prior continuation; no stale continuation or duplicate MCP arguments survive
+        then:
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then:
+          - Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+      - id: real-binary
+        type: { kind: e2e }
+        covers: [golden, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/drivers-journey.py resume"
+            - "Check it exits 0 and prints 'drivers resume: green': three turns each ran as a fresh process, every reply carrying its own task and then the resume arguments with the handle the process before it reported, and the dispatch succeeded."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/drivers-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "3c7d74acd081aaafed2e681f629373e30782901674e8c61e14eca420ccbf1c14"
+  - id: session-deadlines-bound-each-phase
+    title: Injected clock enforces turn, input wait and total deadlines
+    description: "Actor: Dispatch caller."
+    value_tier: critical
+    intent: Injected clock enforces turn, input wait and total deadlines
+    scenarios:
+      - id: golden
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Injected clock enforces turn, input wait and total deadlines
+        then: ["Injected clock enforces turn, input wait and total deadlines"]
+      - id: bad
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Only the active phase deadline can end the session
+        then: [Only the active phase deadline can end the session]
+      - id: edge
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - A reply resets turn budget but never total budget
+        then: ["Injected clock enforces turn, input wait and total deadlines"]
+      - id: stress
+        given: [An isolated test configuration and records store.]
+        when:
+          - Launch or advance an interactive worker.
+          - Concurrent independent dispatches retain independent state and cleanup.
+        then: ["Injected clock enforces turn, input wait and total deadlines"]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: abc09455dfa71796565316d10d4ae489acdc7797dae92cf1025167dc0c46fa09

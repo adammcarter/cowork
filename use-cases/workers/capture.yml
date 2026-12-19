@@ -102,3 +102,46 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: ebabcda89baf8e81210bddd2ebab8b28ddc70d0c7ce61954d9defc443f959560
+  - id: a-real-backend-streams-its-transcript-live
+    title: A real configured backend streams its transcript live and leaves its answer behind
+    description: "Actor: Anyone watching a dispatch to a backend they actually configured."
+    value_tier: critical
+    intent: Know that a real agent CLI — not a fake, not /bin/sh — reaches disk while it is still working.
+    scenarios:
+      - id: golden
+        given:
+          - The machine has the backend installed, authenticated, and declared in the configuration.
+          - COWORK_LIVE=1, because this dispatch spends real tokens.
+        when:
+          - Dispatch a short task to a configured backend and read the store while it runs.
+          - Bytes are readable from the store at least once while the dispatch is still running, and the count grows before it ends.
+          - When it ends, the record carries the extracted answer and the transcript still holds the frames it was taken from.
+        then:
+          - A real backend's bytes reach the store before its dispatch ends.
+          - Nothing about this depends on how the worker was attached.
+      - id: bad
+        given:
+          - The machine has the backend installed, authenticated, and declared in the configuration.
+          - COWORK_LIVE=1, because this dispatch spends real tokens.
+        when:
+          - Dispatch a short task to a configured backend and read the store while it runs.
+          - A backend that is not configured, not installed or not authenticated is named as such and the dispatch ends; it does not hang waiting for output that will never come.
+        then: [Nothing about this depends on how the worker was attached.]
+      - id: edge
+        given:
+          - The machine has the backend installed, authenticated, and declared in the configuration.
+          - COWORK_LIVE=1, because this dispatch spends real tokens.
+        when:
+          - Dispatch a short task to a configured backend and read the store while it runs.
+          - Every backend the configuration declares is covered, because each speaks its own wire format and buffers on its own terms.
+        then:
+          - A real backend's bytes reach the store before its dispatch ends.
+          - Nothing about this depends on how the worker was attached.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e73e6a66ab14fec272aa9036782a77d79cb1ab20543ccf06b2c3020b034bc355

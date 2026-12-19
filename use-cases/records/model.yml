@@ -93,6 +93,44 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: e20a0be1153a0b1e3fb2f48cebff301ffabe5c5908f4be137072db9ae13b8017
+  - id: the-worker-pid-survives-a-round-trip
+    title: The launched worker pid is durable and distinct from the session pid
+    description: "Actor: Cowork daemon and its successor."
+    value_tier: critical
+    intent: The launched worker pid is durable and distinct from the session pid
+    scenarios:
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Launch through the real launcher, read its worker pid from the record and round-trip through JSON and the file store.
+        then:
+          - The kernel process start seconds and microseconds are captured after spawn and survive JSON and file-store round trips beside the pid.
+          - RecordDescribing exposes the optional worker pid; old records remain readable.
+          - The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive.
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - A pid write failure cancels the spawned process and refuses the launch.
+        then:
+          - The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive.
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - A record written before the pid field existed decodes with no pid; ending and continuation writes preserve the pid.
+        then:
+          - Legacy records with a pid but no process start still decode as unproven.
+          - RecordDescribing exposes the optional worker pid; old records remain readable.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a10de50e5fe9b77661bbc7d33d9e4cacd90fab32b8890a0c7d4b2a460aca8785
   - id: completion-survives-a-round-trip
     title: Completion is durable and separate from the chosen ending
     description: "Actor: Cowork and its successor."

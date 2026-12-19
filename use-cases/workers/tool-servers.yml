@@ -169,3 +169,126 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: e72e8572e6fea9720448fefa78edc724faa3a826fe78fe9a353928053e57d9d3
+  - id: the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision
+    title: A worker whose harness speaks MCP 2026-07-28 gets the built-in worker server, named or not, on every row that can carry one; any other harness gets none
+    description: "Actor: A dispatch, naming tool servers or not. The built-in server is this cowork in worker mode: it serves only ask_parent, tell_parent and finish, for the one dispatch its environment names, and speaks MCP 2026-07-28 alone. A row declares the revision its program's MCP client opens with in mcp_protocol, as measured; cowork hands the built-in server only to a row declaring 2026-07-28, never to a row declaring another revision or none, so it never hands, let alone requires, a server the harness cannot speak to. A row with no carrier (no mcp_args, mcp_server_args, mcp_file or mcp_variable) gets nothing; a file row whose workspace is the caller's own gets nothing rather than a file written into the caller's tree."
+    value_tier: core
+    intent: Give every worker whose harness can speak to cowork a way to talk back to whoever sent it, and nothing that can start or reach other work; leave a harness that cannot exactly as it was.
+    scenarios:
+      - id: golden
+        given:
+          - Rows declaring mcp_protocol 2026-07-28, declared servers, and a dispatch naming none of them.
+        when: [Resolve an empty list on the claude flag shape and on the codex -c shape.]
+        then:
+          - "The handover is the built-in worker server alone: its flags once, no declared server."
+      - id: file
+        given:
+          - Rows declaring mcp_protocol 2026-07-28, declared servers, and a dispatch naming none of them.
+        when: [Resolve an empty list on a JSON and a TOML file row with a provisioned workspace.]
+        then: [The file holds the built-in worker server alone.]
+      - id: older
+        given:
+          - Rows declaring an older mcp_protocol (2025-06-18, 2025-11-25) or none, on every carrier.
+        when: ["Resolve an empty list, and a list naming one declared server."]
+        then:
+          - "Naming nothing hands over nothing: no arguments, no file."
+          - Naming a server hands over that server alone, as the row's templates say; the built-in worker server is never among them, so it is never marked required.
+      - id: edge
+        given: ["Rows declaring mcp_protocol 2026-07-28, and a dispatch naming none."]
+        when:
+          - Resolve an empty list on a row with no carrier, and on a file row without a provisioned workspace.
+        then:
+          - "The handover is none, and nothing is refused: no arguments, no file written into a workspace cowork did not make."
+      - id: routes
+        given: ["A flag row declaring mcp_protocol 2026-07-28, and a dispatch naming no servers."]
+        when:
+          - Launch it fresh, resumed, as a journal (cowork-session-v1) conversation, and to the second turn of a resume-per-turn session.
+        then:
+          - Every spawned argv carries the built-in worker server, whose environment names this dispatch.
+          - The record's tool servers stay the empty list the caller named.
+      - id: templates
+        given: [The shipped templates.]
+        when: [Load each and read its row's mcp_protocol.]
+        then:
+          - claude and opencode declare 2026-07-28; codex declares 2025-06-18 and cursor 2025-11-25, the revisions their clients were measured opening with.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, file, older, edge, routes, templates]
+  - id: a-variable-row-gets-its-servers-in-one-environment-variable
+    title: A variable row gets its servers, beside the row's own base document, as one JSON document in one environment variable, in any workspace
+    description: "Actor: A dispatch on a row whose program reads its servers from configuration content in an environment variable (mcp_variable, mcp_variable_format, mcp_variable_base). Cowork renders the document in the row's format: the row's base object, plus the servers under the format's own key; nothing is written to disk and nothing is added to argv, so the workspace may be the caller's own. The worker's environment is still built from nothing: this one variable is added last, so neither the row's env nor anything else replaces it."
+    value_tier: core
+    intent: Hand a harness that takes servers only from configuration content exactly the servers cowork resolved, and the row's own lock-down, with no wrapper script.
+    scenarios:
+      - id: golden
+        given:
+          - A row declaring mcp_protocol 2026-07-28, mcp_variable, mcp_variable_format mcp_local_servers_json and a base object, and a dispatch naming one declared server.
+        when: ["The servers are resolved, in a provisioned workspace and in the caller's own."]
+        then:
+          - "The handover has no arguments and no file, and one environment entry: the variable, holding the base's keys and mcp.servers with worker first and the named server, each as type local, command [command, args...] and environment."
+          - The same handover is given in either workspace.
+      - id: base-only
+        given:
+          - A variable row declaring an older mcp_protocol, or none, and a dispatch naming nothing.
+        when: [The servers are resolved.]
+        then:
+          - "The variable still carries the row's base document, with no servers: the row's lock-down never depends on whether a server was named."
+      - id: hostile
+        given:
+          - Server names, commands, args and env values holding quotes, backslashes, newlines and braces.
+        when: [The document is rendered and parsed back as JSON.]
+        then: [Every value comes back exactly as given; no value becomes a key or structure.]
+      - id: launch
+        given: ["A variable row, and a row env entry beside it."]
+        when: ["Launch it fresh, resumed, and to the second turn of a resume-per-turn session."]
+        then:
+          - Every spawned environment holds the variable exactly as rendered, naming this dispatch in the worker server's environment, and argv carries no server flags.
+      - id: refused
+        given:
+          - A row built in code whose mcp_variable is not a valid name, or is protected (PATH, HOME, DYLD_INSERT_LIBRARIES).
+        when: [A dispatch on it is resolved.]
+        then: ["It is refused naming the variable, before anything is spawned."]
+      - id: template
+        given: [The shipped opencode template.]
+        when: ["Load it as a user's configuration would be, and resolve a dispatch naming nothing."]
+        then:
+          - Its args run opencode with --standalone and carry neither --dir nor --variant, which opencode 2.5.1 refuses.
+          - It carries the worker server alone in OPENCODE_CONFIG_CONTENT, with a base that denies subagent, execute, opencode_*, automation_* and question, so asking goes only through worker_ask_parent, and its env sets OPENCODE_DISABLE_PROJECT_CONFIG.
+          - It names XDG_CONFIG_HOME as its isolated home, so opencode reads no configuration of the person's.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, base-only, hostile, launch, refused, template]
+  - id: an-opencode-worker-reads-only-the-configuration-cowork-hands-it
+    title: An opencode worker reads only the configuration and stored keys cowork hands it, never the person's own
+    description: "Actor: A dispatch on the shipped opencode row. OpenCode merges its configuration content with the person's global configuration (XDG_CONFIG_HOME/opencode), whose servers, plugins and permissions would reach the worker beside cowork's, and it loads every provider key the person has stored (XDG_DATA_HOME/opencode: auth.json and the database it is imported into). The row names XDG_CONFIG_HOME as its isolated home and XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME as further isolated variables, so each dispatch gets fresh, empty configuration, data, cache and state homes built from nothing, and nothing of the person's opencode homes reaches it, as the environment is. A provider the row needs is set up in the row's own mcp_variable_base, and its key arrives the usual way, as the one credential of the provider the dispatch fronts. Measured on OpenCode 2.5.1: an enabled server planted in a stand-in global configuration reaches the model without the isolated configuration home and not with it; a key planted in a stand-in auth.json is sent to the provider without the isolated data home and not with it. The data home is also where OpenCode keeps the model catalogue it fetched, so a fresh one starts from the catalogue built into OpenCode, which can lack a model the provider serves: OpenCode then refuses that model as unavailable unless the row's mcp_variable_base names it under its provider's models (measured: nvidia/qwen/qwen4-35b-a3b refused in a fresh data home, run once declared). opencode_worktree_remove cannot be denied through configuration (neither its own name, worktree_remove, a pattern nor the legacy tools table removes it); it removes a worktree and cannot start a session."
+    value_tier: core
+    intent: Keep AGENTS.md's promises that a worker is handed only its declared tool servers and one credential by reference, even when the harness would merge in the person's own configuration and stored keys.
+    scenarios:
+      - id: template
+        given: ["The shipped opencode template, loaded as a user's configuration would be."]
+        when: [A dispatch on it is launched.]
+        then:
+          - The worker's XDG_CONFIG_HOME is a fresh home inside this dispatch's records, holding no configuration, and nothing in the row's env replaces it.
+          - The worker's XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME are fresh, empty homes inside the same dispatch home, holding no stored keys, and nothing in the row's env replaces them.
+      - id: stored-keys
+        given:
+          - The shipped opencode template with XDG_DATA_HOME set in the row's env, standing in for the person's data home with a key stored in it.
+        when: [A dispatch on it is launched.]
+        then:
+          - The worker's XDG_DATA_HOME is the dispatch's own empty home, not the stand-in, so the stored key never reaches it.
+      - id: fresh-each-dispatch
+        given: [Two dispatches on the same opencode row.]
+        when: [Both are launched.]
+        then: [Each gets its own configuration and data homes; neither sees the other's.]
+      - id: same-home-every-turn
+        given:
+          - A conversation on the opencode row, whose resume-per-turn driver starts a process for every turn.
+        when: [A second turn is sent.]
+        then:
+          - The second turn's process gets the same configuration and data homes as the first, so the session the first turn stored is there to resume.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [template, stored-keys, fresh-each-dispatch, same-home-every-turn]
