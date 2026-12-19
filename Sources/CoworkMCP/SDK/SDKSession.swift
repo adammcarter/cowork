@@ -1,0 +1,142 @@
+import CoworkToolKit
+internal import MCP
+
+// @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#session
+/// One session answered by the SDK's `Server`, serving cowork's own handlers.
+actor SDKSession: ToolServing {
+  private let transport: ChannelTransport
+  let host: any SessionHosting
+  private let handlers: [any ToolHandling]
+  let reporter: DiagnosticReporter
+  let clock: any Clock<Duration>
+  let statusLines = TaskStatusLines()
+  private let opening: [any DiagnosticReporting]
+  private var introduction: Task<Void, any Error>?
+  private var ran = false
+
+  init(
+    transport: ChannelTransport,
+    host: any SessionHosting,
+    handlers: [any ToolHandling],
+    diagnostics: any DiagnosticWriting,
+    opening: [any DiagnosticReporting],
+    clock: any Clock<Duration>,
+  ) {
+    self.transport = transport
+    self.host = host
+    self.handlers = handlers
+    reporter = DiagnosticReporter(sampling: host, lines: diagnostics)
+    self.opening = opening
+    self.clock = clock
+  }
+
+  func run() async {
+    guard !ran else { return }
+    ran = true
+    await reporter.announce(opening)
+
+    let server = Server(
+      info: Implementation(
+        name: host.serverInfo["name"].string ?? "cowork",
+        version: host.serverInfo["version"].string ?? "",
+      ),
+      capabilities: Server.Capabilities(
+        // @use-case:tools.sdk-session.a-new-transcript-is-announced#advertised
+        resources: Server.Capabilities.Resources(listChanged: true),
+        // @use-case:end tools.sdk-session.a-new-transcript-is-announced#advertised
+        tools: Server.Capabilities.Tools(),
+      ),
+      configuration: Server.Configuration(protocolVersions: Version.stateless),
+    )
+    await serveTasks(on: server)
+    for handler in handlers {
+      var tool = Tool(serving: handler)
+      if handler is any TaskAdmitting {
+        tool.execution = .taskRequired
+      }
+      await server.addTool(tool) { [self] arguments, context in
+        await call(
+          handler,
+          arguments: arguments,
+          context: context,
+          server: server,
+        )
+      }
+    }
+
+    await serveResources(on: server)
+
+    _ = introduce()
+    do {
+      try await server.start(transport: transport)
+      try await server.waitUntilFinished()
+    } catch {
+      // A transport that could not start, or a loop that ended in error, ends
+      // the session the same way end of input does.
+    }
+    await server.stop()
+    introduction?.cancel()
+    await host.close()
+    await transport.letGo()
+  }
+
+  private func call(
+    _ handler: any ToolHandling,
+    arguments: [String: Value],
+    context: Server.HandlerContext,
+    server: Server,
+  ) async -> CallTool.Result {
+    do {
+      try await introduce().value
+    } catch {
+      return CallTool.Result(
+        rendered: ToolResult(said: host.introductionFailure).value,
+      )
+    }
+
+    if let admitting = handler as? any TaskAdmitting {
+      return await start(
+        admitting,
+        arguments: arguments,
+        context: context,
+        server: server,
+      )
+    }
+
+    let progress = CallProgress(context: context)
+    await progress.begin()
+    let result = await handler.call(
+      arguments: .object(arguments.mapValues { JSON(value: $0) }),
+      progress: progress,
+    )
+    if !Task.isCancelled {
+      await progress.end()
+    }
+
+    // @use-case:tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#directives
+    return await said(host.withDirectives(result, tool: handler.name))
+    // @use-case:end tools.sdk-session.every-reply-through-the-sdk-names-who-is-waiting#directives
+  }
+
+  /// An answer, once whatever the session noticed while composing it is said.
+  func said(_ rendered: JSON) async -> CallTool.Result {
+    await reporter.announce(host.noticed())
+    return CallTool.Result(rendered: rendered)
+  }
+
+  /// The daemon is attached once, when the session starts, and every call
+  /// waits on that one attachment.
+  func introduce() -> Task<Void, any Error> {
+    if let introduction {
+      return introduction
+    }
+    let host = host
+    let attaching = Task {
+      try await host.introduce()
+    }
+    introduction = attaching
+    return attaching
+  }
+}
+
+// @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#session

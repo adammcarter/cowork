@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkContract
 import CoworkFailures
 
 /// A launch refused for what was chosen: the backend, the row's shape, the

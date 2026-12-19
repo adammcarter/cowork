@@ -32,5 +32,12 @@ public enum FailureCatalogue {
     PlanRefusalSamples.catalogued,
     SessionStartRefusalSamples.catalogued,
     ProviderRefusalSamples.catalogued,
+    BackendFailureSamples.catalogued,
+    CursorRefusalSamples.catalogued,
+    DaemonRefusalSamples.catalogued,
+    LedgerFailureSamples.catalogued,
+    SessionFailureSamples.catalogued,
+    TaskNoteFailureSamples.catalogued,
+    ToolRefusalSamples.catalogued,
   ]
 }

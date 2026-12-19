@@ -1,3 +1,4 @@
+import CoworkContract
 import CoworkFailures
 import CoworkWorkers
 

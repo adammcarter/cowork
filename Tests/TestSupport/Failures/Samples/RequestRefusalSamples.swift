@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkContract
 import CoworkFailures
 import CoworkWorkers
 

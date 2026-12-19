@@ -1,0 +1,47 @@
+# Feature (old id tools.session): session
+# One stdio pair owns one daemon client and its pending calls
+#
+# Feature (old id tools.session): session
+# Initialization negotiates the legacy protocol and issues exactly one daemon hello
+prefix: tools.session
+use_cases:
+  - id: initializes-once-and-introduces-the-session
+    title: A 2026-07-28 session refuses initialize and introduces itself to the daemon exactly once
+    description: "Actor: A 2026-07-28 MCP client attached to `cowork stdio`."
+    value_tier: critical
+    intent: A 2026-07-28 session refuses initialize and introduces itself to the daemon exactly once
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - The session starts; its hello uses the supplied process identity
+        then:
+          - A 2026-07-28 session refuses initialize and introduces itself to the daemon exactly once
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - An initialize, of any revision, is refused; the session speaks 2026-07-28 only
+        then:
+          - A 2026-07-28 session refuses initialize and introduces itself to the daemon exactly once
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Calls carry their own _meta and need no handshake; server/discover answers
+        then:
+          - A 2026-07-28 session refuses initialize and introduces itself to the daemon exactly once
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when: [The client sends a framed JSON-RPC message., Racing first calls issue one hello]
+        then:
+          - A 2026-07-28 session refuses initialize and introduces itself to the daemon exactly once
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: cb3272d42adc05b6870f27c0aab3934e36fbbe32419f30cd01f1184f8e7d466a

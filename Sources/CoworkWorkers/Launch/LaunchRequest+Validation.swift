@@ -23,26 +23,14 @@ public extension LaunchRequest {
       ? .explicit : .resolvedDefault)
   }
 
-  func validateTags() throws(LaunchRefusal) {
-    var seen: [String] = []
-    for tag in tags ?? [] {
-      guard tag.utf8.count <= 80 else { throw .choice(.request(.tagTooLong)) }
-      guard !tag.contains("\u{0}"),
-            !tag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      else {
-        throw .choice(.request(.blankTag))
-      }
-      guard !seen.contains(where: { $0.utf8.elementsEqual(tag.utf8) }) else {
-        throw .choice(.request(.duplicateTag))
-      }
-      seen.append(tag)
-    }
-  }
-
   func validateChoices(in configuration: any ConfigurationDescribing, row: String)
     throws(LaunchRefusal)
   {
-    try validateTags()
+    do {
+      try validateTags()
+    } catch {
+      throw .choice(.request(error))
+    }
     // The detached refusal guards an EXPLICIT request for a worker that
     // outlives its session; the resolved default (a hang-up leaves work
     // running, the daemon holds it) is not that request. A row holding a
@@ -54,7 +42,11 @@ public extension LaunchRequest {
       throw .choice(.request(.detachedConversation))
     }
     try approvalPosture(in: configuration, row: row)
-    try teardown?.validate(provisioned: provisionWorkspace == true || inheritedWorkspace != nil)
+    do {
+      try teardown?.validate(provisioned: provisionWorkspace == true || inheritedWorkspace != nil)
+    } catch {
+      throw .choice(.teardown(error))
+    }
   }
 
   /// A row that runs without asking is only ever reached on purpose.

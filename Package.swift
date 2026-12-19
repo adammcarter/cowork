@@ -306,6 +306,23 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves the protocol plumbing over a real stdio pair, including what
+    /// happens when the harness hangs up mid-call.
+    .testTarget(
+      name: "CoworkMCPTests",
+      dependencies: [
+        "CoworkContract",
+        "CoworkFailures",
+        "CoworkMCP",
+        "CoworkToolKit",
+        "CoworkTools",
+        "CoworkTransport",
+        "TestSupport",
+        .product(name: "MCP", package: "swift-sdk"),
+      ],
+      swiftSettings: strict,
+    ),
+
     /// cowork's own tools and the composition that serves them: parent tools,
     /// worker tools and utility tools. It reaches the daemon only through the
     /// Contract's DaemonCalling, which Entry hands it.
@@ -313,10 +330,27 @@ let package = Package(
       name: "CoworkTools",
       dependencies: [
         "CoworkFailures",
+        "CoworkFiles",
         "CoworkTransport",
         "CoworkContract",
         "CoworkToolKit",
         "CoworkMCP",
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// Proves each tool's semantics and the rules that hold across them:
+    /// approval posture, standing text that cannot forge cowork's own fields,
+    /// and bounded output paging.
+    .testTarget(
+      name: "CoworkToolsTests",
+      dependencies: [
+        "CoworkContract",
+        "CoworkFailures",
+        "CoworkToolKit",
+        "CoworkTools",
+        "CoworkTransport",
+        "TestSupport",
       ],
       swiftSettings: strict,
     ),
@@ -373,6 +407,9 @@ let package = Package(
         "CoworkConfig",
         "CoworkRecords",
         "CoworkWorkers",
+        "CoworkToolKit",
+        "CoworkMCP",
+        "CoworkTools",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,
