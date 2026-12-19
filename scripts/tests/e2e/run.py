@@ -1,7 +1,7 @@
 """End-to-end journeys: a real Claude Code session against a real cowork install.
 
   python3 scripts/tests/e2e/run.py <journey> --prefix <dir> --workspace <use-cases root> \
-      [--route <route>] [--backend <id>] [--effort low] [--grant provisioned|null|<path>] \
+      [--route <route>] [--backend <id>] [--effort low] [--grant provisioned|none|<path>] \
       [--install] [--config-from <config.toml>] [--claude <Claude Code binary>] [--model haiku] \
       [--evidence <dir>] [--timeout 600] [--plant-failure] [--no-record]
 
@@ -94,7 +94,7 @@ def _arguments():
     parser.add_argument('--backend', default='codex/gpt-5.6-luna', help='the backend a worker runs on')
     parser.add_argument('--effort', default='low')
     parser.add_argument('--grant', default='provisioned',
-                        help='the workspace dispatch_start is given: provisioned, null (what a provider backend takes), or a path')
+                        help='the workspace dispatch_start is given: provisioned, none (what a provider backend takes), or a path')
     parser.add_argument('--provider', default='mtplx/mtplx-qwen4-35b-a3b-optimized-quality',
                         help='a provider backend, for the journeys that compare one with a CLI')
     parser.add_argument('--unfronted', default='opencode/qwen/any-model',

@@ -121,3 +121,36 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "4d4ab3207814dbe64e8d28e0226234cf359614094ab44db9ddc8b425a3b0413e"
+  - id: a-workspace-is-a-path-or-a-word
+    title: A workspace is an absolute path or one of two words, provisioned or none, so a model never has to spell a JSON null
+    description: "Actor: a model calling dispatch_start, dispatch_resume, a role or dispatch_list, often with only the tool's description in front of it. Bug 4.n: haiku twice sent workspace \"null\" as a string for a provider launch, because the description listed null beside the word provisioned."
+    value_tier: core
+    intent: Say where a worker runs, or that it runs nowhere, in words a model writes the same way every time, with nothing guessed and a relative path still refused.
+    scenarios:
+      - id: golden
+        given: ["A session serving dispatch_start, dispatch_resume and dispatch_list."]
+        when:
+          - The caller starts with workspace `none`, then `provisioned`, then an absolute path, and filters dispatch_list on `none`.
+        then:
+          - "`none` reaches the launch as no directory, exactly as a JSON null did, so an endpoint dispatch is admitted on it."
+          - "`provisioned` asks for a private directory and an absolute path is granted as given."
+          - The schema says workspace is a string and names the two words and the absolute path; it never offers null, and the description never says null.
+      - id: bad
+        given: [A session serving dispatch_start and dispatch_resume.]
+        when:
+          - The caller sends the string "null", a relative path, an empty string, or a number.
+        then:
+          - "Each is refused by the dotted word `workspace.unsupported`, and the refusal names the words a caller can send instead: an absolute path, provisioned or none."
+          - "The daemon is asked for nothing: no record, no identifier, no directory."
+      - id: edge
+        given: ["A session serving dispatch_start, dispatch_resume and dispatch_list."]
+        when:
+          - An older caller still sends the JSON literal null; a resume omits workspace or says none; a list filters on none.
+        then:
+          - A JSON null is still read as none, so no caller that already works stops working, though no schema advertises it.
+          - On resume an omitted workspace still inherits, and `none` says explicitly no directory.
+          - On dispatch_list `none` selects dispatches recorded with no workspace, as null does.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

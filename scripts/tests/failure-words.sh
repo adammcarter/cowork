@@ -11,6 +11,12 @@
 #              letters, digits, dots, underscores and hyphens, never a capital,
 #              so one vocabulary reads the same on every surface.
 #
+#   prefixed   a word can also reach a surface as the head of a message, as in
+#              ToolFailure(message: "workspace.unsupported: …") or an error's
+#              description. A string literal that opens with one token and a
+#              colon is such a word, and is held to the same rule: no camelCase.
+#              (A sentence-case lead such as "Required: " is prose, not a word.)
+#
 #   catalogue  every type in Sources that adopts FailureNaming has its samples
 #              in Tests/TestSupport/Failures/FailureCatalogue.swift, so the walk
 #              test reaches each of its cases.
@@ -35,6 +41,14 @@ capitals="$(grep -rnoE --include='*.swift' \
 if [[ -n "$capitals" ]]; then
   echo "a failure word has a capital letter:"
   echo "$capitals"
+  bad=1
+fi
+
+prefixed="$(grep -rnoE --include='*.swift' \
+  '"[a-z][A-Za-z0-9_.-]*[A-Z][A-Za-z0-9_.-]*: ' Sources || true)"
+if [[ -n "$prefixed" ]]; then
+  echo "a message opens with a camelCase word:"
+  echo "$prefixed"
   bad=1
 fi
 
