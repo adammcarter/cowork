@@ -8,6 +8,42 @@
 # Missing recipes and unknown backends refuse before side effects
 prefix: backends.services
 use_cases:
+  - id: credentials-never-escape
+    title: Resolved credentials never reach result or diagnostic
+    description: "Actor: An attached daemon client."
+    value_tier: critical
+    intent: Resolved credentials never reach result or diagnostic
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - Only declared credential injected; raw and JSON escaped reflections redacted
+        then: [Resolved credentials never reach result or diagnostic]
+      - id: bad
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - credential_unavailable or credential_source without source error text
+        then: [Resolved credentials never reach result or diagnostic]
+      - id: edge
+        given: [A loaded configuration and injected service boundaries.]
+        when:
+          - The caller asks for models.
+          - Split secret chunks and secret in ID, transcript or error
+        then: [Resolved credentials never reach result or diagnostic]
+      - id: stress
+        given: [A loaded configuration and injected service boundaries.]
+        when: [The caller asks for models., Concurrent calls cannot share secrets]
+        then: [Resolved credentials never reach result or diagnostic]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: a3108f0c8651183ba013ff835d5d2bdc82d028a867aed6e2cba83fc262066c74
   - id: execution-is-bounded
     title: Processes and HTTP stop at time and output ceilings
     description: "Actor: An attached daemon client."

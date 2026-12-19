@@ -118,6 +118,30 @@ struct ALaunchTaskSurvivesARestartTests {
 
   // @use-case:end tools.sdk-session.a-launch-task-survives-a-restart#unit-tests.session-end-stops-nothing
 
+  // @use-case:tools.sdk-session.a-launch-task-survives-a-restart#unit-tests.one-watcher-leaving-leaves-the-task
+  @Test
+  func `one watcher leaving leaves the task to every other holder`() async throws {
+    let daemon = MockTaskDaemon()
+    let leaving = Self.session(daemon)
+    let staying = Self.session(daemon)
+
+    let created = await leaving.call("dispatch_start", arguments: Self.launch)
+    let id = try #require(created["result"]["taskId"].string)
+    await daemon.asked("readTask", times: 1)
+    await leaving.close()
+    await daemon.reckon(.ended(Ending(state: .succeeded, at: Date(timeIntervalSince1970: 3000))))
+    let read = await staying.request("tasks/get", params: ["taskId": .string(id)])
+
+    #expect(read["result"]["status"] == "completed")
+    #expect(read["result"]["result"]["structuredContent"]["wait"]["reason"] == "ended")
+    #expect(await daemon.count("cancelCorrelated") == 0)
+    #expect(await daemon.count("endTask") == 0)
+    #expect(await daemon.count("stopTask") == 0)
+    await staying.close()
+  }
+
+  // @use-case:end tools.sdk-session.a-launch-task-survives-a-restart#unit-tests.one-watcher-leaving-leaves-the-task
+
   // @use-case:tools.sdk-session.a-launch-task-survives-a-restart#unit-tests.broken-wire-is-no-cancel
   @Test
   func `a send that fails is a broken wire, never a cancellation`() async throws {

@@ -1,0 +1,99 @@
+prefix: daemon.tasks
+use_cases:
+  - id: a-task-note-survives-a-daemon-restart
+    title: A note of what a host task watches is kept beside the records and survives a daemon restart
+    description: "Actor: A host that hands its model a task id and polls it."
+    value_tier: critical
+    intent: Still be able to say what became of a task the host is polling after the daemon restarts.
+    scenarios:
+      - id: golden
+        given: [A session holding a dispatch.]
+        when:
+          - It notes a task (task id, dispatch, which watch), the daemon restarts, and any session reads the task.
+        then:
+          - The note reads back with its dispatch, watch, where the watch started and the session it was made for.
+          - The note is an owner-only file beside the records, kept as long as records are kept.
+      - id: bad
+        given: [A session on the daemon wire.]
+        when:
+          - It names a task id that is not base64url of 16 to 128 characters, or is a dispatch id; or a dispatch not on record; or notes a task again as another watch.
+        then:
+          - Each is refused in closed words (task.malformed_id, task.no_such_dispatch, task.already_noted), echoing nothing it sent.
+      - id: edge
+        given: [A noted task.]
+        when: [The same task is noted again for the same dispatch and watch.]
+        then: [The note already kept is answered., The three task asks cross the socket by name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: edca824e66bb1441da46674ea92b1e7a3185952b96daa98612498c6a6cde7231
+  - id: a-rebuilt-note-always-reaches-an-ending
+    title: Every task note reaches an ending, and once ended never reads working again
+    description: "Actor: A host that polls a task it does not recognise as ended forever."
+    value_tier: critical
+    intent: Never leave a host polling a task forever.
+    scenarios:
+      - id: golden
+        given: [A noted task whose worker is running.]
+        when: ["It is read while the worker runs, and again once the dispatch ended and settled."]
+        then:
+          - It reads working, then completed with the ending once the dispatch ended and settled; the ending is written down so it never reads working again.
+          - A launch or wait watch also completes on a question outstanding or a turn awaiting, as a wait answers; a reply or resume watch passes over the question being answered and the turn being replied to, and completes on the next.
+      - id: bad
+        given:
+          - A note, rebuilt after a restart or not, whose dispatch is not on record, whose record cannot be read, or whose settlement has faulted.
+        when: [It is read.]
+        then:
+          - It reads completed, saying which; an ending still settling reads working until it is discharged or faults.
+      - id: edge
+        given: [A noted task.]
+        when:
+          - It is ended as cancelled, ended the same way again, ended another way, ended as working; an unknown task is read or ended.
+        then:
+          - "An ending is written once, in one step of the store: the same again is no change, another is refused (task.already_ended), working is not an ending (task.not_an_ending), and two endings racing leave exactly one."
+          - Only a cancel the host asked for reads cancelled, even while the worker runs.
+          - An unknown task is refused as task.unknown.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "2a7bf21d3cd732e9a52945ae4a4162dfa4c3ae8be954b76515f5136152af81a1"
+  - id: holding-a-task-stops-its-worker
+    title: Whoever holds a task id can stop the worker it watches; every other cancel still needs the owning session
+    description: "Actor: A host session, perhaps reconnected under a new label, that holds a task id and cancels it."
+    value_tier: critical
+    intent: Let a task's cancel reach its worker after a reconnect, without opening the dispatch cancel to sessions that do not own the work.
+    scenarios:
+      - id: golden
+        given: [A noted task watching a live worker started by another session.]
+        when: [A session of a different label asks the daemon to stop the task's work.]
+        then:
+          - The worker is stopped and its record reads cancelled.
+          - The answer is the dispatch's record.
+      - id: bad
+        given: ["A task id the daemon has no note for, or one that is not a task id."]
+        when: [A session asks to stop its work.]
+        then:
+          - It is refused in closed words (task.unknown, task.malformed_id) and nothing is stopped.
+      - id: edge
+        given: [The same live worker and a session of a different label.]
+        when:
+          - That session asks for a dispatch cancel by dispatch id instead; or asks to stop a task whose dispatch already ended.
+        then:
+          - The dispatch cancel is refused as cancel.not_owned and the worker keeps running.
+          - A dispatch already ended answers its record without stopping anything.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "0404722865a78ac50e79d81c9fb12acee3d53068ebc69b91b4495110c72de76a"
