@@ -43,15 +43,36 @@ mcp_protocol = "2026-07-28"
 #   execute       Code Mode, which reaches the two namespaces below
 #   opencode_*    session move/rename/interrupt, worktree_create
 #   automation_*  scheduled jobs, each of which runs a prompt as a new session
+#   question      OpenCode's own asking tool, so asking goes only through
+#                 worker_ask_parent
+# opencode_worktree_remove stays: no permission, pattern or tools entry removes it
+# (measured on OpenCode 2.5.1). It removes a worktree and cannot start a session.
+#
+# A provider OpenCode does not already know goes in this base too, beside the
+# permissions, with its key read from the variable the fronted provider's one
+# credential arrives in, for example:
+#   "provider": {"example": {"npm": "@ai-sdk/openai-compatible",
+#     "options": {"baseURL": "https://api.example.com/v1",
+#                 "apiKey": "{env:YOUR_PROVIDER_API_KEY}"},
+#     "models": {"some-model": {"name": "some-model"}}}}
 mcp_variable = "OPENCODE_CONFIG_CONTENT"
 mcp_variable_format = "mcp_local_servers_json"
-mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "effect": "deny"}, {"action": "execute", "resource": "*", "effect": "deny"}, {"action": "opencode_*", "resource": "*", "effect": "deny"}, {"action": "automation_*", "resource": "*", "effect": "deny"}]}'
+mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "effect": "deny"}, {"action": "execute", "resource": "*", "effect": "deny"}, {"action": "opencode_*", "resource": "*", "effect": "deny"}, {"action": "automation_*", "resource": "*", "effect": "deny"}, {"action": "question", "resource": "*", "effect": "deny"}]}'
 
 # To use a Cowork endpoint, paste both paired halves from provider.toml.template.
 
   # A workspace's own opencode.json could add servers beside cowork's.
   [cli.opencode.env]
   OPENCODE_DISABLE_PROJECT_CONFIG = "1"
+
+  # OpenCode merges its content with the person's own configuration under
+  # XDG_CONFIG_HOME/opencode: its servers, plugins and permissions. Each dispatch
+  # gets a fresh, empty configuration home instead, so the worker reads only what
+  # cowork hands it.
+  [cli.opencode.isolate]
+  var = "XDG_CONFIG_HOME"
+  # No seed: the home starts empty.
+  seed = ""
 
   # Discover installed provider/model IDs with: opencode models
   [cli.opencode.models]

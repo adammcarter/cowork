@@ -215,6 +215,7 @@ struct AVariableRowGetsItsServersInOneEnvironmentVariableTests {
     #expect(!flags.contains("--dir"))
     #expect(!flags.contains("--variant"))
     #expect(row.environment["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1")
+    #expect(row.isolation?.variable == "XDG_CONFIG_HOME")
   }
 
   @Test func `the shipped opencode template hands the worker server alone, locked down`() throws {
@@ -231,7 +232,7 @@ struct AVariableRowGetsItsServersInOneEnvironmentVariableTests {
     let denied = (document["permissions"] as? [[String: String]] ?? [])
       .filter { $0["effect"] == "deny" && $0["resource"] == "*" }
       .compactMap { $0["action"] }
-    #expect(Set(denied) == ["subagent", "execute", "opencode_*", "automation_*"])
+    #expect(Set(denied) == ["subagent", "execute", "opencode_*", "automation_*", "question"])
   }
   // @use-case:end workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#unit-tests.the-shipped-opencode-template-carries-the-worker-server-locked-down
 }
