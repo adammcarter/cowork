@@ -290,6 +290,22 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves the vocabulary tools are written in: bounded, escaped rendering
+    /// that no hostile scalar can reorder or forge, and cursors that carry
+    /// their exact query.
+    .testTarget(
+      name: "CoworkToolKitTests",
+      dependencies: [
+        "CoworkContract",
+        "CoworkFailures",
+        "CoworkToolKit",
+        "CoworkTools",
+        "CoworkTransport",
+        "TestSupport",
+      ],
+      swiftSettings: strict,
+    ),
+
     /// cowork's MCP session on the official Swift SDK, protocol 2026-07-28
     /// only. The only target that imports the SDK; host capabilities arrive
     /// as small protocols.

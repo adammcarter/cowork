@@ -1,0 +1,51 @@
+# Feature (old id tools.discovery): discovery
+# Discovery exposes four closed read vocabularies
+#
+# Feature (old id tools.discovery): discovery
+# Every tool in tools/list carries an icon, and the icon says which family the tool
+# belongs to
+#
+# Feature (old id tools.discovery): discovery
+# Read and write registries compose the sixteen static names
+prefix: tools.discovery
+use_cases:
+  - id: every-tool-carries-an-icon-or-none-does
+    title: Every tool in tools/list carries an icon, and the icon says which family the tool belongs to
+    description: "Actor: A person scanning a client's tool list."
+    value_tier: core
+    intent: Tell cowork's tool families apart at a glance, the way the names already do.
+    scenarios:
+      - id: golden
+        given: ["A cowork session serves its parent, child and utility tools."]
+        when:
+          - The client sends tools/list.
+          - Every advertised tool carries exactly one icons entry — a half-populated list is worse than an empty one
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+      - id: bad
+        given: ["A cowork session serves its parent, child and utility tools."]
+        when:
+          - The client sends tools/list.
+          - "No two families share a drawing: parent, child and utility icons are three distinct sources"
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+      - id: edge
+        given: ["A cowork session serves its parent, child and utility tools."]
+        when:
+          - The client sends tools/list.
+          - The icon is served inline as a data URI carrying its own SVG with mimeType image/svg+xml and sizes any, so no image file ships with cowork
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+      - id: stress
+        given: ["A cowork session serves its parent, child and utility tools."]
+        when: [The client sends tools/list., Every tool of one family carries the identical source]
+        then:
+          - tools/list carries one icons entry per tool, one drawing per family, inline as a data URI
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "08274a952a83a13ea5e3da4f7644947b1fb9a1a25156a1b2816286043d6fd862"

@@ -1,0 +1,42 @@
+# Feature (old id registry.ledger): The durable dispatch ledger
+# Durable records answer status, filtered history, session totals and current tags
+# without supervising workers or inventing completion. A captured inventory carries its
+# unreadable neighbors and supplies stable bounded pages.
+prefix: registry.ledger
+use_cases:
+  - id: provisioned-is-refused-as-a-stored-path-filter
+    title: The reserved dispatch token is refused as a workspace filter rather than matching nothing
+    description: "Actor: An orchestrating agent carrying a workspace value from dispatch into list."
+    value_tier: core
+    intent: Learn that the reserved dispatch token is not a recorded path, rather than receiving a plausible empty page.
+    scenarios:
+      - id: bad
+        given: [Cowork is serving the list workspace filter.]
+        when:
+          - A listing call passes `provisioned` as the workspace filter.
+          - Filter a listing with workspace `provisioned` and read the response.
+        then:
+          - "The reserved token is refused by name, and the refusal says why: a listing filters recorded absolute workspace paths, and `provisioned` is a dispatch selection rather than a stored path."
+          - No listing is asked of the daemon for the refused call.
+      - id: golden
+        given: [Cowork is serving the list workspace filter.]
+        when:
+          - A listing call passes `provisioned` as the workspace filter.
+          - "Repeat the three filter shapes that do exist: omitted, null, and an absolute path."
+        then:
+          - The existing three filter shapes are untouched — omission restricts nothing, null matches an established absent workspace, and a string path compares exactly.
+      - id: edge
+        given: [Cowork is serving the list workspace filter.]
+        when:
+          - A listing call passes `provisioned` as the workspace filter.
+          - Filter with a path that merely contains the word, and with the word in a different case.
+        then:
+          - "Only the exact reserved spelling is refused: a path containing the word, or the word in another case, is an ordinary exact filter."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: ca4f0cc37e9dded55fc613d366e0602e9d25499e8f58466b9645c2f096ddeeb7

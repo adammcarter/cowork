@@ -1,0 +1,240 @@
+# Feature (old id tools.rendering): rendering
+# Caller text in a -display field is framed by the renderer's own bidi isolate and
+# cannot bring its own
+#
+# Feature (old id tools.rendering): rendering
+# Every echoed string is capped at 256 UTF-8 bytes with visible truncation
+#
+# Feature (old id tools.rendering): rendering
+# Every echoed scalar renders in one canonical escape grammar, and clean text arrives
+# byte-identical
+#
+# Feature (old id tools.rendering): rendering
+# Success carries text plus structuredContent; failure carries only error text
+#
+# Feature (old id tools.rendering): rendering
+# The display bound is spent on escaped tokens, truncation reports raw scalars, and the
+# maximum row is measured on the final encoded wire
+prefix: tools.rendering
+use_cases:
+  - id: bidi-text-cannot-reorder-a-row
+    title: Caller text in a -display field is framed by the renderer's own bidi isolate and cannot bring its own
+    description: "Actor: A person or model reading rows whose fields carry right-to-left text."
+    value_tier: critical
+    intent: Read RTL tasks, intents, tags, backends and paths as readable text that cannot visually rewrite the row's fixed syntax or its neighbours.
+    scenarios:
+      - id: golden
+        given:
+          - Records exist whose task, intent, tags, backend and workspace carry plain Hebrew and Arabic, mixed-direction runs, and explicit bidi isolates, embeddings, overrides and marks.
+        when:
+          - The client calls dispatch_status or dispatch_list.
+          - Every -display field is wrapped exactly once in FSI (U+2068) and PDI (U+2069), and plain RTL content arrives byte-identical inside its frame
+        then:
+          - Every -display field carries exactly one renderer-owned FSI...PDI frame, and every caller-supplied bidi control inside it is an escape token rather than an active control
+      - id: bad
+        given:
+          - Records exist whose task, intent, tags, backend and workspace carry plain Hebrew and Arabic, mixed-direction runs, and explicit bidi isolates, embeddings, overrides and marks.
+        when:
+          - The client calls dispatch_status or dispatch_list.
+          - Caller-supplied LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI and PDI are visible escape tokens inside the trusted frame; the only active isolates on the wire are the renderer's own
+        then:
+          - Every -display field carries exactly one renderer-owned FSI...PDI frame, and every caller-supplied bidi control inside it is an escape token rather than an active control
+      - id: edge
+        given:
+          - Records exist whose task, intent, tags, backend and workspace carry plain Hebrew and Arabic, mixed-direction runs, and explicit bidi isolates, embeddings, overrides and marks.
+        when:
+          - The client calls dispatch_status or dispatch_list.
+          - The frame sits outside the field's content budget, the frames stay balanced, and stripping them leaves controls escaped and the row count fixed
+        then:
+          - Every -display field carries exactly one renderer-owned FSI...PDI frame, and every caller-supplied bidi control inside it is an escape token rather than an active control
+      - id: stress
+        given:
+          - Records exist whose task, intent, tags, backend and workspace carry plain Hebrew and Arabic, mixed-direction runs, and explicit bidi isolates, embeddings, overrides and marks.
+        when:
+          - The client calls dispatch_status or dispatch_list.
+          - A field of nothing but bidi controls still frames once and stays within the field budget
+        then:
+          - Every -display field carries exactly one renderer-owned FSI...PDI frame, and every caller-supplied bidi control inside it is an escape token rather than an active control
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d20250ea3c38cc7c4eea262ee98020ff45eecd99e5ef7b1fb8fcae67d2bb6c0c
+  - id: echoes-are-utf8-bounded
+    title: Every echoed string is capped at 256 UTF-8 bytes with visible truncation
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Every echoed string is capped at 256 UTF-8 bytes with visible truncation
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Unicode excerpt at exact byte boundary stays intact
+        then: [Every echoed string is capped at 256 UTF-8 bytes with visible truncation]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - A hostile argument, a hostile method and a hostile daemon diagnostic are each answered.
+        then:
+          - A hostile argument or method is echoed capped at 256 UTF-8 bytes with visible truncation.
+          - "A hostile daemon diagnostic is not echoed at all: the client is told the failure's word, and the diagnostic stays in the daemon's log."
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Bound includes marker; the 256 bytes are spent on the ESCAPED token stream, so a value that fits raw and inflates under escaping is still capped
+        then: [Every echoed string is capped at 256 UTF-8 bytes with visible truncation]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Large records and tag observations stay within output byte ceiling
+        then: [Every echoed string is capped at 256 UTF-8 bytes with visible truncation]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "86f729db321139352089c49da919dd4ccbbdf3a5bd58abff98dbf6984eecf112"
+  - id: hostile-scalars-arrive-visibly-escaped
+    title: Every echoed scalar renders in one canonical escape grammar, and clean text arrives byte-identical
+    description: "Actor: An orchestrating model reading answers that another caller's words arrive inside."
+    value_tier: critical
+    intent: Read every echoed value as honest visible text, with nothing invisible, nothing reordered and nothing executed by a terminal.
+    scenarios:
+      - id: golden
+        given:
+          - Records, arguments and daemon diagnostics carry control characters, line endings, NUL, ANSI sequences, zero-width characters, noncharacters, literal backslashes and escape-lookalike text.
+        when:
+          - The client reads any tool result, in either the text or the structured view.
+          - Clean text — ASCII, accented Latin, CJK, emoji, Hebrew, Arabic — arrives byte-identical in both views
+        then:
+          - One escape grammar governs every echoed scalar in both the text and the structured view, and no raw C0, C1, format or noncharacter scalar reaches the wire
+      - id: bad
+        given:
+          - Records, arguments and daemon diagnostics carry control characters, line endings, NUL, ANSI sequences, zero-width characters, noncharacters, literal backslashes and escape-lookalike text.
+        when:
+          - The client reads any tool result, in either the text or the structured view.
+          - Cc, Cf, Zl, Zp, Default_Ignorable and noncharacter scalars render as \u{HEX}, uppercase with no leading zeroes, and a literal backslash renders as \\
+        then:
+          - One escape grammar governs every echoed scalar in both the text and the structured view, and no raw C0, C1, format or noncharacter scalar reaches the wire
+      - id: edge
+        given:
+          - Records, arguments and daemon diagnostics carry control characters, line endings, NUL, ANSI sequences, zero-width characters, noncharacters, literal backslashes and escape-lookalike text.
+        when:
+          - The client reads any tool result, in either the text or the structured view.
+          - A real ESC, the literal source text \u{1B} and a source backslash before it render distinctly, so the grammar is injective and decodes back to one source text
+        then:
+          - One escape grammar governs every echoed scalar in both the text and the structured view, and no raw C0, C1, format or noncharacter scalar reaches the wire
+      - id: stress
+        given:
+          - Records, arguments and daemon diagnostics carry control characters, line endings, NUL, ANSI sequences, zero-width characters, noncharacters, literal backslashes and escape-lookalike text.
+        when:
+          - The client reads any tool result, in either the text or the structured view.
+          - LF, CR, CRLF, NEL, U+2028 and U+2029 never add a row, and invalid UTF-8 replaced at the record boundary still renders as a visible escape
+        then:
+          - One escape grammar governs every echoed scalar in both the text and the structured view, and no raw C0, C1, format or noncharacter scalar reaches the wire
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6ec2a5759ce1d452aa71b3ef99605f30b4a4c191a80ca60a1e6f19c787779825"
+  - id: results-share-text-and-structured-facts
+    title: Success carries text plus structuredContent; failure carries only error text
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Success carries text plus structuredContent; failure carries only error text
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Status/list success render the same facts both ways
+        then: [Success carries text plus structuredContent; failure carries only error text]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Typed refusals, storage faults and too-large responses have isError true without structuredContent
+        then: [Success carries text plus structuredContent; failure carries only error text]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Partial list/tag read failures are exposed rather than hidden
+        then: [Success carries text plus structuredContent; failure carries only error text]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Stable renderings under concurrent repeated reads
+        then: [Success carries text plus structuredContent; failure carries only error text]
+      - id: failed-worker
+        given: [One stdio pair and one daemon connection.]
+        when: [The client reads an ended dispatch whose worker did not succeed.]
+        then:
+          - "It is not a refusal and not an error: reading the record did not fail, so it carries isError false beside its structured content, with its text the same document (tools.sdk-session.an-ended-dispatch-answers-in-mcp-shape)."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress, failed-worker]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "0d6a5492c5e2c8f70812c5a8d68ac1cb41967ef83e4fd77757b7177beac3769c"
+  - id: the-bound-applies-to-the-escaped-text
+    title: The display bound is spent on escaped tokens, truncation reports raw scalars, and the maximum row is measured on the final encoded wire
+    description: "Actor: A caller reading answers whose fields expand under escaping."
+    value_tier: critical
+    intent: Get bounded answers whose truncation facts tell the truth about the raw values.
+    scenarios:
+      - id: golden
+        given:
+          - Records exist whose fields fit raw but overflow escaped, whose graphemes carry combining floods, and whose every field is at maximum expansion at once.
+        when:
+          - The client calls dispatch_status or dispatch_list over the real wire.
+          - A field that fits raw and overflows escaped is bounded on the escaped token stream, never on the raw bytes
+        then:
+          - Escaped output never exceeds its budget and never ends mid-token, while the truncation facts beside it are counted on the raw value
+      - id: bad
+        given:
+          - Records exist whose fields fit raw but overflow escaped, whose graphemes carry combining floods, and whose every field is at maximum expansion at once.
+        when:
+          - The client calls dispatch_status or dispatch_list over the real wire.
+          - No field ends in a partial token — no dangling backslash, no unclosed \u{, no half hexadecimal — because tokens are indivisible and nothing is cut after rendering
+        then:
+          - Escaped output never exceeds its budget and never ends mid-token, while the truncation facts beside it are counted on the raw value
+      - id: edge
+        given:
+          - Records exist whose fields fit raw but overflow escaped, whose graphemes carry combining floods, and whose every field is at maximum expansion at once.
+        when:
+          - The client calls dispatch_status or dispatch_list over the real wire.
+          - "Truncation is reported in RAW scalars: the raw scalar count, the raw byte length and the elided count, true exactly when some raw scalar went unrepresented"
+        then:
+          - Escaped output never exceeds its budget and never ends mid-token, while the truncation facts beside it are counted on the raw value
+      - id: stress
+        given:
+          - Records exist whose fields fit raw but overflow escaped, whose graphemes carry combining floods, and whose every field is at maximum expansion at once.
+        when:
+          - The client calls dispatch_status or dispatch_list over the real wire.
+          - A base scalar under ten thousand combining marks stays bounded, and a row with every field at maximum expansion fits the answer budget on the final encoded wire
+        then:
+          - Escaped output never exceeds its budget and never ends mid-token, while the truncation facts beside it are counted on the raw value
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b7d6ba06d7e2c2038520c15082f7b80c6df20611fb32bcfe0efeb65abf138ca0
