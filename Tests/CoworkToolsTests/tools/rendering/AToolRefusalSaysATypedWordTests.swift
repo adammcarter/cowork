@@ -1,8 +1,11 @@
+import CoworkDaemon
 import CoworkFailures
+import CoworkFiles
+import CoworkRecords
 import CoworkToolKit
-import CoworkTools
 import Testing
 import TestSupport
+@testable import CoworkTools
 
 @Suite("tools.rendering.a-tool-refusal-says-a-typed-word")
 struct AToolRefusalSaysATypedWordTests {
@@ -75,6 +78,32 @@ struct AToolRefusalSaysATypedWordTests {
 
   // @use-case:end tools.rendering.a-tool-refusal-says-a-typed-word#unit-tests.a-read-refusal-says-its-word-exactly
 
+  // @use-case:tools.rendering.a-tool-refusal-says-a-typed-word#unit-tests.the-other-worded-answers-keep-their-text
+  @Test
+  func `every answer that once said its word as text says the same text now`(
+  )
+    async throws
+  {
+    let changed = try await Self.changedBackend()
+    let oversized = ToolResult(fields: .object(Dictionary(uniqueKeysWithValues: (0 ..< 40000).map {
+      ("k\($0)", JSON.string(String(repeating: "a", count: 200)))
+    })))
+    var note = SampleSubjects.note
+    note.progress = .cancelled
+    let cancelled = try await TaskAnswer.answer(note, daemon: MemoryToolDaemon())
+    let changedQuery = ToolFailure(.cursorInvalid, "query changed").result
+
+    #expect(Self.text(changed) == "refused: conversation.backend_changed: the backend row moved "
+      + "since the predecessor ran.\nfields:\n  executable  /bin/c → /changed\npredecessor: "
+      + ToolsRig.id + "\npredecessor_fingerprint: cw-fp-old\ncurrent_fingerprint: cw-fp-new\n"
+      + "send acknowledge_changed_backend with exactly those three values to continue anyway.")
+    #expect(Self.text(oversized) == "fault: answer.too_large")
+    #expect(cancelled.map(Self.text) == "refused: task.cancelled")
+    #expect(Self.text(changedQuery) == "refused: cursor.invalid: query changed")
+  }
+
+  // @use-case:end tools.rendering.a-tool-refusal-says-a-typed-word#unit-tests.the-other-worded-answers-keep-their-text
+
   // @use-case:tools.rendering.a-tool-refusal-says-a-typed-word#unit-tests.the-tool-words-are-in-the-vocabulary
   @Test
   func `the tools' refusal words are catalogued and listed with every other word`() throws {
@@ -97,6 +126,27 @@ struct AToolRefusalSaysATypedWordTests {
 }
 
 private extension AToolRefusalSaysATypedWordTests {
+  static func changedBackend() async throws -> ToolResult {
+    let transition = try BackendTransition(
+      predecessor: #require(DispatchID(ToolsRig.id)),
+      predecessorFingerprint: "cw-fp-old",
+      currentFingerprint: "cw-fp-new",
+    )
+    let daemon = MemoryToolDaemon()
+    await daemon.setResult(.backendChanged(transition, [
+      BackendDifference(field: "executable", before: "/bin/c", after: "/changed"),
+    ]))
+    return await call(
+      "dispatch_resume",
+      daemon: daemon,
+      arguments: ["id": .string(ToolsRig.id), "task": "Next", "intent": "Next"],
+    )
+  }
+
+  static func text(_ result: ToolResult) -> String {
+    result.value["content"][0]["text"].string ?? ""
+  }
+
   static func call(_ name: String, daemon: MemoryToolDaemon, arguments: JSON) async -> ToolResult {
     let served = readTools(daemon: daemon, session: "owner") + writeTools(
       daemon: daemon,

@@ -299,12 +299,13 @@ use_cases:
       - "How the sources are written: the typed rule of scripts/tests/failure-words.sh in the gate refuses a free-text failure constructor, and prose in an edge module that opens with a dotted word."
     scenarios:
       - id: golden
-        given: ["A session serving dispatch_start, dispatch_status and dispatch_list."]
+        given:
+          - A session serving dispatch_start, dispatch_status, dispatch_tags, dispatch_output and dispatch_resume.
         when:
-          - The caller sends a workspace that is neither a path nor a word, standing prose that is empty or over the ceiling, an id that is not a dispatch id, and a cursor nobody issued.
+          - The caller sends a workspace that is neither a path nor a word, standing prose that is empty or over the ceiling, an id that is not a dispatch id, a cursor nobody issued or one for another query; a resume meets a changed backend; an answer outgrows its ceiling; a task is cancelled.
         then:
-          - "Each answer is exactly what it was before: refused, the word, then the sentence that says what to send instead."
-          - The words are workspace.unsupported, standing.empty, standing.too-large, dispatch.invalid_id and cursor.invalid, each a case of the tools' refusal type.
+          - "Each answer is exactly what it was before: whose it is, the word, then the sentence or lines that say what to send instead."
+          - The tools' own words are workspace.unsupported, standing.empty, standing.too-large, dispatch.invalid_id and cursor.invalid, each a case of the tools' refusal type; conversation.backend_changed, task.cancelled and answer.too_large come from their owning types or a typed word, never from text.
       - id: catalogue
         given: [The failure catalogue and the list of expected words.]
         when: [The walk asks every case of every failure type for its word.]
