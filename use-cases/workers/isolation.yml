@@ -82,3 +82,29 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: "65a8d24b48c920b75f65a30d468aed8557511ec716f76689a571777af0a8c7f2"
+  - id: an-isolated-row-can-give-more-variables-homes-of-their-own
+    title: An isolated row can give more variables homes of their own
+    description: "Actor: A dispatch on a row whose [cli.<id>.isolate] names further variables in `also`. A harness can read state from more than one home (its configuration home and its data home, say), and each would otherwise point into the person's own. Each variable in `also` gets its own fresh, private, empty directory inside the dispatch's one isolated home, so it lives, is inherited and is removed with that home and needs no lease of its own."
+    value_tier: core
+    intent: Let a row cut a worker off from every home its harness reads, not only one, with the same lifecycle the one home already has.
+    scenarios:
+      - id: golden
+        given: ["A row isolating one variable with a seed, and two more in `also`."]
+        when: [A dispatch on it is launched.]
+        then:
+          - The first variable names the dispatch's home, with the seed in it.
+          - Each `also` variable names its own empty, owner-only directory inside that home, different from the other's.
+          - Nothing the row's env sets for those variables replaces them.
+      - id: inherited
+        given: [A continuation of a dispatch whose row isolates variables in `also`.]
+        when: [The continuation is launched with the earlier home.]
+        then: [Each `also` variable names the same directory it named before.]
+      - id: refused
+        given:
+          - A row whose `also` names an invalid variable, a protected one, the isolated variable itself, the same variable twice, or the row's mcp_variable.
+        when: [The configuration is loaded.]
+        then: ["Loading refuses it, naming the key, before any dispatch can start."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, inherited, refused]

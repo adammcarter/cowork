@@ -300,21 +300,34 @@ use_cases:
         type: { kind: unit }
         covers: [golden, base-only, hostile, launch, refused, template]
   - id: an-opencode-worker-reads-only-the-configuration-cowork-hands-it
-    title: An opencode worker reads only the configuration cowork hands it, never the person's own
-    description: "Actor: A dispatch on the shipped opencode row. OpenCode merges its configuration content with the person's global configuration (XDG_CONFIG_HOME/opencode), whose servers, plugins and permissions would reach the worker beside cowork's. The row names XDG_CONFIG_HOME as its isolated home, so each dispatch gets a fresh, empty configuration home built from nothing, as the environment is. A provider the row needs is set up in the row's own mcp_variable_base, and its key arrives the usual way, as the one credential of the provider the dispatch fronts. Measured on OpenCode 2.5.1 with an enabled server planted in a stand-in global configuration: without the isolated home its tools reach the model, with it they do not. opencode_worktree_remove cannot be denied through configuration (neither its own name, worktree_remove, a pattern nor the legacy tools table removes it); it removes a worktree and cannot start a session."
+    title: An opencode worker reads only the configuration and stored keys cowork hands it, never the person's own
+    description: "Actor: A dispatch on the shipped opencode row. OpenCode merges its configuration content with the person's global configuration (XDG_CONFIG_HOME/opencode), whose servers, plugins and permissions would reach the worker beside cowork's, and it loads every provider key the person has stored (XDG_DATA_HOME/opencode: auth.json and the database it is imported into). The row names XDG_CONFIG_HOME as its isolated home and XDG_DATA_HOME as a further isolated variable, so each dispatch gets a fresh, empty configuration home and data home built from nothing, as the environment is. A provider the row needs is set up in the row's own mcp_variable_base, and its key arrives the usual way, as the one credential of the provider the dispatch fronts. Measured on OpenCode 2.5.1: an enabled server planted in a stand-in global configuration reaches the model without the isolated configuration home and not with it; a key planted in a stand-in auth.json is sent to the provider without the isolated data home and not with it. opencode_worktree_remove cannot be denied through configuration (neither its own name, worktree_remove, a pattern nor the legacy tools table removes it); it removes a worktree and cannot start a session."
     value_tier: core
-    intent: Keep AGENTS.md's promise that a worker is handed only its declared tool servers, even when the harness would merge in the person's own configuration.
+    intent: Keep AGENTS.md's promises that a worker is handed only its declared tool servers and one credential by reference, even when the harness would merge in the person's own configuration and stored keys.
     scenarios:
       - id: template
         given: ["The shipped opencode template, loaded as a user's configuration would be."]
         when: [A dispatch on it is launched.]
         then:
           - The worker's XDG_CONFIG_HOME is a fresh home inside this dispatch's records, holding no configuration, and nothing in the row's env replaces it.
+          - The worker's XDG_DATA_HOME is a fresh, empty home inside the same dispatch home, holding no stored keys, and nothing in the row's env replaces it.
+      - id: stored-keys
+        given:
+          - The shipped opencode template with XDG_DATA_HOME set in the row's env, standing in for the person's data home with a key stored in it.
+        when: [A dispatch on it is launched.]
+        then:
+          - The worker's XDG_DATA_HOME is the dispatch's own empty home, not the stand-in, so the stored key never reaches it.
       - id: fresh-each-dispatch
         given: [Two dispatches on the same opencode row.]
         when: [Both are launched.]
-        then: [Each gets its own configuration home; neither sees the other's.]
+        then: [Each gets its own configuration and data homes; neither sees the other's.]
+      - id: same-home-every-turn
+        given:
+          - A conversation on the opencode row, whose resume-per-turn driver starts a process for every turn.
+        when: [A second turn is sent.]
+        then:
+          - The second turn's process gets the same configuration and data homes as the first, so the session the first turn stored is there to resume.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [template, fresh-each-dispatch]
+        covers: [template, stored-keys, fresh-each-dispatch, same-home-every-turn]
