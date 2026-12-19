@@ -1,0 +1,634 @@
+# Feature (old id daemon.departure): How it goes, and what it leaves behind
+# There are two departures and they are different. Retiring is graceful: it takes no new
+# sessions and waits for the last worker, however late that is — the last worker of a
+# draining daemon may finish an hour after the session that asked it to retire hung up,
+# and nothing else would be awake to notice, so it is watched rather than checked at a
+# convenient moment. Stopping does not wait, and its whole job is to leave nothing
+# running behind it: a bare stop signal used to kill the process outright with no Swift
+# running, leaving every worker alive with a record still reading running. Either way,
+# every ending is claimed and made durable before any worker is signalled, so a caller
+# reads cowork's own ending rather than the failure cowork's signal would otherwise have
+# produced.
+prefix: daemon.departure
+use_cases:
+  - id: retirement-waits-for-the-last-worker
+    title: Retirement waits for the last worker, however late that is
+    description: "Actor: A freshly installed cowork waiting for the one it replaced to go."
+    value_tier: critical
+    intent: Take over without swapping code under live work.
+    scenarios:
+      - id: golden
+        given: [A retired daemon still holding workers.]
+        when:
+          - The daemon has been retired.
+          - Retire a daemon holding two workers; let an hour pass; settle them one at a time.
+        then:
+          - The daemon stays while any worker is live, however much time passes.
+          - It leaves as retired the moment the last one settles, and never before.
+      - id: edge
+        given: [A retired daemon still holding workers.]
+        when:
+          - The daemon has been retired.
+          - Retire with nothing running; a worker that ends before the retirement; a session that hangs up leaving a worker.
+        then:
+          - A worker left by a session that hung up still holds it.
+          - Retiring with nothing live leaves at once.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b6fbbb478c2c5bf9749c2f91edf694e705de5fb07cbd222f43991002d1cc686d
+  - id: retirement-is-watched-not-checked
+    title: Retirement is watched on a clock, not checked at whatever moment happens to be convenient
+    description: "Actor: A freshly installed cowork waiting for the one it replaced to go."
+    value_tier: critical
+    intent: Have the daemon notice the last worker finishing when nothing else is awake to notice it.
+    scenarios:
+      - id: golden
+        given: ["A retired daemon with no connection, no session and nothing else happening."]
+        when:
+          - The last worker settles an hour later.
+          - Retire, settle the last worker with nothing else touching the daemon, and turn the manual clock the watch sleeps on.
+        then:
+          - The daemon leaves without any connection, session or ask waking it — the watch alone notices.
+      - id: edge
+        given: ["A retired daemon with no connection, no session and nothing else happening."]
+        when:
+          - The last worker settles an hour later.
+          - "No time passes: the daemon does not leave; a fortnight passes with work still live: it still does not leave."
+        then:
+          - Nothing happens on a clock that has not moved.
+          - A watch that ran but found live work leaves the daemon serving, however many ticks pass.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "6b43e223cf247d7ce1a6d71163cbb913742990a2514ffeeb393188bc80053bba"
+  - id: a-stop-ends-every-worker-and-orphans-none
+    title: A stop signal ends every worker the daemon holds and orphans none
+    description: "Actor: An operator stopping the cowork serving this machine."
+    value_tier: critical
+    intent: Stop it by hand without leaving a machine full of workers nobody owns.
+    scenarios:
+      - id: bad
+        given: ["A daemon holding workers for several sessions, and inherited ones besides."]
+        when:
+          - A stop signal is delivered or the task running the daemon is cancelled.
+          - Deliver a stop while three sessions' workers and one inherited worker are live — by hand in the suite, and as a real SIGTERM to the real binary serving an attached worker.
+        then:
+          - Every worker is stopped and the daemon departs as stopped.
+          - What the sessions reach is let go before the drain begins, so nothing new attaches to a daemon on its way out.
+          - Cancelling run stops admission, joins every worker cancellation and connection task, then releases the serving lease and dispatch claims.
+      - id: edge
+        given: ["A daemon holding workers for several sessions, and inherited ones besides."]
+        when:
+          - A stop signal is delivered or the task running the daemon is cancelled.
+          - A stop with nothing running; a stop delivered twice; a stop while the daemon is already retiring.
+        then: [A second stop changes nothing; a stop with nothing running departs at once.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+      - id: real-signal
+        type: { kind: e2e }
+        covers: [bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/stop-signal-journey.py"
+            - "Check it exits 0 and prints 'stop-signal: green'. It sends the real binary's foreground daemon a SIGTERM while an attached worker runs, with all configuration, records and daemon state in a temporary folder under /tmp."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stop-signal-journey.py
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py stop"
+            - "Check it exits 0 and prints 'stop: green'. A real worker that ignores TERM is live under a real cowork stop; it outlives TERM for most of the two-second grace, is KILLed soon after it, the daemon departs, and the worker's record holds its ending. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "9c586d949430eae27f0aa31dc645ce91affbb44a10ee8d13cedac20695c27e33"
+  - id: every-ending-is-durable-before-any-signal
+    title: Every ending is claimed and made durable before any worker is signalled
+    description: "Actor: Anyone reading why a dispatch ended."
+    value_tier: critical
+    intent: Read cowork's own ending rather than the failure cowork's own signal produced.
+    scenarios:
+      - id: golden
+        given: ["A daemon holding workers, about to depart."]
+        when:
+          - A stop signal is delivered.
+          - Journal every write to the record store and every signal to a worker, then stop the daemon.
+        then:
+          - For every worker, its ending is written before that worker is signalled, never after.
+          - The ending a reader finds is cowork's own, naming the stop, not a signal's.
+      - id: edge
+        given: ["A daemon holding workers, about to depart."]
+        when:
+          - A stop signal is delivered.
+          - A worker that ends by itself between the claim and the signal; a record store that refuses the ending.
+        then:
+          - For every worker, its ending is written before that worker is signalled, never after.
+          - A worker that had already ended keeps its first ending.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1d587e5b0dd25ef3f8d390e0a91d38fbfc4aacd0984a08f149e2f933140e6116"
+  - id: a-stopped-daemon-leaves-nothing-running
+    title: A clean stop leaves durable completion for every dispatch it owned
+    description: "Actor: The next cowork to start, and anyone listing dispatches."
+    value_tier: critical
+    intent: Prove process and settlement obligations rather than treating an empty running() list as clean shutdown.
+    scenarios:
+      - id: golden
+        given: [A daemon holding started and inherited workers.]
+        when:
+          - The daemon departs, by stop or by retirement.
+          - Stop a daemon holding three started workers and two inherited ones.
+        then:
+          - Proven launched and inherited workers have stopped and their settlement has completed before clean departure.
+          - All owned records have completion, both output streams are sealed and known launch files are cleaned.
+      - id: edge
+        given: [A daemon holding started and inherited workers.]
+        when:
+          - The daemon departs, by stop or by retirement.
+          - Legacy identity is explicitly unproven; it must not be reported as signalled. A storage fault leaves completion absent and refuses a clean stop.
+        then:
+          - Unverifiable history carries honest completion notes; running().isEmpty alone is not acceptance evidence.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: bd81b95162bca18b08ade62b84faa9487bf0b493483d3bb6d555bf0dad857b6b
+  - id: a-daemon-that-died-is-reconciled-by-the-next
+    title: A daemon that dies without draining is reconciled by the next one
+    description: "Actor: The next cowork to start on a root a previous one abandoned."
+    value_tier: critical
+    intent: Leave no dispatch owned by nobody, however the last daemon went.
+    scenarios:
+      - id: bad
+        given: [A records root left with records reading running by a cowork that is gone.]
+        when:
+          - A daemon starts, serves, and departs.
+          - Stop a daemon holding workers without letting it drain, then start another over the same root and stop it properly.
+        then:
+          - The next daemon takes on everything the last one left running, and owes it an ending.
+          - When that daemon departs cleanly nothing reads running any more.
+      - id: edge
+        given: [A records root left with records reading running by a cowork that is gone.]
+        when:
+          - A daemon starts, serves, and departs.
+          - Three daemons in succession, each dying uncleanly, before one departs properly.
+        then: ["However many daemons died in between, the first clean departure settles all of it."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [bad, edge]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py crash"
+            - "Check it exits 0 and prints 'crash: green'. Three real daemons are SIGKILLed in turn over one records root holding a long and a short attached worker; the first successor stops the long one at once, since its pipe has no reader, and later ones reconcile what is left, so the fourth's clean stop leaves every record completed and nothing running. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: da3f3c1a8d70b376b49d4f30e51dd32b435343a987295908968e5deb094b0ed1
+  - id: storage-faults-refuse-clean-departure
+    title: Storage faults refuse clean departure
+    description: "Actor: Cowork and callers sharing durable dispatch state."
+    value_tier: critical
+    intent: Storage faults refuse clean departure.
+    scenarios:
+      - id: golden
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - All durable endings permit a clean stopped departure.
+        then:
+          - An unwritable ledger or unsealed output is a settlement fault. The daemon cannot announce clean completion while its durable state disagrees.
+      - id: bad
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - Refuse a daemon ending write; shutdown returns a named storage refusal with status 74, never stopped.
+        then:
+          - A partial ending failure still signals and joins every worker whose ending persisted, then names every failed record in the refusal.
+          - An unwritable ledger or unsealed output is a settlement fault. The daemon cannot announce clean completion while its durable state disagrees.
+      - id: edge
+        given: ["The corresponding store, waiter or worker is configured."]
+        when:
+          - The operation races or encounters the named fault.
+          - A worker settlement fault retains failed bookkeeping and a later stop reports the fault; output-seal faults cannot be reaped as clean settlement.
+        then:
+          - An unwritable ledger or unsealed output is a settlement fault. The daemon cannot announce clean completion while its durable state disagrees.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "0cf542f721e5ea5bdd9fa3aa3f1dfd62e1e9b2395b59e858856df8ff13674266"
+  - id: launches-are-reserved-before-spawning
+    title: A launch belongs to the daemon before a process can exist
+    description: "Actor: Cowork daemon and its successor."
+    value_tier: critical
+    intent: A launch belongs to the daemon before a process can exist
+    scenarios:
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Hold the launcher before and after spawning; the reservation counts live throughout stop and retirement.
+        then:
+          - Reserve atomically before awaiting launch, and refuse duplicate dispatch ids without replacing an owner.
+          - A stop waits for all reserved launches before taking its drain snapshot; departure never loses a launch.
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Refuse the launch; release its reservation without leaving a running record or a stuck drain.
+        then:
+          - Reserve atomically before awaiting launch, and refuse duplicate dispatch ids without replacing an owner.
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Stop between reservation and spawn, then release launch; stop must join and cancel that worker. Retirement must wait for its natural ending.
+        then:
+          - A stop waits for all reserved launches before taking its drain snapshot; departure never loses a launch.
+      - id: stress
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Repeat competing launch and departure interleavings under the soak trait.
+        then:
+          - Reserve atomically before awaiting launch, and refuse duplicate dispatch ids without replacing an owner.
+          - A stop waits for all reserved launches before taking its drain snapshot; departure never loses a launch.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a47d2784712bc85e9b0ef86db354da779961df3c4513e9f89eec13ba986b19b9
+  - id: a-stop-owns-departure-until-every-signal-finishes
+    title: Retirement joins an in-progress stop before declaring departure
+    description: "Actor: Cowork daemon and its successor."
+    value_tier: critical
+    intent: Retirement joins an in-progress stop before declaring departure
+    scenarios:
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Retire with two workers, stop, suspend the first cancellation and advance the retirement watch.
+        then: [The stop owns departure once begun; the retirement watch joins the stopping task.]
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Cancelled records alone must never allow retirement while a cancellation is outstanding.
+        then: [Neither retired nor stopped is returned with a signal outstanding.]
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Release the first cancellation; both workers must have received cancellation before stopped is returned.
+        then: [Neither retired nor stopped is returned with a signal outstanding.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: ca0b33d2fd71b85973e6fa329762bfd042da1d420ae860beb8e52fa6e4036baf
+  - id: completion-waits-for-the-signal-path
+    title: A dispatch completes only after the whole signal path is joined
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: A dispatch completes only after the whole signal path is joined
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold an adopted stop after process exit while its group cleanup is still pending.
+        then:
+          - Completion, sealing and successful settlement wait for group cleanup; cancellation is durable before signalling.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - An ending may exist while signalling remains unfinished; completion must not exist.
+        then:
+          - Completion, sealing and successful settlement wait for group cleanup; cancellation is durable before signalling.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Concurrent settled and cancel callers join the same work.
+        then:
+          - Completion, sealing and successful settlement wait for group cleanup; cancellation is durable before signalling.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "7c0f85d60a6bde0a6c262415b2ee4ed2840248d2827594a705308767fca4a496"
+  - id: death-after-stop-decisions-is-recovered
+    title: Death after stop decisions is recovered
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Death after stop decisions is recovered
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold the predecessor at decision; abandon its real locks and drive a successor over the same on-disk stores.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - The predecessor cannot continue mutations while the successor proves recovery.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "982cad859876081c8d82064a00f7c71a8131f1152060983ac01a3fccfc6d90b4"
+  - id: death-during-a-stop-is-recovered
+    title: Death during a stop is recovered
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Death during a stop is recovered
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold the predecessor at duringStop; abandon its real locks and drive a successor over the same on-disk stores.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - The predecessor cannot continue mutations while the successor proves recovery.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: e7bdbcd9825dfca1c1986841ceb194a0248d715bbae5d3aad0cdf481d4ff9a02
+  - id: death-after-ending-before-sealing-is-recovered
+    title: Death after ending before sealing is recovered
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Death after ending before sealing is recovered
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold the predecessor at beforeSeal; abandon its real locks and drive a successor over the same on-disk stores.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - The predecessor cannot continue mutations while the successor proves recovery.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "549e247b029af507003a114597f88ae9ef4d1cc51d6832ff116f9c62b99dfaf2"
+  - id: death-after-sealing-before-cleanup-is-recovered
+    title: Death after sealing before cleanup is recovered
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Death after sealing before cleanup is recovered
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold the predecessor at afterSeal; abandon its real locks and drive a successor over the same on-disk stores.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - The predecessor cannot continue mutations while the successor proves recovery.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "8ddfd7741e8be70196a07df759ac1da5acbeca400c11c030962b96163fe882c2"
+  - id: death-after-a-successor-skips-custody-is-recovered
+    title: Death after a successor skips custody is recovered
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Death after a successor skips custody is recovered
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Hold the predecessor at decision; abandon its real locks and drive a successor over the same on-disk stores.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - The predecessor cannot continue mutations while the successor proves recovery.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Check the worker's liveness in the made-up process table the successor adopts, watches and stops through, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative. A real daemon crash and successor are proven by scripts/tests/detached-journey.py.
+        then:
+          - The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: bdfc7e89d4ea0a09bd5847c7c8b338fe53f3476ac275ebbf01906d41e5018685
+  - id: a-stop-tells-its-sessions-it-is-leaving
+    title: A stopped daemon tells every session it serves that it is leaving on purpose
+    description: "Actor: The cowork daemon, stopped by `cowork stop` or a stop signal, and the sessions attached to it."
+    value_tier: critical
+    intent: "A session can tell a deliberate stop from a crash: one follows its daemon at once, the other waits to be asked."
+    scenarios:
+      - id: golden
+        given: [A daemon serving a session.]
+        when: [The daemon is stopped.]
+        then:
+          - "Before its connections close, the session is sent one notice in this wire's own shape: a leaving greeting with the reason, said after the serving greeting, never an answer to a request and never a JSON-RPC message."
+      - id: bad
+        given: [A daemon serving a session.]
+        when: ["The daemon retires for a new build, or is never stopped."]
+        then:
+          - "No notice is sent: a retiring daemon is followed at once to the build that replaces it."
+      - id: edge
+        given: [A connection the daemon has not yet greeted when the stop begins.]
+        when: [The daemon greets it as served after the stop began.]
+        then: [The notice follows its greeting and never takes the greeting's place.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "6930713ced4f5c9933e297bd0a7d8d02a2dc65b665358ef3bfa41ca81eccd9e2"
+  - id: a-daemon-asked-to-retire-retires-only-when-alone
+    title: A daemon asked to retire if alone retires only when no other session is attached
+    description: "Actor: The cowork daemon, asked over its socket by a session that started it and closed before using it."
+    value_tier: critical
+    intent: A daemon nobody needs does not outlive the session that started it, and one somebody does is never taken from them.
+    scenarios:
+      - id: golden
+        given: [A daemon whose only attached connection is the asking session.]
+        when: [The session asks it to retire if alone.]
+        then:
+          - It answers that it is retiring, lets the way in go as a new install's retirement does, and leaves once what it holds has ended.
+      - id: bad
+        given: [A daemon with another session attached.]
+        when: [A session asks it to retire if alone.]
+        then: ["It refuses by name, retire.in_use, and goes on serving as before."]
+      - id: edge
+        given: ["A session let in at the door before the daemon retired, and not yet attached."]
+        when: [The daemon retires before that session attaches.]
+        then:
+          - "The session is told the daemon is retiring and is not attached: the retirement and every attach are decided in one place, so neither slips past the other."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "6566eca29f9dd440ed7c7b99fa1570ed55c34fb47537e09c7623d362e87df7e8"
+  - id: a-stop-is-written-in-the-daemons-own-log
+    title: A stop is written down in the daemon's own log
+    description: "Actor: A person reading why a cowork daemon went, without a wire log."
+    value_tier: core
+    intent: The notice a stopped daemon gives its sessions can be seen afterwards in the log beside its socket, without having recorded the wire.
+    scenarios:
+      - id: golden
+        given: [A daemon serving two sessions.]
+        when: [The daemon is stopped.]
+        then:
+          - "Exactly one line is written to the daemon's own log as it tells its sessions it is leaving: cowork: notice daemon.leaving detail=<the reason>."
+      - id: bad
+        given: [A daemon serving a session.]
+        when: [The daemon retires for a new build.]
+        then: ["Nothing is written about leaving: no notice was given."]
+      - id: edge
+        given: [A daemon serving no session.]
+        when: [The daemon is stopped.]
+        then: ["The one line is still written: the stop is the daemon's, not any session's."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]

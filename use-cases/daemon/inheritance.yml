@@ -1,0 +1,619 @@
+# Feature (old id daemon.inheritance): It picks up the last daemon's workers
+# A daemon has just taken the lock, so nothing else is serving this records root — which
+# makes every record still reading running the work of a cowork that is gone. Those
+# workers are this daemon's to finish. They are taken on before the first session may
+# attach, so a daemon asked to retire before anybody connects still counts the worker it
+# adopted; a daemon that retired out from under an inherited worker would be killing
+# work that had just survived one death. The age sweep runs in the same window, once,
+# because a machine that comes back after a fortnight off has a root full of expired
+# transcripts and no seal coming.
+prefix: daemon.inheritance
+use_cases:
+  - id: a-previous-daemons-workers-are-adopted-before-any-session-attaches
+    title: Uncompleted inherited dispatches are claimed before sessions attach
+    description: "Actor: Cowork, starting where a previous cowork stopped."
+    value_tier: critical
+    intent: Recover unfinished custody and settlement, including work whose outcome was already selected.
+    scenarios:
+      - id: golden
+        given: ["A records root holding uncompleted dispatches, with and without chosen endings."]
+        when:
+          - A daemon starts.
+          - Three running records left by a previous daemon; start a daemon and hand it a session.
+        then:
+          - A verified live process is adopted under its original session before admission.
+          - A chosen ending does not exclude a record from recovery.
+          - Held predecessor claims are skipped and remain candidates for later ticks.
+      - id: edge
+        given: ["A records root holding uncompleted dispatches, with and without chosen endings."]
+        when:
+          - A daemon starts.
+          - Completed records are skipped; legacy records without verifiable identity are reconciled with explicit unknown evidence, never signalled or relaunched.
+        then:
+          - A chosen ending does not exclude a record from recovery.
+          - Held predecessor claims are skipped and remain candidates for later ticks.
+          - Unverifiable legacy records are sealed and cleaned as far as can be proved, with completion notes surfaced at inheritance.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: bda7da74a15b2cc41a2c8f244227967a4f633079af3ccaac9a5f359625d5c578
+  - id: retiring-before-anyone-connects-still-counts-the-adopted
+    title: Retirement before admission still counts unfinished inherited work
+    description: "Actor: Cowork, starting where a previous cowork stopped."
+    value_tier: critical
+    intent: Keep the daemon responsible until inherited process and settlement obligations finish.
+    scenarios:
+      - id: bad
+        given: [A records root holding one record that still reads running.]
+        when:
+          - The daemon is retired before any session has connected.
+          - Start over one running record, retire at once, and watch.
+        then:
+          - Retiring before a session connects counts every adopted uncompleted dispatch.
+          - A proven live worker prevents retirement until observation and durable settlement finish.
+          - A daemon with no unfinished holdings may retire; the first retirement decision remains authoritative.
+      - id: edge
+        given: [A records root holding one record that still reads running.]
+        when:
+          - The daemon is retired before any session has connected.
+          - An inherited ending alone cannot release retirement; completion and the joined signal path must finish.
+        then:
+          - A proven live worker prevents retirement until observation and durable settlement finish.
+          - A daemon with no unfinished holdings may retire; the first retirement decision remains authoritative.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "877337e8885b82f84c5075eef3cc315a2100d846cdefd6a2149060951cb49004"
+  - id: the-age-sweep-runs-once-at-startup
+    title: The startup pass ages sealed transcripts and enforces their byte ceiling
+    description: "Actor: Cowork, starting on a machine that has been off for a fortnight."
+    value_tier: critical
+    intent: Retain history and unresolved evidence while aging sealed transcripts and continuation homes.
+    scenarios:
+      - id: golden
+        given:
+          - A records root holding expired completions, fresh completions and uncompleted endings.
+        when:
+          - A daemon starts.
+          - A fortnight passes on the clock; start a daemon over stale and fresh records.
+        then:
+          - The sweep runs once before admission, never once per attached session.
+          - Transcript age uses the output seal timestamp and retention.ttl_seconds; retained home age uses the newest chain completion.
+          - Only eligible sealed outputs are unlinked; every record, held claim and unresolved evidence stays. The sealed-byte sweep runs in the same startup pass.
+      - id: edge
+        given:
+          - A records root holding expired completions, fresh completions and uncompleted endings.
+        when:
+          - A daemon starts.
+          - Old uncompleted endings retain unresolved evidence; a held claim prevents transcript removal even after completion.
+        then:
+          - Retained homes survive recent or live successors, held custody, unreadable records, legacy roots and foreign or replaced identities.
+          - Only eligible sealed outputs are unlinked; every record, held claim and unresolved evidence stays. The sealed-byte sweep runs in the same startup pass.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py retention"
+            - "Check it exits 0 and prints 'retention: green'. A real transcript past a one-second age, left by a stopped daemon, is still on disk while nothing runs and gone once the next real daemon starts. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "01036b57ebe24abc92f5ba8bf6852276c8a69dad2e1e7f7e100f06fc9be170b4"
+  - id: adopted-workers-are-observed-and-stopped
+    title: Adopted workers share durable settlement and obey the chosen outcome
+    description: "Actor: Cowork daemon and its successor."
+    value_tier: critical
+    intent: Observe proven survivors, honour persisted cancellation, and complete only after joined signals, sealing and cleanup.
+    scenarios:
+      - id: golden
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - A worker left running by a first daemon lives in a made-up process table; a second daemon adopts it, watches it through the table's exit wait, and writes its natural ending when the table says it exited.
+          - A real detached worker adopted across a real daemon crash exits 3 while the successor owns it; the status the kernel hands the successor is its ending, by scripts/tests/daemon-journey.py adopted-status.
+        then:
+          - A verified inherited pid supplies an observation and cancellation handle.
+          - The original ending is preserved while output and the launch-file manifest are reconciled.
+          - "Only a worker that was not launched attached is watched like this: an attached one is stopped at once (daemon.inheritance.an-orphaned-attached-worker-is-stopped-at-once)."
+      - id: bad
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - Stop or cancel through the successor and prove the worker's group leaves the table, escalating to KILL on the daemon's manual clock when TERM is ignored. A real TERM-ignoring worker adopted across a real daemon crash is cancelled through the successor and KILLed after the grace by scripts/tests/daemon-journey.py escalation-adopted.
+        then:
+          - Cancellation is durable before signalling and process-group cleanup precedes completion.
+      - id: edge
+        given: [Isolated daemon seams and record store.]
+        when:
+          - Launch, depart, or take over the daemon.
+          - An ended-but-uncompleted cancelled worker is stopped; succeeded and failed workers are only observed. Unverified identity is noted without signalling.
+          - A cancelled worker's exit is seen but not yet handed to the successor when the two-second grace runs out.
+        then:
+          - Cancellation is durable before signalling and process-group cleanup precedes completion.
+          - Process evidence that cannot be established is recorded in completion notes and surfaced to sessions.
+          - "A pid nobody holds is the worker gone, not a stranger: no KILL goes to it, the group is still cleaned, and the completion keeps the observed exit rather than calling the identity lost."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden, bad]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py escalation-adopted, then the same with adopted-status"
+            - "Check each exits 0 and prints '<mode>: green'. escalation-adopted: a real detached worker that ignores TERM, adopted across a real daemon crash, is cancelled through the successor; it outlives TERM for most of the two-second grace and is KILLed soon after it. adopted-status: a real detached worker adopted across a real daemon crash exits 3, and its ending reads failed with exitStatus 3 and the process observed. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: a1ea89890f13cc6841efc5151c56ac6387aa8e0b8b32f6be0022facc99b2f1e9
+  - id: unreadable-records-do-not-hide-survivors
+    title: Unreadable records are reported without hiding readable survivors
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Unreadable records are reported without hiding readable survivors
+    scenarios:
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Start over readable survivors and an unreadable or undecodable record
+          - Start over readable survivors and an unreadable or undecodable record
+        then:
+          - Readable running records are adopted despite a bad neighbor.
+          - Each unreadable record produces a named refusal surfaced by the daemon.
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Start over readable survivors and an unreadable or undecodable record
+          - Refuse a root that cannot be enumerated, rather than pretending it is empty
+        then: [Failure to enumerate the root is a refused departure.]
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Start over readable survivors and an unreadable or undecodable record
+          - The failed record is named in admission notes and never adopted
+        then:
+          - Readable running records are adopted despite a bad neighbor.
+          - Each unreadable record produces a named refusal surfaced by the daemon.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "24770491dd51aa3a76f7371266d9b9d6879650768dd6bd4d74238075fce92b8c"
+  - id: adopted-settlement-is-durable
+    title: Adopted workers settle durably and seal predecessor output
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Adopted workers settle durably and seal predecessor output
+    scenarios:
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Observe an adopted exit and await both early and late settlement callers
+          - Observe an adopted exit and await both early and late settlement callers
+        then:
+          - Successful adoption seals predecessor output after its durable ending.
+          - Every settlement caller sees the same ending or fault.
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Observe an adopted exit and await both early and late settlement callers
+          - Ending writes, reads of already-ended records and output seals fail as settlement faults
+        then:
+          - No invented ending is returned after a storage fault.
+          - Every settlement caller sees the same ending or fault.
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Observe an adopted exit and await both early and late settlement callers
+          - An existing durable cancellation wins over the observed exit
+        then: [Every settlement caller sees the same ending or fault.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "613fd8972d4248d2ef4e758571bfc6ec359ebad1bfa44f2f6f05d64aeb5d1010"
+  - id: skipped-claims-are-retried
+    title: Skipped claims are retried while their records remain uncompleted
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Keep abandoned predecessor obligations discoverable even after their outcome was selected.
+    scenarios:
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Start while a predecessor owns a dispatch, then release only that claim
+          - Start while a predecessor owns a dispatch, then release only that claim
+        then:
+          - A live predecessor claim is not stolen.
+          - A later tick reclaims the released uncompleted record, preserving any first ending.
+          - Unverified legacy process facts are reported explicitly while sealing and cleanup finish.
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Start while a predecessor owns a dispatch, then release only that claim
+          - An ending written before release is reread and reconciled according to its state; it never removes an uncompleted record from retry candidates
+        then:
+          - A later tick reclaims the released uncompleted record, preserving any first ending.
+          - Unverified legacy process facts are reported explicitly while sealing and cleanup finish.
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Start while a predecessor owns a dispatch, then release only that claim
+          - A record that acquires an ending while its claim is held still needs reconciliation; only completion removes it from retry candidates.
+        then:
+          - A later tick reclaims the released uncompleted record, preserving any first ending.
+          - Unverified legacy process facts are reported explicitly while sealing and cleanup finish.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6021f7cc6a2230c70d4585b039555d2ba2dd4594c097dc7c5071bcc1723d7f05"
+  - id: process-birth-identity-gates-adoption
+    title: Process birth identity protects adoption from PID reuse
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Process birth identity protects adoption from PID reuse
+    scenarios:
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Adopt a record whose persisted process start matches the live start
+          - Adopt a record whose persisted process start matches the live start
+        then:
+          - Only a matching pid and process start grant process observation and signal authority.
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Adopt a record whose persisted process start matches the live start
+          - A mismatched or unavailable live start produces a lost ending without observation or signals
+        then:
+          - A mismatched or unavailable identity preserves any chosen ending, otherwise ends as lost; settlement seals output, reconciles launch files and records unknown process evidence.
+          - "A worker that ended while no daemon existed still ends lost with its exit unproven. Its kept stream is read through the row's output rule, as an adopted worker's would be, only once its process is proven gone: no process holds its pid, or another process now does. Then the lost ending keeps the answer, redacted, and the record keeps the continuation and the denials the stream reported. When its identity cannot be read, or it has no pid, the worker may still be writing, and the lost ending keeps no judged answer."
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Adopt a record whose persisted process start matches the live start
+          - Legacy records with no process start reconcile output and files without signal authority, recording the unknown process evidence in completion
+        then:
+          - Legacy records complete only what is provable; completion notes expose the missing process evidence and no process is signalled.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: fea7d145cfd483156ce3cd13965c60da6dae348d11335baf47b7f197abb0c9ec
+  - id: uncompleted-endings-are-reconciled
+    title: Recovery owns and reconciles ended but uncompleted dispatches
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Recovery owns and reconciles ended but uncompleted dispatches
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - A successor claims an ended dispatch with a verified process; cancellation stops it, success and failure only observe.
+        then:
+          - Recovery enumerates uncompleted records, preserves their chosen endings, seals output, cleans owned files and records process evidence.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Never signal an unverified PID and never relaunch business work.
+        then:
+          - Recovery enumerates uncompleted records, preserves their chosen endings, seals output, cleans owned files and records process evidence.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Records lacking identity or a manifest are completed only as far as provable, with durable unknown notes surfaced on inheritance.
+        then:
+          - Recovery enumerates uncompleted records, preserves their chosen endings, seals output, cleans owned files and records process evidence.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b790178892618a5ca20736e92fd68cf602fcc730ca96a0453280cb6a39b20276
+  - id: ended-claims-are-retried-after-owner-loss
+    title: An ended dispatch skipped for a live claim remains a recovery candidate
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: An ended dispatch skipped for a live claim remains a recovery candidate
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Start a successor while a predecessor holds the ended record, then abandon the claim and tick.
+        then:
+          - Releasing a skipped claim exposes every remaining obligation even when the ending predates successor startup.
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - The successor must not act while the predecessor still owns the record.
+        then:
+          - Releasing a skipped claim exposes every remaining obligation even when the ending predates successor startup.
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - The first attempt skips; a later tick of the manual clock begins adoption of the worker in the made-up process table, and its exit and durable completion follow. No session relaunch is needed.
+        then:
+          - Releasing a skipped claim exposes every remaining obligation even when the ending predates successor startup.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "581ecc8a4815d734ff425b1f40a212d12868ff3d65fa6763757e1fc98efc6738"
+  - id: the-age-sweep-preserves-uncompleted-and-claimed-dispatches
+    title: The startup age sweep retains unfinished or still-owned dispatches
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: The startup age sweep retains unfinished or still-owned dispatches
+    scenarios:
+      - id: golden
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Sweep expired sealed output; retain records and unresolved evidence after reconciliation.
+        then: [Age is measured from the seal; all records and unfinished evidence survive.]
+      - id: bad
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - Retain both completed and uncompleted records under another owner's claim.
+        then: [Age is measured from the seal; all records and unfinished evidence survive.]
+      - id: edge
+        given: [The dispatch stores and lifecycle seams are available.]
+        when:
+          - Settlement or recovery crosses the named boundary.
+          - A skipped uncompleted claim can be recovered later without rerunning the age sweep.
+        then: [Age is measured from the seal; all records and unfinished evidence survive.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "63f1c90f3698c8a9199bdbd0f6d40112a26d824a6d324c536ae41778cd522f3b"
+  - id: adoption-keeps-the-launch-deadline
+    title: Adoption enforces the original absolute deadline
+    description: "Actor: Cowork and its successor."
+    value_tier: critical
+    intent: Persist timeout at spawn and enforce only the remaining time after adoption.
+    scenarios:
+      - id: golden
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - An adopted survivor times out at its original deadline.
+        then: [Persist timeout at spawn and enforce only the remaining time after adoption.]
+      - id: bad
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - An already-expired survivor is stopped immediately with timed_out.
+        then: [Persist timeout at spawn and enforce only the remaining time after adoption.]
+      - id: edge
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - No timeout remains unbounded; an existing ending wins; an exited worker cancels its timer.
+        then: [Persist timeout at spawn and enforce only the remaining time after adoption.]
+      - id: stress
+        given: [An isolated records root and explicit configuration.]
+        when:
+          - Read history, launch, or start a successor daemon.
+          - Concurrent settlement waiters see one durable timeout.
+        then: [Persist timeout at spawn and enforce only the remaining time after adoption.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: c06239c7b3b89afcc1dcb7bebbe40220b9f71c1043c05573d6cf623ea3784294
+  - id: the-age-sweep-runs-before-the-quota
+    title: The age rule runs first, so the quota only ever considers what age left behind
+    description: "Actor: Cowork, running one sweep with two reasons to delete."
+    value_tier: core
+    intent: Never take a second transcript to free space the first deletion had already freed.
+    scenarios:
+      - id: golden
+        given:
+          - Several generations are sealed, one past its age but not the oldest by seal order.
+        when:
+          - A sweep runs while the sealed bytes are over the ceiling.
+          - Seal three transcripts under a ceiling with room for three, with an expired seal time on the newest.
+        then:
+          - The expired transcript is gone.
+          - The oldest transcript by seal order survives, because removing the expired one already took the root back under its ceiling.
+      - id: edge
+        given:
+          - Several generations are sealed, one past its age but not the oldest by seal order.
+        when:
+          - A sweep runs while the sealed bytes are over the ceiling.
+          - Seal a fourth, which takes the root past its ceiling, then sweep.
+        then:
+          - The oldest transcript by seal order survives, because removing the expired one already took the root back under its ceiling.
+          - The sealed bytes are within the configured ceiling, so running age first never leaves the quota unenforced.
+          - No transcript is chosen by both rules, so nothing is deleted twice.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: fb516302f126d6ec20450971f1bf9285cef77a7fd0c8eb8a3d625af4c378c40b
+  - id: an-adopted-worker-ends-with-its-answer
+    title: A worker a successor adopted ends with its answer
+    description: "Actor: Cowork, settling a worker its predecessor launched and left running."
+    value_tier: critical
+    intent: An adopted worker is judged by the output rule and verdict rule frozen on its record, read from the stream it kept, so outliving its daemon costs it neither its answer nor its verdict.
+    scenarios:
+      - id: golden
+        given:
+          - A record frozen with output stream_json_result and verdict exit_code, whose kept stdout ends a turn with the agent message 391.
+        when: [The adopted process is observed to exit 0.]
+        then:
+          - The record reads succeeded with the answer 391 and the continuation the stream named.
+      - id: bad
+        given:
+          - A record frozen with verdict declared_result whose kept stdout declares an error result.
+        when: [The adopted process exits 0.]
+        then: ["The record reads failed, as the declaration says."]
+      - id: denied
+        given:
+          - A successor adopted a worker whose kept stdout reports a command the backend declined by policy.
+        when: [The adopted worker exits.]
+        then:
+          - The denial becomes one conversation message of kind denied before the ending is written, as it would have for the daemon that launched it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, denied]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "7edd6cc8da5bcc30148aa336beb280fa2af52d751208d93525d32fdca7bba9a1"
+  - id: an-adopted-workers-ending-reads-like-any-other
+    title: An adopted worker's ending reads like any other worker's
+    description: "Actor: A caller reading how a worker ended that a successor daemon adopted."
+    value_tier: core
+    intent: "Outliving its daemon changes neither the words an ending is told in nor whether its containment was judged: no internal phrase reaches the reason, and an observed exit is surveyed as an attached worker's is."
+    scenarios:
+      - id: golden
+        given: ["A worker a successor adopted, with its identity proven."]
+        when: [It is observed to exit 0.]
+        then:
+          - A success judged from a whole kept stream reads succeeded with its answer and no reason.
+          - Its containment is the survivor survey's verdict for its group, as an attached worker's is, never a bare unchecked.
+      - id: bad
+        given: ["A worker a successor adopted, with its identity proven."]
+        when:
+          - It is observed to exit with a nonzero status, or to die of a signal, or to exit with no status the kernel will give.
+        then:
+          - "It reads failed with a dotted word as its reason: worker.exited_nonzero, worker.signalled or worker.status_unavailable; the status or signal is its exit status."
+          - Its containment is surveyed as for a success.
+      - id: edge
+        given: [A worker a successor adopted.]
+        when: ["Its exit could not be observed, or its pid came to belong to another process."]
+        then:
+          - No survey is run, so nothing is signalled on suspicion, and its containment reads unchecked.
+          - "Its reason is a dotted word too: worker.unobservable when the exit could not be observed, worker.identity_changed when the pid came to belong to another process."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+  - id: an-orphaned-attached-worker-is-stopped-at-once
+    title: An attached worker whose daemon died is stopped at once by the next
+    description: "Actor: Cowork, starting where a previous cowork died with attached workers running."
+    value_tier: critical
+    intent: "An attached worker's output pipe went with the daemon that read it, so nothing it does can reach anyone: the daemon that next serves stops it at once, rather than watching a useless process until it exits on its own."
+    scenarios:
+      - id: golden
+        given:
+          - A record whose worker's stdout was a pipe its daemon read (launched attached, or detached only because that was the configured default), left running by a daemon that died, whose pid and process start still match the live process.
+        when: [The next daemon takes it on.]
+        then:
+          - The ending orphaned, with the reason worker.orphaned, is recorded before any signal is sent.
+          - The worker gets TERM at once, with no session asking; one that ignores TERM gets KILL when the two-second grace is over, and its process group is cleaned.
+          - The record completes orphaned with the reason worker.orphaned and no answer.
+      - id: gone-at-the-grace
+        given:
+          - An attached orphan that ends on TERM, its exit seen but not yet handed over when the grace runs out.
+        when: [The grace runs out.]
+        then:
+          - "A pid nobody holds is the worker gone, not a stranger: no KILL goes to it, the group is still cleaned, and the ending stays orphaned."
+      - id: unproven
+        given:
+          - A record that says its worker was attached, whose pid is gone or now belongs to another process, or whose process start cannot be read.
+        when: [The next daemon takes it on.]
+        then:
+          - "No signal is sent to anything, and it settles as it does today: lost, with its identity unproven."
+      - id: chosen
+        given:
+          - An attached worker whose cancellation was recorded before its daemon died, its process still running.
+        when: [The next daemon takes it on.]
+        then:
+          - It is stopped the same way, and its ending stays the cancellation that was chosen first.
+      - id: detached
+        given:
+          - A record whose worker was launched detached by explicit choice, so its streams are kernel files a successor reads; or a record that does not say how it was launched, or with what provenance; its identity proven.
+        when: [The next daemon takes it on.]
+        then:
+          - "It is adopted and watched as before: nothing is signalled until a session or a stop asks."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, gone-at-the-grace, unproven, chosen, detached]
+      - id: real-daemon
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the cowork product (swift build --product cowork).
+            - "Run: python3 scripts/tests/daemon-journey.py orphaned"
+            - "Check it exits 0 and prints 'orphaned: green'. A real attached worker that ignores TERM outlives its SIGKILLed daemon; the next real daemon TERMs it as it starts, it outlives TERM for most of the two-second grace and is KILLed soon after, and its record reads orphaned with the reason worker.orphaned, no answer, and a completion. Everything lives in a temporary folder under /tmp; nothing reaches ~/.cowork or a live daemon."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/daemon-journey.py
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: d7cf552d25ff58e7fac6eb648a8f7ae62968de1ebdffc700746f1dc1e8a38e3f
