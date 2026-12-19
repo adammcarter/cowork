@@ -58,6 +58,9 @@ struct ConfigurationFingerprint: BackendFingerprinting {
       BackendField(name: "mcp_file", value: row.mcpFile ?? "absent"),
       BackendField(name: "mcp_file_format", value: row.mcpFileFormat?.rawValue ?? "absent"),
       BackendField(name: "mcp_protocol", value: row.mcpProtocol ?? "absent"),
+      BackendField(name: "mcp_variable", value: row.mcpVariable ?? "absent"),
+      BackendField(name: "mcp_variable_format", value: row.mcpVariableFormat?.rawValue ?? "absent"),
+      BackendField(name: "mcp_variable_base", value: row.mcpVariableBase ?? "absent"),
       BackendField(name: "timeout_seconds", value: row.timeoutSeconds.map(String.init) ?? "absent"),
       BackendField(name: "models", value: Self.models(row.models)),
       BackendField(name: "isolation", value: Self.isolation(row.isolation)),
@@ -144,7 +147,7 @@ private extension ConfigurationFingerprint {
 
   static func isolation(_ isolation: (any IsolationDescribing)?) -> String {
     guard let isolation else { return "absent" }
-    return BackendSnapshot.list([isolation.variable, isolation.seed])
+    return BackendSnapshot.list([isolation.variable, isolation.seed] + isolation.also)
   }
 
   static func session(_ session: (any SessionDescribing)?) -> String {

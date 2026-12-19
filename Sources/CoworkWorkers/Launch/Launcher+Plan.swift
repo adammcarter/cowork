@@ -148,31 +148,13 @@ extension Launcher {
     }
     var variables = environment.variables.merging(childEnvironment(request.id)) { _, new in new }
     if let isolation = row.isolation {
-      guard EnvironmentVariableName.isValid(isolation.variable),
-            !ProtectedVariables.isProtected(isolation.variable)
-      else {
-        throw .choice(.isolation(.invalidVariable))
-      }
-      do {
-        if let home = request.inheritedIsolatedHome {
-          variables[isolation.variable] = try await homes.inherit(home, for: request.id)
-        } else {
-          variables[isolation.variable] = try await homes.prepare(isolation, for: request.id)
-        }
-        guard let home = await homes.lease(for: request.id) else {
-          throw LaunchRefusal.choice(.isolation(.identityUnavailable))
-        }
-        try await records.recordIsolatedHome(home, for: request.id)
-      } catch let refusal as LaunchRefusal { throw refusal } catch {
-        throw .choice(.isolation(.prepareFailed("\(error)")))
-      }
+      try await variables.merge(isolate(isolation, request: request)) { _, new in new }
     }
     let journal = try await prepareJournal(row, request: request)
-    variables.merge(journal.environment) { _, new in new }
     let spec = try ProcessSpec(
       executable: invocation.executable,
       arguments: invocation.arguments + extraArguments + invocation.continuationArguments,
-      environment: variables,
+      environment: Self.environment(variables, journal: journal.environment, servers: servers),
       workingDirectory: invocation.workingDirectory,
       stdin: LaunchInput.shape(
         request,
@@ -193,6 +175,46 @@ extension Launcher {
     plan.toolServers = servers.servers
     return plan
   }
+
+  /// The dispatch's isolated home, fresh or inherited, and every variable the
+  /// row's isolation sets from it.
+  func isolate(
+    _ isolation: any IsolationDescribing,
+    request: LaunchRequest,
+  ) async throws(LaunchRefusal) -> [String: String] {
+    guard IsolatedVariables.areSettable(isolation) else {
+      throw .choice(.isolation(.invalidVariable))
+    }
+    do {
+      let path = if let home = request.inheritedIsolatedHome {
+        try await homes.inherit(home, for: request.id)
+      } else {
+        try await homes.prepare(isolation, for: request.id)
+      }
+      guard let home = await homes.lease(for: request.id) else {
+        throw LaunchRefusal.choice(.isolation(.identityUnavailable))
+      }
+      try await records.recordIsolatedHome(home, for: request.id)
+      return try IsolatedVariables.variables(isolation, home: path)
+    } catch let refusal as LaunchRefusal { throw refusal } catch {
+      throw .choice(.isolation(.prepareFailed("\(error)")))
+    }
+  }
+
+  // @use-case:workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#launch
+  /// The worker's variables, then the journal's, then the servers' variable
+  /// last, so nothing the row or the journal sets can replace it.
+  static func environment(
+    _ variables: [String: String],
+    journal: [String: String],
+    servers: ToolServerHandover,
+  ) -> [String: String] {
+    variables
+      .merging(journal) { _, new in new }
+      .merging(servers.environment) { _, new in new }
+  }
+
+  // @use-case:end workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#launch
 
   /// The carrier holds cowork's rule and then the caller's prose. It is written
   /// for every dispatch on a row that can carry one, prose or no prose: the

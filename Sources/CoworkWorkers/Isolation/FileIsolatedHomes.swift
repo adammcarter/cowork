@@ -31,7 +31,7 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
     )
     do {
       if let seed {
-        try copy(seed, into: directory)
+        try seed.write(into: directory)
       }
       return directory.path
     } catch {
@@ -128,17 +128,5 @@ actor FileIsolatedHomes: IsolatedHomeProviding {
       throw LaunchRefusal.choice(.home(.cleanupUntrusted))
     }
     try FileManager.default.removeItem(at: directory)
-  }
-
-  private func copy(_ seed: IsolationSeed, into directory: URL) throws {
-    let path = directory.appending(path: seed.name).path
-    let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-    guard descriptor >= 0 else { throw LaunchRefusal.choice(.home(.seedCopyFailed)) }
-    defer { close(descriptor) }
-    guard fchmod(descriptor, 0o600) == 0 else {
-      throw LaunchRefusal.choice(.home(.seedCopyFailed))
-    }
-    try FilePermissions.stripACL(descriptor)
-    try FileHandle(fileDescriptor: descriptor, closeOnDealloc: false).write(contentsOf: seed.bytes)
   }
 }

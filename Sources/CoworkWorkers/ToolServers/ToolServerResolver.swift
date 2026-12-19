@@ -39,7 +39,6 @@ public struct ToolServerResolver: ToolServerResolving {
     guard try carries(requests, on: row, through: carrier) else { return .none }
     // @use-case:workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#revision
     let talksBack = row.mcpProtocol == ToolServerRevision.served
-    guard talksBack || !requests.isEmpty else { return .none }
     var servers = talksBack ? [ResolvedToolServer(
       name: ResolvedToolServer.builtInName,
       command: coworkExecutable,
@@ -64,9 +63,18 @@ public struct ToolServerResolver: ToolServerResolving {
       ))
     }
 
-    if carrier == .sessionHandshake {
-      return ToolServerHandover(servers: servers, arguments: [])
+    // @use-case:workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#handover
+    // A session's handshake carries its servers itself; the variable then
+    // carries only the row's base.
+    let environment = try variableEnvironment(
+      row,
+      servers: carrier == .sessionHandshake ? [] : servers,
+    )
+    guard !servers.isEmpty || !environment.isEmpty else { return .none }
+    if carrier == .sessionHandshake || !environment.isEmpty {
+      return ToolServerHandover(servers: servers, arguments: [], environment: environment)
     }
+    // @use-case:end workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#handover
     if let file = row.mcpFile, let format = row.mcpFileFormat {
       return ToolServerHandover(
         servers: servers,
@@ -100,6 +108,33 @@ public struct ToolServerResolver: ToolServerResolving {
     return true
     // @use-case:end workers.tool-servers.the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision#carriers
   }
+
+  // @use-case:workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#variable
+  /// The one variable a row that reads its servers from configuration content
+  /// is handed: its base object with the servers beside it. The name and base
+  /// are checked again here, because a row need not have come from a loader.
+  private func variableEnvironment(
+    _ row: any CLIDescribing,
+    servers: [ResolvedToolServer],
+  ) throws(ToolServerRefusal) -> [String: String] {
+    guard let variable = row.mcpVariable, let format = row.mcpVariableFormat else { return [:] }
+    guard EnvironmentVariableName.isValid(variable),
+          !ProtectedVariables.isProtected(variable)
+    else {
+      throw .unusableVariable(variable)
+    }
+    var base: [String: Any] = [:]
+    if let text = row.mcpVariableBase {
+      guard let object = ToolServerVariableFormat.baseObject(text) else {
+        throw .unusableVariable(variable)
+      }
+      base = object
+    }
+    guard base[format.serversKey] == nil else { throw .unusableVariable(variable) }
+    return [variable: ToolServerDocument.render(servers, as: format, beside: base)]
+  }
+
+  // @use-case:end workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#variable
 
   /// Configured entries and overrides share the same final boundary check.
   private func environment(

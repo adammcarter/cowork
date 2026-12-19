@@ -16,7 +16,53 @@ public enum ToolServerDocument {
     }
   }
 
+  // @use-case:workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#document
+  /// The document a row's `mcp_variable` holds: the row's base object, with
+  /// the servers under the format's own key, on one line.
+  public static func render(
+    _ servers: [ResolvedToolServer],
+    as format: ToolServerVariableFormat,
+    beside base: [String: Any],
+  ) -> String {
+    var document = base
+    switch format {
+    case .mcpServersJSON: document[format.serversKey] = commandEntries(servers)
+    case .mcpLocalServersJSON: document[format.serversKey] = ["servers": localEntries(servers)]
+    }
+    let data = (try? JSONSerialization.data(
+      withJSONObject: document,
+      options: [.sortedKeys, .withoutEscapingSlashes],
+    )) ?? Data()
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// `{"type": "local", "command": [command, args...], "environment"}` per server.
+  private static func localEntries(_ servers: [ResolvedToolServer]) -> [String: Any] {
+    var entries: [String: Any] = [:]
+    for server in servers {
+      var entry: [String: Any] = ["type": "local", "command": [server.command] + server.args]
+      if !server.environment.isEmpty {
+        entry["environment"] = server.environment
+      }
+      entries[server.name] = entry
+    }
+    return entries
+  }
+
+  // @use-case:end workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#document
+
   private static func json(_ servers: [ResolvedToolServer]) -> String {
+    let data = (try? JSONSerialization.data(
+      withJSONObject: ["mcpServers": commandEntries(servers)], options: [
+        .prettyPrinted,
+        .sortedKeys,
+      ],
+    )) ?? Data()
+    return String(decoding: data, as: UTF8.self) + "\n"
+  }
+
+  /// `{"command", "args", "env"}` per server.
+  private static func commandEntries(_ servers: [ResolvedToolServer]) -> [String: Any] {
     var entries: [String: Any] = [:]
     for server in servers {
       var entry: [String: Any] = ["command": server.command, "args": server.args]
@@ -25,10 +71,7 @@ public enum ToolServerDocument {
       }
       entries[server.name] = entry
     }
-    let data = (try? JSONSerialization.data(
-      withJSONObject: ["mcpServers": entries], options: [.prettyPrinted, .sortedKeys],
-    )) ?? Data()
-    return String(decoding: data, as: UTF8.self) + "\n"
+    return entries
   }
 
   private static func toml(_ servers: [ResolvedToolServer]) -> String {
