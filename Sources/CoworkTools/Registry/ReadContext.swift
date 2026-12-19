@@ -37,7 +37,7 @@ actor ReadContext: FailureRefusing {
           arguments,
           schema: TagsSchema.value,
         ))
-      default: throw ToolFailure(message: "Unknown read tool")
+      default: throw ToolFailure(prose: "Unknown read tool")
       }
     } catch {
       return await refuse(error)

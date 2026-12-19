@@ -72,7 +72,7 @@ private extension StandingProseIsRefusedEmptyOrOversizedTests {
   static func start(_ daemon: MemoryToolDaemon, standing: String) async -> ToolResult {
     guard let tool = writeTools(daemon: daemon, session: "owner")
       .first(where: { $0.name == "dispatch_start" })
-    else { return ToolResult(failure: "fault", message: "dispatch_start is not served") }
+    else { return ToolResult(refusal: "dispatch_start is not served") }
     return await tool.call(arguments: [
       "backend": "cli",
       "task": "work",
