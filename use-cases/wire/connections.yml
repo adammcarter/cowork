@@ -1,0 +1,169 @@
+# Feature (old id wire.connections): The life of one connection
+# A connection is opened by somebody else, lasts as long as they want it to, and ends in
+# one of two ways: they hang up, or the daemon lets go. Both have to be noticed, because
+# a descriptor nobody notices the end of is a descriptor the daemon holds until it runs
+# out of them. Who closes what is a rule rather than a habit: the daemon owns the
+# sockets it accepted and closes them, and a descriptor a caller hands in stays the
+# caller's. A far end that vanishes mid-write is an error to that one sender and must
+# never be a signal that kills a daemon serving six other sessions.
+prefix: wire.connections
+use_cases:
+  - id: the-daemon-closes-the-connections-it-accepted
+    title: The daemon closes the connections it accepted
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Not run out of descriptors after a few hundred sessions.
+    scenarios:
+      - id: golden
+        given: [A daemon that has accepted a connection.]
+        when:
+          - The connection is let go.
+          - Accept a real connection, let it go, and check the descriptor is no longer open.
+        then: [A connection the daemon accepted is closed when it is let go.]
+      - id: edge
+        given: [A daemon that has accepted a connection.]
+        when:
+          - The connection is let go.
+          - Letting go twice; letting go after the far end has already gone; many connections accepted and let go in turn.
+        then:
+          - Letting go twice closes one descriptor once, and never a descriptor that has since been reused.
+          - Accepting and letting go many times leaves no descriptor behind.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d1afcabeb1941ed77e931ddda306d6df2ad10304bc6152cda28f3ed2f109e175
+  - id: a-handed-in-descriptor-is-not-closed
+    title: A descriptor handed in by a caller is not closed by the transport
+    description: "Actor: A caller managing its own descriptor."
+    value_tier: critical
+    intent: Keep using the descriptor I opened after the wire on it is done.
+    scenarios:
+      - id: bad
+        given: [A descriptor a caller opened and handed in.]
+        when:
+          - The wire on it is let go.
+          - Hand in a descriptor, let the wire go, then use the descriptor.
+        then:
+          - The handed-in descriptor is still open and still usable after the wire is let go.
+          - Ownership is stated at the point the wire is made, not guessed from how it is used.
+      - id: edge
+        given: [A descriptor a caller opened and handed in.]
+        when:
+          - The wire on it is let go.
+          - Two wires over one handed-in descriptor; letting go without ever having read or written.
+        then: [The handed-in descriptor is still open and still usable after the wire is let go.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: ee49164cb853f728cbb45b0fb791a6bf2c22253048b5e9d4337e39ef0418cdb3
+  - id: a-peer-that-vanishes-mid-write-is-one-senders-error
+    title: A peer that vanishes mid-write is an error to that sender alone
+    description: "Actor: Every other session the daemon is serving."
+    value_tier: critical
+    intent: Not have somebody else's dead pipe take the whole cowork down.
+    scenarios:
+      - id: bad
+        given: [A connection whose far end has gone.]
+        when:
+          - Something is written to it.
+          - Close the far end of a real connection, then write to it.
+        then:
+          - The write fails with a named fault handed to that sender.
+          - "The process is not signalled: nothing else on the machine notices."
+      - id: edge
+        given: [A connection whose far end has gone.]
+        when:
+          - Something is written to it.
+          - A far end that goes mid-message; several senders on the dead connection; another connection serving throughout.
+        then:
+          - The write fails with a named fault handed to that sender.
+          - Another connection open at the same time goes on carrying messages.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: bf110a1d66a321a6c5bc7f6d79da2f7e5616bbd04359c775e431855bad3b8eed
+  - id: accept-failures-retry-or-report
+    title: Accept resource failures retry and fatal failures are reported
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Accept resource failures retry and fatal failures are reported
+    scenarios:
+      - id: golden
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Inject each transient accept error and advance the manual clock to admit a connection
+          - Inject each transient accept error and advance the manual clock to admit a connection
+        then:
+          - EMFILE, ENFILE, ENOMEM and ENOBUFS suspend for a short clock-driven pause before retrying.
+      - id: bad
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Inject each transient accept error and advance the manual clock to admit a connection
+          - A fatal accept error closes arrivals and is reported to the daemon
+        then:
+          - A fatal error finishes arrivals with a named refusal; it cannot silently strand the serving lease.
+      - id: edge
+        given: [The daemon or its lifecycle dependency is running.]
+        when:
+          - Inject each transient accept error and advance the manual clock to admit a connection
+          - Release while paused cancels and joins the accept loop; EINTR retries immediately
+        then:
+          - EMFILE, ENFILE, ENOMEM and ENOBUFS suspend for a short clock-driven pause before retrying.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5eec7fe2a5d84d2561359025fdb1f38e656ad95a69fae30a81eb6d0b8217cb29"
+  - id: a-connection-from-another-account-is-refused
+    title: A connection from another account is refused
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: A connection from another account is refused
+    scenarios:
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - The kernel identifies a same-account peer and its channel is delivered.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Foreign uid and peer-credential syscall errors close the descriptor before delivery.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - The refusal count and last named refusal are available to the daemon without stopping acceptance.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Repeated refusals keep only a count and last reason.
+        then: [Only geteuid peers reach session admission; named counted refusals are surfaced.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "7f2f99255a918d943f0cd15d6efe71635f7c11756567b4bc95b391129360b275"

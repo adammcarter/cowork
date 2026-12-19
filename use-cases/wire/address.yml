@@ -1,0 +1,103 @@
+# Feature (old id wire.address): Where the socket lives, and who may take it
+# A cowork is one daemon per configuration file, so the socket sits beside that file in
+# an owner-only directory, owner-only itself: everything crossing it is one user's
+# environment and one user's work. A unix address is 104 bytes and no more, which a real
+# path can miss, so a path that will not fit is refused BY NAME rather than truncated
+# into somebody else's address. A socket file is not a lock — an abandoned one from a
+# daemon that crashed looks exactly like a live one — so litter is cleared only by
+# whoever already holds the lock, and a daemon that lost the race never touches the file
+# at all.
+prefix: wire.address
+use_cases:
+  - id: the-socket-sits-beside-the-configuration
+    title: The socket sits beside the configuration, owner-only, inside an owner-only directory
+    description: "Actor: Any session looking for the cowork that serves its configuration."
+    value_tier: critical
+    intent: Find the one cowork for my configuration, and know nobody else can read what I send it.
+    scenarios:
+      - id: golden
+        given: [A configuration file path.]
+        when:
+          - A daemon takes its socket.
+          - Derive the address from a configuration path and bind it; read the directory's and the socket's modes.
+        then:
+          - The socket is under the run directory beside the configuration file and is named after that file.
+          - The socket file is mode 0600 and the run directory is mode 0700, from the moment each exists.
+      - id: edge
+        given: [A configuration file path.]
+        when:
+          - A daemon takes its socket.
+          - Two configuration files in one directory; a configuration path with no directory part; a run directory that already exists open to everybody.
+        then:
+          - Two configuration files side by side get two different sockets.
+          - A run directory reachable by anybody else is refused by name rather than served from.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "61a1cfc79fc9e660c39235a896a65906726026ba948b7354681a6129d38b5862"
+  - id: a-path-too-long-is-refused-by-name
+    title: A path too long for the kernel's limit is refused by name, never truncated
+    description: "Actor: A session whose configuration lives somewhere deep."
+    value_tier: critical
+    intent: Be told my path will not fit, rather than share a stranger's socket.
+    scenarios:
+      - id: bad
+        given:
+          - A configuration path long enough that the socket beside it exceeds the address ceiling.
+        when:
+          - The address is derived.
+          - Derive an address from a configuration path one byte past the ceiling.
+        then:
+          - A path past the ceiling is refused by name and says which path and what the ceiling is.
+          - No address is ever produced by shortening the path that was asked for.
+      - id: edge
+        given:
+          - A configuration path long enough that the socket beside it exceeds the address ceiling.
+        when:
+          - The address is derived.
+          - Exactly at the ceiling; one byte under; a path whose length is in bytes rather than characters because it is not ascii.
+        then:
+          - A path exactly at the ceiling is accepted, and one byte past it is not.
+          - The ceiling counts bytes, so a multi-byte path is measured as the kernel measures it.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5834342568239a7f5062868d7cbf8f8e8c9040ea972f4409b2718f93c0bff223"
+  - id: a-dead-daemons-socket-is-cleared-before-binding
+    title: A socket file left by a daemon that died is cleared before binding
+    description: "Actor: The next cowork after a crash."
+    value_tier: critical
+    intent: Start normally after a crash rather than be locked out by litter.
+    scenarios:
+      - id: golden
+        given: ["A socket file at the address, left by a process that is gone."]
+        when:
+          - A daemon holding the lock takes the address.
+          - Leave a socket file at the address, then take it while holding the lock.
+        then:
+          - The address is taken and connections arrive on it.
+          - The clearing happens before the bind, and nothing is refused for the litter.
+      - id: edge
+        given: ["A socket file at the address, left by a process that is gone."]
+        when:
+          - A daemon holding the lock takes the address.
+          - Litter that is a plain file rather than a socket; no litter at all; taking twice in a row.
+        then:
+          - The clearing happens before the bind, and nothing is refused for the litter.
+          - Taking an address with nothing there does the same thing without complaint.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6d014b313cb028629a25868d62cd50ad9152172a663b73ec5c54faa61b650d04"

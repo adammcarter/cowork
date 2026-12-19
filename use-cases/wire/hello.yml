@@ -1,0 +1,39 @@
+# Feature (old id wire.hello): Who is on the other end
+# The daemon's own pid, working directory and environment are the DAEMON's, and a record
+# stamped from them would say every dispatch on the machine came from one place. So the
+# session states who it is as the first line of the connection, and the daemon stamps
+# records with what it was told and assumes nothing. The build a session states is the
+# digest of its executable's own bytes rather than a version string, because every
+# development build of a release carries the same version — and a version comparison
+# would let a freshly installed binary attach to the daemon running the code it just
+# replaced.
+prefix: wire.hello
+use_cases:
+  - id: the-build-is-the-digest-of-the-executables-bytes
+    title: The build is the digest of the executable's own bytes, never a version string
+    description: "Actor: Somebody who has just installed a fix."
+    value_tier: critical
+    intent: Have the running cowork actually be replaced by the one I installed.
+    scenarios:
+      - id: golden
+        given: [Two builds carrying the same version string but different bytes.]
+        when:
+          - Each states which build it is.
+          - Name two files that differ by one byte, and one file twice.
+        then:
+          - Two builds differing by a single byte have different names, and the same bytes always have the same name.
+          - The name is the digest of the bytes, so nothing about a version string can make two different builds look alike.
+      - id: edge
+        given: [Two builds carrying the same version string but different bytes.]
+        when:
+          - Each states which build it is.
+          - An empty file; a file of several megabytes; a path that does not exist; a path that is a directory.
+        then: [A file that cannot be read names itself as unknown rather than as some other build.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1896626aefd66d82cc45ea4591ebf7108a52fe075c9692382672d06f054f40b2"

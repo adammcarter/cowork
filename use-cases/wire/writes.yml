@@ -1,0 +1,202 @@
+# Feature (old id wire.writes): Writes that cannot splice into each other
+# A socket buffer is finite and a 512 KiB reply does not fit in one, so every write has
+# to cope with the kernel taking only part of it — and every way of coping suspends. An
+# actor that suspends is an actor another call may enter, and on 2026-09-02 a
+# notification sent while a large reply was half written went out INTO THE MIDDLE OF IT;
+# the client saw a parse error at column 65538, one pipe buffer in. So the serialisation
+# is not isolation, it is a queue: a message is written whole before the next begins,
+# each sender gets its own error rather than somebody else's, and the blocking wait for
+# room happens off the threads every session's work shares.
+prefix: wire.writes
+use_cases:
+  - id: a-large-reply-is-written-whole
+    title: A large reply is written whole before any other message begins
+    description: "Actor: A session reading its worker's output."
+    value_tier: critical
+    intent: Receive a large reply as one message rather than as fragments of several.
+    scenarios:
+      - id: golden
+        given: [A connection whose far end takes only part of a write at a time.]
+        when:
+          - A reply larger than the socket buffer is sent.
+          - Send a 512 KiB message down a channel that takes 4 KiB at a time.
+        then:
+          - Every byte of the message reaches the channel, in order, followed by exactly one newline.
+          - No other message's bytes appear anywhere between the first and last byte of this one.
+          - The send returns only once the last byte has been taken.
+      - id: edge
+        given: [A connection whose far end takes only part of a write at a time.]
+        when:
+          - A reply larger than the socket buffer is sent.
+          - An empty message; a one-byte message; a message exactly the size of one push; a channel that takes one byte at a time.
+        then:
+          - Every byte of the message reaches the channel, in order, followed by exactly one newline.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "94b0a5aa5d41d98802f73ddbbe660bf66851db59bbfd919c5adb51432ae998b1"
+  - id: a-message-sent-mid-reply-lands-after-it
+    title: A message sent while a large reply is in flight lands after it, never inside it
+    description: "Actor: A session receiving a notification while a large reply is being written."
+    value_tier: critical
+    intent: Never see a parse error because two messages were interleaved on the wire.
+    scenarios:
+      - id: bad
+        given: [A connection with a large write in flight.]
+        when:
+          - A second message is sent from another task.
+          - Begin a 512 KiB reply on a channel that takes 4 KiB at a time; send a short notification from another task while it is half written.
+        then:
+          - The notification's bytes appear entirely after the reply's last byte, never within it.
+          - "Every message on the wire is a whole line: reading the channel back yields exactly the messages that were sent."
+      - id: edge
+        given: [A connection with a large write in flight.]
+        when:
+          - A second message is sent from another task.
+          - Ten senders at once; the same wire without its serialisation, which must splice; senders that arrive while the wire is waiting for room.
+        then:
+          - The same two messages through an unserialised writer DO splice, which is the defect this row exists for.
+          - Ten concurrent senders produce ten whole messages, in some order, none of them broken.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2ccfa3b353459b3a3a13960297b4de6cd85e089b5e47df8b865c516040f24d52"
+  - id: a-partly-accepted-write-is-finished
+    title: A write the socket only partly accepts is finished, not lost
+    description: "Actor: Any sender on a busy connection."
+    value_tier: critical
+    intent: Have my whole message arrive even when the socket is full.
+    scenarios:
+      - id: bad
+        given: ["A channel that takes some bytes, then refuses, then takes more."]
+        when:
+          - A message is sent.
+          - Send a message down a channel that takes a few bytes, then says it has no room, then takes the rest.
+        then:
+          - Every byte arrives, in order, however many pushes it took.
+          - No room is a wait and a retry, never a truncated message and never an error.
+      - id: edge
+        given: ["A channel that takes some bytes, then refuses, then takes more."]
+        when:
+          - A message is sent.
+          - No room on the very first push; no room repeatedly; an interrupted push; a push that takes zero without erroring.
+        then:
+          - No room is a wait and a retry, never a truncated message and never an error.
+          - An interrupted push is retried rather than reported as a failure.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2c469ec759e4fe35febdf55bf2bfb9c6b73945d585bd198a0d03cb3800584576"
+  - id: each-sender-is-given-its-own-error
+    title: Each sender is given its own error and never another's
+    description: "Actor: Every task sending on one connection."
+    value_tier: critical
+    intent: Know whether MY message got out, not whether somebody else's did.
+    scenarios:
+      - id: bad
+        given: [A connection that fails for some writes and not others.]
+        when:
+          - Several senders write, one of which fails.
+          - Three senders in order where only the second one's write fails.
+        then:
+          - The failing sender is given the fault by name and the others are given none.
+          - A failure for one sender does not stop the messages claimed after it.
+      - id: edge
+        given: [A connection that fails for some writes and not others.]
+        when:
+          - Several senders write, one of which fails.
+          - Every sender fails; the first fails and the rest succeed; a sender on a wire that was already let go.
+        then:
+          - The failing sender is given the fault by name and the others are given none.
+          - A send on a wire that has been let go is refused by name rather than silently dropped.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "42527d55033b3133713cc2c492a171cd619c4b8db6284f717e6f5d3fdca4db82"
+  - id: waiting-for-room-never-blocks-the-pool
+    title: Waiting for room never blocks the pool every session's work shares
+    description: "Actor: Every session on the machine."
+    value_tier: critical
+    intent: Not have one full socket freeze every other session's workers.
+    scenarios:
+      - id: bad
+        given: [A connection whose far end is not reading.]
+        when:
+          - A write waits for room.
+          - Write to a channel that never has room, and read the journal of what ran where.
+        then:
+          - Every push and every wait for room happens inside the wire's serialiser, never on the calling task.
+      - id: edge
+        given: [A connection whose far end is not reading.]
+        when:
+          - A write waits for room.
+          - Many connections all waiting at once while other tasks must still make progress; the real serial queue, off the calling thread.
+        then:
+          - While many connections wait for room, unrelated tasks still run to completion.
+          - The real serialiser runs its work on a thread that is not the caller's, and runs claimed work in the order it was claimed.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "9f118211ce77460f3fdd866816a519db391f03d160fdad6eae52882bf876ddb4"
+  - id: senders-encode-only-in-their-turn
+    title: Senders encode only in their turn
+    description: "Actor: A socket peer."
+    value_tier: critical
+    intent: Make progress within bounded transport memory.
+    scenarios:
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Concurrent lazy senders serialize encoding and whole writes; a separate newline avoids a full-frame copy.
+        then:
+          - Waiting senders allocate no encoded or newline-appended frames; one active encoded payload uses at most the outbound budget (default 4194304). An individual lazy-encoded payload larger than the configured budget is refused by name. Caller-owned byte arrays are borrowed and written in budget-sized slices without a frame copy.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - A never-reading peer reaches the existing session write deadline; cancellation before a turn does not encode.
+        then:
+          - Waiting senders allocate no encoded or newline-appended frames; one active encoded payload uses at most the outbound budget (default 4194304). An individual lazy-encoded payload larger than the configured budget is refused by name. Caller-owned byte arrays are borrowed and written in budget-sized slices without a frame copy.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Empty, one-byte and many-byte writes; budget-1, budget, budget+1 payloads.
+        then:
+          - Waiting senders allocate no encoded or newline-appended frames; one active encoded payload uses at most the outbound budget (default 4194304). An individual lazy-encoded payload larger than the configured budget is refused by name. Caller-owned byte arrays are borrowed and written in budget-sized slices without a frame copy.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - Waiting senders allocate no encoded or newline-appended frames; one active encoded payload uses at most the outbound budget (default 4194304). An individual lazy-encoded payload larger than the configured budget is refused by name. Caller-owned byte arrays are borrowed and written in budget-sized slices without a frame copy.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "172ba70ec43b8b63d7864150e157b5925b9f0df914b47915bea9c5d72d8f9df8"

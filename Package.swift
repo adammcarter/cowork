@@ -95,6 +95,18 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves bytes cross a process boundary whole and in order: framing, the
+    /// socket's address and its peers, writes that take turns, and one loop
+    /// that waits on the kernel for everybody.
+    .testTarget(
+      name: "CoworkTransportTests",
+      dependencies: [
+        "CoworkTransport",
+        "TestSupport",
+      ],
+      swiftSettings: strict,
+    ),
+
     // MARK: - Contract
 
     /// The one vocabulary every box speaks: ids, the request, the record, the
@@ -307,6 +319,7 @@ let package = Package(
       dependencies: [
         "CoworkFailures",
         "CoworkFiles",
+        "CoworkTransport",
         "CoworkContract",
       ],
       path: "Tests/TestSupport",

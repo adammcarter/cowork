@@ -1,0 +1,108 @@
+# Feature (old id wire.stress): The wire under load
+# The defects this transport exists to prevent are races, and a race is a thing that
+# passes once and fails at four in the afternoon. These three run the wire hard against
+# a REAL socket — far more bytes than any buffer holds, far more senders than one —
+# because the splice that cost a client a parse error on 2026-09-02 was invisible at one
+# message and obvious at a thousand. They carry the soak trait and run only under
+# COWORK_STRESS=1, so the gate stays fast and the proof still exists.
+prefix: wire.stress
+use_cases:
+  - id: a-reply-larger-than-any-buffer-arrives-byte-identical
+    title: A reply far larger than any socket buffer arrives whole and byte-identical
+    description: "Actor: A session reading a large worker transcript."
+    value_tier: critical
+    intent: Get exactly the bytes that were sent, however many there are.
+    scenarios:
+      - id: stress
+        given: [A real connected socket.]
+        when:
+          - A reply many times the socket buffer is sent.
+          - Send several megabytes as one message over a real socket and compare what arrives with what was sent.
+        then:
+          - What arrives is byte-identical to what was sent, and arrives as exactly one message.
+          - Many large messages in a row all arrive whole and in order.
+      - id: edge
+        given: [A real connected socket.]
+        when:
+          - A reply many times the socket buffer is sent.
+          - A far end that reads nothing until the sender has had to wait for room; a message of multi-byte characters; many large messages one after another.
+        then:
+          - "A far end that is not reading costs correctness nothing: the sender waits for room and finishes once it reads."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "63db986a83bcab7ca4b988c533eed8aa7fe068b5e59a2a75fb0fdbfdacbe3f6d"
+  - id: many-connections-at-once-never-interleave-a-message
+    title: Many connections sending at once never interleave a single message
+    description: "Actor: Every session on a busy machine."
+    value_tier: critical
+    intent: Never see a parse error because the machine was busy.
+    scenarios:
+      - id: stress
+        given: ["Several real connections, each with several senders."]
+        when:
+          - They all send large and small messages at once.
+          - Eight real connections, each with large and small messages sent from many tasks at once; read every line back and check each one whole.
+        then:
+          - Every line read back is exactly one of the messages sent, whole, with nothing spliced into it.
+          - Every message sent is accounted for, and none appears twice.
+      - id: edge
+        given: ["Several real connections, each with several senders."]
+        when:
+          - They all send large and small messages at once.
+          - Messages of wildly different sizes on the same connection; a connection that goes away mid-run.
+        then: [A connection going away mid-run costs the other connections nothing.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: c459b81e7ed838dda0fc5589b304495030b6b62fe7a696ed5c3dee132c43bf8c
+  - id: stalled-socket-consumers-bound-retained-bytes
+    title: Stalled socket consumers bound retained bytes
+    description: "Actor: A socket peer."
+    value_tier: critical
+    intent: Make progress within bounded transport memory.
+    scenarios:
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Repeated stalls and drains preserve complete messages.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Never-reading and flooding peers cannot grow transport payload queues without bound.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Measure exact retained byte high water and stalled peer send across small and default budgets.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - A real socketpair flood reaches kernel EAGAIN while retained transport bytes and frames plateau at their configured bounds; drainage restores progress.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "700896a005c8f54bafb0e5b9cf27e9869915912185c95081b376a6e225d6b5df"
