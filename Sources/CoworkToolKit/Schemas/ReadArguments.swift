@@ -49,7 +49,8 @@ package struct ReadArguments {
       throw ToolFailure(message: "task must contain 1 through 2048 UTF-8 bytes")
     }
     var workspace: LedgerWorkspace?
-    if values["workspace"] == .null {
+    // `none` is the word for a recorded absence; a JSON null still means it too.
+    if values["workspace"] == .null || values["workspace"] == .string("none") {
       workspace = LedgerWorkspace.none
     } else if let path = try string("workspace") {
       guard path.utf8.count <= 4096

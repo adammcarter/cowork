@@ -17,7 +17,13 @@ enum ResumeSchema {
       "intent": ["type": "string"],
       "tags": StartSchema.value["inputSchema"]["properties"]["tags"],
       "model": ["type": "string"],
-      "workspace": ["oneOf": [["type": "null"], ["type": "string"]]],
+      "workspace": [
+        "type": "string",
+        "description": """
+        Omit it to inherit the predecessor's; otherwise an absolute path, provisioned for \
+        a fresh private directory, or none for no directory.
+        """,
+      ],
       "tool_servers": StartSchema.value["inputSchema"]["properties"]["tool_servers"],
       "workers": ["type": "string", "enum": ["attached", "detached"]],
       "teardown": StartSchema.value["inputSchema"]["properties"]["teardown"],
