@@ -72,22 +72,25 @@ mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "e
 
   # OpenCode merges its content with the person's own configuration under
   # XDG_CONFIG_HOME/opencode: its servers, plugins and permissions. It also loads
-  # every provider key the person has stored under XDG_DATA_HOME/opencode. Each
-  # dispatch gets a fresh, empty configuration home and data home instead, so the
-  # worker reads only what cowork hands it and holds only the one credential of
-  # the provider its dispatch fronts. The data home also keeps the session a
+  # every provider key the person has stored under XDG_DATA_HOME/opencode, and
+  # keeps caches and state of theirs under XDG_CACHE_HOME and XDG_STATE_HOME.
+  # Each dispatch gets fresh, empty configuration, data, cache and state homes
+  # instead, so nothing of the person's opencode homes reaches the worker: it
+  # reads only what cowork hands it and holds only the one credential of the
+  # provider its dispatch fronts. The data home also keeps the session a
   # follow-up turn resumes; it lasts as long as the dispatch's home does.
   [cli.opencode.isolate]
   var = "XDG_CONFIG_HOME"
   # No seed: the home starts empty.
   seed = ""
-  also = ["XDG_DATA_HOME"]
+  also = ["XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"]
 
   # The row's models, listed in homes isolated as a dispatch's are. --standalone
   # lists from a private server, never the person's background service.
-  # OpenCode 2.5.1 lists a provider only when its key is in the environment, and
-  # a listing is handed no fronted provider's key, so the list holds OpenCode's
-  # own models and not those of the provider a dispatch fronts.
+  # The listing is handed the row's base in OPENCODE_CONFIG_CONTENT, without the
+  # servers, but no fronted provider's key: OpenCode 2.5.1 lists a provider whose
+  # key it sees or that the base declares, so declare there the providers and
+  # models a dispatch on this row uses.
   [cli.opencode.models]
   source = "command_output"
   args = ["models", "--standalone"]

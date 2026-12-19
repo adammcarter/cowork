@@ -26,9 +26,10 @@ struct AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
     let spec = try #require(await spawner.specs.first)
     let home = try #require(spec.environment["XDG_CONFIG_HOME"])
     #expect(home.hasPrefix(root.url.appending(path: "dispatches/\(Self.first.value)/").path))
-    // Nothing but the data home's own directory, which lives inside it.
+    // Nothing but the other homes' own directories, which live inside it.
     let contents = try FileManager.default.contentsOfDirectory(atPath: home)
-    #expect(contents.allSatisfy { home + "/" + $0 == spec.environment["XDG_DATA_HOME"] })
+    let others = Set(Self.furtherHomes.compactMap { spec.environment[$0] })
+    #expect(contents.allSatisfy { others.contains(home + "/" + $0) })
     #expect(spec.environment["OPENCODE_CONFIG_CONTENT"] != nil)
   }
 
@@ -62,9 +63,11 @@ struct AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
 
     let environment = try #require(await spawner.specs.first).environment
     let configuration = try #require(environment["XDG_CONFIG_HOME"])
-    let data = try #require(environment["XDG_DATA_HOME"])
-    #expect(data.hasPrefix(configuration + "/"))
-    #expect(try FileManager.default.contentsOfDirectory(atPath: data).isEmpty)
+    for variable in Self.furtherHomes {
+      let directory = try #require(environment[variable])
+      #expect(directory.hasPrefix(configuration + "/"))
+      #expect(try FileManager.default.contentsOfDirectory(atPath: directory).isEmpty)
+    }
   }
 
   // @use-case:end workers.tool-servers.an-opencode-worker-reads-only-the-configuration-cowork-hands-it#unit-tests.the-data-home-is-fresh-and-empty
@@ -135,6 +138,7 @@ struct AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
 // MARK: - Helpers
 
 private extension AnOpencodeWorkerReadsOnlyTheConfigurationCoworkHandsItTests {
+  static let furtherHomes = ["XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"]
   static let first = WaitStage.mint(seed: 61)
   static let second = WaitStage.mint(seed: 62)
 

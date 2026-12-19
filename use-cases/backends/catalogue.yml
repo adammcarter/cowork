@@ -154,8 +154,8 @@ use_cases:
       "on": "2026-12-18"
       behaviour: "677a17d2b9e4812492e44b7414bc94e1a1f9401391d28e3ce405d33517c83156"
   - id: a-listing-runs-in-the-rows-own-isolated-homes
-    title: A row's model listing runs in its own isolated homes, never the person's
-    description: "Actor: A caller asking for the models of a CLI row that isolates homes. The listing command is the harness's own, so without care it reads the person's configuration and stored state, or asks a background service the person runs, and lists what the person can use rather than what the row's worker can. The listing gets the row's isolation as a dispatch would: each isolated variable on a fresh, private, empty directory (the seed copied in as at launch), removed once the listing has ended however it ended. The shipped opencode row also lists with --standalone, so its listing runs in a private server rather than the person's background service. Measured on OpenCode 2.5.1 in fresh homes with an empty cache: a provider is listed only when its key is in the environment or the configuration content declares it, and a listing is handed neither the fronted provider's key nor the row's base, so the list holds OpenCode's own models (13) and none of the fronted provider's; with the row's base declaring the provider and model it lists them (31, the declared model among them) with or without the key."
+    title: A row's model listing runs in its own isolated homes with its own base, never the person's
+    description: "Actor: A caller asking for the models of a CLI row that isolates homes. The listing command is the harness's own, so without care it reads the person's configuration and stored state, or asks a background service the person runs, and lists what the person can use rather than what the row's worker can. The listing gets the row's isolation as a dispatch would: each isolated variable on a fresh, private, empty directory (the seed copied in as at launch), removed once the listing has ended however it ended. The shipped opencode row also lists with --standalone, so its listing runs in a private server rather than the person's background service. A row that hands its worker configuration content through mcp_variable hands the listing that variable too, holding the row's mcp_variable_base with no server list, so a provider or model the base declares is listed as the worker would see it. Measured on OpenCode 2.5.1 in fresh homes with an empty cache: a provider is listed only when its key is in the environment or the configuration content declares it; without the base the list held OpenCode's own models (13) and none of the fronted provider's, with the row's base declaring the provider and model it held them (31, the declared model among them) with or without the key."
     value_tier: core
     intent: Make a row's listing describe the row's worker, and keep the person's own configuration and service out of it.
     scenarios:
@@ -173,12 +173,17 @@ use_cases:
         given: ["The shipped opencode template, loaded as a user's configuration would be."]
         when: [Its models are listed.]
         then:
-          - The listing runs `models --standalone`, with its configuration and data homes isolated.
+          - The listing runs `models --standalone`, with its configuration, data, cache and state homes isolated.
       - id: unisolated
         given: [A CLI row with no isolation.]
         when: [Its models are listed.]
         then: ["The listing environment is as it was, with no home variable added."]
+      - id: base
+        given: [A CLI row whose mcp_variable carries a base declaring a provider and model.]
+        when: [Its models are listed.]
+        then:
+          - The listing process gets the mcp_variable holding the row's base exactly, with no server list in it.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [isolated, removed, template, unisolated]
+        covers: [isolated, removed, template, unisolated, base]

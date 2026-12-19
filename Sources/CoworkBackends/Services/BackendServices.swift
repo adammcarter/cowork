@@ -115,7 +115,9 @@ struct BackendServices: BackendServing {
         ProcessSpec(
           executable: (row.executable as NSString).expandingTildeInPath,
           arguments: recipe.args,
-          environment: environment.variables.merging(variables) { _, isolated in isolated },
+          environment: environment.variables
+            .merging(Self.base(of: row)) { _, base in base }
+            .merging(variables) { _, isolated in isolated },
         ),
         mode: rpc ? .rpc : .printed,
         within: bounds.catalogueTime,
@@ -151,6 +153,14 @@ struct BackendServices: BackendServing {
   ) async throws -> Value {
     guard let isolation else { return try await body([:]) }
     return try await homes.withHomes(for: isolation, body)
+  }
+
+  /// The row's configuration content with no server list: what a worker on the
+  /// row is handed, less its servers, so the listing sees the providers and
+  /// models the row declares.
+  private static func base(of row: any CLIDescribing) -> [String: String] {
+    guard let variable = row.mcpVariable, let base = row.mcpVariableBase else { return [:] }
+    return [variable: base]
   }
 
   // @use-case:end backends.catalogue.a-listing-runs-in-the-rows-own-isolated-homes#listing
