@@ -1,7 +1,7 @@
 """End-to-end journeys: a real Claude Code session against a real cowork install.
 
   python3 scripts/tests/e2e/run.py <journey> --prefix <dir> --workspace <use-cases root> \
-      [--route <route>] [--backend <id>] [--effort low] [--grant provisioned|null|<path>] \
+      [--route <route>] [--backend <id>] [--effort low, dropped where the CLI row takes none] [--grant provisioned|null|<path>] \
       [--install] [--config-from <config.toml>] [--claude <Claude Code binary>] [--model haiku] \
       [--evidence <dir>] [--timeout 600] [--plant-failure] [--no-record]
 
@@ -52,6 +52,8 @@ def main():
     checks, error, session, installation, started = [], None, None, None, False
     try:
         installation = Installation(options.prefix, options.config_from, options.install)
+        if options.effort and not installation.takes_effort(options.backend):
+            options.effort = None  # the row would refuse it: invocation.row_takes_no_effort
         if journey.get('prepare'):
             journey['prepare'](installation)
         kind = journey.get('session', 'tmux')

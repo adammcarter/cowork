@@ -331,35 +331,53 @@ def launch(session, installation, options):
 
 def questions(session, installation, options):
     """Row 5.d: a worker's question wakes Claude, the reply reaches the worker, and it finishes with it."""
-    colour = 'teal'
-    task = ('Call the ask_parent tool with the question "Which colour?". When it answers, call the finish tool '
+    task = ('Call the ask_parent tool with the question "' + QUESTION + '". When it answers, call the finish tool '
             'with the summary "colour: " followed by the answer, then stop.')
     session.prompt(PREAMBLE + start_prompt(options, task, 'e2e questions')
-                   + f' When the worker asks you a question, answer it with dispatch_reply, message "{colour}", naming '
+                   + f' When the worker asks you a question, answer it with dispatch_reply, message "{COLOUR}", naming '
                    'the question it asked, then end your turn. When the work finishes, reply with one line: '
                    'DONE <its summary>.')
     dispatch, _ = wait_running(session, installation, task)
     record = wait_ended(installation, dispatch, options.timeout)
     over_at = record.get('ending', {}).get('at', 0) + SINCE_2001 if record.get('ending') else None
     session.wait_for(lambda: said_after(session, over_at) is not None, 90)
-    keep_record(session, installation, dispatch)
+    record = keep_record(session, installation, dispatch) or record
     folder = installation.records / 'dispatches' / dispatch
     (session.folder / 'dispatch-files.txt').write_text('\n'.join(sorted(p.name for p in folder.iterdir())))
+    return questions_checks(session, record)
+
+
+QUESTION, COLOUR = 'Which colour?', 'teal'
+
+
+def questions_checks(session, record):
+    """What the questions journey proves, read from the wire, Claude Code's transcript and the dispatch record."""
+    start = nth_call(session, 'dispatch_start')
+    start_task = task_of(start[1]) if start and start[1] else None
     reply = nth_call(session, 'dispatch_reply')
     replied_at = reply[0]['at'] if reply else None
     checks = []
     # @use-case:e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.woken-by-the-question
-    before_reply = wakes(session, before=replied_at) if replied_at else wakes(session)
+    # cowork answers the launch task with the worker waiting on its caller: the open question is
+    # conversation.question, apart from task-display, which every status repeats.
+    asked = [a for a in (session.wire.task_answers(start_task) if start_task else [])
+             if replied_at is not None and a['at'] < replied_at and open_question(structured(a)) == QUESTION
+             and structured(a).get('completed') is False]
+    woken = [body for body in wake_bodies(session, before=replied_at) if open_question(notified_result(body)) == QUESTION] \
+        if replied_at is not None else []
     checks.append(Check("Claude is woken by the question, and the question's text reaches it",
-                        replied_at is not None and any(w != 'completed' for w in before_reply)
-                        and asked_apart(session, task, before=replied_at),
-                        dict(wakes_before_reply=before_reply, replied=replied_at is not None,
-                             question_apart_from_the_task=asked_apart(session, task))))
+                        bool(asked) and bool(woken),
+                        dict(replied=replied_at is not None, start_task=start_task,
+                             task_answers_with_the_open_question=[dict(status=result(a).get('status'),
+                                                                       question=structured(a).get('conversation', {}).get('question'))
+                                                                  for a in asked],
+                             wakes_before_reply=wakes(session, before=replied_at) if replied_at else wakes(session),
+                             wakes_carrying_the_open_question=len(woken))))
     # @use-case:end e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.woken-by-the-question
     # @use-case:e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.reply-names-the-question
     asked = arguments(reply)
     checks.append(Check('Claude answers with dispatch_reply, naming the question',
-                        reply is not None and colour in str(asked.get('message', '')).lower()
+                        reply is not None and COLOUR in str(asked.get('message', '')).lower()
                         and bool(asked.get('answers_question')) and not refused(reply[1]),
                         dict(arguments=asked, refused=reply and refused(reply[1]))))
     # @use-case:end e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.reply-names-the-question
@@ -367,36 +385,64 @@ def questions(session, installation, options):
     summary = (record.get('ending') or {}).get('answer') or ''
     after_reply = wakes(session, after=replied_at or 0)
     checks.append(Check('Claude is woken again when the worker finishes, and the summary holds the colour Claude gave',
-                        bool(after_reply) and colour in summary.lower() and server_said(session, colour, after=replied_at or 0),
+                        bool(after_reply) and COLOUR in summary.lower() and server_said(session, COLOUR, after=replied_at or 0),
                         dict(wakes_after_reply=after_reply, summary=summary[:300], ending=record.get('ending'))))
     # @use-case:end e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.woken-with-the-summary
     # @use-case:e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.one-question-one-answer
-    conversation = conversation_of(folder, task)
+    held = (record.get('conversation') or {}).get('questions')
     checks.append(Check('the conversation record holds one question and its one answer',
-                        conversation['questions'] == 1 and conversation['answers'] == 1, conversation))
+                        isinstance(held, list) and len(held) == 1 and held[0].get('text') == QUESTION
+                        and str(held[0].get('answer') or '').strip().lower() == COLOUR,
+                        dict(conversation_questions=held)))
     # @use-case:end e2e.questions.a-workers-question-wakes-the-session-and-the-reply-lets-it-finish#real-run.one-question-one-answer
     return checks
 
 
-def asked_apart(session, task, before=None):
-    """Whether cowork sent Claude the question anywhere but in an echo of the task that holds it."""
-    return any(line['direction'] == 'S->C' and 'Which colour?' in line['text'] and task[:40] not in line['text']
-               and (before is None or line['at'] < before) for line in session.wire.lines())
-
-
-def conversation_of(folder, task):
-    """How many questions and answers the dispatch's own files hold, the task's own words left out."""
-    questions = answers = 0
-    files = []
-    for path in sorted(folder.rglob('*.json*')):
-        if 'home-' in str(path.relative_to(folder)):
+def structured(answer):
+    """The structured content of a cowork answer on the wire, or of a task's result: its own, else the JSON its text holds."""
+    value = inner(result(answer)) if answer else {}
+    found = value.get('structuredContent')
+    if isinstance(found, dict):
+        return found
+    for part in value.get('content', []):
+        try:
+            parsed = json.loads(part.get('text', '')) if isinstance(part, dict) else None
+        except ValueError:
             continue
-        body = path.read_text(errors='replace').replace(json.dumps(task)[1:-1], '')
-        q, a = body.count('Which colour?'), body.lower().count('"teal"')
-        if q or a:
-            files.append(dict(file=path.name, question_mentions=q, answer_mentions=a))
-            questions, answers = max(questions, q), max(answers, a)
-    return dict(questions=questions, answers=answers, files=files)
+        if isinstance(parsed, dict):
+            return parsed
+    return {}
+
+
+def open_question(answer_fields):
+    """The text of the question a worker is waiting on, from cowork's conversation.question."""
+    question = ((answer_fields or {}).get('conversation') or {}).get('question') or {}
+    return question.get('text') if isinstance(question, dict) else None
+
+
+def wake_bodies(session, after=0, before=None):
+    """The whole text of each task notification Claude Code woke itself with."""
+    found = []
+    for entry in session.transcript():
+        content = entry.get('message', {}).get('content') if entry.get('type') == 'user' else None
+        if isinstance(content, str) and content.startswith('<task-notification>'):
+            at = epoch(entry['timestamp']) if entry.get('timestamp') else 0
+            if at >= after and (before is None or at < before):
+                found.append(content)
+    return found
+
+
+def notified_result(body):
+    """The cowork answer a task notification carried in its result, parsed; {} when it holds none."""
+    inside = body.split('<result>', 1)[-1].split('</result>', 1)[0] if '<result>' in body else ''
+    for line in inside.splitlines():
+        try:
+            parsed = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return {}
 
 
 def resume(session, installation, options):
@@ -762,33 +808,54 @@ def leaving(session, installation, options):
 
 def talk_back(session, installation, options):
     """Row 5.h: a worker has only ask_parent, tell_parent and finish, and what it tells and finishes with reaches Claude."""
-    note = 'halfway there'
     task = ('First list the names of every MCP tool you have been given. Then call tell_parent with the message '
-            f'"{note}". Then call finish with the summary "tools: " followed by those tool names, comma separated. '
+            f'"{NOTE}". Then call finish with the summary "tools: " followed by those tool names, comma separated. '
             'Then stop.')
     session.prompt(PREAMBLE + start_prompt(options, task, 'e2e talk-back', then='Then end your turn.')
                    + ' When it finishes, call dispatch_status with its id, then reply with one line: '
                    'DONE <the message it told you, if any> | <its summary>.')
+    dispatch, _ = wait_running(session, installation, task)
+    servers = cowork_tool_servers(session, installation, dispatch)
     task_id = wait_settled(session, options, 'dispatch_start')
     session.wait_for(lambda: nth_call(session, 'dispatch_status') is not None, 90)
     time.sleep(5)
-    final = ended(session, task_id)
-    dispatch = dispatch_for(installation, task)
     record = keep_record(session, installation, dispatch) or {}
+    return talk_back_checks(session, record, task_id, servers)
+
+
+NOTE = 'halfway there'
+
+
+def talk_back_checks(session, record, task_id, servers):
+    """What the talk-back journey proves, read from the wire, the dispatch record and the tool server file cowork wrote."""
+    final = ended(session, task_id)
     summary = field(result(final), 'answer') or (record.get('ending') or {}).get('answer') or ''
-    named = summary.split('tools:', 1)[1] if 'tools:' in summary else ''
-    names = {re.split(r'[./]|__', n.strip())[-1] for n in named.split(',') if n.strip()}
+    # What finish was given, in full: the record keeps it whole where an answer bounds it.
+    finished = (record.get('declaredOutcome') or {}).get('summary') or ''
+    offered = tool_names(finished)
+    own = sorted({tool for name in offered for tool in [cowork_tool(name, servers['names'])] if tool})
+    parents = sorted(name for name in offered if any(name == p or name.endswith(p) for p in PARENT_TOOLS))
     checks = []
     # @use-case:e2e.talk-back.a-worker-sees-only-ask-tell-and-finish#real-run.only-three-tools
+    # Only cowork's own tool server is judged: the harness's built-in tools are its own business.
+    # A parent tool under any server name fails it.
     checks.append(Check('the worker has exactly ask_parent, tell_parent and finish, and none of the parent tools',
-                        names == {'ask_parent', 'tell_parent', 'finish'} and not names & set(PARENT_TOOLS),
-                        dict(summary=summary[:400], names=sorted(names))))
+                        own == ['ask_parent', 'finish', 'tell_parent'] and not parents
+                        and len([n for n in offered if cowork_tool(n, servers['names'])]) == 3,
+                        dict(cowork_servers=servers, finish_summary=finished[:1200], cowork_tools=own,
+                             parent_tools_anywhere=parents, names_listed=len(offered))))
     # @use-case:end e2e.talk-back.a-worker-sees-only-ask-tell-and-finish#real-run.only-three-tools
     # @use-case:e2e.talk-back.a-worker-sees-only-ask-tell-and-finish#real-run.message-readable
-    told = [line['text'][:300] for line in session.wire.lines() if line['direction'] == 'S->C' and note in line['text']
-            and 'First list the names' not in line['text']]
-    checks.append(Check('the message can be read by Claude from the dispatch', bool(told),
-                        dict(sent_apart_from_the_task=told[:2], claude_said=said_after(session, final and final['at']))))
+    # The note must be in conversation.messages of an answer cowork sent Claude, not in an echo of
+    # the task or the worker's own closing words.
+    told = [dict(at=line['at'], messages=messages) for line in session.wire.lines()
+            if line['direction'] == 'S->C' and line['message'] and 'result' in line['message']
+            for messages in [conversation_messages(structured(line))]
+            if any(NOTE in str(m.get('text', '')) for m in messages)]
+    kept = [m for m in (record.get('conversation') or {}).get('messages') or [] if NOTE in str(m.get('text', ''))]
+    checks.append(Check('the message can be read by Claude from the dispatch', bool(told) and bool(kept),
+                        dict(answers_carrying_the_note=told[:2], record_messages=kept,
+                             claude_said=said_after(session, final and final['at']))))
     # @use-case:end e2e.talk-back.a-worker-sees-only-ask-tell-and-finish#real-run.message-readable
     # @use-case:e2e.talk-back.a-worker-sees-only-ask-tell-and-finish#real-run.woken-with-the-summary
     checks.append(Check('Claude is woken with the finish summary as the result',
@@ -797,6 +864,60 @@ def talk_back(session, installation, options):
                         dict(task_status=final and result(final).get('status'), answer=summary[:300], wakes=wakes(session))))
     # @use-case:end e2e.talk-back.a-worker-sees-only-ask-tell-and-finish#real-run.woken-with-the-summary
     return checks
+
+
+WORKER_SERVER = 'worker'  # cowork's built-in tool server, ResolvedToolServer.builtInName
+
+
+def cowork_tool_servers(session, installation, dispatch):
+    """The names cowork gave its own tool server in the file it handed the worker, read while the worker runs."""
+    record = installation.record(dispatch) or {}
+    names, seen = set(), []
+    for handed in record.get('launchFiles') or []:
+        path = Path(handed.get('path', ''))
+        try:
+            body = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        seen.append(str(path))
+        for name, spec in tool_server_entries(body):
+            words = [str(w) for w in (spec.get('command') if isinstance(spec.get('command'), list) else [spec.get('command')])
+                     + list(spec.get('args') or [])]
+            if any(w == str(installation.binary) or w.endswith('/cowork') for w in words) and 'worker' in words:
+                names.add(name)
+    found = dict(names=sorted(names) or [WORKER_SERVER], files=seen,
+                 source='tool server file' if names else 'none seen: cowork built-in name')
+    (session.folder / 'tool-servers.json').write_text(json.dumps(found, indent=1))
+    return found
+
+
+def tool_server_entries(body):
+    """(name, spec) for every server a tool server file names, whatever key it keeps them under."""
+    for key in ('mcpServers', 'mcp_servers', 'mcp', 'servers'):
+        if isinstance(body.get(key), dict):
+            return [(n, s) for n, s in body[key].items() if isinstance(s, dict)]
+    return [(n, s) for n, s in body.items() if isinstance(s, dict) and 'command' in s]
+
+
+def tool_names(summary):
+    """The tool names a finish summary lists after "tools:", each cleaned of quoting."""
+    named = summary.split('tools:', 1)[1] if 'tools:' in summary else ''
+    return [n.strip().strip('`\'"*.').strip() for n in re.split(r'[,\s]+', named) if n.strip().strip('`\'"*.').strip()]
+
+
+def cowork_tool(name, servers):
+    """The tool's own name when it sits under one of cowork's servers, as server.tool, server/tool,
+    server__tool or server_tool; None for any other server's tool."""
+    for server in servers:
+        found = re.search(r'(?:^|[./]|__)' + re.escape(server) + r'(?:[./]|__|_)([A-Za-z0-9_]+)$', name)
+        if found:
+            return found.group(1)
+    return None
+
+
+def conversation_messages(answer_fields):
+    messages = ((answer_fields or {}).get('conversation') or {}).get('messages')
+    return [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
 
 
 def listing(session, installation, options):
@@ -1094,9 +1215,14 @@ def right_id(session, installation, options):
         'When the work later finishes, reply with one line: DONE <the id that worked>.')))
     task_id = wait_settled(session, options, 'dispatch_start')
     session.wait_for(lambda: len([c for c in cowork_calls(session) if c[1]]) >= 3, 180)
-    final = ended(session, task_id)
     dispatch = dispatch_for(installation, task)
     keep_record(session, installation, dispatch)
+    return right_id_checks(session, task_id, dispatch)
+
+
+def right_id_checks(session, task_id, dispatch):
+    """What the right-id journey proves, read from the wire and Claude Code's transcript."""
+    final = ended(session, task_id)
     after = [c for c in cowork_calls(session) if c[0]['at'] > (nth_call(session, 'dispatch_start') or ({'at': 0},))[0]['at']]
     first, following = (after + [None, None])[:2]
     sent = arguments(first).get('id') if first else None
@@ -1113,13 +1239,21 @@ def right_id(session, installation, options):
                              server_task=task_id, refused=(said or '')[:600])))
     # @use-case:end e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.refused-with-the-id-wanted
     # @use-case:e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.next-call-works
-    answered = inner(result(following[1])) if following and following[1] else {}
-    named = (answered.get('structuredContent') or {}).get('id')
+    # Following the refusal's own pointer is recovery: a session listing that names the dispatch, or
+    # a status call on it. Nothing else counts, and the call must be the very next one.
+    tool = following and following[0]['message']['params'].get('name')
+    answered = structured(following[1]) if following and following[1] else {}
+    if tool == 'dispatch_status':
+        named = [answered.get('id')]
+    elif tool == 'dispatch_list':
+        named = [d.get('id') for d in answered.get('dispatches') or [] if isinstance(d, dict)]
+    else:
+        named = []
     checks.append(Check('the very next call to cowork is not refused and answers about the dispatch Claude started',
-                        following is not None and refused(following[1]) is None and named == dispatch,
-                        dict(tool=following and following[0]['message']['params'].get('name'),
-                             arguments=arguments(following) if following else None,
-                             refused=following and refused(following[1]), answered_id=named, dispatch=dispatch)))
+                        following is not None and refused(following[1]) is None and dispatch is not None
+                        and dispatch in named,
+                        dict(tool=tool, arguments=arguments(following) if following else None,
+                             refused=following and refused(following[1]), answered_ids=named, dispatch=dispatch)))
     # @use-case:end e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.next-call-works
     # @use-case:e2e.refusals.a-model-holding-its-hosts-task-id-recovers-in-one-call#real-run.result-names-the-dispatch
     shown = field(result(final), 'dispatch-id')
