@@ -92,6 +92,7 @@ enum LaunchArguments {
     return ApprovalPosture(rawValue: word)
   }
 
+  // @use-case:tools.start.a-workspace-is-a-path-or-a-word#launch-workspace-words
   private static func workspace(_ arguments: ReadArguments, required: Bool) throws -> String? {
     guard let value = arguments.values["workspace"]
     else {
@@ -114,6 +115,8 @@ enum LaunchArguments {
     }
     return path
   }
+
+  // @use-case:end tools.start.a-workspace-is-a-path-or-a-word#launch-workspace-words
 
   private static func interactive(_ arguments: ReadArguments) throws -> Bool {
     guard let value = arguments.values["interactive"] else { return false }

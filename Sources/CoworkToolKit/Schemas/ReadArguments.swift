@@ -49,9 +49,11 @@ package struct ReadArguments {
       throw ToolFailure(message: "task must contain 1 through 2048 UTF-8 bytes")
     }
     var workspace: LedgerWorkspace?
+    // @use-case:tools.start.a-workspace-is-a-path-or-a-word#list-workspace-none
     // `none` is the word for a recorded absence; a JSON null still means it too.
     if values["workspace"] == .null || values["workspace"] == .string("none") {
       workspace = LedgerWorkspace.none
+      // @use-case:end tools.start.a-workspace-is-a-path-or-a-word#list-workspace-none
     } else if let path = try string("workspace") {
       guard path.utf8.count <= 4096
       else { throw ToolFailure(message: "workspace exceeds 4096 UTF-8 bytes") }
