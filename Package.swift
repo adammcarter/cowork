@@ -242,6 +242,18 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    .testTarget(
+      name: "CoworkRegistryTests",
+      dependencies: [
+        "CoworkRegistry",
+        "CoworkContract",
+        "CoworkRecords",
+        "CoworkWorkers",
+        "TestSupport",
+      ],
+      swiftSettings: strict,
+    ),
+
     /// Probes and describes what each configured backend can do, reporting
     /// observed facts and never inventing a verdict.
     .target(
@@ -426,6 +438,7 @@ let package = Package(
         "CoworkToolKit",
         "CoworkMCP",
         "CoworkTools",
+        "CoworkRegistry",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,

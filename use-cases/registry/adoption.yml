@@ -1,0 +1,120 @@
+# Feature (old id registry.adoption): Session adoption view
+# Session recovery reads durable records beside the daemon’s resuming report. The daemon
+# alone adopts, observes and cancels survivors; registry waiting consumes ordinary
+# durable completion.
+prefix: registry.adoption
+use_cases:
+  - id: session-recovery-preserves-daemon-observations
+    title: Session recovery joins exact session records with the daemon report
+    description: "Actor: A returning session."
+    value_tier: critical
+    intent: Recover the same dispatches without launching or taking custody.
+    scenarios:
+      - id: golden
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Read the records for the exact session and preserve the daemon resuming ids and notes.
+        then: [Recover the same dispatches without launching or taking custody.]
+      - id: bad
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Do not infer adoption from a pid, a running record, or absence from the daemon report.
+        then: [Recover the same dispatches without launching or taking custody.]
+      - id: edge
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Zero, one and many records; empty session is exact; composed and decomposed Unicode differ; nil daemon report differs from an empty report.
+        then: [Recover the same dispatches without launching or taking custody.]
+      - id: stress
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Capture 1000 records and recover concurrently without mutating them.
+        then: [Recover the same dispatches without launching or taking custody.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "576bd403e8c72fcdb8b65eedf032bab63b8a2b467c7ecc8ec76ef2434ef073bf"
+  - id: recovery-preserves-lost-and-unproven-evidence
+    title: Recovery preserves lost outcomes and incomplete process evidence
+    description: "Actor: A returning session."
+    value_tier: critical
+    intent: Learn what was lost and what could not be verified without inventing success.
+    scenarios:
+      - id: golden
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Carry the exact ending, Completion and its notes into a fresh session view.
+        then: [Learn what was lost and what could not be verified without inventing success.]
+      - id: bad
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - A cancelled ending with processObserved false is not proof that a worker stopped; an ending without Completion is not settled.
+        then: [Learn what was lost and what could not be verified without inventing success.]
+      - id: edge
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - No completion versus completion with empty notes; every ending state; no pid or start time; multiple notes survive unchanged.
+        then: [Learn what was lost and what could not be verified without inventing success.]
+      - id: stress
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Read repeated fresh views of mixed completed and uncompleted records.
+        then: [Learn what was lost and what could not be verified without inventing success.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2758150a37adad2e6f2daa37ea19d9ff8f8a931a52a9b536fd7f0083bd9b3f56"
+  - id: recovery-keeps-named-record-refusals
+    title: Recovery keeps named record refusals
+    description: "Actor: A returning session."
+    value_tier: critical
+    intent: See readable neighbors while learning which records could not be read.
+    scenarios:
+      - id: golden
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Preserve inventory refusals alongside readable session records.
+        then: [See readable neighbors while learning which records could not be read.]
+      - id: bad
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Propagate a root inventory failure; malformed direct ids are refused and never read.
+        then: [See readable neighbors while learning which records could not be read.]
+      - id: edge
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Empty inventory versus failed inventory; unknown valid id; hostile ids with slash, NUL, unicode and huge strings.
+        then: [See readable neighbors while learning which records could not be read.]
+      - id: stress
+        given: [A records store and an optional daemon greeting.]
+        when:
+          - The session recovers its view and acts on a dispatch.
+          - Repeat recovery over multiple damaged candidates without losing neighbors.
+        then: [See readable neighbors while learning which records could not be read.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2682c8d8927fdefd309ce07688b92dfb0b15fe7c91aa29f8f18c91fa3f10819b"

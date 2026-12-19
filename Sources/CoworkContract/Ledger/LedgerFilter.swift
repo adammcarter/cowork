@@ -28,7 +28,7 @@ public struct LedgerFilter: Codable, Sendable {
     self.workspace = workspace
   }
 
-  func matches(_ record: Record) -> Bool {
+  public func matches(_ record: Record) -> Bool {
     membership(record) != .excluded
   }
 
