@@ -13,6 +13,7 @@ extension ExpectedFailureWords {
       "fileNeedsAProvisionedWorkspace": refused("tool_server.file_needs_workspace", text: true),
       "protectedOverride": refused("tool_server.protected_override", text: true),
       "invalidOverride": refused("tool_server.invalid_override", text: true),
+      "unusableVariable": refused("tool_server.unusable_variable", text: true),
     ],
     "InputFailure": [
       "closed": refused("input.closed"),

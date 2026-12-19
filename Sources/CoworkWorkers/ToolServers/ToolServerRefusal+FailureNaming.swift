@@ -10,6 +10,7 @@ extension ToolServerRefusal: FailureNaming {
     case .fileNeedsAProvisionedWorkspace: .refused("tool_server.file_needs_workspace")
     case .protectedOverride: .refused("tool_server.protected_override")
     case .invalidOverride: .refused("tool_server.invalid_override")
+    case .unusableVariable: .refused("tool_server.unusable_variable")
     }
   }
 
@@ -18,6 +19,7 @@ extension ToolServerRefusal: FailureNaming {
     case let .notDeclared(server), let .namedTwice(server): server
     case .rowTakesNoServers: nil
     case let .fileNeedsAProvisionedWorkspace(file): file
+    case let .unusableVariable(variable): variable
     case let .protectedOverride(server, variable), let .invalidOverride(server, variable):
       "\(server): \(variable)"
     }

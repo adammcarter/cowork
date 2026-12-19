@@ -51,6 +51,8 @@ public enum Refusal: Equatable, Sendable {
   /// A choice cowork will not make on the author's behalf: it must be written
   /// down, and no value is invented for a document that leaves it out.
   case mustDeclare(at: String, allowed: [String])
+  /// A string that must hold one JSON object does not.
+  case notAJSONObject(at: String)
 
   /// The dotted path this refusal is about; empty for the file as a whole.
   public var path: String {
@@ -70,7 +72,7 @@ public enum Refusal: Equatable, Sendable {
          let .negativeBound(at: path, _),
          let .protectedVariable(at: path), let .protectedCredential(at: path, _),
          let .literalSecret(at: path), let .invalidEnvironmentVariable(at: path),
-         let .mustDeclare(at: path, _):
+         let .mustDeclare(at: path, _), let .notAJSONObject(at: path):
       path
     }
   }
@@ -134,6 +136,8 @@ public enum Refusal: Equatable, Sendable {
       "`\(path)` must name an environment variable matching [A-Z_][A-Z0-9_]*."
     case let .protectedVariable(at: path):
       "`\(path)` would change how the program itself runs, and cowork refuses to set it."
+    case let .notAJSONObject(at: path):
+      "`\(path)` must hold one JSON object, like `{\"key\": \"value\"}`; it does not."
     case let .mustDeclare(at: path, allowed):
       "`\(path)` must be declared, one of "
         + allowed.map { "`\($0)`" }.joined(separator: ", ")

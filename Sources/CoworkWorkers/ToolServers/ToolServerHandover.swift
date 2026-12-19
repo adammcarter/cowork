@@ -7,16 +7,25 @@ public struct ToolServerHandover: Equatable, Sendable {
   /// A file to write before launch: its path relative to the workspace, and
   /// its contents. Nil for a row that takes its servers by flag.
   public let file: File?
+  /// Variables added to the worker's environment, last, when the row reads its
+  /// servers from one. Empty for every other row.
+  public let environment: [String: String]
 
   public struct File: Equatable, Sendable {
     public let relativePath: String
     public let contents: String
   }
 
-  public init(servers: [ResolvedToolServer], arguments: [String], file: File? = nil) {
+  public init(
+    servers: [ResolvedToolServer],
+    arguments: [String],
+    file: File? = nil,
+    environment: [String: String] = [:],
+  ) {
     self.servers = servers
     self.arguments = arguments
     self.file = file
+    self.environment = environment
   }
 
   public static let none = ToolServerHandover(servers: [], arguments: [])

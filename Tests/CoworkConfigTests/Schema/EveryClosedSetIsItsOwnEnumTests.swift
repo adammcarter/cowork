@@ -35,6 +35,8 @@ struct EveryClosedSetIsItsOwnEnumTests {
   @Test func `every subtable choice the code knows is one a file may name`() {
     #expect(schema.key(at: "cli.mcp_file_format")?.type
       == .oneOf(ToolServerFileFormat.allCases.map(\.rawValue)))
+    #expect(schema.key(at: "cli.mcp_variable_format")?.type
+      == .oneOf(ToolServerVariableFormat.allCases.map(\.rawValue)))
     #expect(schema.key(at: "cli.models.source")?.type
       == .oneOf(ModelListSource.allCases.map(\.rawValue)))
     #expect(schema.key(at: "cli.session.protocol")?.type
@@ -53,6 +55,7 @@ struct EveryClosedSetIsItsOwnEnumTests {
       OutputMode.allCases.map(\.rawValue),
       VerdictRule.allCases.map(\.rawValue),
       ToolServerFileFormat.allCases.map(\.rawValue),
+      ToolServerVariableFormat.allCases.map(\.rawValue),
       ModelListSource.allCases.map(\.rawValue),
       SessionProtocol.allCases.map(\.rawValue),
     ]

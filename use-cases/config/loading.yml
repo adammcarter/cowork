@@ -469,3 +469,39 @@ use_cases:
       by: Adam Carter
       "on": "2026-12-18"
       behaviour: e2db0efe832c14fcb046af1025f97b5b2ed6a9aaac3047b5100dd34b2a92153d
+  - id: a-carrier-variable-is-checked-at-start-up
+    title: mcp_variable is refused at start-up when it is not a plain unprotected name, collides with another variable the row sets, sits beside another carrier, or lacks a JSON format or a JSON object base
+    description: "Actor: Cowork, at start-up."
+    value_tier: core
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
+    scenarios:
+      - id: golden
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - A row with mcp_variable, mcp_variable_format mcp_local_servers_json and a base JSON object.
+        then: ["It loads, every value landing in the row."]
+      - id: companions
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - mcp_variable alone; mcp_variable_format or mcp_variable_base without mcp_variable; mcp_variable beside mcp_file, mcp_args, mcp_server_args or mcp_env_args.
+        then:
+          - Each is refused at its key, as needing its companion or conflicting with the other carrier.
+      - id: names
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - mcp_variable of a lowercase or dotted name, of PATH, or of the same name as an env entry, credential_destination or the isolate variable.
+        then:
+          - "Each is refused at cli.<id>.mcp_variable: invalid, protected, or conflicting with the key it collides with."
+      - id: documents
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - mcp_variable_format mcp_servers_toml; a base that is not JSON, a JSON array, or an object holding the format's own servers key.
+        then: [Each is refused at its key.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, companions, names, documents]
