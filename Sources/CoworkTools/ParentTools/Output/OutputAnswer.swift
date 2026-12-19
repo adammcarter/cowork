@@ -13,21 +13,21 @@ enum OutputAnswer {
       "teardown",
     ])
     guard let stream = OutputSource(rawValue: source)
-    else { throw ToolFailure(message: "invalid output source") }
+    else { throw ToolFailure(prose: "invalid output source") }
     let view = try arguments.string("view") ?? "bytes"
     guard view == "bytes" || view == "text"
-    else { throw ToolFailure(message: "view must be bytes or text") }
+    else { throw ToolFailure(prose: "view must be bytes or text") }
     let limit = try pageLimit(arguments)
     let from = try anchor(arguments)
     var offset: Int?
     if let key = try arguments.string("cursor") {
       guard from == .start
       else {
-        throw ToolFailure(message: "from: end reads the end itself; send it without a cursor")
+        throw ToolFailure(prose: "from: end reads the end itself; send it without a cursor")
       }
       let cursor = try await context.outputCursors.read(key)
       guard cursor.id == id, cursor.stream == stream,
-            cursor.view == view else { throw ToolFailure(message: "cursor.invalid: query changed") }
+            cursor.view == view else { throw ToolFailure(.cursorInvalid, "query changed") }
       offset = cursor.offset
     }
     let result = try await context.ask { .output(
@@ -112,7 +112,7 @@ enum OutputAnswer {
     guard let value = arguments.values["max_bytes"] else { return 65536 }
     guard let limit = value.integer, limit > 0,
           limit <= 1024 * 1024
-    else { throw ToolFailure(message: "max_bytes must be 1 through 1048576") }
+    else { throw ToolFailure(prose: "max_bytes must be 1 through 1048576") }
     return Int(limit)
   }
 }

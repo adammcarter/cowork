@@ -18,7 +18,7 @@ enum TaskAnswer {
     case .working:
       nil
     case .cancelled:
-      ToolResult(message: "task.cancelled")
+      ToolResult(said: SessionFailure.taskCancelled.said)
     case let .completed(result):
       try await answer(result, dispatch: note.dispatch, daemon: daemon)
     }

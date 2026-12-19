@@ -288,3 +288,31 @@ use_cases:
           - the-answer-is-the-word
           - hostile-detail-never-arrives
           - stored-text-is-not-served
+  - id: a-tool-refusal-says-a-typed-word
+    title: A tool's own refusal says a word the compiler knows, so no surface carries a word typed as text
+    description: "Actor: an agent calling cowork's tools over MCP, branching on the word a refusal opens with. Follow-up to row 3.d.xv.F and bug 4.n: workspace.unsupported was once written unsupportedWorkspace inside free text, and the words check only caught it by a text pattern."
+    value_tier: core
+    intent: Make every word a tool's own argument refusal says a case of one failure type, listed and tested with every other word, so a wrong or camelCase word cannot be written at a call site.
+    out_of_scope:
+      - "Refusals that say a sentence about the caller's own arguments and no word, such as an undeclared argument: their text is unchanged."
+      - Failures that cross from the daemon or the engine, which already say a FailureNaming word.
+      - "How the sources are written: the typed rule of scripts/tests/failure-words.sh in the gate refuses a free-text failure constructor, and prose in an edge module that opens with a dotted word."
+    scenarios:
+      - id: golden
+        given:
+          - A session serving dispatch_start, dispatch_status, dispatch_tags, dispatch_output and dispatch_resume.
+        when:
+          - The caller sends a workspace that is neither a path nor a word, standing prose that is empty or over the ceiling, an id that is not a dispatch id, a cursor nobody issued or one for another query; a resume meets a changed backend; an answer outgrows its ceiling; a task is cancelled.
+        then:
+          - "Each answer is exactly what it was before: whose it is, the word, then the sentence or lines that say what to send instead."
+          - The tools' own words are workspace.unsupported, standing.empty, standing.too-large, dispatch.invalid_id and cursor.invalid, each a case of the tools' refusal type; conversation.backend_changed, task.cancelled and answer.too_large come from their owning types or a typed word, never from text.
+      - id: catalogue
+        given: [The failure catalogue and the list of expected words.]
+        when: [The walk asks every case of every failure type for its word.]
+        then:
+          - The tools' refusal type is in the catalogue, and each of its cases says the word listed for it, as a refusal.
+          - "choice.unsupported is no longer said anywhere: the only code that said it had no caller and is gone."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, catalogue]

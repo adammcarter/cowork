@@ -19,7 +19,7 @@ package actor ReadCursors {
     guard key.utf8.count <= 256, let cursor = entries[key], cursor.tool == tool,
           Self.exact(cursor.fingerprint, fingerprint)
     else {
-      throw ToolFailure(message: "cursor.invalid: expired, foreign, malformed or changed query")
+      throw ToolFailure(.cursorInvalid, "expired, foreign, malformed or changed query")
     }
     return cursor
   }

@@ -11,7 +11,7 @@ import CoworkRecords
 /// about to ask.
 enum BackendChangeRefusal {
   static func lines(_ transition: BackendTransition, _ moved: [BackendDifference]) -> [String] {
-    var lines = ["conversation.backend_changed: the backend row moved since the predecessor ran."]
+    var lines = ["the backend row moved since the predecessor ran."]
     if moved.isEmpty {
       lines.append("fields: not recorded for this predecessor")
     } else {

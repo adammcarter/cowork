@@ -21,7 +21,7 @@ enum ReplyAnswer {
     guard isQuestion != (arguments.values["expected_turn_id"] != nil)
     else {
       throw ToolFailure(
-        message: "dispatch_reply answers exactly one thing: expected_turn_id or answers_question",
+        prose: "dispatch_reply answers exactly one thing: expected_turn_id or answers_question",
       )
     }
     let number = try WriteArguments.counter(
