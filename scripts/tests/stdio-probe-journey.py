@@ -7,10 +7,10 @@ Run with one mode:
                lands, finish is answered, and the process exits 0.
   pair         a parent session is sent two calls and its stdin closed after
                both are answered: it answers both and exits 0.
-  diagnostics  a parent session with one refused role file runs a task to its
-               end, then its stdin is closed: each event word is one stderr
-               line, said once, nothing private reaches stderr, no logging
-               message reaches stdout, and it exits 0.
+  diagnostics  a parent session runs a task to its end, then its stdin is
+               closed: each event word is one stderr line, said once, nothing
+               private reaches stderr, no logging message reaches stdout, and
+               it exits 0.
 
 It runs the MCPProbe test executable (swift build --build-tests builds it),
 whose daemon is in-process and deterministic. Every file it makes is under a
@@ -37,10 +37,8 @@ META = {
 }
 TASK_META = dict(META, **{'io.modelcontextprotocol/clientCapabilities':
                           {'extensions': {'io.modelcontextprotocol/tasks': {}}}})
-WORDS = ['configuration.loaded', 'role.refused', 'worker.spawned',
+WORDS = ['configuration.loaded', 'worker.spawned',
          'worker.reaped', 'bound.expired', 'settlement.faulted']
-# An escape sequence and a bidi override in a role file's name.
-HOSTILE = 'evil' + chr(0x1B) + '[31m' + chr(0x202E) + '.role'
 
 
 def line(value):
@@ -83,11 +81,8 @@ def pair(temp):
 
 
 def diagnostics(temp):
-    roles = temp / 'roles'
-    roles.mkdir()
-    (roles / HOSTILE).write_bytes(b'not a role')
     child = subprocess.Popen([str(probe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, env={'COWORK_PROBE_ROLES': str(roles)})
+                             stderr=subprocess.PIPE, env={'COWORK_PROBE_DIAGNOSTICS': '1'})
     child.stdin.write(line(call(1, 'probe_watch', {}, TASK_META)))
     child.stdin.flush()
     said = []

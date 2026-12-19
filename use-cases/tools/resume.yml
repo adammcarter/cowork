@@ -1,0 +1,68 @@
+# Feature (old id tools.resume): resume
+# Resume mints a fresh dispatch through followUp
+prefix: tools.resume
+use_cases:
+  - id: resume-uses-follow-up
+    title: Resume mints a fresh dispatch through followUp
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Resume mints a fresh dispatch through followUp
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Predecessor, task and intent reach followUp without restarting the predecessor
+        then:
+          - An isolating worker retains its rollout; dispatch_resume through the daemon routes the same isolated home path, device and inode to the successor, which reads that rollout.
+          - Resume mints a fresh dispatch through followUp
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Running predecessors refuse before a new dispatch is launched
+        then:
+          - An isolating worker retains its rollout; dispatch_resume through the daemon routes the same isolated home path, device and inode to the successor, which reads that rollout.
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then:
+          - An isolating worker retains its rollout; dispatch_resume through the daemon routes the same isolated home path, device and inode to the successor, which reads that rollout.
+          - Resume mints a fresh dispatch through followUp
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then:
+          - An isolating worker retains its rollout; dispatch_resume through the daemon routes the same isolated home path, device and inode to the successor, which reads that rollout.
+          - Resume mints a fresh dispatch through followUp
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: b04deb244d712fd22e4467a59f4f7adaad0b8db3a3e79f26d6c63485e395bad4
+  - id: a-follow-up-names-its-predecessor
+    title: A follow-up names the dispatch it followed
+    description: "Actor: A caller that resumed a dispatch and reads what came of it."
+    value_tier: core
+    intent: Whoever reads a resumed dispatch, through the task that watched it or through dispatch_status, sees which dispatch it continued without keeping the launch answer.
+    scenarios:
+      - id: golden
+        given: [A dispatch launched by dispatch_resume from an earlier one.]
+        when:
+          - Its status is read, by dispatch_status or as the final answer of the task that watched it.
+        then: [The answer carries "predecessor" with the earlier dispatch id.]
+      - id: edge
+        given: [A dispatch launched fresh by dispatch_start.]
+        when: [Its status is read.]
+        then: [The answer carries no "predecessor".]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]

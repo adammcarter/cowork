@@ -481,3 +481,209 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: "0168363c0f01e8243460570b045dd97f3c93557803e38d40757263b3da02802f"
+  - id: a-waiting-question-reports-progress-only-while-it-is-open
+    title: A waiting ask_parent tells its caller it is alive only while the daemon shows the question open
+    description: "Actor: A worker's MCP client, such as Claude Code, that sent ask_parent with a progress token to `cowork worker` and resets its idle limit on each progress notification for that call."
+    value_tier: critical
+    intent: Keep a worker's long wait for a person from tripping its client's idle timeout, without ever claiming the call is alive when nothing was checked.
+    scenarios:
+      - id: golden
+        given:
+          - A worker's ask_parent, sent with a progress token, waiting on a question the daemon shows asked and unanswered.
+        when: ["Each 15-second heartbeat comes round, and later the question is answered."]
+        then:
+          - Nothing is reported before the first heartbeat.
+          - At each heartbeat, after the daemon read that showed the question still open and after the still-waiting message is written, the call sends one progress notification on its token, counting up, with that message.
+          - The answer arrives with a final progress notification whose progress equals its total.
+      - id: bad
+        given: [A worker's ask_parent waiting on a question.]
+        when:
+          - The question is answered before the heartbeat, or the daemon cannot be read at the heartbeat.
+        then: [No heartbeat progress is reported for that heartbeat.]
+      - id: edge
+        given: [A worker's ask_parent waiting on a question.]
+        when: ["The call carries no progress token, or the caller has hung up."]
+        then:
+          - Without a token the still-waiting message is still written but no progress notification is sent.
+          - After the hang-up no further progress is reported, and the call answers that the question is still outstanding.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: f00e7c3507713785ae3d4568be0d20ad96316a6cd7696e2c0f76493bb9e79196
+  - id: a-reply-or-resume-runs-as-a-task
+    title: A reply or a resume through the official SDK runs as a task that watches what comes next
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
+    value_tier: core
+    intent: Let a caller answer a worker or resume a finished one and get on with other things, and be told when that worker next asks something, wants a reply or ends, without polling for it.
+    scenarios:
+      - id: golden
+        given:
+          - A session served through the SDK, with a client that declared it runs tasks, a worker stopped on a question or waiting for a reply, and a finished dispatch that can be resumed.
+        when:
+          - The client answers the question or replies to the turn with dispatch_reply; or resumes the finished dispatch with dispatch_resume.
+        then:
+          - The reply is delivered, or the follow-up launched, before the answer comes back.
+          - The answer is a task, working, polled every ten seconds, that never expires.
+          - "The daemon keeps a note of the task: a reply watch on the dispatch replied to, or a resume watch on the new follow-up dispatch, never its predecessor."
+          - A reply's task starts just past the question answered or the turn replied to, as the delivery left them, and stays working until the worker asks again, waits for another reply, or ends.
+          - A resume's task starts at the follow-up's beginning, and stays working until the new turn waits for a reply or the follow-up ends.
+          - The task then completes with what dispatch_status answers for that dispatch plus the wait's own account and the dispatch id as dispatch-id (tools.sdk-session.every-answer-names-the-id-cowork-wants), without the next hint.
+      - id: bad
+        given: [A session served through the SDK.]
+        when:
+          - A client that does not run tasks, such as claude -p, calls dispatch_reply or dispatch_resume; or the daemon refuses the reply or the resume.
+        then:
+          - A client that does not run tasks is refused with -32021; nothing is delivered and nothing is launched.
+          - A refused reply or resume is answered at once as an error and makes no task.
+      - id: edge
+        given: [A reply's or a resume's task watching a dispatch.]
+        when:
+          - The client cancels the task; or the daemon refuses to stop it; or a client that does not run tasks calls dispatch_status.
+        then:
+          - Cancelling stops the worker the task watches, the follow-up for a resume, through the task's note, and the task and its note read cancelled.
+          - A refused stop is answered with an error naming the refusal, and the task stays working.
+          - dispatch_status stays a plain call answered without a task.
+      - id: race
+        given:
+          - A worker fast enough to act between its reply's delivery, or its follow-up's launch, and the note of the task that watches it.
+        when:
+          - The worker asks its next question, or ends its turn and waits for a reply, before the task is noted.
+        then:
+          - Where the task starts is anchored to which question was answered and which turn was replied to, never to when its note is written.
+          - The task completes on that question or that turn, as it would had the worker been slower.
+          - The note keeps where it starts, so a daemon restarted under it reckons it the same way.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, race]
+  - id: diagnostics-reach-stderr-and-the-task-status-line
+    title: Through the SDK, what the session notices is written to stderr, one line per event, and onto the status line of the task watching that dispatch
+    description: |-
+      Actor: A person running Claude Code attached to `cowork stdio`, reading the server's log or the /tasks list. MCP logging is deprecated at 2026-07-28 and is not offered on this session.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
+    value_tier: core
+    intent: Let the person see what the session noticed (configuration loaded, a worker spawned, reaped, out of time, or its settlement faulted) without MCP logging, and without anything it read reaching them unescaped.
+    scenarios:
+      - id: golden
+        given: ["A session served through the SDK, with a client that runs tasks."]
+        when:
+          - The client starts a dispatch, and the session watches it as a task until the worker ends.
+        then:
+          - "While a task watches, the session reads its own dispatches and says each new event once on stderr, as one line: `cowork: <level> <event word>` and the event's fields."
+          - configuration.loaded is said once for the session; worker.spawned, worker.reaped, bound.expired and settlement.faulted once per dispatch.
+          - "On an event line the task, credentials, paths and worker output never appear: only the closed event words, dispatch ids, states and counts."
+          - The task watching a dispatch carries that dispatch's latest event after its readable line (tools.sdk-session.a-working-task-names-its-step-and-dispatch), as `<line> · <event>`, while it is working, so /tasks shows both; a later event replaces the earlier one and the readable line is never lost.
+          - Once the watch ends, the status message is cleared before the task completes, so a finished task never shows a stale event.
+          - Nothing is written to stdout but protocol frames.
+      - id: bad
+        given: [A session served through the SDK.]
+        when: ["A client asks for the logging capability, or sends logging/setLevel."]
+        then:
+          - The session does not declare the logging capability, and logging/setLevel is refused as an unknown method.
+          - No notifications/message is ever sent.
+      - id: real-process
+        given:
+          - The session in its own process on real stdio, over a daemon whose dispatch is seen running and then ended past its bound with a faulted settlement.
+        when: [A client runs one task to its end and closes stdin.]
+        then:
+          - Each event word appears exactly once on the process's stderr across the task.
+      - id: a-failure-says-its-detail-on-stderr
+        given:
+          - A session whose daemon call fails while a task watches, with a detail holding a path and an escape sequence.
+        when: [The tool answers the failure.]
+        then:
+          - One line on stderr carries the failure's word, its id and its detail, the detail escaped through the one escape grammar and cut to the bound.
+          - The watching task's status message carries no part of the detail.
+          - No credential value is in the line.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, a-failure-says-its-detail-on-stderr]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [real-process]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py diagnostics"
+            - "Check it exits 0 and prints 'stdio-probe diagnostics: green': each event word once on stderr, nothing private there, no logging message on stdout."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: f8cd8e97e46e3eb8e23d4ea4d48e76afc0df56238aeac4d6aa3a791946a1ed2d
+  - id: a-working-task-names-its-step-and-dispatch
+    title: A working task's status line names, in one short readable line, the step it watches and the dispatch it serves
+    description: |-
+      Actor: A person running Claude Code attached to `cowork stdio`, reading the /tasks list or a task's detail view.
+
+      Claude Code 2.1.353 (measured 2026-12-19): the /tasks list row reads `<server>/<tool>   working · <first 8 chars of taskId> · <statusMessage>`, the detail view `Status: working · <statusMessage>`, and the completion line never shows the status message. Task ids are the SDK's random ones, so the status message is the only place a person reads what a task is doing.
+    value_tier: core
+    intent: Let the person tell at a glance, in the /tasks list, what each cowork task is doing and for which dispatch, without opening it or matching random task ids.
+    scenarios:
+      - id: golden
+        given: ["A session served through the SDK, with a client that runs tasks."]
+        when:
+          - The client starts a dispatch with dispatch_start, replies to one, or resumes one, and the call runs as a task.
+        then:
+          - "From the moment the task's id goes out, and before any event about its dispatch, its status message is one readable line naming the step and the dispatch: `launch · <backend> · d_…<last 4>` for a launch, `reply to d_…<last 4>` for a reply, `resume of d_…<last 4> → d_…<last 4>` for a resume (predecessor, then follow-up)."
+          - A dispatch is shown as `d_…` and the last four characters of its id, the end that differs between dispatches minted together.
+          - "The line names no task text, no intent and no credential: only the step, the backend and dispatch ids."
+      - id: events
+        given:
+          - A working task whose dispatch has an event to say (tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line).
+        when: [The session says the event.]
+        then:
+          - The status message is the readable line, then ` · `, then the event; the next event replaces the previous one and the readable line stays.
+          - Once the watch ends the status message is cleared before the task completes, so a finished task shows neither a stale step nor a stale event.
+      - id: short
+        given:
+          - A backend name longer than fourteen characters, or one holding control characters, a line break or a bidi override; or an event with long fields.
+        when: [The task's status message is written.]
+        then:
+          - The backend is escaped through the one escape grammar and cut to fourteen characters and `…`, so a launch's line stays one line and at most 34 characters.
+          - The whole status message, event included, stays one line of at most 72 characters, ending in `…` when cut, so it reads in one /tasks row.
+      - id: cancel
+        given: [A working task showing its readable line.]
+        when: [The client cancels it with tasks/cancel and the worker is stopped.]
+        then:
+          - "The task ends cancelled with the SDK's own status message, `The task was cancelled`, never with the working line, so the model is not woken with `Task cancelled: launch · …`."
+          - A worker cancelled by dispatch_cancel still ends its task with the worker's answer as its status message (tools.sdk-session.an-ended-dispatch-answers-in-mcp-shape).
+      - id: real-session
+        given:
+          - An own install of cowork attached to an interactive Claude Code session through --strict-mcp-config, with a worker that runs longer than ten seconds.
+        when: ["The person starts a dispatch and opens /tasks, then the task's detail."]
+        then:
+          - "The list row reads `cowork/dispatch_start   working · <8 chars> · launch · <backend> · d_…<last 4>` on one row, and the detail view `Status: working · launch · …`."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, events, short, cancel]
+      - id: real-session
+        type: { kind: e2e }
+        covers: [real-session]
+        procedure:
+          steps:
+            - "Install to a short scratch prefix and copy a working config there (never ~/.cowork): python3 scripts/tests/e2e/run.py task-status --prefix <dir> --install --config-from <config.toml> --workspace <use-cases root>."
+            - The journey starts two dispatches of a sixty-second worker in an interactive Claude Code under tmux (--strict-mcp-config, CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0), waits for a working poll, opens /tasks and then the selected task's detail.
+            - "Check it prints status pass: each list row reads `working · <8 chars> · launch · <backend> · d_…<last 4>`, the detail view `Status: working · launch · …`, and every working poll on the wire leads with the readable line."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "1f53710bc5b187f3b31fd83ef1edb31c77a732678ca4dc4f60ecd71284b07de4"

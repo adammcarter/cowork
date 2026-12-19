@@ -101,3 +101,48 @@ use_cases:
       by: the maintainer
       "on": "2026-12-19"
       behaviour: ef2fa927fb083a2e4fb3f05f6b39d10b62808bace4bfd7c5534861b905a59394
+  - id: serves-transcript-resources
+    title: Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+    description: |-
+      status. Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+
+      Actor: An attached MCP client.
+    value_tier: critical
+    intent: Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Reject malformed requests and missing records; never invent unavailable evidence.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Preserve empty, unicode and hostile bytes; no secret continuation handles in projections.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated requests retain bounded observations and do not duplicate side effects.
+        then:
+          - Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "89058999d07121e3f1db1116d737ae3e559f5c167376e13d8676e7afbc53ece1"

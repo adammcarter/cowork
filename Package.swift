@@ -369,7 +369,9 @@ let package = Package(
       name: "CoworkToolKitTests",
       dependencies: [
         "CoworkContract",
+        "CoworkDaemon",
         "CoworkFailures",
+        "CoworkRecords",
         "CoworkToolKit",
         "CoworkTools",
         "CoworkTransport",

@@ -120,3 +120,41 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: d692c482bd174a7f56a577a679986f57f605d2daf1515ccd0080048b2bd476da
+  - id: start-preserves-launch-choices
+    title: Start validates legacy choices and correlates one launch
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Start validates legacy choices and correlates one launch
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Model suffix, task, intent, standing, workspace and tool servers reach the launch request
+        then: [Start validates legacy choices and correlates one launch]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Unknown keys, invalid tags and malformed workers or teardown refuse before launch
+        then: [Start validates legacy choices and correlates one launch]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Start validates legacy choices and correlates one launch]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Start validates legacy choices and correlates one launch]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "4d4ab3207814dbe64e8d28e0226234cf359614094ab44db9ddc8b425a3b0413e"

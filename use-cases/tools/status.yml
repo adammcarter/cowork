@@ -85,3 +85,134 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: cc5e9ead7a44aa5f74285962c7eba17f58d3ed433c4203c0452f893542a54b2e
+  - id: each-surface-says-which-answer-it-serves
+    title: status and output state which answer they are serving, and name the extractor that produced the answer
+    description: "Actor: A caller reading a worker's answer from whichever tool it reached for."
+    value_tier: critical
+    intent: Know whether the bytes in front of it are the whole transcript or an extracted answer.
+    scenarios:
+      - id: golden
+        given: ["One row declaring an extractor, and one declaring none."]
+        when:
+          - A caller reads one settled dispatch through status and through output.
+          - Settle a dispatch on a row with no extractor and read both surfaces.
+        then:
+          - Both surfaces state which answer they are serving, in the same key and the same vocabulary.
+          - "Both describe themselves as the transcript, because the transcript is what is kept on every path: an extractor decides what the answer IS, and never replaces the bytes it was read from."
+          - The two words are always equal, because the two surfaces always serve the same bytes. They used to differ by how a worker happened to be attached, which made the same row describe itself two ways.
+          - The word is recorded at admission, so a configuration changed afterwards never redescribes a past dispatch.
+      - id: bad
+        given: ["One row declaring an extractor, and one declaring none."]
+        when:
+          - A caller reads one settled dispatch through status and through output.
+          - A record with no extractor evidence never claims an extraction.
+        then:
+          - status names the extractor whenever the row declared one, so a caller can tell how the answer was chosen without being told the bytes were replaced.
+          - The word is recorded at admission, so a configuration changed afterwards never redescribes a past dispatch.
+      - id: edge
+        given: ["One row declaring an extractor, and one declaring none."]
+        when:
+          - A caller reads one settled dispatch through status and through output.
+          - Settle a dispatch on a row with an extractor and read both surfaces.
+        then:
+          - Both surfaces state which answer they are serving, in the same key and the same vocabulary.
+          - "Both describe themselves as the transcript, because the transcript is what is kept on every path: an extractor decides what the answer IS, and never replaces the bytes it was read from."
+          - The two words are always equal, because the two surfaces always serve the same bytes. They used to differ by how a worker happened to be attached, which made the same row describe itself two ways.
+          - status names the extractor whenever the row declared one, so a caller can tell how the answer was chosen without being told the bytes were replaced.
+          - The word is recorded at admission, so a configuration changed afterwards never redescribes a past dispatch.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d763778978269731790ac512cd0fa03ee6b784c3fd69652419bf007c97b66b98
+  - id: projects-retained-launch-evidence
+    title: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+    description: |-
+      status. Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+
+      Actor: An attached MCP client.
+    value_tier: critical
+    intent: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+        then:
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Reject malformed requests and missing records; never invent unavailable evidence.
+        then:
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Preserve empty, unicode and hostile bytes; no secret continuation handles in projections.
+        then:
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated requests retain bounded observations and do not duplicate side effects.
+        then:
+          - Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: c16814d5d5e37181af3b09dad2268f5953516f17d1000d35c795d0fc83abd024
+  - id: status-reports-durable-and-conversation-facts
+    title: Status reads record and conversation view without marking messages shown
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Status reads record and conversation view without marking messages shown
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - "Render id, state, ending, turn, pending question and isolated-home: retained|removed|absent"
+        then:
+          - "Every record reports served: transcript, however it was attached, because the transcript is what is kept on every path. A record on an extracting row names its extractor on every path, an explicitly detached one included, because its kept stream is read through that rule once the worker ends; the extractor says how the answer was chosen and not that the bytes were replaced."
+          - Isolated-home discovery compares recorded directory identity with current existence.
+          - Status reads record and conversation view without marking messages shown
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Missing, invalid and unreadable ids remain distinct refusals or faults
+        then: [Status reads record and conversation view without marking messages shown]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Default status_only; with_full_task returns the retained exact task when available
+        then:
+          - "Every record reports served: transcript, however it was attached, because the transcript is what is kept on every path. A record on an extracting row names its extractor on every path, an explicitly detached one included, because its kept stream is read through that rule once the worker ends; the extractor says how the answer was chosen and not that the bytes were replaced."
+          - Status reads record and conversation view without marking messages shown
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Repeated conversation status leaves journal and showed unchanged
+        then: [Status reads record and conversation view without marking messages shown]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "451812a7039cc57b0b16620e4e6e0e7c3575ab9ba29cf425ffced88b12dd1a94"

@@ -48,3 +48,133 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "87719097c133762526ac52126169d51c4df5f9fc52095fd06cec01d4d001fc72"
+  - id: output-pages-daemon-streams
+    title: Output pages sealed and live daemon-owned streams
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Output pages sealed and live daemon-owned streams
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - stdout and stderr pages carry exact bytes in the single legacy content payload (no bytes alias), offsets and retention facts; text view uses text
+        then:
+          - |-
+            An extracted READY
+            APPLE transcript retains its LF in text view and in decoded base64 byte view.
+          - Output pages sealed and live daemon-owned streams
+          - A page of a running dispatch says sealed false, so live bytes are never mistaken for a complete suffix.
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Closed source/view vocabulary and query-bound cursor reject invalid requests
+        then:
+          - Output pages sealed and live daemon-owned streams
+          - A page of a running dispatch says sealed false, so live bytes are never mistaken for a complete suffix.
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then:
+          - |-
+            An extracted READY
+            APPLE transcript retains its LF in text view and in decoded base64 byte view.
+          - A page of a running dispatch says sealed false, so live bytes are never mistaken for a complete suffix.
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then:
+          - Output pages sealed and live daemon-owned streams
+          - A page of a running dispatch says sealed false, so live bytes are never mistaken for a complete suffix.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2d7e1a9e12ea6bc1aa34dc287ceca851bcc445d35ef68ff4ad85f2ddcdea629e"
+  - id: the-final-accounting-keeps-its-facts-apart
+    title: Truncated, purged, never captured, lost to a crash and genuinely empty are five different answers
+    description: "Actor: An agent deciding whether it has the whole answer."
+    value_tier: critical
+    intent: Know exactly which part of the answer is missing, and why.
+    scenarios:
+      - id: golden
+        given: [Several dispatches ended in different ways under one records root.]
+        when:
+          - The caller reads a finished dispatch's output.
+          - Read a dispatch that ended cleanly and said something.
+        then:
+          - The page states how the channel ended in its own words rather than one word for all four endings.
+          - A clean end-of-file is the only ending that makes the retained bytes a complete suffix; everything else says the suffix is unknown.
+      - id: bad
+        given: [Several dispatches ended in different ways under one records root.]
+        when:
+          - The caller reads a finished dispatch's output.
+          - Read a dispatch whose bytes were purged, and one whose owner died before the seal.
+        then:
+          - The page states how the channel ended in its own words rather than one word for all four endings.
+          - A clean end-of-file is the only ending that makes the retained bytes a complete suffix; everything else says the suffix is unknown.
+          - "Retention loss never changes the worker's verdict: the ending and the accounting are separate fields."
+      - id: edge
+        given: [Several dispatches ended in different ways under one records root.]
+        when:
+          - The caller reads a finished dispatch's output.
+          - Read a dispatch that said nothing at all, one whose retention evicted a known prefix, and a record from a build that captured nothing.
+        then:
+          - Intentional prefix loss is exact when it is known, and the availability says truncated rather than reporting zero loss.
+          - An empty channel that reached end-of-file is reported empty, and never as output that went missing.
+          - A record written before output was captured reads never_captured, never an empty answer.
+          - "Retention loss never changes the worker's verdict: the ending and the accounting are separate fields."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: bae67dbdba9c5dbde59521afa92b56bbbf9df6add6a41ad3f56efbf649287089
+  - id: the-end-of-an-output-reads-in-one-call
+    title: The end of a worker's output reads in one call, without paging or guessing a cursor
+    description: "Actor: An agent that wants the last lines a worker wrote."
+    value_tier: core
+    intent: Read the end of a long transcript first try, and never have to invent a cursor to get there.
+    scenarios:
+      - id: golden
+        given: [A finished dispatch whose transcript is longer than one page.]
+        when: ["The caller asks dispatch_output for the end of a stream, with a page size."]
+        then:
+          - The page holds the last max_bytes the stream kept, and its offset says where in the stream they start.
+          - A sealed stream's end page carries no cursor, because nothing follows it, and says complete-suffix when the stream ended cleanly.
+      - id: live
+        given: [A dispatch that is still writing.]
+        when: [The caller asks for the end of its stream.]
+        then:
+          - The page holds the newest bytes, says sealed false, and carries a cursor that reads on from where the page ends.
+      - id: bad
+        given: [A caller holding no cursor from cowork.]
+        when:
+          - The caller asks for the end and also passes a cursor, or names a place other than start or end.
+        then:
+          - The call is refused as an argument check, and the daemon is asked nothing.
+          - The tool's description and its cursor field say a cursor is only ever copied from an earlier answer, and that the end is read by asking for it.
+          - An ask that places an end page with an offset is refused by the daemon, since the end is placed by the stream's length.
+      - id: edge
+        given:
+          - A stream shorter than one page, an empty stream, a stream whose oldest bytes were trimmed, and a purged one.
+        when: [The caller asks for the end of each.]
+        then:
+          - A short stream answers all of it from its first kept byte; an empty one answers no bytes.
+          - A trimmed stream's end never reaches before its first kept byte.
+          - A purged stream answers purged, as a forward read does.
+          - An ask written before reading from the end existed still decodes and reads from the start.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, live, bad, edge]

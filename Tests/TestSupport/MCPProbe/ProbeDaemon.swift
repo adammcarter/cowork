@@ -16,15 +16,15 @@ actor ProbeDaemon: DaemonCalling {
   private let journal: String?
   /// Set (to anything), the probe answers the asks a session's diagnostics make: one backend listing, and
   /// one dispatch seen running on the first read and ended on every later one.
-  private let roles: String?
+  private let diagnostics: String?
   /// How many times the session's dispatches were listed.
   private(set) var listings = 0
   /// Every wait for the first listing, resumed when it comes.
   private var awaitingListing: [CheckedContinuation<Void, Never>] = []
 
-  init(journal: String? = nil, roles: String? = nil) {
+  init(journal: String? = nil, diagnostics: String? = nil) {
     self.journal = journal
-    self.roles = roles
+    self.diagnostics = diagnostics
   }
 
   func attach(_ hello: SessionHello) -> Greeting {
@@ -53,9 +53,9 @@ actor ProbeDaemon: DaemonCalling {
       note(String(describing: command))
       return .conversation(ConversationJournal())
     case .conversationStatus: return .failed(ConversationFailure.notConversation.said)
-    case .backends where roles != nil:
+    case .backends where diagnostics != nil:
       return .backends(BackendsListing(rows: []))
-    case .list where roles != nil:
+    case .list where diagnostics != nil:
       listings += 1
       releaseListingWaits()
       return .listed(token: "probe", records: [watched], nextOffset: nil, refusals: [])

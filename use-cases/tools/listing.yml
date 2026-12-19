@@ -94,3 +94,45 @@ use_cases:
       by: the maintainer
       "on": "2026-12-19"
       behaviour: e5fd62bfac975388d056a94a5057e53471c7c2fcaf5d3f55e51577200d5afec7
+  - id: cursors-transfer-with-exact-query
+    title: Authenticated public continuations transfer across connections for the same root and query
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Authenticated public continuations transfer across connections for the same root and query
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Continue a bounded keyset page from a fresh connection with the original filter
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Malformed, forged, cross-tool, foreign-root and changed-filter cursors refuse; a global cursor may transfer between sessions
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Replay uses the same key boundary; the list is live, and later keys may appear
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Many concurrent independent pages require no per-connection cursor retention
+        then:
+          - Authenticated public continuations transfer across connections for the same root and query
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e5f59a459ccaa335b5b8eaf37dae5da4979d27ef9804226c6c9c4595bdff4c69

@@ -23,6 +23,7 @@ journeys=(
   "identity-attachment|binary-identity-journey.py attachment|tools.surface2.attachment-provenance real-binary"
   "probe-hangup|stdio-probe-journey.py hangup|tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does real-process,conversations.stdin.a-report-survives-the-harness-hanging-up real-process"
   "probe-pair|stdio-probe-journey.py pair|tools.session.disconnect-closes-one-session real-process"
+  "probe-diagnostics|stdio-probe-journey.py diagnostics|tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line real-process"
   "install-rename|install-rename-journey.py|binary.install.installs-separate-binary real-installer"
   "drivers-journal|drivers-journey.py journal|conversations.drivers.journal-seals-the-turn real-binary"
   "drivers-acp|drivers-journey.py acp|conversations.drivers.acp-exchanges-correlated-turns real-binary,workers.launch.the-denial-rule-precedes-every-workers-prose real-binary,workers.tool-servers.an-acp-session-is-handed-the-talk-back-server real-binary"

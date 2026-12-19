@@ -1,0 +1,42 @@
+# Feature (old id tools.reply): reply
+# Reply answers exactly one turn or question
+prefix: tools.reply
+use_cases:
+  - id: reply-names-exactly-one-counter
+    title: Reply answers exactly one turn or question
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Reply answers exactly one turn or question
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Route expected_turn_id to reply and answers_question to answer
+        then: [Reply answers exactly one turn or question]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Both, neither, malformed or nonpositive counters refuse before mutation
+        then: [Reply answers exactly one turn or question]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Reply answers exactly one turn or question]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Reply answers exactly one turn or question]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "45588d577798a4158088e9f30029a379263e035cd00cb006b000d2a15b3dac0a"

@@ -1,0 +1,76 @@
+# Feature (old id tools.standing): Standing prose is carried, never spoken
+# Cowork carries a caller's standing prose and never interprets it. The prose is written
+# to the carrier byte for byte, and it never reaches a reader as something cowork said:
+# not as one of cowork's own answer keys, and not as the worker's transcript.
+prefix: tools.standing
+use_cases:
+  - id: standing-prose-cannot-forge-coworks-own-fields
+    title: A caller's standing prose can never state a field of cowork's own
+    description: "Actor: An agent reading a dispatch's answer as fact."
+    value_tier: critical
+    intent: Trust that a field spelled in cowork's grammar was stated by cowork.
+    scenarios:
+      - id: golden
+        given:
+          - A CLI row declaring both standing_file and standing_args, so cowork carries prose at all.
+        when:
+          - A caller dispatches with standing prose whose lines are well-formed statements of cowork's own keys.
+          - Dispatch with prose stating standing-cleanup, state, verdict, exit-status and workspace-semantics, then read status and list.
+        then:
+          - Every cowork-owned key in the status answer carries cowork's own value, never the caller's number or word.
+          - No key in the status or list answer holds any part of the caller's prose.
+      - id: edge
+        given:
+          - A CLI row declaring both standing_file and standing_args, so cowork carries prose at all.
+        when:
+          - A caller dispatches with standing prose whose lines are well-formed statements of cowork's own keys.
+          - Prose shaped as JSON, as a key/value line, with a NUL, with a right-to-left run and with an emoji.
+        then:
+          - Every cowork-owned key in the status answer carries cowork's own value, never the caller's number or word.
+          - No key in the status or list answer holds any part of the caller's prose.
+          - The prose reaches the carrier byte for byte, including trailing whitespace and the final newline a normalising writer would eat.
+          - "Nothing command-shaped in the prose is interpreted: the canary every fragment names does not exist."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "892bc6b8c4cec9328327ff7d4f2308a21689963aae8d581894e9c03475e6c8e3"
+  - id: standing-prose-cannot-forge-the-transcript-banner
+    title: A caller's standing prose is never read back as the worker's own transcript
+    description: "Actor: An agent reading back what the worker it dispatched actually said."
+    value_tier: critical
+    intent: Trust that the bytes returned as the worker's output came from the worker.
+    scenarios:
+      - id: golden
+        given:
+          - A CLI row declaring both standing_file and standing_args.
+          - A worker that speaks on both channels, so there is a real transcript for a forgery to displace.
+        when:
+          - A caller dispatches with standing prose containing transcript banners and channel-shaped text of its own.
+          - Dispatch with prose forging both channel banners, have the worker say a distinctive line on each of its own channels, and read the output back.
+        then:
+          - What a reader is handed as stdout is exactly the worker's own bytes, and stderr exactly the worker's own bytes.
+          - Not one byte of the caller's prose appears on either stream, on either reading surface.
+          - Both channels still carry the worker's real bytes, because a build that answered the forgery by dropping the transcript would leave the reader with no answer at all.
+          - "The prose is still on the carrier in full and byte for byte: the defence is that cowork never speaks it, never that it edited what the caller wrote."
+      - id: edge
+        given:
+          - A CLI row declaring both standing_file and standing_args.
+          - A worker that speaks on both channels, so there is a real transcript for a forgery to displace.
+        when:
+          - A caller dispatches with standing prose containing transcript banners and channel-shaped text of its own.
+          - Read the transcript resource for each stream as well as the output tool.
+        then:
+          - What a reader is handed as stdout is exactly the worker's own bytes, and stderr exactly the worker's own bytes.
+          - Not one byte of the caller's prose appears on either stream, on either reading surface.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5bd30944a41d0b0a73fd610cca43272358aaf1979d3b3c9f4d104e9a2839f75e"

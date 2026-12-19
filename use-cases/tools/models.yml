@@ -1,0 +1,42 @@
+# Feature (old id tools.models): models
+# Backend models asks the daemon for catalogue availability
+prefix: tools.models
+use_cases:
+  - id: models-report-available-catalogue
+    title: Backend models asks the daemon for catalogue availability
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Backend models asks the daemon for catalogue availability
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Daemon identifies configured rows and whether a model listing is declared
+        then: [Backend models asks the daemon for catalogue availability]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Missing execution service is explicitly unavailable rather than an invented catalogue
+        then: [Backend models asks the daemon for catalogue availability]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Empty, Unicode and bounded inputs retain exact meaning or a named refusal
+        then: [Backend models asks the daemon for catalogue availability]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Backend models asks the daemon for catalogue availability]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "3d72848e8e4111bce889ab2657c9685ed282c4f80787d6483337e5228af07082"
