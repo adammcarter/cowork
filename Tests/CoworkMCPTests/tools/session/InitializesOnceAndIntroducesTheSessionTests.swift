@@ -44,7 +44,8 @@ struct InitializesOnceAndIntroducesTheSessionTests {
     }
 
     #expect(await rig.daemon.hellos.count == 1)
-    #expect(rig.messages.filter { $0["result"]["isError"] == false }.count == 100)
+    #expect(rig.messages.filter { $0["result"].object != nil && $0["result"]["isError"] != true }
+      .count == 100)
     await rig.close()
   }
   // @use-case:end tools.session.initializes-once-and-introduces-the-session#unit-tests.concurrent-initialization-and-reads
