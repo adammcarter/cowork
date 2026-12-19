@@ -162,3 +162,7 @@ use_cases:
           - denied
           - stopped-denied
           - stopped-read-once
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "732e94e6a25e0bae1d17c7719a18b2c90f595ba445725ec5c874997779c63cbc"

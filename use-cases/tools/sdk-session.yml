@@ -65,6 +65,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "41ddf49b4c697a3f46fabbefd925c890a90a769c111c8a07230c164f707f1763"
   - id: the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does
     title: A worker's tool server answers through the official SDK with every answer it always wrote
     description: |-
@@ -117,6 +121,10 @@ use_cases:
             path: scripts/tests/stdio-probe-journey.py
           - kind: glob
             pattern: Tests/TestSupport/MCPProbe/*.swift
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "0f2af64e86bc4d52c3db6add2270af22d1a27df1ac782738c0ee3035cbc4c660"
   - id: a-waiting-question-reports-progress-only-while-it-is-open
     title: A waiting ask_parent tells its caller it is alive only while the daemon shows the question open
     description: "Actor: A worker's MCP client, such as Claude Code, that sent ask_parent with a progress token to `cowork worker` and resets its idle limit on each progress notification for that call."
@@ -176,6 +184,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: ad66c29430f614936519b2777f93f68cba0c2fd4388d8f728cbc4bfd2a6f3da0
   - id: a-reply-through-the-sdk-is-acknowledged-only-once-written
     title: A reply through the official SDK tells the daemon its messages were shown only after the reply was written
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, reading a dispatch's status."
@@ -274,6 +286,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: b60c215b9bb053c6f7127a71ad478515ec3009fce53f6ed1e59a60e32181a74d
   - id: only-tasks-cancel-stops-a-launch
     title: Cancelling a launch's task is the one way the task path stops a worker
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
@@ -307,6 +323,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: c26d289b49314346d2f7b583ca7af8cbaa097f0f171f96dfce6736a6fae5a1f7
   - id: a-reply-or-resume-runs-as-a-task
     title: A reply or a resume through the official SDK runs as a task that watches what comes next
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
@@ -393,6 +413,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, id-goes-out-noted]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "6d89f7cf809158dc444164b9d38cb1b6800870754f495f7c1eb50058332f09b3"
   - id: diagnostics-reach-stderr-and-the-task-status-line
     title: Through the SDK, what the session notices is written to stderr, one line per event, and onto the status line of the task watching that dispatch
     description: |-
@@ -550,6 +574,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "67d4503382d959892c624f2701130e176b69a3b237cefbd14d128a9c29e0badd"
   - id: every-answer-names-the-id-cowork-wants
     title: A caller holding the wrong id is told which id cowork wants, and every task answer names its dispatch id
     description: "Actor: A model in a 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`. Its host gives each background task an id of its own (nine lowercase letters and digits in Claude Code) beside the task id cowork answered with, and models were seen passing the host's own id to cowork's tools."
@@ -585,3 +613,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, host-handle, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "6bd7c3b668904de7ba528c2680edf43fac09a051e9011887beb73041be5949d4"

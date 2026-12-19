@@ -190,8 +190,8 @@ use_cases:
         covers: [golden, bad, edge, stress, failed-worker]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "0402adf453c7825a8e0275b5d206490fac486281832d5ea742765bf29a183487"
+      "on": "2026-12-19"
+      behaviour: "6f11b1ba0b484d10c96bcf8e6e1f3181ee1ec49e3662f23839168e92d6309a2f"
   - id: the-bound-applies-to-the-escaped-text
     title: The display bound is spent on escaped tokens, truncation reports raw scalars, and the maximum row is measured on the final encoded wire
     description: "Actor: A caller reading answers whose fields expand under escaping."
@@ -288,6 +288,10 @@ use_cases:
           - the-answer-is-the-word
           - hostile-detail-never-arrives
           - stored-text-is-not-served
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "29397936662f5bd78d0437e4d608e7b0db464a8fbd594cc085a036a6b6fc4696"
   - id: a-tool-refusal-says-a-typed-word
     title: A tool's own refusal says a word the compiler knows, so no surface carries a word typed as text
     description: "Actor: an agent calling cowork's tools over MCP, branching on the word a refusal opens with. Follow-up to row 3.d.xv.F and bug 4.n: workspace.unsupported was once written unsupportedWorkspace inside free text, and the words check only caught it by a text pattern."
@@ -323,3 +327,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, wordless, catalogue]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: dbb38f6da6174eb2b40134edae4425a3d4ad2788eb5f548acf24d0e51d3ce9bc

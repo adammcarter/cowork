@@ -77,3 +77,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, no-finish, declared-result, raw, exact]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "82fe585b2fe7216c92229104e0260e7c9dc77a57e0de2f2aede64696699c125f"

@@ -74,8 +74,8 @@ use_cases:
         covers: [bad, golden, expiry, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: fd8cb7b04c8110e12a1e8256ce948fb2e4396bacf9f24ecd2870b08388727139
+      "on": "2026-12-19"
+      behaviour: f4abf85879a7c0c4ddd8679ef6b217285d9c248a64592cf832b6d92549c6d7ca
   - id: a-reconnecting-session-finds-its-own-work
     title: A session that reconnects is told the work of its own that is still running
     description: "Actor: A Claude session reconnecting after a hang-up."

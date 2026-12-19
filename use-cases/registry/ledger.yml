@@ -79,8 +79,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "86b9d1a5f9ae3ae1deac0745136a38da35bb3c8faec0aeab72c9aeb9a3c74b06"
+      "on": "2026-12-19"
+      behaviour: "334d15d3c48b4d231edb6de075ad08eef0a0f09eae8c5985b9e91f6d1326b2e8"
   - id: listing-filters-exact-metadata
     title: Lists combine exact metadata predicates
     description: "Actor: A caller reviewing dispatch history."

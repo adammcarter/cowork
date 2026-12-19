@@ -110,3 +110,7 @@ use_cases:
             pattern: Sources/**/*.swift
           - kind: file
             path: Package.resolved
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: f06a50d5a9daeddca466843c19e32c1afc2e82888fe02951c01ce45a73e65a9f

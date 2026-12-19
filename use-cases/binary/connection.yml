@@ -76,6 +76,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: a4d4a4caf4ae08feeb1cfd93a3ebdc36170b85539df7e71763b707cb934fc8fb
   - id: a-deliberately-stopped-daemon-stays-stopped
     title: A session whose daemon was stopped on purpose starts none until it is next asked for something
     description: "Actor: A Claude session attached to `cowork stdio` whose daemon is stopped on purpose, by `cowork stop` or a stop signal."

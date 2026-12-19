@@ -187,3 +187,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [isolated, removed, template, unisolated, base]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "29a48b7df1045d87d391b2786808e9ba4caa02f9d1a9eab337a60b87aeb4e560"

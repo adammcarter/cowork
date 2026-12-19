@@ -42,8 +42,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "0e1d2db3214d394a177a33ccbc65cf5f2fd8986300d3ae57c2aa8e23995e1bce"
+      "on": "2026-12-19"
+      behaviour: "3113cc89ede18fedff27c68f77f215ced14d0e42fee4be29f3032b3dfc3002d7"
   - id: followup-inherits-launch-choices
     title: Followup inherits launch choices
     description: "Actor: A dispatch caller."

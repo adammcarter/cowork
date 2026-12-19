@@ -577,3 +577,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, denied]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "7edd6cc8da5bcc30148aa336beb280fa2af52d751208d93525d32fdca7bba9a1"

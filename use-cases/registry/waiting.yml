@@ -254,8 +254,8 @@ use_cases:
         covers: [bad, golden, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "6a88cc6a6840688acc1b7a8fc8c627a77cab361040d35e72ff8d1d1cada2f077"
+      "on": "2026-12-19"
+      behaviour: d0b276cbe39390c691a449a454e5c76e903a23880263b29d204fbfb76baef643
   - id: a-waiters-own-cancellation-ends-its-wait-and-nothing-else
     title: A waiter's own cancellation ends its wait and nothing else
     description: "Actor: A caller that gave up, and everybody else watching the same work."
