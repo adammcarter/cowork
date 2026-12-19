@@ -202,8 +202,8 @@ use_cases:
             path: scripts/tests/drivers-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "9088ac93b227d4ebab4ed007ab38e761f46415b92cc4f8aee124c159e4195f7c"
+      "on": "2026-12-19"
+      behaviour: "5e4efa735d3c121bbb9baf7fc891c6be318dc70c29248965428ea4fd4e55cae4"
   - id: acp-exchanges-correlated-turns
     title: ACP v1 initializes, creates a session and exchanges correlated prompt responses
     description: "Actor: Dispatch caller."
@@ -262,8 +262,8 @@ use_cases:
             path: scripts/tests/drivers-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "5106e3eda6e862b9e828c23da2467505ce02dc5dc0ed9ea72ea86b415c864e30"
+      "on": "2026-12-19"
+      behaviour: "2fe30e8360d36b339994bf9d5b71fc6ce6278aac1454652a3d70df9fd091e8b6"
   - id: mcp-requires-a-worker-contract
     title: MCP worker selection refuses by name until a turn tool mapping is established
     description: "Actor: Dispatch caller."

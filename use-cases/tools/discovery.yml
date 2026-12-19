@@ -43,8 +43,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "33716eae9168beb963970d45452c7e45bdbabe6229ffeb1697ad1833e3ee00ef"
+      "on": "2026-12-19"
+      behaviour: b615d21ac3207b50e5350473f7225d6f936a8b628584ee1cb8cf96271a4a8b60
   - id: every-tool-carries-an-icon-or-none-does
     title: Every tool in tools/list carries an icon, and the icon says which family the tool belongs to
     description: "Actor: A person scanning a client's tool list."
@@ -129,5 +129,5 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "2f8238d9ac2b82750bcb14d62e783d0af204cf721674c115f8f795be60cbc7ff"
+      "on": "2026-12-19"
+      behaviour: "9b3991560c5f904b2440da73740706fdb682822aba6ee617a3bdb10c73fc2d17"

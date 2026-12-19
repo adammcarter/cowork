@@ -83,8 +83,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "99d75566ef59ed43b7720720fc45b2a800a12ecbd61dbc7687d0527ed3582a4a"
+      "on": "2026-12-19"
+      behaviour: "027a949905b3cfca03a32121a70eca4142b9295a63f9f81ad97a5597139a0a74"
   - id: listing-preserves-exact-filters
     title: Remote lists preserve exact ledger filtering
     description: "Actor: A session connected to the records-owning daemon."
@@ -281,8 +281,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: dfc5f2ac0a8c7063bffc1cdbad6e8e0621453ae8c8c70efd9b8fa67da744c0fa
+      "on": "2026-12-19"
+      behaviour: "27663c4f329449c8b622d3fd5ff2ef148f4dc95cc92edf5b3abafd9641454a38"
   - id: connections-share-one-dispatch-wait
     title: Waiters across connections all receive one settlement
     description: "Actor: A session connected to the records-owning daemon."
@@ -475,8 +475,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "14376dba005152f02f122c66eb2d9687a61eb2338dc64257c4730a4c42572669"
+      "on": "2026-12-19"
+      behaviour: "1478d46b13664ff856b6b7a509e9e574d94d5f28fb1b50d6ab1ed84a2fd0d8cc"
   - id: oversized-answers-are-named-refusals
     title: An answer exceeding the wire ceiling is refused explicitly
     description: "Actor: A session connected to the records-owning daemon."
@@ -557,3 +557,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, stress, a-listing-refusal-is-written-once]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: b173934dd2791c81216828c77a2365de79e7fc1c2d0b7931cb63909bf35282f9

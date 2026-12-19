@@ -263,8 +263,8 @@ use_cases:
             path: Package.resolved
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "614d44f6afcbc78a7ea6c104abef35708a40e26336c4b2d8dd49ea1917d7787f"
+      "on": "2026-12-19"
+      behaviour: f543f013832379fd09ab28452b534719f114497325c52976c032701e001ad7cb
   - id: stopping-ends-the-process-group
     title: Stopping ends the process group
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -306,8 +306,8 @@ use_cases:
             path: Package.resolved
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "2a03eafc78fdefcbd5b2fd24470e89a32289d962f3cdad1b09fc912f2355fad7"
+      "on": "2026-12-19"
+      behaviour: c811cd699c2ece1d7f9bfa32de3fc770460b1e13adf2d1e07234c42172e30dc7
   - id: an-exit-ends-the-process-group
     title: An exit ends the process group
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -348,8 +348,8 @@ use_cases:
             path: Package.resolved
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "838b42162ca62be1537061cb736886244d55627be78649532ce5c99ecdc39eb1"
+      "on": "2026-12-19"
+      behaviour: "52d11393f815857a0dd632fe31b046fe06f547c216c04a47c97b32bea082a8ca"
   - id: output-waits-for-its-consumer
     title: Output waits for its consumer
     description: "Actor: Cowork and callers sharing durable dispatch state."
@@ -376,8 +376,8 @@ use_cases:
         covers: [golden, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: b74904d71c5a0c8cf28c515c0fd9b3d3f27cc240201850fa92ad6dfd2c1ce776
+      "on": "2026-12-19"
+      behaviour: "34007a370c3afc5b94810d69a0a44dc86c0f44c696b41b402514b57b93bb4124"
   - id: the-spawn-seam-refuses-a-non-absolute-image
     title: The spawn seam refuses a non-absolute process image by name, before the workspace is entered
     description: "Actor: Cowork itself, at its one seam onto the operating system."
@@ -413,8 +413,8 @@ use_cases:
         covers: [bad, golden, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "379f061147d96dfdd15bdbe9159464e99714633176f5dd3963a7cde69338737f"
+      "on": "2026-12-19"
+      behaviour: "22ccb81b294fff0767b9bf8b4d968ce277567e3f90bccea546900b8cb6cd07d3"
   - id: what-the-child-left-unread-is-counted-when-it-ends
     title: What the child left unread of its task is counted when it ends, in the pipe or in the task file
     description: "Actor: Cowork, running a worker."

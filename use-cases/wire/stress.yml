@@ -34,8 +34,8 @@ use_cases:
         covers: [stress, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "85f5390314122ae732423a093ac2f0e89ec7eda532ac76aa6c27b36c761c8c3b"
+      "on": "2026-12-19"
+      behaviour: "63db986a83bcab7ca4b988c533eed8aa7fe068b5e59a2a75fb0fdbfdacbe3f6d"
   - id: many-connections-at-once-never-interleave-a-message
     title: Many connections sending at once never interleave a single message
     description: "Actor: Every session on a busy machine."

@@ -380,5 +380,5 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "3fd342c58de9b8f643a5c31ba539807620ed0a95220bfb03e7cc5f575ce13ed2"
+      "on": "2026-12-19"
+      behaviour: "19cbd3f7a669e0f6e85a21ea3498dc2980edfacf0ba8fb0e6c008cd18e7afc40"

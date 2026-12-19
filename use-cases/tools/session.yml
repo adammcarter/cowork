@@ -59,8 +59,8 @@ use_cases:
             pattern: Tests/TestSupport/MCPProbe/*.swift
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "50bbc0ae807c4c3a94181f2016b7362bc802a5f54a151ee6da8b65280572de69"
+      "on": "2026-12-19"
+      behaviour: ef2fa927fb083a2e4fb3f05f6b39d10b62808bace4bfd7c5534861b905a59394
   - id: initializes-once-and-introduces-the-session
     title: A 2026-07-28 session refuses initialize and introduces itself to the daemon exactly once
     description: "Actor: A 2026-07-28 MCP client attached to `cowork stdio`."
@@ -99,8 +99,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "10491b0a04a1bcc766007ab8c4de847505f076e9773fa9268ed9651fe208342b"
+      "on": "2026-12-19"
+      behaviour: cb3272d42adc05b6870f27c0aab3934e36fbbe32419f30cd01f1184f8e7d466a
   - id: serves-transcript-resources
     title: Transcript resources list and template legacy URIs and read bounded retained bytes with an honest header and text or base64 payload.
     description: |-

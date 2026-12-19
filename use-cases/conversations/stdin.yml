@@ -37,8 +37,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: bada3c6b299f6735725a4cab938e41c90cbc0f686b3d2f1c139c0bb3d168464a
+      "on": "2026-12-19"
+      behaviour: "9e1b1955c4a2ee4c46f78e2ae5448ce69c4a49f142ed5eb3cd3dc54ac2e417fe"
   - id: a-report-survives-the-harness-hanging-up
     title: A report survives the harness hanging up
     description: |-
@@ -99,5 +99,5 @@ use_cases:
             pattern: Tests/TestSupport/MCPProbe/*.swift
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "23207a0803e6f31e78d7b27b702642b49278e6db69177aab77d8adc66f7a3de7"
+      "on": "2026-12-19"
+      behaviour: "815ba9b65f742c1fdcac01e2605f668e41fc080a99c24996c3e3fdfd353b733a"

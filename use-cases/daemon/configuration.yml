@@ -57,8 +57,8 @@ use_cases:
             path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: d130190908f1916fa3e9d50eff28b7f12b42a40c6bcd2c7ee2c2222fa8e74bee
+      "on": "2026-12-19"
+      behaviour: f53ba1e0899cf085f5c802f9d8c74f3bbbc0b98db27788543fed325ceb3f053a
   - id: a-file-that-will-not-load-leaves-the-last-good-standing
     title: A configuration that will not load leaves the last one that did standing
     description: "Actor: Someone editing their configuration while six sessions are attached."
@@ -102,8 +102,8 @@ use_cases:
             path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: e175ccf09f10af27ab7f34a2369405b580772404f39a0f7be4418baad676c0a1
+      "on": "2026-12-19"
+      behaviour: "140b8585ee037d3761da99723cb2a9b0901c976951456ab5504acebe177d085d"
   - id: the-session-is-told-the-file-would-not-load
     title: The session is told plainly that today's file would not load and what it is being served instead
     description: "Actor: Someone whose edit has not taken effect."
@@ -142,8 +142,8 @@ use_cases:
             path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "0d54d3cfd981dec3e11937cc9e2726eadcd372eeaa1a6b4f6c881dff663adf79"
+      "on": "2026-12-19"
+      behaviour: "83253755889e3eeba7db441b29bb7990890525e1acb2b283c320b3d59eda80c2"
   - id: configured-retention-trims-real-worker-output
     title: Configured retention trims a real workers captured output
     description: "Actor: Cowork."
@@ -194,8 +194,8 @@ use_cases:
             path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "976de9dd0a13c97fcde28007431c82d06c0ac2e856ca73b8ec0eb69abee63940"
+      "on": "2026-12-19"
+      behaviour: "9883d3e41e07aef96bf5d6a82f4258f27094c04a3e4dfd8d36296380ba6224c4"
   - id: an-untrusted-file-is-a-configuration-refusal
     title: An untrusted file is a configuration refusal
     description: "Actor: The cowork daemon."

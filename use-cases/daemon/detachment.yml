@@ -136,8 +136,8 @@ use_cases:
             path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "35a037f735e81455be77b0eb0db6e0998c7a9b455c233162f7b1e3992ff8f626"
+      "on": "2026-12-19"
+      behaviour: d71b0a7ccb887a0c032e4a855177b2a1095c073c4effb8832634dd80f90aeab6
   - id: which-process-is-serving-is-written-down
     title: Which process is serving is written beside the configuration, where anything can read it
     description: "Actor: Anything that needs to address this daemon rather than every cowork on the machine."

@@ -59,8 +59,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "6e51e36bf7a13054caa994c9d64a3452a5093999c404a073ea4898d1b62192d1"
+      "on": "2026-12-19"
+      behaviour: "958fd99ff4bf275654d14c5df4b606c24aa79c6779c5e280bf4feb8720028390"
   - id: the-transcript-is-written-as-the-worker-writes-it
     title: The transcript is written as the worker writes it, under every output rule
     description: "Actor: Anyone watching a dispatch that is still running."

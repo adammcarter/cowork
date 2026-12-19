@@ -320,8 +320,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: d6376514fcb7bb94fae62ae29a35adb395b4600f1b399aadbe3f6e674494d981
+      "on": "2026-12-19"
+      behaviour: fea7d145cfd483156ce3cd13965c60da6dae348d11335baf47b7f197abb0c9ec
   - id: uncompleted-endings-are-reconciled
     title: Recovery owns and reconciles ended but uncompleted dispatches
     description: "Actor: Cowork and its successor."
@@ -390,8 +390,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "0a9aa74f75effc1c91e9aa5881d3925d02049f616a2591cedaf8de71a74f3b8f"
+      "on": "2026-12-19"
+      behaviour: "581ecc8a4815d734ff425b1f40a212d12868ff3d65fa6763757e1fc98efc6738"
   - id: the-age-sweep-preserves-uncompleted-and-claimed-dispatches
     title: The startup age sweep retains unfinished or still-owned dispatches
     description: "Actor: Cowork and its successor."

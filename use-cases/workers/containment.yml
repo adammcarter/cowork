@@ -88,5 +88,5 @@ use_cases:
         covers: [golden, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "0c4f123e7fb88fbe6d5db645dbfa22caa8511055c40f88c02d5afd3183427148"
+      "on": "2026-12-19"
+      behaviour: cca04b2c1f98bbd70a1c98ecbabdd59c0929a8a3f39de8fac17dcf092ea84776

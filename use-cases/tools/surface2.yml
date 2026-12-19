@@ -54,8 +54,8 @@ use_cases:
             path: scripts/tests/binary-identity-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: d33a9bb3f0cbc231389c348a27353d9d8c49ab728f43a8f274d87541bf7306d6
+      "on": "2026-12-19"
+      behaviour: "531b22f2ffe28fc1fcec87bfd89be4f58bd8d0c8e691c8951ea95f83a82ac595"
   - id: serving-directives
     title: Directives invoke the serving executable
     description: |-

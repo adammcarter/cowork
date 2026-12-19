@@ -245,8 +245,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: f99d3d06e09ceba1e1902890f06f25a049424e78490664b66537b831129d4439
+      "on": "2026-12-19"
+      behaviour: b64449b6169478d3fedf23d2f155d6a59ffd1a490d3e51bba6c6d83d4bd82e98
   - id: fractional-record-dates-round-trip
     title: Fractional record dates round trip
     description: "Actor: Cowork and callers sharing durable dispatch state."

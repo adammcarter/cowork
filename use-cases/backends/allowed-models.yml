@@ -34,8 +34,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "7aac27917a32c53f9b710781cbd23650d36758395968e2951c68fcca62f0b75f"
+      "on": "2026-12-19"
+      behaviour: "1f55bd05dbd3ac89d5833219cd24d16ce7db46fce07fcb992bcb7d75361ef213"
   - id: catalogues-offer-only-admitted-models
     title: Catalogues offer only admitted models
     description: "Actor: A caller discovering models."

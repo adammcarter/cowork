@@ -171,8 +171,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "1c8d192897e93ce1e936658009db1ff1fa919c1f19170d33731e64f04b47a224"
+      "on": "2026-12-19"
+      behaviour: c16814d5d5e37181af3b09dad2268f5953516f17d1000d35c795d0fc83abd024
   - id: status-reports-durable-and-conversation-facts
     title: Status reads record and conversation view without marking messages shown
     description: "Actor: An attached MCP client."
@@ -214,5 +214,5 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "3dc25eda83864efacad6f9ec2d7fd88aeca65e23674658f8a3097fde1d97cc3f"
+      "on": "2026-12-19"
+      behaviour: "451812a7039cc57b0b16620e4e6e0e7c3575ab9ba29cf425ffced88b12dd1a94"

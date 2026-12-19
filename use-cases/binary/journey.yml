@@ -51,8 +51,8 @@ use_cases:
             path: scripts/tests/real-stdio-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "9d4a8a26a39d3f1e9312c03043e9dbb6a3df0fca37d62a9197dd8aaa794d75ca"
+      "on": "2026-12-19"
+      behaviour: "8446b6dc0f638f2d42e78d426d6eb8637be6db6171018681c8643fc360c3935f"
   - id: older-protocols-are-refused-on-every-surface
     title: Every MCP surface of the real executable refuses a protocol revision older than 2026-07-28
     description: |-

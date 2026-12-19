@@ -68,8 +68,8 @@ use_cases:
         covers: [golden, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "2ef352a8920fb6941de364979ae5f5ca6cb859138244804d020aca3743b1f69c"
+      "on": "2026-12-19"
+      behaviour: "6b43e223cf247d7ce1a6d71163cbb913742990a2514ffeeb393188bc80053bba"
   - id: a-stop-ends-every-worker-and-orphans-none
     title: A stop signal ends every worker the daemon holds and orphans none
     description: "Actor: An operator stopping the cowork serving this machine."
@@ -127,8 +127,8 @@ use_cases:
             path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "206c9e2a639496cee71ed065cd18d53faa75cb056c85bf19485fb04528b61583"
+      "on": "2026-12-19"
+      behaviour: "9c586d949430eae27f0aa31dc645ce91affbb44a10ee8d13cedac20695c27e33"
   - id: every-ending-is-durable-before-any-signal
     title: Every ending is claimed and made durable before any worker is signalled
     description: "Actor: Anyone reading why a dispatch ended."
@@ -411,8 +411,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: a0d589a7e95e079b3b2228b46c080bd9a328a8daf669a25c35e62acf7380a31a
+      "on": "2026-12-19"
+      behaviour: "982cad859876081c8d82064a00f7c71a8131f1152060983ac01a3fccfc6d90b4"
   - id: death-during-a-stop-is-recovered
     title: Death during a stop is recovered
     description: "Actor: Cowork and its successor."
@@ -446,8 +446,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "037805cefedb41601bc3ef0f9d8ffaa4f26dde959f29cc28e61ddcb025139d72"
+      "on": "2026-12-19"
+      behaviour: e7bdbcd9825dfca1c1986841ceb194a0248d715bbae5d3aad0cdf481d4ff9a02
   - id: death-after-ending-before-sealing-is-recovered
     title: Death after ending before sealing is recovered
     description: "Actor: Cowork and its successor."
@@ -481,8 +481,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "4d20113bd9a2d0cd496641237967dd4111d53fc93140231701a2a471c5b56d41"
+      "on": "2026-12-19"
+      behaviour: "549e247b029af507003a114597f88ae9ef4d1cc51d6832ff116f9c62b99dfaf2"
   - id: death-after-sealing-before-cleanup-is-recovered
     title: Death after sealing before cleanup is recovered
     description: "Actor: Cowork and its successor."
@@ -516,8 +516,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "225474f192e8514f1f58449d6da939fd6f1cbd34bf42ff987aa6d3a8a66670a3"
+      "on": "2026-12-19"
+      behaviour: "8ddfd7741e8be70196a07df759ac1da5acbeca400c11c030962b96163fe882c2"
   - id: death-after-a-successor-skips-custody-is-recovered
     title: Death after a successor skips custody is recovered
     description: "Actor: Cowork and its successor."
@@ -551,8 +551,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: f54a9a42c5f00623554b1f825a3fc7f4e9989f9c7bf1269f390a0979e88b3bf0
+      "on": "2026-12-19"
+      behaviour: bdfc7e89d4ea0a09bd5847c7c8b338fe53f3476ac275ebbf01906d41e5018685
   - id: a-stop-tells-its-sessions-it-is-leaving
     title: A stopped daemon tells every session it serves that it is leaving on purpose
     description: "Actor: The cowork daemon, stopped by `cowork stop` or a stop signal, and the sessions attached to it."

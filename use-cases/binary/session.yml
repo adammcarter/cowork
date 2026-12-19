@@ -74,5 +74,5 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "2755ba2327cedd7081e399d42dc43be517ff2dce038a3de73728183d54b2b0a3"
+      "on": "2026-12-19"
+      behaviour: b6a64e307236076389fb00a2b37b7b171299eaadc600a83d9332b73c26dbefb6

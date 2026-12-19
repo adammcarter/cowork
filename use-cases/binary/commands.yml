@@ -46,5 +46,5 @@ use_cases:
         covers: [golden, bad, edge, handed-a-host]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: ffd29042943a4f3e083eca695f51b75b59ffb468cc75fed62c4b11f5df6c7936
+      "on": "2026-12-19"
+      behaviour: "48698359c9523b3192a3f9f2ebd331e80d568e96c4ff7b90931797a16b41dd68"

@@ -45,8 +45,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "8db05fff1b6a90b50721bbd4bfde50186db06c91e15fc3b5a224b839da0e93dc"
+      "on": "2026-12-19"
+      behaviour: "7d149ce989eb922ce0053099dd91ab2bf89c9bada75e0f68d5ca193a3ded5260"
   - id: a-session-follows-its-lost-daemon-to-the-next
     title: A session whose daemon is lost reaches the next daemon at once, without a host reconnect
     description: "Actor: A Claude session attached to `cowork stdio` whose cowork daemon dies or is killed while its detached workers run."

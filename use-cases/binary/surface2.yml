@@ -63,5 +63,5 @@ use_cases:
             path: scripts/tests/binary-identity-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "34a1d1cfc24e7d7c6aa51d0a39cab290fb9b3fdba4154dab4bc0ed5e44eaba33"
+      "on": "2026-12-19"
+      behaviour: de2fe0a7ada19fc456cda03fc33f139380ef3b3605f82bd0d9ed9621fa9007f9

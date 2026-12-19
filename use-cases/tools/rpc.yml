@@ -84,8 +84,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "0aeb7ba2acadc2e75ef6b53cc02f7f05f8b800b387e89993fc5f5a5d6ab7702d"
+      "on": "2026-12-19"
+      behaviour: "18467a960ee50e81da8c107d48369d4ff32072a1d7751ece64e5c9937ae06f8e"
   - id: progress-is-correlated-and-bounded
     title: Opted-in calls receive correlated monotonic progress
     description: "Actor: An attached MCP client."

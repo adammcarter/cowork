@@ -736,8 +736,8 @@ use_cases:
             path: Package.resolved
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "96a9c71ad5ae0592b2ff8cff45eced59f097a1dbd1bd379d667ac4ca8681f29b"
+      "on": "2026-12-19"
+      behaviour: "211a145c270c928cb84eaf904ee3426fdcafac21fe13b042f641b1a38396591c"
   - id: a-workspace-cannot-choose-which-program-runs
     title: A repository carrying a file named after an agent never becomes the worker
     description: "Actor: Anyone dispatching work into a repository they did not write."
@@ -792,8 +792,8 @@ use_cases:
             path: Package.resolved
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: c47f3442f6ef4c7d3973743157bcc1b42b61d8029c89cea479067e9542c73525
+      "on": "2026-12-19"
+      behaviour: ff86e33fb6a0f9a4f20d9bf827c736c04b8bc7aac083aedc7a5fe3d2634a49e1
   - id: a-declaration-channel-is-read-under-a-bound-or-not-at-all
     title: A file declaration channel is opened as a small regular file with links never followed, or refused by name
     description: "Actor: A worker that is hostile, broken, or merely enormous."

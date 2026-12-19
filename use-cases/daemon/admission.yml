@@ -260,8 +260,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "8b0a17a2ff695e62b7b10d6a9529ec0be1038f09f532b77fe000372ae6d7a256"
+      "on": "2026-12-19"
+      behaviour: "48503b6ede52399bfd71a78702b12e2e6c85b1874a592b79327c2e85dbaa80e3"
   - id: a-different-configuration-is-refused-by-name
     title: A foreign configuration is refused by name
     description: "Actor: The cowork daemon."

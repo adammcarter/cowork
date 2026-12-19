@@ -78,8 +78,8 @@ use_cases:
         covers: [golden, bad]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: f8d11dde209ec43334c8c3423344e1b9a6e1440a7073645350909bd0c8b3d029
+      "on": "2026-12-19"
+      behaviour: "51d73e8c2c971960a71620925d53080ab01e51f2e98d31deed86e5821dfb8a7e"
   - id: an-endpoint-row-carries-a-live-reachability-observation
     title: An endpoint row carries one fresh bounded probe and says when it was observed
     description: "Actor: A caller choosing between endpoint backends."

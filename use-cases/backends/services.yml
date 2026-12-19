@@ -82,8 +82,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "1e54c5350ef6ddd73230e6f413c3948ded8e6ed4b3739523a7016d6a4365df87"
+      "on": "2026-12-19"
+      behaviour: "0f5fdc13d87e60fef2bf3d7eb9f52bc2213bcb9b9f9d15fde58a1c3091134aa7"
   - id: recipes-are-required
     title: Missing recipes and unknown backends refuse before side effects
     description: "Actor: An attached daemon client."

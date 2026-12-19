@@ -43,8 +43,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "65935c7c01828e3d27d3280e8f34fc0cce1ebfc186a0fb271b6cf8aa2e326d7f"
+      "on": "2026-12-19"
+      behaviour: "16d34a87587927d63e30cf22571772e5e39c89212e0ace826876580082dc6d6a"
   - id: seals-kernel-streams
     title: Kernel-written streams stay live until bounded redaction and retention at seal
     description: "Actor: Cowork and its successor."

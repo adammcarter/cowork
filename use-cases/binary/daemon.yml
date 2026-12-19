@@ -88,5 +88,5 @@ use_cases:
         covers: [golden, bad, edge, status-names-the-daemon-log, a-stop-that-outlasts-its-wait]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "081091295dc9a86be0b2d9b84dc54aac1e5b821c331a3e30b3c8d948e8604964"
+      "on": "2026-12-19"
+      behaviour: "49505ad8f85c80791df5eb676446b49d43687f3ff157e07d36e64741323d2446"
