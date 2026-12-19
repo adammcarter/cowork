@@ -55,6 +55,11 @@ mcp_protocol = "2026-07-28"
 #     "options": {"baseURL": "https://api.example.com/v1",
 #                 "apiKey": "{env:YOUR_PROVIDER_API_KEY}"},
 #     "models": {"some-model": {"name": "some-model"}}}}
+# So does a model of a provider OpenCode knows that its built-in catalogue does
+# not list yet. Each dispatch starts with an empty data home, where OpenCode
+# would otherwise keep a catalogue fetched earlier, so such a model is refused
+# as unavailable unless it is named here (measured on OpenCode 2.5.1), e.g.:
+#   "provider": {"nvidia": {"models": {"vendor/new-model": {"name": "new-model"}}}}
 mcp_variable = "OPENCODE_CONFIG_CONTENT"
 mcp_variable_format = "mcp_local_servers_json"
 mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "effect": "deny"}, {"action": "execute", "resource": "*", "effect": "deny"}, {"action": "opencode_*", "resource": "*", "effect": "deny"}, {"action": "automation_*", "resource": "*", "effect": "deny"}, {"action": "question", "resource": "*", "effect": "deny"}]}'
