@@ -1,0 +1,269 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let strict: [SwiftSetting] = [
+  .treatAllWarnings(as: .error),
+]
+
+/// cowork dispatches work to other agents and watches it.
+///
+/// Fifteen targets in eight boxes, listed from the bottom of the graph upward:
+/// failure words, the platform, the Contract, configuration and records, the
+/// engine, the daemon, the front door, and the entry that composes them.
+/// A target depends only on targets listed above it, and only on the ones its
+/// box may import; the gate builds with the explicit import check, so an
+/// import this manifest does not declare is a build error.
+///
+///   Entry       may import every box
+///   Front door  Contract, Platform; swift-sdk in CoworkMCP only
+///   Daemon      Engine, Records, Config, Contract, Platform
+///   Engine      Records, Config, Contract, Platform
+///   Records     Contract, Platform
+///   Config      Contract, Platform, swift-toml
+///   Contract    failure words only: values, no I/O
+///   Platform    failure words only
+///
+/// Versions are pinned exactly. A release should build the same bytes today
+/// and in a year, and `from:` quietly moves under you.
+let package = Package(
+  name: "cowork",
+  platforms: [
+    .macOS(.v15),
+  ],
+  products: [
+    .executable(name: "cowork", targets: [
+      "Cowork",
+    ]),
+  ],
+  dependencies: [
+    .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
+    .package(url: "https://github.com/mattt/swift-toml.git", exact: "2.0.0"),
+    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "1.0.0"),
+    .package(url: "https://github.com/apple/swift-log.git", exact: "1.18.0"),
+  ],
+  targets: [
+    // MARK: - Failures (the leaf)
+
+    /// What a failure may say: its fixed word, the id it is about, and where
+    /// its detail is written. It depends on nothing of ours, so every box may
+    /// depend on it.
+    .target(
+      name: "CoworkFailures",
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Platform
+
+    /// Shared file operations: atomic writes, permissions, locks, directory
+    /// creation, published files.
+    .target(
+      name: "CoworkFiles",
+      dependencies: [
+        "CoworkFailures",
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// Byte channels, framing, unix sockets, readiness and process identity:
+    /// the plumbing every process boundary crosses.
+    .target(
+      name: "CoworkTransport",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkFiles",
+      ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Contract
+
+    /// The one vocabulary every box speaks: ids, the request, the record, the
+    /// ask and the answer, and the DaemonCalling seam the front door is
+    /// handed. Values only: it imports Foundation and CoworkFailures and
+    /// nothing else, and holds no actor or class.
+    .target(
+      name: "CoworkContract",
+      dependencies: [
+        "CoworkFailures",
+      ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Config
+
+    /// Turns ~/.cowork/config.toml into typed rows: the schema every key is
+    /// validated against, the v1 loader, credentials, and the refusals a bad
+    /// file earns.
+    .target(
+      name: "CoworkConfig",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkFiles",
+        "CoworkContract",
+        .product(name: "TOML", package: "swift-toml"),
+      ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Records
+
+    /// Keeps what must outlive every process: dispatch records, retained
+    /// output, task notes, and the retention ceilings that drop them.
+    .target(
+      name: "CoworkRecords",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkFiles",
+        "CoworkContract",
+      ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Engine
+
+    /// Runs exactly one dispatch: builds the invocation from the configured
+    /// row, places credentials and tool servers, reads the worker's stream
+    /// and settles its verdict.
+    .target(
+      name: "CoworkWorkers",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkFiles",
+        "CoworkTransport",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkRecords",
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// Holds the many dispatches one cowork is responsible for, fed by the
+    /// Workers settlement path: the ledger, adoption and conversations.
+    .target(
+      name: "CoworkRegistry",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkContract",
+        "CoworkRecords",
+        "CoworkWorkers",
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// Probes and describes what each configured backend can do, reporting
+    /// observed facts and never inventing a verdict.
+    .target(
+      name: "CoworkBackends",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkWorkers",
+      ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Daemon
+
+    /// The one resident per user: lifecycle, admission, configuration reload,
+    /// and both ends of the socket, the served wire and the client that calls
+    /// it.
+    .target(
+      name: "CoworkDaemon",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkFiles",
+        "CoworkTransport",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkWorkers",
+        "CoworkRegistry",
+        "CoworkBackends",
+      ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Front door
+
+    /// The vocabulary tools are written in: JSON, tool handling, results and
+    /// failures, schemas, argument validation, bounded excerpts and typed
+    /// cursors.
+    .target(
+      name: "CoworkToolKit",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkContract",
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// cowork's MCP session on the official Swift SDK, protocol 2026-07-28
+    /// only. The only target that imports the SDK; host capabilities arrive
+    /// as small protocols.
+    .target(
+      name: "CoworkMCP",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkTransport",
+        "CoworkContract",
+        "CoworkToolKit",
+        .product(name: "MCP", package: "swift-sdk"),
+        .product(name: "Logging", package: "swift-log"),
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// cowork's own tools and the composition that serves them: parent tools,
+    /// worker tools and utility tools. It reaches the daemon only through the
+    /// Contract's DaemonCalling, which Entry hands it.
+    .target(
+      name: "CoworkTools",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkTransport",
+        "CoworkContract",
+        "CoworkToolKit",
+        "CoworkMCP",
+      ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Entry
+
+    /// The verbs, and the composition that wires each one to the daemon,
+    /// engine and front-door capabilities it needs. The only target that may
+    /// name every box.
+    .target(
+      name: "CoworkCLI",
+      dependencies: [
+        "CoworkFailures",
+        "CoworkFiles",
+        "CoworkTransport",
+        "CoworkContract",
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkWorkers",
+        "CoworkRegistry",
+        "CoworkBackends",
+        "CoworkDaemon",
+        "CoworkToolKit",
+        "CoworkMCP",
+        "CoworkTools",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+      ],
+      swiftSettings: strict,
+    ),
+
+    /// The binary itself: argument parsing and nothing else. Every verb it
+    /// offers is defined in CoworkCLI.
+    .executableTarget(
+      name: "Cowork",
+      dependencies: [
+        "CoworkCLI",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+      ],
+      swiftSettings: strict,
+    ),
+  ],
+)

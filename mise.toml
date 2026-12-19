@@ -1,0 +1,12 @@
+# The formatting and linting tools, pinned.
+#
+# The gate runs swiftlint --strict, so these are not cosmetic: a different
+# version of either tool disagrees about code nobody touched, and a contributor
+# who installed the latest from brew gets a red gate on a clean checkout. The
+# versions here are the ones the tree is formatted and linted against.
+#
+# `mise install` gets exactly these. Without mise, install them however you like
+# and scripts/bootstrap.sh will tell you if what you have disagrees.
+[tools]
+swiftformat = "0.62.1"
+swiftlint = "0.65.1"

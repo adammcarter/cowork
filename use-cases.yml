@@ -1,0 +1,9 @@
+schema_version: 1
+root: true
+sign_off: required
+
+discovery:
+  exclude:
+    - ".build/**"
+    - "AGENTS.md"
+    - "CONTRIBUTING.md"

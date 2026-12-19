@@ -1,0 +1,16 @@
+.build/
+.swiftpm/
+.DS_Store
+.pytest_cache/
+
+# Agent session state. Transcripts, receipts and per-session settings hold
+# whatever was said and whatever was on the machine at the time, which is
+# everything this project is trying not to carry. Ignored here so that a
+# session running in this tree cannot commit one by accident.
+.claude/
+.cowork-receipts/
+
+# Use Cases' verdicts and run reports belong to the checkout that ran them,
+# like test results. The use cases in use-cases/ are the specification and are
+# tracked; these are not.
+.use-cases/
