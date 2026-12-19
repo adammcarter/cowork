@@ -92,6 +92,7 @@ enum LaunchArguments {
     return ApprovalPosture(rawValue: word)
   }
 
+  // @use-case:tools.start.a-workspace-is-a-path-or-a-word#launch-workspace-words
   private static func workspace(_ arguments: ReadArguments, required: Bool) throws -> String? {
     guard let value = arguments.values["workspace"]
     else {
@@ -100,16 +101,22 @@ enum LaunchArguments {
       }
       return nil
     }
-    if value == .null || value == .string("provisioned") {
+    // `none` and `provisioned` are words, never paths: a granted path is absolute.
+    // A JSON null is how older callers say none; no schema offers it any more,
+    // because a model reading "or null" beside a word writes the string "null".
+    if value == .null || value == .string("none") || value == .string("provisioned") {
       return nil
     }
     guard let path = value.string, path.hasPrefix("/"), !path.contains("\u{0}") else {
       throw ToolFailure(
-        message: "unsupportedWorkspace: supply an absolute path, provisioned or null",
+        message: "workspace.unsupported: workspace is an absolute path, or the word "
+          + "provisioned or none",
       )
     }
     return path
   }
+
+  // @use-case:end tools.start.a-workspace-is-a-path-or-a-word#launch-workspace-words
 
   private static func interactive(_ arguments: ReadArguments) throws -> Bool {
     guard let value = arguments.values["interactive"] else { return false }

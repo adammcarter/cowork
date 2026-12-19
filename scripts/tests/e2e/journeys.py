@@ -35,8 +35,7 @@ def start_prompt(options, task, intent, workers=None, then='Then end your turn a
     parts = [f'backend "{backend or options.backend}"']
     if options.effort and not backend:
         parts.append(f'effort "{options.effort}"')
-    parts.append('workspace null (the bare JSON literal null, unquoted: the quoted string "null" is refused)' if options.grant == 'null'
-                 else f'workspace "{options.grant}"')
+    parts.append(f'workspace "{options.grant}"')
     parts.append(f'intent "{intent}"')
     if workers:
         parts.append(f'workers "{workers}"')

@@ -227,7 +227,7 @@ Then call `dispatch_start`:
 ```
 dispatch_start  task: "print the current directory and stop"
                 backend: "claude"
-                workspace: null
+                workspace: "none"
                 intent: "smoke test"
 ```
 

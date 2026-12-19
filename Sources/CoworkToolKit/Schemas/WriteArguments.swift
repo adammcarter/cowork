@@ -36,7 +36,7 @@ package enum WriteArguments {
 
   package static func refuse(_ arguments: ReadArguments, keys: [String]) throws {
     if let key = keys.first(where: { arguments.values[$0] != nil }) {
-      throw ToolFailure(message: "unsupportedChoice: " + key +
+      throw ToolFailure(message: "choice.unsupported: " + key +
         " cannot be represented by the current launcher")
     }
   }
