@@ -128,3 +128,24 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: e9b07362ae32e9c347da60c4093b18d08eb943cf052b49a98e33232c0ed1e452
+  - id: the-corpus-does-what-its-folders-say
+    title: "Every file under Fixtures does what its folder says: valid loads, malformed is refused, invalid and semantic earn exactly the listed paths"
+    description: "Actor: Cowork, reading its own config file."
+    value_tier: core
+    intent: Add a case by adding a file, and have the whole corpus checked every gate.
+    scenarios:
+      - id: golden
+        given: [The Fixtures folders are populated.]
+        when: [The corpus test walks every file., "Walk valid/, malformed/, invalid/, semantic/."]
+        then:
+          - No group is empty; every valid file reads and loads; every malformed file is refused by the reader.
+          - Every invalid file and every semantic file earns exactly the refusal paths in the .refusals beside it.
+          - A complete real-world configuration is among the valid fixtures.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "36d4459f8cabee215228b680208fd20bebd0d21b1196c604f80914d96c0b48a8"

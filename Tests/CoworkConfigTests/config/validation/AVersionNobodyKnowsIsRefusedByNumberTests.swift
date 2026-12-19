@@ -38,7 +38,17 @@ struct AVersionNobodyKnowsIsRefusedByNumberTests {
   @Test func `the schemas cowork ships are version one alone, for now`() {
     #expect(KnownSchemas.shipped.versions == [1])
   }
+
   // @use-case:end config.validation.a-version-nobody-knows-is-refused-by-number#unit-tests.the-schemas-cowork-ships-are-version-one-alone-for-now
+
+  // @use-case:config.validation.a-version-nobody-knows-is-refused-by-number#unit-tests.the-loader-refuses-a-version-nobody-knows-by-number-alone
+  @Test(arguments: [0, 2, 9, Int.max])
+  func `the loader refuses a version nobody knows, by number alone`(version: Int) {
+    let outcome = V1Loader().load(["schema": .integer(version), "zzz": .table([:])])
+    #expect(outcome.configuration == nil)
+    #expect(outcome.refusals == [.unsupportedSchemaVersion(version)])
+  }
+  // @use-case:end config.validation.a-version-nobody-knows-is-refused-by-number#unit-tests.the-loader-refuses-a-version-nobody-knows-by-number-alone
 }
 
 // MARK: - Helpers

@@ -38,6 +38,36 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: f890640df7ac6153afa0e468905c7a6409af73de5cf0ba7fce3c059c69915359
+  - id: a-fingerprint-cannot-be-read-back
+    title: The fingerprint names an issuer without carrying any field it was made from
+    description: "Actor: Anyone reading a fingerprint cowork handed out."
+    value_tier: core
+    intent: Let a fingerprint travel into a caller's logs without becoming a disclosure channel.
+    scenarios:
+      - id: bad
+        given: ["A snapshot holds fields, some of them commitments to secrets."]
+        when:
+          - Its fingerprint is taken.
+          - Hold a fingerprint and try to recover any field it was made from.
+        then:
+          - "The fingerprint is a digest: no field name, value or length is readable from it."
+          - The same fields fingerprint the same way in another process and on another day.
+      - id: edge
+        given: ["A snapshot holds fields, some of them commitments to secrets."]
+        when:
+          - Its fingerprint is taken.
+          - Fingerprint two different field sets whose names and values concatenate to the same text.
+        then:
+          - The encoding is typed and length-delimited, so no value can masquerade as structure and two different field sets never fingerprint alike.
+          - The same fields fingerprint the same way in another process and on another day.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: eac70a6ba2a53573c0519b131545d2e8cebe174f3808e84eae2347849a87dd31
   - id: a-difference-ranks-nothing
     title: A difference states both ends and never decides which changes matter
     description: "Actor: Cowork, refusing a follow-up whose issuer moved."

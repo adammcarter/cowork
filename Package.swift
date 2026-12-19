@@ -155,6 +155,7 @@ let package = Package(
       name: "CoworkConfigTests",
       dependencies: [
         "CoworkConfig",
+        "CoworkContract",
         "TestSupport",
       ],
       resources: [

@@ -1,0 +1,100 @@
+# WHAT: one [cli.opencode] block for OpenCode, a model harness.
+# WHEN: adding a harness that drives models it does not supply.
+# WHERE: paste this block into ~/.cowork/config.toml.
+
+# A harness reaches an endpoint only through the two paired halves in provider.toml.template.
+
+[cli.opencode]
+# CHANGE ME: replace this with the absolute result of: command -v opencode
+executable = "/path/to/opencode"
+
+# run --format json is the non-interactive OpenCode interface cowork can read.
+# --standalone runs a private server inside the worker's own process, rather than
+# handing the session to the user's shared background service; it is also the only
+# way OpenCode reads OPENCODE_CONFIG_CONTENT below (measured on OpenCode 2.5.1).
+args = ["run", "--standalone", "--format", "json", "{task}"]
+
+approval = "auto"
+task_delivery = "argv"
+# No workspace_args: OpenCode 2.5.1's run has no --dir flag, so the worker starts
+# in its workspace instead. No effort_args: run has no --variant flag either (a
+# variant is spelled provider/model#variant in -m).
+# run --format json writes JSON-lines steps with no closing result frame; stream_json_steps
+# takes the answer from the last finished step's text.
+output = "stream_json_steps"
+verdict = "exit_code"
+
+continuation_field = "sessionID"
+resume_args = ["--session", "{resume}"]
+model_args = ["-m", "{model}"]
+
+# The MCP revision OpenCode's client opens a server with, measured on OpenCode
+# 2.5.1 (it opens with server/discover at 2026-07-28), so the worker is handed
+# cowork's own server: ask_parent, tell_parent and finish.
+mcp_protocol = "2026-07-28"
+
+# OpenCode takes servers only from its own configuration, so cowork hands them
+# over as configuration content in OPENCODE_CONFIG_CONTENT: this base, with the
+# servers under mcp.servers. The base turns off every OpenCode built-in that can
+# start or steer another session. Denying execute (Code Mode) also puts the
+# worker's tools in front of the model as plain tools: worker_ask_parent,
+# worker_tell_parent, worker_finish.
+#   subagent      starts a child session
+#   execute       Code Mode, which reaches the two namespaces below
+#   opencode_*    session move/rename/interrupt, worktree_create
+#   automation_*  scheduled jobs, each of which runs a prompt as a new session
+#   question      OpenCode's own asking tool, so asking goes only through
+#                 worker_ask_parent
+# opencode_worktree_remove stays: no permission, pattern or tools entry removes it
+# (measured on OpenCode 2.5.1). It removes a worktree and cannot start a session.
+#
+# A provider OpenCode does not already know goes in this base too, beside the
+# permissions, with its key read from the variable the fronted provider's one
+# credential arrives in, for example:
+#   "provider": {"example": {"npm": "@ai-sdk/openai-compatible",
+#     "options": {"baseURL": "https://api.example.com/v1",
+#                 "apiKey": "{env:YOUR_PROVIDER_API_KEY}"},
+#     "models": {"some-model": {"name": "some-model"}}}}
+# So does a model of a provider OpenCode knows that its built-in catalogue does
+# not list yet. Each dispatch starts with an empty data home, where OpenCode
+# would otherwise keep a catalogue fetched earlier, so such a model is refused
+# as unavailable unless it is named here (measured on OpenCode 2.5.1), e.g.:
+#   "provider": {"nvidia": {"models": {"vendor/new-model": {"name": "new-model"}}}}
+mcp_variable = "OPENCODE_CONFIG_CONTENT"
+mcp_variable_format = "mcp_local_servers_json"
+mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "effect": "deny"}, {"action": "execute", "resource": "*", "effect": "deny"}, {"action": "opencode_*", "resource": "*", "effect": "deny"}, {"action": "automation_*", "resource": "*", "effect": "deny"}, {"action": "question", "resource": "*", "effect": "deny"}]}'
+
+# To use a Cowork endpoint, paste both paired halves from provider.toml.template.
+
+  # A workspace's own opencode.json could add servers beside cowork's.
+  [cli.opencode.env]
+  OPENCODE_DISABLE_PROJECT_CONFIG = "1"
+
+  # OpenCode merges its content with the person's own configuration under
+  # XDG_CONFIG_HOME/opencode: its servers, plugins and permissions. It also loads
+  # every provider key the person has stored under XDG_DATA_HOME/opencode, and
+  # keeps caches and state of theirs under XDG_CACHE_HOME and XDG_STATE_HOME.
+  # Each dispatch gets fresh, empty configuration, data, cache and state homes
+  # instead, so nothing of the person's opencode homes reaches the worker: it
+  # reads only what cowork hands it and holds only the one credential of the
+  # provider its dispatch fronts. The data home also keeps the session a
+  # follow-up turn resumes; it lasts as long as the dispatch's home does.
+  [cli.opencode.isolate]
+  var = "XDG_CONFIG_HOME"
+  # No seed: the home starts empty.
+  seed = ""
+  also = ["XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"]
+
+  # The row's models, listed in homes isolated as a dispatch's are. --standalone
+  # lists from a private server, never the person's background service.
+  # The listing is handed the row's base in OPENCODE_CONFIG_CONTENT, without the
+  # servers, but no fronted provider's key: OpenCode 2.5.1 lists a provider whose
+  # key it sees or that the base declares, so declare there the providers and
+  # models a dispatch on this row uses.
+  [cli.opencode.models]
+  source = "command_output"
+  args = ["models", "--standalone"]
+
+  [cli.opencode.session]
+  protocol = "stream_json"
+  driver = "resume-per-turn"

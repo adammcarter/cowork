@@ -1,0 +1,44 @@
+# WHAT: one [cli.cursor] block for a self-contained Cursor backend.
+# WHEN: adding Cursor as a backend.
+# WHERE: paste this block into ~/.cowork/config.toml.
+
+# Cursor supplies its own model access; it does not need a [provider.*] block.
+
+[cli.cursor]
+# CHANGE ME: replace this with the absolute result of: command -v cursor-agent
+executable = "/path/to/cursor-agent"
+
+# Cursor receives the task as one complete argument. Keep {task} in its own
+# array element: combining it with another flag makes tasks with spaces unsafe.
+args = ["-p", "{task}", "--output-format", "stream-json"]
+
+approval = "auto"
+task_delivery = "argv"
+output = "stream_json_result"
+verdict = "declared_result"
+
+continuation_field = "session_id"
+resume_args = ["--resume", "{resume}"]
+model_args = ["--model", "{model}"]
+
+# CHANGE ME: export this variable before starting cowork, or use the name of
+# your existing Cursor key variable. The value is a reference, never a key.
+credential = "env:YOUR_CURSOR_API_KEY"
+
+# Cursor reads project MCP configuration. Cowork writes this generated JSON
+# file for the requested servers; do not add mcp_args as well.
+mcp_file = ".cursor/mcp.json"
+mcp_file_format = "mcp_servers_json"
+# The MCP revision Cursor's agent opens a server with, measured on the Cursor CLI
+# in December 2026. Cowork's own worker server speaks 2026-07-28 only, so this row
+# is never handed it: its worker reports in its final answer instead.
+mcp_protocol = "2025-11-25"
+
+  # Discover the exact IDs this CLI can use with: cursor-agent --list-models
+  [cli.cursor.models]
+  source = "command_output"
+  args = ["--list-models"]
+
+  [cli.cursor.session]
+  protocol = "stream_json"
+  driver = "resume-per-turn"

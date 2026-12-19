@@ -4,6 +4,8 @@ public enum FailureCatalogue {
     UnwordedFailureSamples.catalogued,
     FailureAboutSamples.catalogued,
     FileAccessFailureSamples.catalogued,
+    CredentialSourceFaultSamples.catalogued,
+    RouteFailureSamples.catalogued,
     MalformedSamples.catalogued,
     SocketRefusalSamples.catalogued,
     FramingRefusalSamples.catalogued,

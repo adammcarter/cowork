@@ -30,9 +30,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: ae09b3b8f1f6c7d57be018d8cbcef54ed7174220bd57fc82605efdb119d630ad
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "5be3658882e74e8c515b126d14318e955c41b16d8da0c67c8f6393d801cd584a"
   - id: every-key-is-well-formed
     title: Every key of version one is lower snake case, declared once, with a meaning
     description: "Actor: A person or agent writing a config file."
@@ -97,9 +97,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "4a95ee2a7588fef91044195ef45ee1dfecdce99339ddd2ac76a3313c62586b12"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: f8f672e13f5f884ae739a74e4a98a9df80278e3e1303c43c217db74cc79968b5
   - id: a-reference-names-a-keyed-table-that-exists
     title: A key that names ids in another table names a keyed table that exists
     description: "Actor: A person or agent writing a config file."

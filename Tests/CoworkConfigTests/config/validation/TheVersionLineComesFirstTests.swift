@@ -42,7 +42,16 @@ struct TheVersionLineComesFirstTests {
     #expect(known.refusals(in: ["a": .table([:])]) == [.missingSchemaVersion])
     #expect(known.refusals(in: ["schema": .string("1")]) == [.missingSchemaVersion])
   }
+
   // @use-case:end config.validation.the-version-line-comes-first#unit-tests.a-document-with-no-version-is-refused-and-nothing-else-is-said
+
+  // @use-case:config.validation.the-version-line-comes-first#unit-tests.the-loader-refuses-a-file-with-no-version-line-and-nothing-else
+  @Test func `the loader refuses a file with no version line, and nothing else`() {
+    let outcome = V1Loader().load(["zzz": .table([:])])
+    #expect(outcome.configuration == nil)
+    #expect(outcome.refusals == [.missingSchemaVersion])
+  }
+  // @use-case:end config.validation.the-version-line-comes-first#unit-tests.the-loader-refuses-a-file-with-no-version-line-and-nothing-else
 }
 
 // MARK: - Helpers

@@ -1,0 +1,67 @@
+# WHAT: one [cli.codex] block for a self-contained Codex backend.
+# WHEN: adding Codex as a backend.
+# WHERE: paste this block into ~/.cowork/config.toml.
+
+# Codex supplies its own model access; it does not need a [provider.*] block.
+
+[cli.codex]
+# CHANGE ME: replace this with the absolute result of: command -v codex
+executable = "/path/to/codex"
+
+# exec --json is Codex's machine-readable, non-interactive surface.
+# --ignore-user-config keeps unrelated local settings out of a worker.
+args = [
+  "exec",
+  "--json",
+  "--ignore-user-config",
+  "--skip-git-repo-check",
+]
+
+approval = "auto"
+task_delivery = "stdin_raw"
+
+# Cowork grants a workspace explicitly rather than relying on the launch cwd.
+workspace_args = ["-C", "{workspace}"]
+output = "stream_json_result"
+verdict = "exit_code"
+
+# These are added only when the dispatch names them.
+model_args = ["-m", "{model}"]
+effort_args = ["-c", "model_reasoning_effort={effort}"]
+
+# Follow-ups need the thread ID in Codex's JSONL output.
+continuation_field = "thread_id"
+resume_args = ["resume", "{resume}", "-"]
+
+# Cowork renders one -c pair for every requested MCP server, including command,
+# arguments, timeout, and each declared environment entry. Required servers wait
+# up to startup_timeout_sec and fail startup if unavailable; Codex must not omit
+# tools the dispatch explicitly requested from its initial tool catalog.
+mcp_server_args = [
+  "-c", "mcp_servers.{mcp_name}.command={mcp_command}",
+  "-c", "mcp_servers.{mcp_name}.args={mcp_arguments}",
+  "-c", "mcp_servers.{mcp_name}.required=true",
+  "-c", "mcp_servers.{mcp_name}.tool_timeout_sec=21600",
+]
+mcp_env_args = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_value}"]
+# The MCP revision Codex's client opens a server with, measured on codex-cli
+# 0.155.1. Cowork's own worker server speaks 2026-07-28 only, so a row declaring
+# anything else is never handed it (nor made to require it): its worker runs
+# without ask_parent, tell_parent and finish and reports in its final answer.
+# Change this only after measuring a Codex that opens with 2026-07-28.
+mcp_protocol = "2025-06-18"
+
+  # Cowork asks Codex itself for its model catalogue over JSON-RPC.
+  [cli.codex.models]
+  source = "stdio_jsonrpc_model_list"
+  args = ["app-server"]
+
+  # A fresh home prevents concurrent workers from sharing mutable Codex state.
+  # Leave this alone when standard Codex login stores auth.json in ~/.codex.
+  [cli.codex.isolate]
+  var = "CODEX_HOME"
+  seed = "~/.codex/auth.json"
+
+  [cli.codex.session]
+  protocol = "stream_json"
+  driver = "resume-per-turn"
