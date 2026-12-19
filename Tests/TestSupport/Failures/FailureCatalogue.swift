@@ -17,5 +17,8 @@ public enum FailureCatalogue {
     WireFaultSamples.catalogued,
     SpawnFailureSamples.catalogued,
     InputFailureSamples.catalogued,
+    ToolServerRefusalSamples.catalogued,
+    EnvironmentRefusalSamples.catalogued,
+    InvocationRefusalSamples.catalogued,
   ]
 }

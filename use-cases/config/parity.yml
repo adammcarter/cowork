@@ -1,0 +1,42 @@
+# Feature (old id config.parity): parity
+# Legacy configuration and route parity
+prefix: config.parity
+use_cases:
+  - id: credential-destination
+    title: Credential source and destination remain distinct
+    description: "Actor: A session caller."
+    value_tier: critical
+    intent: Credential source and destination remain distinct
+    scenarios:
+      - id: golden
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Environment reads SOURCE and writes DESTINATION
+        then: [Credential source and destination remain distinct]
+      - id: bad
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Protected and malformed destinations refused before resolution
+        then: [Credential source and destination remain distinct]
+      - id: edge
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Fronting uses selected provider credential only
+        then: [Credential source and destination remain distinct]
+      - id: stress
+        given: [A configuration snapshot and injectable execution boundaries]
+        when:
+          - The session loads, discovers or dispatches
+          - Concurrent independent environments never share values
+        then: [Credential source and destination remain distinct]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: cd700b31323d15bb085f8d92bd74ef0795bbe6beb659d4a8a706a6bef190c004

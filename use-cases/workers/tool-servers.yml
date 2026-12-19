@@ -1,0 +1,116 @@
+# Feature (old id workers.tool_servers): Tool servers handed to a worker
+# The servers a dispatch names reach the worker by flag or by file, the built-in worker
+# server first, overrides applied except protected names.
+prefix: workers.tool-servers
+use_cases:
+  - id: the-built-in-worker-server-comes-first
+    title: Naming any server on a capable row whose harness speaks 2026-07-28 adds the built-in worker server first, as this cowork in worker mode
+    description: "Actor: A dispatch naming tool servers."
+    value_tier: core
+    intent: Let the worker reach the servers it was given, and nothing it was not.
+    scenarios:
+      - id: golden
+        given:
+          - Declared servers, a row declaring mcp_protocol 2026-07-28, and a dispatch naming some.
+        when: [The servers are resolved., Resolve one server.]
+        then: [worker is first with this cowork's path and the worker argument.]
+      - id: bad
+        given:
+          - Declared servers, a row declaring mcp_protocol 2026-07-28, and a dispatch naming some.
+        when: [The servers are resolved., Name worker yourself.]
+        then: [Naming worker yourself is refused as named twice.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: d309cb6b4a3252a170be7ed65326ce9a45671691fd91aa025374bfe353c802c9
+  - id: an-undeclared-twice-named-or-unsupported-server-is-refused
+    title: A server nobody declared, a server named twice, or any server on a row that takes none, is refused by name
+    description: "Actor: A dispatch naming tool servers."
+    value_tier: core
+    intent: Let the worker reach the servers it was given, and nothing it was not.
+    scenarios:
+      - id: bad
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., An undeclared name; a duplicate; a server on a bare row.]
+        then: [Each is refused by name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "80106c0ef08ea3a74633068fb986b7ec90b0fe866d2163791dd81c144b9166cf"
+  - id: a-dispatchs-override-applies-except-to-protected-names
+    title: A dispatch's per-server env override replaces or adds an entry, filled; a protected name is refused by server and variable
+    description: "Actor: A dispatch naming tool servers."
+    value_tier: core
+    intent: Let the worker reach the servers it was given, and nothing it was not.
+    scenarios:
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., Override one entry and add one.]
+        then:
+          - The override lands, filled; each protected override is refused naming the server and the variable.
+      - id: bad
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., "Override PATH, HOME, DYLD_INSERT_LIBRARIES, LD_PRELOAD."]
+        then:
+          - The override lands, filled; each protected override is refused naming the server and the variable.
+      - id: grammar
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Override keys must match ASCII [A-Z_][A-Z0-9_]*; refuse quotes, dots, whitespace, hyphens, digits first, empty strings and non-ASCII letters, for flag, JSON and TOML handovers.
+        then: [Invalid override keys are refused naming the server and variable before rendering.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, grammar]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: c0daad1f6939197d3f55cd60dc9596055a2c972f3ef7852e1f4533d9896cceed
+  - id: a-file-row-gets-a-file-in-its-provisioned-workspace
+    title: A file row gets no arguments and a JSON or TOML file to write into its workspace, and is refused by name without a provisioned one
+    description: "Actor: A dispatch naming tool servers."
+    value_tier: core
+    intent: Let the worker reach the servers it was given, and nothing it was not.
+    scenarios:
+      - id: golden
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Resolve on a JSON file row and a TOML file row with a provisioned workspace.
+        then:
+          - The JSON holds mcpServers with worker and the named server; the TOML is one table per server with enabled and an env table.
+      - id: bad
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when: [The servers are resolved., A file row without a provisioned workspace.]
+        then: [Without a provisioned workspace the refusal names the file.]
+      - id: edge
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Every hostile value survives both shapes and round-trips through the TOML reader.
+        then:
+          - Every serialized key retains its exact spelling and table position; no key is reinterpreted as TOML syntax.
+      - id: keys
+        given: ["Declared servers, a row, and a dispatch naming some."]
+        when:
+          - The servers are resolved.
+          - Render TOML directly with hostile server names and env keys including quoted PATH, dots, brackets and newlines; parse it back.
+        then:
+          - Every serialized key retains its exact spelling and table position; no key is reinterpreted as TOML syntax.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, keys]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e72e8572e6fea9720448fefa78edc724faa3a826fe78fe9a353928053e57d9d3

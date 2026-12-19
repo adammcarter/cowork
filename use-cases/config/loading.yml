@@ -151,6 +151,37 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "2f71bace9428081a1fc6f1cbc5dce3d542e2f1e5e9103eecb357ae4a586be25f"
+  - id: a-protected-variable-cannot-be-set-in-an-env-table
+    title: PATH, HOME, SHELL, TMPDIR, DYLD_* and LD_* may not be set in a row's or a server's env
+    description: "Actor: Cowork, at start-up."
+    value_tier: core
+    intent: Refuse a row whose parts do not fit together, in the same list as every other fault.
+    scenarios:
+      - id: bad
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - Each protected name, including NAME=value spellings such as PATH=/tmp/evil, in cli.<id>.env and mcp.<name>.env.
+          - Reject lowercase, leading digit, equals sign, space, empty and non-ASCII keys at their full paths; builders and server resolution re-check callers that bypass loading.
+        then:
+          - Each is refused at its full path.
+          - OYSTER_AGENT, PATHS, HOMEBREW_PREFIX and MY_LD are not protected.
+      - id: credentials
+        given: [A document has passed the shape check.]
+        when:
+          - The loader is asked for a configuration.
+          - Load CLI credentials and provider credentials (including a provider fronted by a CLI) naming every ProtectedVariables exact name and prefix.
+        then:
+          - OYSTER_AGENT, PATHS, HOMEBREW_PREFIX and MY_LD are not protected.
+          - Credential references to protected variables refuse the load naming the credential path and destination variable; ordinary references still load.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, credentials]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "98cbed7ecf8f14c6d1b93d4ecea3d6f5f49411f2bafd39aaf22c91b3695d120c"
   - id: every-loader-fault-is-reported-together
     title: A row with several loader faults reports them all in one list
     description: "Actor: Cowork, at start-up."

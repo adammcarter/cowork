@@ -1,0 +1,130 @@
+# Feature (old id workers.environment): What a worker sees around it
+# A worker's environment is built from nothing so cowork's shell never leaks in;
+# credentials are placed by reference; one fronted provider's key and no other's.
+prefix: workers.environment
+use_cases:
+  - id: a-worker-starts-from-the-base-and-nothing-leaks-in
+    title: A minimal row gets the base path and nothing else; nothing from the launcher's shell leaks in
+    description: "Actor: Cowork, launching a worker."
+    value_tier: core
+    intent: Give the worker exactly what its row says and no secret it was not meant to have.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, the declared providers, and the launcher's shell."]
+        when: [The environment is built., Build for a minimal row with a shell full of variables.]
+        then:
+          - The environment is exactly the base.
+          - SECRET, HOME and TERM from the shell are absent.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1c55c398bac3f12cb6609280d19a61dc38be216f29faa594ff51b0b9697df3be"
+  - id: the-rows-env-is-placed-with-tokens-filled-in-values-only
+    title: The row's env entries are placed with tokens filled in values and never in keys, hostile values verbatim
+    description: "Actor: Cowork, launching a worker."
+    value_tier: core
+    intent: Give the worker exactly what its row says and no secret it was not meant to have.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, the declared providers, and the launcher's shell."]
+        when:
+          - The environment is built.
+          - Build with an env holding tokens in values, then one holding a token in a key.
+        then:
+          - Values are filled; a key holding a token is refused as a malformed name, never filled and never placed.
+          - Every hostile value is carried verbatim.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: aaf0aad4ec949714f5ab4e757ea199b2c1b5d321fc13921d47d392d6a18dffb0
+  - id: the-rows-credential-is-placed-by-reference
+    title: The row's credential is placed under its variable from the launcher's shell, and wins over a row's own value
+    description: "Actor: Cowork, launching a worker."
+    value_tier: core
+    intent: Give the worker exactly what its row says and no secret it was not meant to have.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, the declared providers, and the launcher's shell."]
+        when: [The environment is built., Build with a credential the shell has.]
+        then:
+          - The variable holds the shell's value; other shell variables are absent; the credential beats an env entry of the same name.
+      - id: protected-base
+        given: ["A loaded row, the declared providers, and the launcher's shell."]
+        when:
+          - The environment is built.
+          - An ordinary row env entry survives, a same-name credential wins, and the fixed base PATH is preserved; trying to override PATH is refused by name.
+        then:
+          - The variable holds the shell's value; other shell variables are absent; the credential beats an env entry of the same name.
+          - A protected PATH entry cannot participate in precedence; EnvironmentBuilder refuses it even for a row constructed directly.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, protected-base]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "072cbe7878291644651ab857f08ddc049e47ca8c3df25f529598e57bcde93a0a"
+  - id: a-missing-credential-is-refused-by-variable-never-by-value
+    title: A credential the shell does not have is refused naming the variable, never any value
+    description: "Actor: Cowork, launching a worker."
+    value_tier: core
+    intent: Give the worker exactly what its row says and no secret it was not meant to have.
+    scenarios:
+      - id: bad
+        given: ["A loaded row, the declared providers, and the launcher's shell."]
+        when: [The environment is built., A credential reference with no value in the shell.]
+        then: [Refused as credentialUnavailable with the variable name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "207f00475514d6669c55aec8443172f8972ec1272e10a43f1439d1b80457de70"
+  - id: a-fronted-providers-key-is-placed-and-no-others
+    title: A dispatch naming a fronted provider places that provider's key and no other's; a bare dispatch places none
+    description: "Actor: Cowork, launching a worker."
+    value_tier: core
+    intent: Give the worker exactly what its row says and no secret it was not meant to have.
+    scenarios:
+      - id: golden
+        given: ["A loaded row, the declared providers, and the launcher's shell."]
+        when: [The environment is built., Build fronting one of two providers; build bare.]
+        then:
+          - Only the named provider's variable is present; a bare dispatch places no provider key.
+          - A fronted provider with no credential places nothing and refuses nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: c2a5deedd0fb38052a06a554e8f7fce2fdcd07d1ed73cc3a70964e74439a47f8
+  - id: an-unfronted-or-undeclared-provider-is-refused-by-name
+    title: A provider the row does not front, or nobody declared, is refused by name
+    description: "Actor: Cowork, launching a worker."
+    value_tier: core
+    intent: Give the worker exactly what its row says and no secret it was not meant to have.
+    scenarios:
+      - id: bad
+        given: ["A loaded row, the declared providers, and the launcher's shell."]
+        when: [The environment is built., Front opal on a row that fronts nvidia; front nobody.]
+        then: [Each is refused by name.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "05eb2da91e8278cf995d3668e386ea9599a03b3faee35d45d121dc17890f0119"
