@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"codex-thread"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"type":"reasoning","text":"noise"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"Answer 雪"}}
+{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":3}}

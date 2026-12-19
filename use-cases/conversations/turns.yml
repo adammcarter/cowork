@@ -1,0 +1,82 @@
+# Feature (old id conversations.turns): turns
+# Reply claims one expected turn before input
+prefix: conversations.turns
+use_cases:
+  - id: reply-claims-one-expected-turn-before-input
+    title: Reply claims one expected turn before input
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Reply claims one expected turn before input
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+        then:
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Stale, running and duplicate replies never transfer bytes.
+        then: ["Stale, running and duplicate replies never transfer bytes."]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Unicode and newline payloads remain one framed message.
+        then:
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Concurrent replies to one turn admit exactly one.
+        then:
+          - Attach input, begin and await turn one, reply claims turn two then transfers exact text.
+          - Stale, running and duplicate replies never transfer bytes.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "0e05391dc03fb062ea491d9f933bff172548ce7eedb61df500f459863607a7ae"
+  - id: finish-closes-only-the-expected-awaited-turn
+    title: Finish closes only the expected awaited turn
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Finish closes only the expected awaited turn
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Finish the current awaited turn closes stdin without setting ending or completion.
+        then: [Finish the current awaited turn closes stdin without setting ending or completion.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Stale finish, running finish and a second finish are refused.
+        then: ["Stale finish, running finish and a second finish are refused."]
+      - id: edge
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Finish and reply racing cannot both win.]
+        then:
+          - Finish the current awaited turn closes stdin without setting ending or completion.
+          - Stale finish, running finish and a second finish are refused.
+      - id: stress
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Many independent finishes each close once.]
+        then: [Finish the current awaited turn closes stdin without setting ending or completion.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: da50545e1378b846f1cfa5b364eeda176f91a899748ecbe0f7c6d2c2ebf8e2ad

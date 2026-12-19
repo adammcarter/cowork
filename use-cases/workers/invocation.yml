@@ -110,6 +110,28 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: f5bbdc91bd51e9ce75a36a3987bd00cc7103c00783e0e3931b37a5dc6d198490
+  - id: a-follow-up-uses-resume-args-in-place-of-args
+    title: A follow-up emits continuation arguments last, after launch choices and MCP server arguments
+    description: "Actor: Cowork, about to launch a worker."
+    value_tier: core
+    intent: Know exactly what would run before anything runs.
+    scenarios:
+      - id: golden
+        given: [A loaded CLI row and a request.]
+        when:
+          - The invocation is built.
+          - Build codex and claude row shapes with a resume handle, model, effort, workspace and standing text; preserve argv and stdin task delivery.
+        then:
+          - The five sanitized backend shapes run as an in-process worker behind the fake spawner that records the exact fresh and follow-up argv, stdin, workspace and supported standing/MCP carriers it was handed; unsupported choices refuse and undeclared sessions are not fabricated.
+          - argv is effective base args, then model, effort, workspace, standing and MCP server args, then continuation resume_args with {resume} filled. Session args replace the base under the existing driver rule; an empty resume-per-turn session args list keeps the row base. Task delivery is unchanged.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "20e7836010564fe52e7e3b94412eaeca5f183907849645145b99008b35202b52"
   - id: a-standing-file-is-named-and-its-args-appended
     title: A standing file's path is filled from its template, its args appended, and the path handed to the launcher to write
     description: "Actor: Cowork, about to launch a worker."

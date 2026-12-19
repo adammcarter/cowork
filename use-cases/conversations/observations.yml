@@ -1,0 +1,40 @@
+# Feature (old id conversations.observations): observations
+# Shown messages do not mark unseen output
+prefix: conversations.observations
+use_cases:
+  - id: shown-messages-do-not-mark-unseen-output
+    title: Shown messages do not mark unseen output
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Shown messages do not mark unseen output
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Record two messages, mark one seen, report one unread.
+        then: ["Record two messages, mark one seen, report one unread."]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Reject a mark beyond the observed journal count.
+        then: [Reject a mark beyond the observed journal count.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - A fresh service forgets read marks; empty journal has zero unread.
+        then: ["Record two messages, mark one seen, report one unread."]
+      - id: stress
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Many messages retain order and exact text.]
+        then: ["Record two messages, mark one seen, report one unread."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "94d44e9a714b3a001b470f8fc6c3599e6337acdd6969bd1270a75715d837a9ac"

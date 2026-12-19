@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"claude-thread"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"noise"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"Answer 雪","session_id":"claude-thread"}

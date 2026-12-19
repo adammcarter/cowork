@@ -236,6 +236,8 @@ let package = Package(
       dependencies: [
         "CoworkFailures",
         "CoworkContract",
+        "CoworkFiles",
+        "CoworkConfig",
         "CoworkRecords",
         "CoworkWorkers",
       ],
@@ -247,6 +249,8 @@ let package = Package(
       dependencies: [
         "CoworkRegistry",
         "CoworkContract",
+        "CoworkConfig",
+        "CoworkFiles",
         "CoworkRecords",
         "CoworkWorkers",
         "TestSupport",

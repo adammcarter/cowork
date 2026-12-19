@@ -1,0 +1,216 @@
+# Feature (old id conversations.followup): followup
+# Continuation launches a new dispatch
+prefix: conversations.followup
+use_cases:
+  - id: followup-inherits-launch-choices
+    title: Followup inherits launch choices
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Followup inherits launch choices
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Follow-up inherits model, effort, workspace identity, provider, named servers and attachment unless explicitly overridden.
+        then:
+          - Follow-up inherits model, effort, workspace identity, provider, named servers and attachment unless explicitly overridden.
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Refuse predecessors whose teardown policy has claimed their workspace.
+        then: [Refuse predecessors whose teardown policy has claimed their workspace.]
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Standing presence remains evidence, never invented prose; new text is supplied anew. Explicit empty tool servers clears inherited servers. Tags and intent belong to the new request.
+        then:
+          - Follow-up inherits model, effort, workspace identity, provider, named servers and attachment unless explicitly overridden.
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when: [Start or follow up a dispatch., Repeated followups do not mutate predecessor facts.]
+        then:
+          - Follow-up inherits model, effort, workspace identity, provider, named servers and attachment unless explicitly overridden.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "0204bce236fdf71c0e917ffaa491913995859e53b387bc2b925ed152bfbaaa35"
+  - id: historical-launch-facts-are-unproven
+    title: Historical launch facts are unproven
+    description: "Actor: A dispatch caller."
+    value_tier: critical
+    intent: Historical launch facts are unproven
+    scenarios:
+      - id: golden
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Old records decode with absent launch facts and remain explicitly unproven.
+        then: [Old records decode with absent launch facts and remain explicitly unproven.]
+      - id: bad
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - New MCP follow-up refuses unproven inheritance; historical raw-wire follow-up retains explicit unproven provenance instead of inventing prior launch defaults.
+        then:
+          - New MCP follow-up refuses unproven inheritance; historical raw-wire follow-up retains explicit unproven provenance instead of inventing prior launch defaults.
+      - id: edge
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Old launch requests decode without newly added fields.
+        then: [Old records decode with absent launch facts and remain explicitly unproven.]
+      - id: stress
+        given: [A loaded configuration and protocol-backed launch services.]
+        when:
+          - Start or follow up a dispatch.
+          - Historical decoding remains independent of current backend defaults.
+        then: [Old records decode with absent launch facts and remain explicitly unproven.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "12032ad15f9df35c7fca10fb89831c1f65f84ec2057780aa15f5928f15d66f03"
+  - id: the-fingerprint-covers-the-executables-content
+    title: The fingerprint covers the executable's content
+    description: "Actor: A user whose machine changed between two pieces of work."
+    value_tier: critical
+    intent: The fingerprint covers the executable's content
+    scenarios:
+      - id: golden
+        given: [A finished dispatch that recorded a handle and the fingerprint of what issued it.]
+        when:
+          - The bytes behind the row's executable move, and a follow-up is asked for.
+          - Executable identity is the resolved path AND a digest of its content, so an in-place rewrite at an unchanged path is a different issuer and the refusal names the executable field.
+        then:
+          - Executable identity is the resolved path AND a digest of its content, so an in-place rewrite at an unchanged path is a different issuer and the refusal names the executable field.
+      - id: bad
+        given: [A finished dispatch that recorded a handle and the fingerprint of what issued it.]
+        when:
+          - The bytes behind the row's executable move, and a follow-up is asked for.
+          - Moving exactly one of args, task_delivery, env, model_args, workspace_args, resume_args or continuation_field is refused by name, with everything else byte-identical.
+        then:
+          - Moving exactly one of args, task_delivery, env, model_args, workspace_args, resume_args or continuation_field is refused by name, with everything else byte-identical.
+      - id: edge
+        given: [A finished dispatch that recorded a handle and the fingerprint of what issued it.]
+        when:
+          - The bytes behind the row's executable move, and a follow-up is asked for.
+          - A row whose executable cannot be read is measured as unreadable rather than as absent, and a row that has not moved at all is an exact match that proceeds.
+        then:
+          - Executable identity is the resolved path AND a digest of its content, so an in-place rewrite at an unchanged path is a different issuer and the refusal names the executable field.
+      - id: stress
+        given: [A finished dispatch that recorded a handle and the fingerprint of what issued it.]
+        when:
+          - The bytes behind the row's executable move, and a follow-up is asked for.
+          - The digest is canonical and length-delimited, so no two different component sets encode alike.
+        then:
+          - Executable identity is the resolved path AND a digest of its content, so an in-place rewrite at an unchanged path is a different issuer and the refusal names the executable field.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "56ddeba73979551800d8cac0976f105fcf6258b6e6aadbdb306c887e63de0609"
+  - id: a-credential-is-committed-to-and-never-stored
+    title: A credential is committed to and never stored
+    description: "Actor: A user whose key rotated between two pieces of work."
+    value_tier: critical
+    intent: A credential is committed to and never stored
+    scenarios:
+      - id: golden
+        given:
+          - A backend row naming a credential, and a finished dispatch that recorded a handle under it.
+        when:
+          - The value behind the unchanged name changes, and a follow-up is asked for.
+          - A keyed digest of the resolved credential enters the fingerprint, so a rotated value under an unchanged name is surfaced as the change it is.
+        then:
+          - A keyed digest of the resolved credential enters the fingerprint, so a rotated value under an unchanged name is surfaced as the change it is.
+      - id: bad
+        given:
+          - A backend row naming a credential, and a finished dispatch that recorded a handle under it.
+        when:
+          - The value behind the unchanged name changes, and a follow-up is asked for.
+          - Neither the old value nor the new one appears in the fingerprint, the stored snapshot or the refusal; only the entry's name is named.
+        then:
+          - Neither the old value nor the new one appears in the fingerprint, the stored snapshot or the refusal; only the entry's name is named.
+      - id: edge
+        given:
+          - A backend row naming a credential, and a finished dispatch that recorded a handle under it.
+        when:
+          - The value behind the unchanged name changes, and a follow-up is asked for.
+          - The commitment key is the records root's own ledger secret, so two processes over one root agree; an absent credential commits to absence rather than to an empty value.
+        then:
+          - A keyed digest of the resolved credential enters the fingerprint, so a rotated value under an unchanged name is surfaced as the change it is.
+      - id: stress
+        given:
+          - A backend row naming a credential, and a finished dispatch that recorded a handle under it.
+        when:
+          - The value behind the unchanged name changes, and a follow-up is asked for.
+          - Moving one value from one entry name to another is a change, not two coincidences that cancel out.
+        then:
+          - A keyed digest of the resolved credential enters the fingerprint, so a rotated value under an unchanged name is surfaced as the change it is.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1410df464c0a6f4b5e079674d37f6dd11cc7a6442fe942de1fcff448d34395a9"
+  - id: an-acknowledged-change-forfeits-the-witness
+    title: An acknowledged change forfeits the witness
+    description: "Actor: A user who approved one resume across a backend change."
+    value_tier: critical
+    intent: An acknowledged change forfeits the witness
+    scenarios:
+      - id: golden
+        given:
+          - An acknowledged follow-up across a real backend change, under a backend that hands the handle straight back.
+        when:
+          - The acknowledged dispatch runs, and a further follow-up is asked for on it.
+          - "The acknowledgement buys the launch, and handle equality still refuses continued: the verdict is unwitnessed_after_acknowledged_backend_change."
+        then:
+          - "The acknowledgement buys the launch, and handle equality still refuses continued: the verdict is unwitnessed_after_acknowledged_backend_change."
+      - id: bad
+        given:
+          - An acknowledged follow-up across a real backend change, under a backend that hands the handle straight back.
+        when:
+          - The acknowledged dispatch runs, and a further follow-up is asked for on it.
+          - Every descendant inherits the forfeit, so a fingerprint that then sits still cannot restore the witness.
+        then:
+          - Every descendant inherits the forfeit, so a fingerprint that then sits still cannot restore the witness.
+      - id: edge
+        given:
+          - An acknowledged follow-up across a real backend change, under a backend that hands the handle straight back.
+        when:
+          - The acknowledged dispatch runs, and a further follow-up is asked for on it.
+          - The acknowledged transition is on the record whole, so a later reader sees which change was approved rather than merely that something was.
+        then:
+          - "The acknowledgement buys the launch, and handle equality still refuses continued: the verdict is unwitnessed_after_acknowledged_backend_change."
+      - id: stress
+        given:
+          - An acknowledged follow-up across a real backend change, under a backend that hands the handle straight back.
+        when:
+          - The acknowledged dispatch runs, and a further follow-up is asked for on it.
+          - The forfeit rides on the launch facts the handle was issued under, not on a comparison recomputed per dispatch.
+        then:
+          - Every descendant inherits the forfeit, so a fingerprint that then sits still cannot restore the witness.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2830cd6fdec3bfa614619ddc31a476fb73ff8caf02071d1deadb110b810e9e24"

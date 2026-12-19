@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"cursor-thread"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"delta"}]},"session_id":"cursor-thread"}
+{"type":"tool_call","subtype":"completed","call_id":"tool-one","tool_call":{"readToolCall":{"result":{"success":{"content":"noise"}}}}}
+{"type":"result","subtype":"success","duration_ms":1,"duration_api_ms":1,"is_error":false,"result":"Answer 雪","session_id":"cursor-thread"}

@@ -1,0 +1,40 @@
+# Feature (old id conversations.hostile): hostile
+# Payloads and counters are bounded
+prefix: conversations.hostile
+use_cases:
+  - id: payloads-and-counters-are-bounded
+    title: Payloads and counters are bounded
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Payloads and counters are bounded
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Accept exact UTF-8 byte boundary.]
+        then: [Accept exact UTF-8 byte boundary.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Refuse oversized text, NUL, invalid turn and exhausted journal before writes.
+        then: ["Refuse oversized text, NUL, invalid turn and exhausted journal before writes."]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Unicode byte counting and Int.max do not overflow.
+        then: [Accept exact UTF-8 byte boundary.]
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Repeated invalid requests leave the journal unchanged.
+        then: ["Refuse oversized text, NUL, invalid turn and exhausted journal before writes."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "04dde1a21f38b4e09712cff62f16a189ad0301880585d7e3b666f7bebfefd51d"

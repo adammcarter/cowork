@@ -1,0 +1,40 @@
+# Feature (old id conversations.load): load
+# Concurrent journal claims have one winner
+prefix: conversations.load
+use_cases:
+  - id: concurrent-journal-claims-have-one-winner
+    title: Concurrent journal claims have one winner
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Concurrent journal claims have one winner
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Concurrent callers answering one question produce one answer.
+        then: [Concurrent callers answering one question produce one answer.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Every losing claimant is refused rather than queued.
+        then: [Every losing claimant is refused rather than queued.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Independent dispatches never share counters.]
+        then: [Concurrent callers answering one question produce one answer.]
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - One thousand questions and replies across independent dispatches settle exactly once.
+        then: [Concurrent callers answering one question produce one answer.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1e706e35b65ce3aa5e2fea2876dd3f89402c5643665e97efbd0f6367d584ffb4"

@@ -1,0 +1,46 @@
+# Feature (old id conversations.questions): Outcomes parity
+# Same dispatch and exact pending text rejoin the durable question across store and
+# server recreation
+#
+# Feature (old id conversations.questions): questions
+# Journal numbers and answers are durable
+prefix: conversations.questions
+use_cases:
+  - id: journal-numbers-and-answers-are-durable
+    title: Journal numbers and answers are durable
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Journal numbers and answers are durable
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Ask, read and answer exact unicode text; another store reads the same answer.
+        then: ["Ask, read and answer exact unicode text; another store reads the same answer."]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Refuse a second outstanding question and stale or duplicate answers.
+        then: [Refuse a second outstanding question and stale or duplicate answers.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Empty answer is valid; numbering starts at one.
+        then: ["Ask, read and answer exact unicode text; another store reads the same answer."]
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Many sequential question and answer pairs retain exact identities.
+        then: ["Ask, read and answer exact unicode text; another store reads the same answer."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "34892a22ad51799446d8616d5a18dcef0adf9ebf97895a31c4cdef809b42abb3"

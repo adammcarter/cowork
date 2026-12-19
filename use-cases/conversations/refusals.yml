@@ -1,0 +1,40 @@
+# Feature (old id conversations.refusals): refusals
+# Ended unknown and storage faults are named
+prefix: conversations.refusals
+use_cases:
+  - id: ended-unknown-and-storage-faults-are-named
+    title: Ended unknown and storage faults are named
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Ended unknown and storage faults are named
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when: [A conversation operation is requested., Live question commands succeed.]
+        then: [Live question commands succeed.]
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Unknown, ended, lost and unreadable records have distinct named refusals.
+        then: ["Unknown, ended, lost and unreadable records have distinct named refusals."]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Ending wins over residual pending journal data.
+        then: ["Unknown, ended, lost and unreadable records have distinct named refusals."]
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Many refused calls perform no input transfer.
+        then: ["Unknown, ended, lost and unreadable records have distinct named refusals."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: a1d12acdca10766b24665579e02f0e9fe13db91b4f113e1f6959f0e906b5528b
