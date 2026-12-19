@@ -9,6 +9,42 @@
 # Read and write registries compose the sixteen static names
 prefix: tools.discovery
 use_cases:
+  - id: advertises-only-registered-read-tools
+    title: Discovery exposes four closed read vocabularies
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Discovery exposes four closed read vocabularies
+    scenarios:
+      - id: golden
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - List status and list with read-only annotations; dispatch_wait is no longer registered and is refused as an unknown tool
+        then: [Discovery exposes four closed read vocabularies]
+      - id: bad
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - Unknown tool is method-level invalid params
+        then: [Discovery exposes four closed read vocabularies]
+      - id: edge
+        given: [One stdio pair and one daemon connection.]
+        when:
+          - The client sends a framed JSON-RPC message.
+          - An empty registry serves no tools/list (-32601, the SDK registers no tool listing without tools); part two handlers can be supplied
+        then: [Discovery exposes four closed read vocabularies]
+      - id: stress
+        given: [One stdio pair and one daemon connection.]
+        when: [The client sends a framed JSON-RPC message., Repeated discovery is stable]
+        then: [Discovery exposes four closed read vocabularies]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: d80b8151c2bc448c6c94c7c0ecc75c59795aa653cdf329fb65e96e42c591ada0
   - id: every-tool-carries-an-icon-or-none-does
     title: Every tool in tools/list carries an icon, and the icon says which family the tool belongs to
     description: "Actor: A person scanning a client's tool list."
@@ -49,3 +85,43 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: "08274a952a83a13ea5e3da4f7644947b1fb9a1a25156a1b2816286043d6fd862"
+  - id: write-registry-composes-sixteen-names
+    title: Read and write registries compose the thirteen static names (dispatch_wait removed)
+    description: "Actor: An attached MCP client."
+    value_tier: critical
+    intent: Read and write registries compose the thirteen static names (dispatch_wait removed)
+    scenarios:
+      - id: golden
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - All thirteen static tools expose closed schemas whose descriptions enumerate exact argument names and describe result keys
+        then: [Read and write registries compose the thirteen static names (dispatch_wait removed)]
+      - id: bad
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Child identity comes from supplied environment and never a tool argument
+        then: [Read and write registries compose the thirteen static names (dispatch_wait removed)]
+      - id: edge
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Every input array declares its items and every input object declares its properties or typed map values, recursively
+          - Start and resume publish the same tags, tool server string-or-object entries with string-valued env maps, and closed teardown command/on object
+          - Schema-conforming launch collections are forwarded intact and malformed nested values are refused before mutation
+        then: [Read and write registries compose the thirteen static names (dispatch_wait removed)]
+      - id: stress
+        given: [One tool registry and daemon connection.]
+        when:
+          - The client invokes the tool.
+          - Concurrent calls retain their own identities and cannot cross answers
+        then: [Read and write registries compose the thirteen static names (dispatch_wait removed)]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: "793695daf215afc77e8ef103e08691caf5918364fcd3372415aeff8afe0c8631"

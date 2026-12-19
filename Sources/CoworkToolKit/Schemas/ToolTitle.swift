@@ -32,12 +32,10 @@ package enum ToolTitle {
     "dispatch_status": "How is this worker doing?",
     "dispatch_list": "What work is there?",
     "dispatch_output": "Read what a worker wrote",
-    "dispatch_tags": "Which labels are in use?",
 
     // What this machine can run.
     "backend_list": "Which backends are configured?",
     "backend_models": "Which models can a backend run?",
-    "backend_prove": "Check a backend actually works",
 
     // The worker's own three, talking back to whoever sent it.
     "ask_parent": "Ask whoever sent you",

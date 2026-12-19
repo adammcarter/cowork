@@ -59,7 +59,6 @@ package struct ToolBehaviour: Equatable, Sendable {
   private static let behaviours: [String: ToolBehaviour] = [
     // Reading what cowork already knows.
     "dispatch_list": reads,
-    "dispatch_tags": reads,
     "dispatch_status": reads,
     "dispatch_output": reads,
     "backend_list": reads,
@@ -69,11 +68,9 @@ package struct ToolBehaviour: Equatable, Sendable {
       readOnly: true, destructive: false, idempotent: true, openWorld: true,
     ),
 
-    // Starting work. `backend_prove` belongs here rather than with the other
-    // `backend_` tools: it runs a worker and has it write a file.
+    // Starting work.
     "dispatch_start": launches,
     "dispatch_resume": launches,
-    "backend_prove": launches,
 
     // Speaking to work that is already running.
     "dispatch_reply": writesLocally,
