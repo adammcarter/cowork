@@ -133,7 +133,9 @@ struct TaskNoteKeeper: FailureSaying {
     {
       return .completed(.awaitingInput(turn: journal.turn))
     }
-    if let question = await questions.question(for: note.dispatch),
+    // An ending still settling wins over a question: the task reads working
+    // until the record completes, and then it reads the ending.
+    if record.ending == nil, let question = await questions.question(for: note.dispatch),
        question.number > note.start.question
     {
       return .completed(.askedItsCaller(number: question.number, text: question.text))

@@ -390,14 +390,10 @@ extension ARebuiltNoteAlwaysReachesAnEndingTests {
     _ = await Self.noted(Self.task + "2", on: settling, as: .launch, through: keeper)
     await questions.ask(late, of: settling)
     try await memory.end(settling, with: ending)
-    // r76: the keeper reads the question before it asks whether an ending is
-    // still settling, so this reads asked where the use case says working.
-    await withKnownIssue("r76: a question ends a task whose ending is still settling") {
-      #expect(
-        await Self.progress(Self.task + "2", through: keeper) == .working,
-        "an ending still settling reads working, question or not",
-      )
-    }
+    #expect(
+      await Self.progress(Self.task + "2", through: keeper) == .working,
+      "an ending still settling reads working, question or not",
+    )
 
     let asking = DaemonStage.id(7)
     try await memory.create(Self.record(asking))
