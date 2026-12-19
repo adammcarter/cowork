@@ -158,6 +158,44 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "9f118211ce77460f3fdd866816a519db391f03d160fdad6eae52882bf876ddb4"
+  - id: a-blocked-session-write-has-a-deadline
+    title: A blocked session write has a deadline
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: A blocked session write has a deadline
+    scenarios:
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A peer reading before ten seconds gets its complete frame.
+        then: [No pending write can retain a refused session indefinitely.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A peer that never reads is closed after ten seconds on an injected clock and pending frames are dropped.
+        then: [No pending write can retain a refused session indefinitely.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Queued sends fail after closure; read EOF aborts a blocked write immediately without waiting for the clock, preserving complete queued input until the asks consumer drains it, including when a greeting is attempted after EOF.
+        then: [No pending write can retain a refused session indefinitely.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Repeated stalled writes release their session resources.
+        then: [No pending write can retain a refused session indefinitely.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1b9b354825ce1f6fcf748504a433762ac74d2314fd53851cd01235d6d182d659"
   - id: senders-encode-only-in-their-turn
     title: Senders encode only in their turn
     description: "Actor: A socket peer."

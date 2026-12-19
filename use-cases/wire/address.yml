@@ -101,3 +101,72 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "6d014b313cb028629a25868d62cd50ad9152172a663b73ec5c54faa61b650d04"
+  - id: a-live-daemons-socket-is-never-removed
+    title: A live daemon's socket is never removed by another daemon starting up
+    description: "Actor: Every session already attached to the cowork that is serving."
+    value_tier: critical
+    intent: Not be cut off because somebody else ran cowork.
+    scenarios:
+      - id: bad
+        given: ["One daemon serving, holding the lock and the socket."]
+        when:
+          - A second daemon starts on the same configuration.
+          - Start a second daemon against a lock the first one holds.
+        then:
+          - "The daemon that loses the race never asks for the address at all: nothing is cleared and nothing is bound."
+          - Losing the race is success, not a failure, and says so.
+      - id: edge
+        given: ["One daemon serving, holding the lock and the socket."]
+        when:
+          - A second daemon starts on the same configuration.
+          - Two real daemons on one configuration, the second losing the race; sessions attached to the first throughout.
+        then:
+          - "The daemon that loses the race never asks for the address at all: nothing is cleared and nothing is bound."
+          - The first daemon's socket still accepts connections afterwards.
+          - Losing the race is success, not a failure, and says so.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "1cd3ac133c881ecc2cbde29733d69475db77fcad23b7edb762b9309826caf83e"
+  - id: daemon-files-discard-inherited-acls
+    title: Daemon files discard inherited ACLs
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Daemon files discard inherited ACLs
+    scenarios:
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Records, output, launch files, locks, pid, run directory and socket contain no ACL entries after creation under an inheritable ACL.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Failure to clear an ACL refuses the operation rather than leaving a usable exposed object.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Output trimming and sealing and repeated atomic writes preserve an empty ACL.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Repeated creates under inherited grants never accumulate grants.
+        then: [One shared helper clears ACLs on every daemon-created file and directory.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: c22dba0df942d67db9907be0f5f44ff65cee038c6db82a89546ee8b80089492c

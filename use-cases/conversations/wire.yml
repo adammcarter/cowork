@@ -1,0 +1,45 @@
+# Feature (old id conversations.wire): wire
+# Conversation commands cross the daemon surface
+prefix: conversations.wire
+use_cases:
+  - id: conversation-commands-cross-the-daemon-surface
+    title: Conversation commands cross the daemon surface
+    description: "Actor: A worker or its caller."
+    value_tier: critical
+    intent: Conversation commands cross the daemon surface
+    scenarios:
+      - id: golden
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Encode and decode conversation operations and typed results; daemon answers a question request.
+        then:
+          - Encode and decode conversation operations and typed results; daemon answers a question request.
+      - id: bad
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Malformed correlation and unknown dispatch yield named replies.
+        then: [Malformed correlation and unknown dispatch yield named replies.]
+      - id: edge
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Question and turn reply remain distinct wire operations.
+        then:
+          - Encode and decode conversation operations and typed results; daemon answers a question request.
+      - id: stress
+        given: [A record store and conversation service.]
+        when:
+          - A conversation operation is requested.
+          - Many correlated conversation requests retain their identities.
+        then:
+          - Encode and decode conversation operations and typed results; daemon answers a question request.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2461e8e6e2a735e43048fc0e07e134d3d9903b6b55b3185afc53e0067f9c1dd6"

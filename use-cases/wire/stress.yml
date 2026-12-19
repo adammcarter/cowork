@@ -64,6 +64,36 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: c459b81e7ed838dda0fc5589b304495030b6b62fe7a696ed5c3dee132c43bf8c
+  - id: hostile-bytes-in-a-hello-never-escape
+    title: Hostile bytes in a hello never escape into a record or a log line
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Take whatever a session says without any of it changing the meaning of anything else.
+    scenarios:
+      - id: stress
+        given: [A real connection.]
+        when:
+          - A hello full of hostile strings arrives.
+          - Attach with every hostile string from the shared corpus in every field of the hello, over a real connection, many times.
+        then:
+          - Every field arrives byte-identical to what was sent, whatever is in it.
+          - "A newline inside a value never becomes a second message: one hello is one line."
+          - What the daemon says back is one line too, and a hostile value in it does not break the framing.
+          - "Nothing in a hostile value is interpreted: it is data everywhere it goes."
+      - id: edge
+        given: [A real connection.]
+        when:
+          - A hello full of hostile strings arrives.
+          - Control characters and newlines in a session name; shell metacharacters in a working directory; very long values.
+        then: ["A newline inside a value never becomes a second message: one hello is one line."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: c7c15832f53fb83903bbd02595fec8701065f867ac47c0f06d520454d8ced5fd
   - id: stalled-socket-consumers-bound-retained-bytes
     title: Stalled socket consumers bound retained bytes
     description: "Actor: A socket peer."

@@ -33,6 +33,9 @@ extension ToolSession {
     if let failure = error as? SessionFailure, case .introductionFailed = failure {
       return failure
     }
+    if let refusal = error as? GreetingRefusal {
+      return .introductionFailed(refusal.greeting.plainWords)
+    }
     let named = UnwordedFailure.naming(error)
     return .introductionFailed(named.detail ?? named.word.text)
   }

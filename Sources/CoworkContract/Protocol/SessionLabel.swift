@@ -5,12 +5,12 @@
 /// not be read back as one line, or that would swamp every answer naming it, is
 /// passed over for the next name rather than trimmed into something the host
 /// never said.
-enum SessionLabel {
+public enum SessionLabel {
   static let maximumBytes = 256
 
   /// The value of the first name the environment states usably, in the order
   /// the configuration lists them.
-  static func first(of names: [String], in environment: [String: String]) -> String? {
+  public static func first(of names: [String], in environment: [String: String]) -> String? {
     // @use-case:wire.hello.lineage-is-the-first-configured-name-the-session-states#the-first-usable-name
     names.lazy.compactMap { usable(environment[$0]) }.first
     // @use-case:end wire.hello.lineage-is-the-first-configured-name-the-session-states#the-first-usable-name

@@ -8,6 +8,36 @@
 # bad message from a session must not cost that session its cowork.
 prefix: wire.framing
 use_cases:
+  - id: a-message-is-one-newline-terminated-line
+    title: A message is one newline-terminated line
+    description: "Actor: Both ends of a cowork connection."
+    value_tier: critical
+    intent: Agree where one message stops and the next starts.
+    scenarios:
+      - id: golden
+        given: [A connection.]
+        when:
+          - A message is written or read.
+          - Write one message and read it back; frame one complete line of bytes.
+        then:
+          - Every message written carries exactly one trailing newline and the message itself contains none.
+          - A complete line is delivered without its newline; bytes after the last newline are held, not delivered.
+      - id: edge
+        given: [A connection.]
+        when:
+          - A message is written or read.
+          - An empty line; a line that is only whitespace; trailing bytes with no newline yet; a carriage return before the newline.
+        then:
+          - A complete line is delivered without its newline; bytes after the last newline are held, not delivered.
+          - An empty line is not a message and is passed to nobody.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "575e74a8d1e516353b493990a3b02676bd9c2a4c7a2e9b815d4e9ff06866258c"
   - id: a-message-split-across-arrivals-is-read-whole
     title: A message split across many arrivals is read whole
     description: "Actor: A session sending a large ask."
@@ -64,6 +94,69 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "874d2ab438d8b9d1fa69f4d8df7da850cf04a1aa27aa3ecf1e8eae24b3787057"
+  - id: a-line-beyond-the-ceiling-is-refused
+    title: A line beyond the ceiling is refused rather than buffered without end
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Not have one connection's unterminated line eat the machine's memory.
+    scenarios:
+      - id: bad
+        given: [A connection sending bytes with no newline in them.]
+        when: [The pending bytes pass the ceiling., Feed one byte past the ceiling with no newline.]
+        then:
+          - A line past the ceiling is refused by name, saying how many bytes were pending.
+          - "Nothing is held after the refusal: the buffer is dropped rather than grown."
+      - id: edge
+        given: [A connection sending bytes with no newline in them.]
+        when:
+          - The pending bytes pass the ceiling.
+          - Exactly at the ceiling; one byte under; a line at the ceiling followed by a valid one.
+        then: [A line exactly at the ceiling is a message; one byte more is a refusal.]
+      - id: suffix
+        given: [A connection sending bytes with no newline in them.]
+        when:
+          - The pending bytes pass the ceiling.
+          - Feed 4,194,305 x bytes in read-sized chunks, then encoded SessionAsk.cancel(id) and newline without a newline between garbage and JSON; follow with a separate valid line.
+        then:
+          - Exactly one refusal per oversized line; discard all remaining bytes through its newline across arrivals; the suffix is never a message and the next line survives.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge, suffix]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "2fafd09f3f0f6d8f6f7dfb51270117602dda60fc2ca190dfcd65cb6b5adb6164"
+  - id: an-unparseable-line-is-refused-and-the-connection-survives
+    title: An unparseable line is refused by name and the connection survives it
+    description: "Actor: An attached session that sent something wrong."
+    value_tier: critical
+    intent: Not lose my cowork and my running workers over one bad message.
+    scenarios:
+      - id: bad
+        given: [An attached session.]
+        when:
+          - A line arrives that is not something cowork says.
+          - Send a line that is not JSON, then a valid ask on the same connection.
+        then:
+          - The bad line is refused by name and reaches no handler.
+          - The valid ask that follows on the same connection is delivered and acted on.
+      - id: edge
+        given: [An attached session.]
+        when:
+          - A line arrives that is not something cowork says.
+          - JSON that is not an ask; an ask naming no kind; several bad lines in a row; hostile strings from the shared corpus; EOF with zero, one, or several complete asks queued behind a blocked refusal reply and an unfinished trailing line.
+        then:
+          - The bad line is refused by name and reaches no handler.
+          - Several bad lines in a row cost the connection nothing. Complete frames queued before EOF drain in order before the asks stream ends, even while a refusal reply is blocked; an unfinished trailing line is never delivered.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "55f6d24a26987dfcc54595c2a57d0c800dbf825f09c7162fde6dcc6b7f1459ba"
   - id: bytes-that-are-not-text-are-refused-rather-than-mangled
     title: Bytes that are not valid text are refused rather than mangled
     description: "Actor: The cowork daemon."
@@ -138,3 +231,45 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: d97805e590e592e6d7a5dd15a89836b3d28100eb26f123b81e22fa19af2d41a6
+  - id: framed-asks-wait-for-consumption
+    title: Framed asks wait for consumption
+    description: "Actor: A socket peer."
+    value_tier: critical
+    intent: Make progress within bounded transport memory.
+    scenarios:
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Drain a pipelined sequence in order after a stalled consumer resumes.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Malformed and oversized lines retain bounded refusal descriptions; close wakes a full queue.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - M=0, 1, many; M-1, M, M+1; empty lines, Unicode, 4 MiB ceiling.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - At most M complete frames (default 64) wait; raw frames and decoded asks share M credits; malformed asks are refused eagerly; parsing pauses before another frame and EOF drains accepted frames. Zero normalizes to one frame.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "5c42f46f26e3b51d00c0de1b9880ad3eabdbd503c93be7161c8d0e753a1659dc"

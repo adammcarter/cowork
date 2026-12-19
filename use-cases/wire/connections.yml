@@ -8,6 +8,36 @@
 # never be a signal that kills a daemon serving six other sessions.
 prefix: wire.connections
 use_cases:
+  - id: a-session-hanging-up-is-noticed
+    title: A session hanging up is noticed and its end let go
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Let go of a connection whose session has gone, without letting go of its work.
+    scenarios:
+      - id: golden
+        given: [An attached session.]
+        when:
+          - The session hangs up.
+          - A session attaches over a real connection, then closes its end.
+        then:
+          - The stream of asks finishes, so whoever was serving the session stops waiting on it.
+          - The connection's end is let go, and letting go twice changes nothing.
+      - id: edge
+        given: [An attached session.]
+        when:
+          - The session hangs up.
+          - A hang-up mid-message; a hang-up with nothing sent; a hang-up while a write is in flight; hanging up twice.
+        then:
+          - A partial message left unfinished at the hang-up is never delivered.
+          - The connection's end is let go, and letting go twice changes nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6b133cb43dcff78b600926c95c79aeee7238683da11edc9dbd52a5e7dea9aad9"
   - id: the-daemon-closes-the-connections-it-accepted
     title: The daemon closes the connections it accepted
     description: "Actor: The cowork daemon."
@@ -94,6 +124,111 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: bf110a1d66a321a6c5bc7f6d79da2f7e5616bbd04359c775e431855bad3b8eed
+  - id: many-connections-are-served-at-once
+    title: Many connections are served at once
+    description: "Actor: Every session on the machine."
+    value_tier: critical
+    intent: Share one cowork without queueing behind each other.
+    scenarios:
+      - id: stress
+        given: [A daemon listening.]
+        when:
+          - Several sessions connect at once.
+          - Open twenty real connections at once, each saying who it is and asking for something.
+        then:
+          - Every connection is accepted and every hello is read, none waiting on another.
+          - Each connection's messages stay on that connection and reach no other.
+      - id: edge
+        given: [A daemon listening.]
+        when:
+          - Several sessions connect at once.
+          - A connection that never says who it is beside ones that do; connections opened and closed while others are attaching.
+        then:
+          - A connection that never says who it is holds up nobody else.
+          - Each connection's messages stay on that connection and reach no other.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stress, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: dd1595248426feb4df8a915fb6d814a25c83ca287d5f6c821afd740bad596583
+  - id: releasing-the-way-in-stops-new-arrivals
+    title: Releasing the way in stops new arrivals without disturbing those attached
+    description: "Actor: A retiring cowork and the sessions still attached to it."
+    value_tier: critical
+    intent: Let a successor take over now, while my running workers finish undisturbed.
+    scenarios:
+      - id: golden
+        given: [A daemon listening with sessions attached.]
+        when:
+          - The way in is let go.
+          - Attach a session, let go of the way in, then try to connect again and also use the attached session.
+        then:
+          - New connections no longer arrive, and the stream of arrivals finishes.
+          - A session already attached goes on sending and receiving as if nothing had happened.
+      - id: edge
+        given: [A daemon listening with sessions attached.]
+        when:
+          - The way in is let go.
+          - Letting go twice; letting go before anything ever connected; a connection racing the release.
+        then:
+          - New connections no longer arrive, and the stream of arrivals finishes.
+          - The address is free for a successor to take, and letting go twice changes nothing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "17f520ae57bc9d20efc2133bb7100bd48fecdccee1e94d2bd1d931b738ef8e3c"
+  - id: a-let-go-channel-has-stopped-reading-before-its-number-is-freed
+    title: A let-go channel has stopped reading before its descriptor number is freed
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: Never let a reader that belongs to a finished connection take bytes off the connection that inherits its descriptor number.
+    scenarios:
+      - id: golden
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
+          - A channel is reading; it is let go; letting go does not return until its reader has stopped.
+        then:
+          - When letting go returns, no thread of that channel is still reading its descriptor.
+          - A reader blocked waiting for bytes is woken at once rather than after its next tick.
+      - id: bad
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
+          - "Measured 2026-09-06: the reader was cancelled and the descriptor closed at once; the thread was still inside poll/read for up to another tick, the number was handed to the next connection, and the zombie took its first bytes — a hello that arrived short and lines that never arrived."
+        then:
+          - When letting go returns, no thread of that channel is still reading its descriptor.
+          - The descriptor is closed only after the reader has stopped, so a number handed out again is read by its new owner alone.
+      - id: edge
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
+          - A channel let go before any reader was started; a handed-in descriptor, which is not closed but whose reader still has to stop; a new connection opened immediately after, on the same number.
+        then:
+          - When letting go returns, no thread of that channel is still reading its descriptor.
+          - The descriptor is closed only after the reader has stopped, so a number handed out again is read by its new owner alone.
+      - id: concurrent
+        given: [A connection with its reader thread waiting on the descriptor.]
+        when:
+          - The daemon lets the connection go.
+          - Overlap two letGo calls on DescriptorChannel and two close calls on SocketSession while the first release is suspended.
+        then:
+          - Every release caller waits for the first release to finish, including the reader stop and owned close; the underlying close runs once.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, concurrent]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "7f5cb94b5dee2a16525d382416edb068fafe90a5ea1b4a6ee785e254eeb6e5f0"
   - id: accept-failures-retry-or-report
     title: Accept resource failures retry and fatal failures are reported
     description: "Actor: The cowork daemon."
@@ -167,3 +302,83 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "7f2f99255a918d943f0cd15d6efe71635f7c11756567b4bc95b391129360b275"
+  - id: an-unfinished-hello-has-a-deadline
+    title: An unfinished hello has a deadline
+    description: "Actor: The cowork daemon."
+    value_tier: critical
+    intent: An unfinished hello has a deadline
+    scenarios:
+      - id: golden
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - A complete first line before thirty seconds decodes and cancels the hello timer.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+      - id: bad
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Silence or an incomplete first line at thirty seconds closes the connection and refuses hello.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+      - id: edge
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - The bound starts once and partial bytes never extend it; a completed hello can remain connected beyond thirty seconds.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+      - id: stress
+        given: [Cowork is running as the owner account.]
+        when:
+          - The named boundary is exercised.
+          - Many silent clients expire independently without holding a thread.
+        then: [An unadmitted silent peer cannot retain a connection forever.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "56b4bc5c8fd46278ca6172cd5c77ec71cc8e6359c29d34933201d58760506361"
+  - id: unadmitted-connections-have-a-limit
+    title: Unadmitted connections have a limit
+    description: "Actor: A socket peer."
+    value_tier: critical
+    intent: Make progress within bounded transport memory.
+    scenarios:
+      - id: golden
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Admission or closure frees a slot and acceptance continues.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+      - id: bad
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Excess connections are refused as socket.admission_full; no descriptor leak.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+      - id: edge
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Capacity 0, 1, many and boundary-1, boundary, boundary+1; release while queued.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+      - id: stress
+        given: [A connected transport with configured queue limits.]
+        when:
+          - The consumer stalls while a peer floods.
+          - Hostile floods repeatedly stall and drain; retained payload counters plateau and kernel sends wait.
+        then:
+          - At most 256 accepted-but-unadmitted channels by default, configurable including zero; slots remain held across downstream handoffs until greeting or close. Excess is closed at accept with a counted named refusal exposed in daemon diagnostics.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "19cbd3f7a669e0f6e85a21ea3498dc2980edfacf0ba8fb0e6c008cd18e7afc40"

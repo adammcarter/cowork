@@ -1,0 +1,327 @@
+# Feature (old id registry.cross_process): Registry across processes
+# Sessions ask one daemon for durable ledger views and bounded waits over the existing
+# framed wire. Settlement remains daemon-owned, record reads remain durable
+# observations, snapshot offsets name one captured view, and disconnection abandons
+# waits without ending workers.
+prefix: registry.cross-process
+use_cases:
+  - id: answers-cross-the-existing-wire
+    title: Registry answers cross the existing framed wire
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: Each accepted registry ask receives its matching typed answer.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Round-trip wait, status, list and tags asks and their success/refusal answers through WireCoder, SocketSession and partial MemoryChannel writes.
+        then: [Each accepted registry ask receives its matching typed answer.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A failed write is not a successful delivery and is bounded by the existing write deadline.
+        then: [Each accepted registry ask receives its matching typed answer.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero asks produce zero registry answers; one and many asks preserve request correlation; escaped newline, NUL and Unicode remain one JSON line.
+        then: [Each accepted registry ask receives its matching typed answer.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Concurrent replies on many connections remain whole and correlated under short writes.
+        then: [Each accepted registry ask receives its matching typed answer.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "7959168e3e1b45a313c82957ee4a43b6e6f73ec66831d99e0bfcef652b2a0a01"
+  - id: status-preserves-durable-facts
+    title: Remote status preserves durable facts and named read failures
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Read running, ended-but-uncompleted, completed, lost and settlement-fault records through daemon status.
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Malformed id is dispatch.invalid_id; valid absent id is dispatch.not_found; damaged record is a storage failure, never absence.
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - An empty id is invalid; zero, one and many retained records do not change lookup semantics; optional persisted metadata remains absent rather than invented.
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many connections read the same completed record and receive equal persisted facts.
+        then:
+          - A remote status reports what the durable reader established; a stored failure crosses as its word, and its text stays with the daemon.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "027a949905b3cfca03a32121a70eca4142b9295a63f9f81ad97a5597139a0a74"
+  - id: listing-preserves-exact-filters
+    title: Remote lists preserve exact ledger filtering
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: Remote filter semantics match LedgerFilter without inventing process-local ownership.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Combine id, state, backend, session and tag predicates against persisted records; retain unknown-membership record refusals.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - An invalid typed filter or inaccessible root is refused; neither becomes an unrestricted empty success.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - No matches, one match and many matches; null or omitted optional filters are unrestricted, empty string is exact empty; canonically equivalent Unicode spellings remain byte-exact.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many callers capture filtered inventories while unrelated records settle; each returned record satisfies the supplied predicates.
+        then:
+          - Remote filter semantics match LedgerFilter without inventing process-local ownership.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e1f6d556397d247c1ca84f94868a698a9a76dc51831ca6a953fdcc9ca8c691e3
+  - id: pages-stay-with-their-snapshot
+    title: Remote page offsets belong to an identified connection snapshot
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: Paging never applies an old offset to a freshly captured inventory.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Start a list and obtain a snapshot token and next offset; change the store, then traverse later pages of that same snapshot without duplicates or omissions.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Unknown, replaced or foreign-connection tokens and offsets without a token are refused; negative or out-of-range offsets and nonpositive limits are refused.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero, one and many records; exact terminal offset returns an empty terminal page; null token starts a new snapshot, empty token is invalid; a new capture replaces the connection previous snapshot.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many connections independently traverse snapshots while writes continue; closing connections releases their snapshots.
+        then: [Paging never applies an old offset to a freshly captured inventory.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "6f5b4c2e37bc51fe17427ba8bc96b50eacd6bfd9e47b659343ea015d2a9adcfd"
+  - id: session-reader-observes-durable-completion
+    title: A separate session reads the settled record from disk
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: Completion is read back from the shared on-disk store by readers that share nothing with the daemon's memory.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Each reader is its own connection to the daemon; after daemon settlement releases its wait, a separately constructed FileRecordStore reads Completion and the same ending. scripts/tests/detached-journey.py reads completion back from disk through a new client after the daemon stops; a wait released in a separate process, and many readers, are not exercised there.
+        then:
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A read that fails after the reply is reported as a later read failure, never replaced by a cached successful record.
+        then:
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Read before settlement, after an ending but before Completion, and after Completion; deletion after reply is a separate observation rather than an atomicity guarantee.
+        then:
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Multiple sessions wait and read the same completed record through independent store instances.
+        then:
+          - Completion is read back from the shared on-disk store, never from the daemon's memory.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "27663c4f329449c8b622d3fd5ff2ef148f4dc95cc92edf5b3abafd9641454a38"
+  - id: malformed-asks-are-refused-without-disconnect
+    title: Malformed registry asks are refused without losing the connection
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: Hostile wire input cannot silently change the requested operation.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Send a malformed registry ask followed by a valid status ask; receive a named refusal and then the valid answer.
+        then: [Hostile wire input cannot silently change the requested operation.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Refuse unknown verbs, wrong field types, missing required fields, ambiguous operation shapes, invalid ids, invalid bounds and invalid page parameters; no registry mutation or worker signal occurs.
+        then: [Hostile wire input cannot silently change the requested operation.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Empty versus null required values; negative and extreme integer bounds; invalid UTF-8, oversized and partial lines; unexpected fields cannot silently erase a requested restriction.
+        then: [Hostile wire input cannot silently change the requested operation.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Repeated bad frames retain only bounded refusal diagnostics and do not prevent other connections from receiving answers.
+        then: [Hostile wire input cannot silently change the requested operation.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "0a75f45c3b89236404150b79b4933eceb1785fe98f49ea6d48e2cf9ac49f4ec3"
+  - id: echoed-diagnostics-are-bounded
+    title: Echoed diagnostic input never exceeds the excerpt bound
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A malformed ask, a bad snapshot token and a storage fault are each refused by their word; the request key they answer is echoed through ClientExcerpt.
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A large hostile value is not reflected into a refusal at all, and is not retained as an unbounded last-refusal payload.
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Empty, 255-, 256- and 257-byte values; multibyte scalar at the cut; escaped controls; visible truncation marker counts inside the 256-byte ceiling.
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Many large malformed asks keep bounded retained diagnostics and complete valid requests afterwards.
+        then:
+          - A refusal echoes nothing from the asker but the request key it answers, cut to a 256-byte UTF-8 excerpt; a failure's own text is not echoed at all.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "1478d46b13664ff856b6b7a509e9e574d94d5f28fb1b50d6ab1ed84a2fd0d8cc"
+  - id: oversized-answers-are-named-refusals
+    title: An answer exceeding the wire ceiling is refused explicitly
+    description: "Actor: A session connected to the records-owning daemon."
+    value_tier: critical
+    intent: A remote reader never receives a silently truncated or unframeable result.
+    scenarios:
+      - id: golden
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Encode status, wait, list and tags results within the existing LineFrames ceiling and decode them whole.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+      - id: bad
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - A result exceeding the frame ceiling receives a small correlated answer-too-large refusal; never truncate persisted fields or silently drop records or refusals.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+      - id: edge
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Zero, one and many records; one oversized record or tag; exact ceiling boundary; a subsequent smaller request succeeds on the same connection.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+      - id: stress
+        given: ["The daemon, connection and record seams are configured for the named scenario."]
+        when:
+          - The session sends the registry ask or the named lifecycle event occurs.
+          - Concurrent oversized responses remain bounded on the wire and leave other connections usable.
+        then: [A remote reader never receives a silently truncated or unframeable result.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "18de87ff4052c9361494178b0783bca441e73d1bfc6994d127d02c8a4ce734c1"

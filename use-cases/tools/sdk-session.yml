@@ -182,6 +182,38 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, watch-lap]
+  - id: a-launch-task-survives-a-restart
+    title: A launch's task can be read from a new session and outlives a lost daemon without stopping anything
+    description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
+    value_tier: critical
+    intent: Keep a task answerable after the session or the daemon restarts, and never let a broken wire or a session end stop a worker.
+    scenarios:
+      - id: golden
+        given: ["A task the daemon has a note of, started by an earlier session."]
+        when: [A new session is asked for it.]
+        then:
+          - "It answers from the note: working while the dispatch runs, and completed with the wait answer once it has come to something, or cancelled with that answer as its status message when the worker was cancelled (tools.sdk-session.an-ended-dispatch-answers-in-mcp-shape)."
+      - id: bad
+        given: [A session served through the SDK.]
+        when:
+          - The client asks for a task the daemon has no note of; or the daemon is lost while a task watches.
+        then:
+          - The task reads completed with an error result naming why.
+          - Nothing is cancelled and no note is ended.
+      - id: edge
+        given: [A task that watches a dispatch.]
+        when: [The session ends; or a send to the daemon fails.]
+        then:
+          - Ending the session stops nothing and ends no note.
+          - A failed send is reported as a broken wire, never as a cancellation.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: "7069b263cbc09f92800ab9a22d63c2f15e25db662926e12721fa90f456ec3cb8"
   - id: only-tasks-cancel-stops-a-launch
     title: Cancelling a launch's task is the one way the task path stops a worker
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
@@ -262,6 +294,72 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: "545039b2ad44f112099345732c380534f0cf20239a6e6fdb285d757b4937f8f0"
+  - id: an-ended-dispatch-answers-in-mcp-shape
+    title: A finished task, and dispatch_status for an ended dispatch, lead with the worker's answer and link its transcript; the task ends as the worker did, and a read is never an error
+    description: "Actor: A model in an MCP client such as Claude Code, woken when its task finishes or reading dispatch_status. Claude Code 2.1.352 shows the model only the structured content and resource links of a successful result, and only the text and resource links of an error (measured, result-shape spike). Claude Code saves a foreground result over 50,000 characters to a file and warns past 10,000 tokens (code.claude.com/docs/en/mcp, MCP output limits), so a 32 KiB answer with the status facts beside it stays readable inline. Claude Code 2.1.353 at 2026-07-28 (measured 2026-12-19, wire and session, cancelled-status spike): a task that completes with isError wakes the model with status failed and \"Task failed: <text>\"; a task that ends cancelled wakes it with status cancelled and \"Task cancelled: <statusMessage>\". SDK 1.0.0 (design/tasks.md) completes a task whose tool reports isError at 2026-07-28 and keeps status failed for a protocol error, and inlines a result only for a completed task."
+    value_tier: core
+    intent: Read what the worker said at a glance, see at once whether it failed or was cancelled, and know where its whole transcript is, without a second call; and never be told a read failed because the record it read did.
+    out_of_scope:
+      - "Every other tool keeps its text as one `key: value` line per field: a worker's ask_parent answer is promised byte-for-byte in its text (tools.child.ask-waits-for-parent-answer), which JSON text could not keep."
+      - "Task status failed: SDK 1.0.0 keeps it for a protocol error at 2026-07-28, and a worker that failed is a tool error, which completes its task; Claude Code labels that failed already (measured)."
+      - "A task the client cancelled itself (tasks/cancel): tools.sdk-session.only-tasks-cancel-stops-a-launch."
+    scenarios:
+      - id: golden
+        given: [A dispatch started through the SDK whose worker ended succeeded with an answer.]
+        when: ["Its task ends, or the caller calls dispatch_status for it."]
+        then:
+          - "The structured content's first key is `answer`: the worker's answer, escaped through the one grammar and held to its own budget of 32 KiB of escaped content (not the task's 280-character head), with no bidi frame around it; `answer-bound-by`, `answer-bytes` and `answer-truncated` follow it, and there is no `answer-display`."
+          - The text content is the structured content serialised as JSON with sorted keys, so either view is the same document with `answer` first.
+          - A resource link names the dispatch's transcript, `cowork://dispatch/<id>/stdout`.
+          - isError is false.
+      - id: failed
+        given: ["A dispatch whose worker ended failed, timed out, blocked, orphaned or lost."]
+        when: [Its task ends.]
+        then:
+          - The task ends completed with isError true, so the client shows it as failed and the model reads the text view.
+          - The answer still carries its structured content, the same JSON text with `answer` first, and the transcript link.
+      - id: cancelled
+        given:
+          - A dispatch whose worker ended cancelled, by dispatch_cancel or any other stop that is not a cancel of the task itself.
+        when: [Its task ends.]
+        then:
+          - The task ends in status cancelled, never completed, and carries no result.
+          - "Its statusMessage is the text view, the structured content as JSON with `answer` first, followed by a `Transcript: cowork://dispatch/<id>/stdout` line, so the model is woken with the record and where its transcript is."
+          - A session that never saw the task reads the same cancelled ending, with the same statusMessage, from the task's note.
+      - id: reads
+        given:
+          - A dispatch whose worker ended failed, cancelled, timed out, blocked, orphaned or lost.
+        when: ["The caller calls dispatch_status, dispatch_list or dispatch_output for it."]
+        then:
+          - "isError is false: reading a record that says the worker did not succeed is not a failed call."
+          - dispatch_status still leads with the answer, carries the same JSON text, says the state, and links the transcript.
+      - id: not-ended
+        given:
+          - A dispatch whose worker asked its caller a question or ended its turn and waits for a reply, or ended needing input.
+        when: ["Its task completes, or the caller calls dispatch_status for it."]
+        then:
+          - isError is false.
+          - The text view is still the structured content serialised as JSON.
+          - A dispatch still running carries no transcript link; one that ended needing input carries it.
+      - id: hostile
+        given:
+          - A worker's answer carries plain Hebrew, a bidi override, an ANSI escape, a carriage return, a line break and a tab.
+        when: [Its task completes.]
+        then:
+          - In `answer` the override, the escape and the carriage return arrive as visible escape tokens, and plain letters arrive as themselves.
+          - Line breaks and tabs arrive as themselves, so they travel as JSON `\n` and `\t` inside the answer's string and the model reads real lines.
+          - The JSON text stays one line and the answer stays inside its own JSON string, so it cannot start a line, or a field, of cowork's own.
+      - id: long-answer
+        given: [A worker ended with a multi-paragraph answer.]
+        when: ["Its task completes, or the caller calls dispatch_status for it."]
+        then:
+          - An answer of several kilobytes arrives whole, with `answer-truncated` false and its line breaks as line breaks.
+          - An answer over 32 KiB is cut at a whole token on that budget; `answer-truncated` is true, `answer-bound-by` is `bytes` and `answer-bytes` counts the whole answer.
+          - "A cut answer carries `answer-rest`, the dispatch_output call that reads the end of the transcript (`from: end`), beside the transcript link; an answer that was not cut carries no `answer-rest`."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, failed, cancelled, reads, not-ended, hostile, long-answer]
   - id: a-new-transcript-is-announced
     title: A dispatch the session starts is announced as a change to its resource list
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, holding a subscriptions/listen stream open on `cowork stdio`. A transcript is listed from the moment its dispatch exists; without the notice the client answers from the list it fetched when it connected, until it reconnects."
