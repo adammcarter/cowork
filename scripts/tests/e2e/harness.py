@@ -13,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import time
+import tomllib
 import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -48,6 +49,12 @@ class Installation:
                 raise HarnessError(f'no configuration at {self.config}; pass --config-from')
             shutil.copyfile(config_from, self.config)
         self.config.chmod(0o600)
+
+    def takes_effort(self, backend):
+        """Whether the CLI row a backend id runs on names effort_args; a provider backend is left as asked."""
+        rows = tomllib.loads(self.config.read_text()).get('cli', {})
+        row = rows.get((backend or '').split('/', 1)[0])
+        return row is None or 'effort_args' in row
 
     def stdio_command(self):
         return [str(self.binary), 'stdio', '--config', str(self.config), '--records', str(self.records)]
