@@ -32,9 +32,9 @@ enum ListSchema {
           "description": "Unicode canonical caseless substring of the full task.",
         ],
         "workspace": [
-          "type": ["string", "null"],
+          "type": "string",
           "description": """
-          Exact UTF-8 workspace path; null means established absence. \
+          Exact UTF-8 workspace path, or none for dispatches recorded with no workspace. \
           `provisioned` is a dispatch selection rather than a stored path, and is refused here.
           """,
         ],

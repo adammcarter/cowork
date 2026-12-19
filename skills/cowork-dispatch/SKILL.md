@@ -29,7 +29,9 @@ The smallest dispatch that works. Four arguments, all required:
 - **backend** — which tool runs the work, as `name` or `name/model`.
 - **intent** — one line saying why, for the person watching.
 - **task** — the brief. This is the whole job; see below.
-- **workspace** — an absolute path, or `null` for no directory.
+- **workspace** — an absolute path the worker may use, `"provisioned"` for a
+  fresh directory of its own, or `"none"` for no directory (all a provider
+  backend takes).
 
 Call `backend_list` to see what is configured and `backend_models` for the
 models a backend offers. Do not guess a backend name: they are configured per
@@ -49,9 +51,6 @@ Add these only when you need them. The defaults are right for most work.
 | `tool_servers` | narrow which MCP servers the worker gets; omit for the backend's own set |
 | `teardown` | a command to run when it ends: `{"command": [...], "on": [...]}` |
 | `approval` | only the word `"bypass"`, and only where the backend's row declares it |
-
-`workspace` also accepts `"provisioned"`, which gives the worker a fresh
-directory of its own rather than a path you name.
 
 ## Pick a model and effort
 
