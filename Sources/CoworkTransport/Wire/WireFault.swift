@@ -20,7 +20,7 @@ public enum WireFault: Error, Equatable, CustomStringConvertible {
     case .theWireHasBeenLetGo:
       "this connection has been let go and carries nothing more"
     case let .outboundBudgetExceeded(bytes, limit):
-      "outboundBudgetExceeded: \(bytes) payload bytes exceed the \(limit) byte budget"
+      "wire.budget_exceeded: \(bytes) payload bytes exceed the \(limit) byte budget"
     case let .theKernelRefused(reason):
       "cowork could not write to this connection: \(reason)"
     }
