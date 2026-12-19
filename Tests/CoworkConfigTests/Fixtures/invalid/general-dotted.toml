@@ -1,0 +1,4 @@
+schema = 1
+[general]
+workers.attachment = "sometimes"
+workers.colour = "blue"

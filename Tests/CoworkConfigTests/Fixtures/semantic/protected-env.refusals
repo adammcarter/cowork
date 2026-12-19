@@ -1,0 +1,2 @@
+cli.c.env.PATH
+mcp.m.env.DYLD_INSERT_LIBRARIES

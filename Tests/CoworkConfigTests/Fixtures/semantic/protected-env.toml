@@ -1,0 +1,15 @@
+schema = 1
+[cli.c]
+approval = "auto"
+executable = "/bin/c"
+args = ["{task}"]
+task_delivery = "argv"
+output = "raw"
+verdict = "exit_code"
+  [cli.c.env]
+  PATH = "/usr/bin"
+  OK = "1"
+[mcp.m]
+command = "/bin/m"
+  [mcp.m.env]
+  DYLD_INSERT_LIBRARIES = "x"

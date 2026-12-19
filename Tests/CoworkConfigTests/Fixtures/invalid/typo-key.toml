@@ -1,0 +1,9 @@
+schema = 1
+[cli.c]
+approval = "auto"
+executable = "/bin/c"
+args = []
+task_delivery = "argv"
+output = "raw"
+verdict = "exit_code"
+timeout_secs = 5

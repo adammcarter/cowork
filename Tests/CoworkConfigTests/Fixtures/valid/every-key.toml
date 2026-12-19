@@ -1,0 +1,81 @@
+# Every key version 1 knows, each used once, all valid.
+schema = 1
+
+[general]
+workers.attachment = "attached"
+
+[provider.p]
+kind        = "openai_compatible"
+base_url    = "https://api.example.com"
+chat_path   = "/v1/chat/completions"
+models_path = "/v1/models"
+credential  = "env:P_KEY"
+
+[provider.q]
+kind     = "anthropic"
+base_url = "https://api.anthropic.com"
+
+[cli.c]
+approval = "auto"
+executable         = "~/.local/bin/c"
+args               = ["-p", "{task}", "--flag"]
+model_args         = ["--model", "{model}"]
+allowed_models     = ["p/small-1", "q/small-2"]
+effort_args        = ["--effort", "{effort}"]
+workspace_args     = ["--cwd", "{workspace}"]
+resume_args        = ["--resume", "{resume}"]
+credential         = "env:C_TOKEN"
+providers          = ["p", "q"]
+timeout_seconds    = 600
+workers            = "detached"
+task_delivery      = "argv"
+standing_file      = "{workspace}/.standing.md"
+standing_args      = ["--system-file", "{standing_file}"]
+output             = "stream_json_result"
+verdict            = "declared_result"
+continuation_field = "session_id"
+mcp_args           = ["--mcp-config", "{mcp_config}"]
+mcp_server_args    = ["--allowed-tools", "mcp__{mcp_name}"]
+mcp_env_args       = ["--env", "{mcp_env_key}={mcp_env_value}"]
+
+  [cli.c.env]
+  C_QUIET = "1"
+
+  [cli.c.models]
+  source = "command_output"
+  args   = ["models"]
+
+  [cli.c.isolate]
+  var  = "C_HOME"
+  seed = "~/.c/auth.json"
+
+  [cli.c.session]
+  protocol           = "stream_json"
+  args               = ["--session"]
+  resume_args        = ["--resume", "{resume}"]
+  driver             = "resume-per-turn"
+  turn_seconds       = 120
+  input_wait_seconds = 10
+  total_seconds      = 3600
+
+[cli.f]
+approval = "auto"
+executable      = "/opt/f"
+args            = ["run", "{task}"]
+task_delivery   = "argv"
+output          = "raw"
+verdict         = "exit_code"
+mcp_file        = ".f/servers.toml"
+mcp_file_format = "mcp_servers_toml"
+
+[mcp.m]
+command = "/opt/homebrew/bin/node"
+args    = ["/opt/homebrew/bin/m"]
+
+  [mcp.m.env]
+  M_AGENT = "{model}"
+
+[retention]
+live_bytes_per_source        = 1048576
+live_bytes_total             = 16777216
+sealed_bytes_total           = 268435456

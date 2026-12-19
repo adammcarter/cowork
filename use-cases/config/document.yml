@@ -1,0 +1,130 @@
+# Feature (old id config.document): A file is read into a value tree or refused
+# The TOML library sits behind one protocol. Text becomes a five-shape value tree, or is
+# refused as malformed before any key is judged. Nothing nested past sixty-four levels
+# reaches the parser.
+prefix: config.document
+use_cases:
+  - id: every-value-kind-arrives-as-itself
+    title: A string, integer, boolean, array and table each arrive as themselves; a dotted key is a nested table
+    description: "Actor: Cowork, reading its own config file."
+    value_tier: core
+    intent: Turn the file into values the validator can judge, with nothing coerced.
+    scenarios:
+      - id: golden
+        given: [The reader is built over the library.]
+        when:
+          - Text with one of each value kind is read.
+          - Read a file with one of each kind; read a dotted key; read a keyed table family.
+        then:
+          - Each kind arrives as its own case; a dotted key is a nested table; a keyed family is a table of tables.
+      - id: edge
+        given: [The reader is built over the library.]
+        when:
+          - Text with one of each value kind is read.
+          - An empty file; a file holding only a comment.
+        then: ["An empty file, or one holding only a comment, is an empty document."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: ded41316632cd85ee0084effdb1b9c97f06d4863baef6c3f0658b3bea738a63c
+  - id: text-that-is-not-a-file-is-refused-as-malformed
+    title: Text that is not TOML, or holds a float, is refused as malformed, never read as empty
+    description: "Actor: Cowork, reading its own config file."
+    value_tier: core
+    intent: Tell a broken file from an empty one.
+    scenarios:
+      - id: bad
+        given: [The reader is built over the library.]
+        when:
+          - Malformed text is read.
+          - A missing value, an unclosed table, a duplicate key, an unterminated string, a float.
+        then:
+          - Each is refused as Malformed with the library's own words.
+          - None is read as an empty or partial document.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "65b7a27377486869fd13760dbdde363ab15415447507140007563508e686c718"
+  - id: any-bytes-are-a-document-or-a-refusal
+    title: Corrupted, truncated or random bytes are a document or a refusal, never a crash or a hang
+    description: "Actor: Cowork, reading its own config file."
+    value_tier: core
+    intent: Never let a bad file take cowork down.
+    scenarios:
+      - id: bad
+        given: [The valid fixtures exist.]
+        when:
+          - One byte of a valid file is corrupted; a valid file is truncated; random bytes arrive.
+          - A hundred corruptions and fifty truncations of every valid fixture; three hundred random byte strings.
+        then: [Every input is a document or a Malformed refusal.]
+      - id: edge
+        given: [The valid fixtures exist.]
+        when:
+          - One byte of a valid file is corrupted; a valid file is truncated; random bytes arrive.
+          - Every hostile string as a value, escaped, round-trips or is refused.
+        then: [A hostile value that parses reads back as itself.]
+      - id: stress
+        given: [The valid fixtures exist.]
+        when:
+          - One byte of a valid file is corrupted; a valid file is truncated; random bytes arrive.
+          - Twenty thousand random inputs in the soak.
+        then: [Every input is a document or a Malformed refusal.]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "587018c974f3d1b989954e4103023ccf5764489a726261d085834e51774e01f2"
+  - id: nesting-past-the-ceiling-is-refused-before-the-parser-runs
+    title: Text nested deeper than sixty-four levels is refused by name in one pass, before the library sees it
+    description: "Actor: Cowork, reading its own config file."
+    value_tier: core
+    intent: "Never overflow the parser's stack: measured, a thousand dotted levels killed the process inside the library."
+    scenarios:
+      - id: golden
+        given: [The reader is built over the library.]
+        when: [Deeply nested text is read., "Read a real file: depth at most four."]
+        then: [A real file is nowhere near the ceiling.]
+      - id: bad
+        given: [The reader is built over the library.]
+        when:
+          - Deeply nested text is read.
+          - A dotted key, an inline table, an array and a table header each past the ceiling.
+        then:
+          - Past the ceiling, the refusal names the depth and the ceiling; the parser is never reached.
+      - id: edge
+        given: [The reader is built over the library.]
+        when:
+          - Deeply nested text is read.
+          - Dots and brackets inside strings and comments do not count.
+        then: [Dots and brackets inside strings and comments are ignored.]
+      - id: stress
+        given: [The reader is built over the library.]
+        when: [Deeply nested text is read., Ten thousand dotted levels.]
+        then:
+          - Past the ceiling, the refusal names the depth and the ceiling; the parser is never reached.
+      - id: literal
+        given: [The reader is built over the library.]
+        when:
+          - Deeply nested text is read.
+          - Pin exactly a single-quoted literal containing one backslash, newline, then k0 through k999 joined by dots and = 1; also test basic strings ending in an escaped backslash.
+        then:
+          - Backslashes do not escape quotes in literal TOML strings; the 999-level key is refused by the guard before parsing.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress, literal]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: e9b07362ae32e9c347da60c4093b18d08eb943cf052b49a98e33232c0ed1e452

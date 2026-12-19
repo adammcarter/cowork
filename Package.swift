@@ -148,6 +148,21 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves the reader, the schema and every refusal path, against a corpus
+    /// of real files: `valid/` loads, `invalid/` earns exactly the refusals
+    /// listed beside it, `malformed/` is answered rather than crashed on.
+    .testTarget(
+      name: "CoworkConfigTests",
+      dependencies: [
+        "CoworkConfig",
+        "TestSupport",
+      ],
+      resources: [
+        .copy("Fixtures"),
+      ],
+      swiftSettings: strict,
+    ),
+
     // MARK: - Records
 
     /// Keeps what must outlive every process: dispatch records, retained
@@ -321,6 +336,7 @@ let package = Package(
         "CoworkFiles",
         "CoworkTransport",
         "CoworkContract",
+        "CoworkConfig",
       ],
       path: "Tests/TestSupport",
       swiftSettings: strict,
