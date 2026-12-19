@@ -60,5 +60,9 @@ extension V1Loader {
     cli.mcpFile = row["mcp_file"]?.string
     cli.mcpFileFormat = row["mcp_file_format"]?.string.flatMap(ToolServerFileFormat.init(rawValue:))
     cli.mcpProtocol = row["mcp_protocol"]?.string
+    cli.mcpVariable = row["mcp_variable"]?.string
+    cli.mcpVariableFormat = row["mcp_variable_format"]?.string
+      .flatMap(ToolServerVariableFormat.init(rawValue:))
+    cli.mcpVariableBase = row["mcp_variable_base"]?.string
   }
 }

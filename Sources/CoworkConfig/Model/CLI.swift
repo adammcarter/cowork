@@ -39,6 +39,9 @@ public struct CLI: CLIDescribing {
   public var mcpFile: String?
   public var mcpFileFormat: ToolServerFileFormat?
   public var mcpProtocol: String?
+  public var mcpVariable: String?
+  public var mcpVariableFormat: ToolServerVariableFormat?
+  public var mcpVariableBase: String?
   public var environment: [String: String] = [:]
   public var models: (any ModelListingDescribing)?
   public var isolation: (any IsolationDescribing)?

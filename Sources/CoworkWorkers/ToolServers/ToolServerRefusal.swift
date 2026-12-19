@@ -12,4 +12,8 @@ public enum ToolServerRefusal: Error, Equatable, Sendable {
   case protectedOverride(server: String, variable: String)
   /// Overrides are bare ASCII UPPER_SNAKE identifiers, never serialized syntax.
   case invalidOverride(server: String, variable: String)
+  /// A row's `mcp_variable` that cowork cannot set: not a plain name, a
+  /// protected one, or a base that is not a JSON object leaving the servers
+  /// key to cowork.
+  case unusableVariable(String)
 }

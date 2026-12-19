@@ -35,6 +35,12 @@ public protocol CLIDescribing: Sendable {
   var mcpEnvArgs: [String]? { get }
   var mcpFile: String? { get }
   var mcpFileFormat: ToolServerFileFormat? { get }
+  /// The environment variable a program reads its servers from, as one JSON
+  /// document, or nil for a row that takes them some other way.
+  var mcpVariable: String? { get }
+  var mcpVariableFormat: ToolServerVariableFormat? { get }
+  /// The row's own JSON object the servers are put beside, or nil for none.
+  var mcpVariableBase: String? { get }
   /// The MCP revision this program's client opens a server with, as measured,
   /// or nil when nobody has said.
   var mcpProtocol: String? { get }
@@ -61,8 +67,20 @@ public extension CLIDescribing {
     nil
   }
 
-  /// The same three carriers the launch contract accepts.
+  var mcpVariable: String? {
+    nil
+  }
+
+  var mcpVariableFormat: ToolServerVariableFormat? {
+    nil
+  }
+
+  var mcpVariableBase: String? {
+    nil
+  }
+
+  /// The same four carriers the launch contract accepts.
   var supportsToolServers: Bool {
-    mcpArgs != nil || mcpServerArgs != nil || mcpFile != nil
+    mcpArgs != nil || mcpServerArgs != nil || mcpFile != nil || mcpVariable != nil
   }
 }

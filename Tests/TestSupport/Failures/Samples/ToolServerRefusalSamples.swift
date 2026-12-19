@@ -5,7 +5,7 @@ import CoworkWorkers
 public enum ToolServerRefusalSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
     case notDeclared, namedTwice, rowTakesNoServers, fileNeedsAProvisionedWorkspace,
-         protectedOverride, invalidOverride
+         protectedOverride, invalidOverride, unusableVariable
   }
 
   public static func kind(of failure: ToolServerRefusal) -> Kind {
@@ -16,6 +16,7 @@ public enum ToolServerRefusalSamples: FailureSampling {
     case .fileNeedsAProvisionedWorkspace: .fileNeedsAProvisionedWorkspace
     case .protectedOverride: .protectedOverride
     case .invalidOverride: .invalidOverride
+    case .unusableVariable: .unusableVariable
     }
   }
 
@@ -30,6 +31,7 @@ public enum ToolServerRefusalSamples: FailureSampling {
     case .fileNeedsAProvisionedWorkspace: .fileNeedsAProvisionedWorkspace(file: detail)
     case .protectedOverride: .protectedOverride(server: "files", variable: detail)
     case .invalidOverride: .invalidOverride(server: "files", variable: detail)
+    case .unusableVariable: .unusableVariable(detail)
     }
   }
 }

@@ -9,11 +9,16 @@
 executable = "/path/to/opencode"
 
 # run --format json is the non-interactive OpenCode interface cowork can read.
-args = ["run", "--format", "json", "{task}"]
+# --standalone runs a private server inside the worker's own process, rather than
+# handing the session to the user's shared background service; it is also the only
+# way OpenCode reads OPENCODE_CONFIG_CONTENT below (measured on OpenCode 2.5.1).
+args = ["run", "--standalone", "--format", "json", "{task}"]
 
 approval = "auto"
 task_delivery = "argv"
-workspace_args = ["--dir", "{workspace}"]
+# No workspace_args: OpenCode 2.5.1's run has no --dir flag, so the worker starts
+# in its workspace instead. No effort_args: run has no --variant flag either (a
+# variant is spelled provider/model#variant in -m).
 # run --format json writes JSON-lines steps with no closing result frame; stream_json_steps
 # takes the answer from the last finished step's text.
 output = "stream_json_steps"
@@ -22,17 +27,31 @@ verdict = "exit_code"
 continuation_field = "sessionID"
 resume_args = ["--session", "{resume}"]
 model_args = ["-m", "{model}"]
-effort_args = ["--variant", "{effort}"]
 
 # The MCP revision OpenCode's client opens a server with, measured on OpenCode
-# 2.5.1 (it opens with server/discover at 2026-07-28). OpenCode takes servers
-# only from its own configuration (OPENCODE_CONFIG_CONTENT under run --standalone,
-# or an opencode.json), not by flag or by a file in a shape cowork writes, so this
-# block names no carrier: add one (mcp_file with a wrapper that translates it) and
-# cowork hands the worker server to it.
+# 2.5.1 (it opens with server/discover at 2026-07-28), so the worker is handed
+# cowork's own server: ask_parent, tell_parent and finish.
 mcp_protocol = "2026-07-28"
 
+# OpenCode takes servers only from its own configuration, so cowork hands them
+# over as configuration content in OPENCODE_CONFIG_CONTENT: this base, with the
+# servers under mcp.servers. The base turns off every OpenCode built-in that can
+# start or steer another session. Denying execute (Code Mode) also puts the
+# worker's tools in front of the model as plain tools: worker_ask_parent,
+# worker_tell_parent, worker_finish.
+#   subagent      starts a child session
+#   execute       Code Mode, which reaches the two namespaces below
+#   opencode_*    session move/rename/interrupt, worktree_create
+#   automation_*  scheduled jobs, each of which runs a prompt as a new session
+mcp_variable = "OPENCODE_CONFIG_CONTENT"
+mcp_variable_format = "mcp_local_servers_json"
+mcp_variable_base = '{"permissions": [{"action": "subagent", "resource": "*", "effect": "deny"}, {"action": "execute", "resource": "*", "effect": "deny"}, {"action": "opencode_*", "resource": "*", "effect": "deny"}, {"action": "automation_*", "resource": "*", "effect": "deny"}]}'
+
 # To use a Cowork endpoint, paste both paired halves from provider.toml.template.
+
+  # A workspace's own opencode.json could add servers beside cowork's.
+  [cli.opencode.env]
+  OPENCODE_DISABLE_PROJECT_CONFIG = "1"
 
   # Discover installed provider/model IDs with: opencode models
   [cli.opencode.models]

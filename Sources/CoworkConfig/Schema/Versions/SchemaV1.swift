@@ -163,6 +163,21 @@ public struct SchemaV1: SchemaDescribing {
         meaning: "Required with mcp_file.",
       ),
       Key(
+        "mcp_variable", .string,
+        meaning: "The environment variable a program reads its servers from, as one JSON "
+          + "document cowork renders. Nothing is written to disk or added to argv. Refused "
+          + "beside mcp_file, mcp_args, mcp_server_args and mcp_env_args.",
+      ),
+      Key(
+        "mcp_variable_format", .oneOf(ToolServerVariableFormat.allCases.map(\.rawValue)),
+        meaning: "Required with mcp_variable: where in the document the servers go.",
+      ),
+      Key(
+        "mcp_variable_base", .string,
+        meaning: "A JSON object the servers are put beside, for the rest of the program's "
+          + "configuration. It may not set the format's own servers key.",
+      ),
+      Key(
         "mcp_protocol", .string,
         meaning: "The MCP revision this program's client opens a server with, as measured. "
           + "Cowork hands its own worker server (ask_parent, tell_parent, finish) only to a "

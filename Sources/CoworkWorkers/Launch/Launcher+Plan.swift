@@ -168,11 +168,10 @@ extension Launcher {
       }
     }
     let journal = try await prepareJournal(row, request: request)
-    variables.merge(journal.environment) { _, new in new }
     let spec = try ProcessSpec(
       executable: invocation.executable,
       arguments: invocation.arguments + extraArguments + invocation.continuationArguments,
-      environment: variables,
+      environment: Self.environment(variables, journal: journal.environment, servers: servers),
       workingDirectory: invocation.workingDirectory,
       stdin: LaunchInput.shape(
         request,
@@ -193,6 +192,21 @@ extension Launcher {
     plan.toolServers = servers.servers
     return plan
   }
+
+  // @use-case:workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#launch
+  /// The worker's variables, then the journal's, then the servers' variable
+  /// last, so nothing the row or the journal sets can replace it.
+  static func environment(
+    _ variables: [String: String],
+    journal: [String: String],
+    servers: ToolServerHandover,
+  ) -> [String: String] {
+    variables
+      .merging(journal) { _, new in new }
+      .merging(servers.environment) { _, new in new }
+  }
+
+  // @use-case:end workers.tool-servers.a-variable-row-gets-its-servers-in-one-environment-variable#launch
 
   /// The carrier holds cowork's rule and then the caller's prose. It is written
   /// for every dispatch on a row that can carry one, prose or no prose: the
