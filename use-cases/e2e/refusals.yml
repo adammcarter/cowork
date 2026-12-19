@@ -86,7 +86,7 @@ use_cases:
     title: A model that passes its host's own task id where cowork wants a dispatch id is told which id to use, and its next call works
     description: "Actor: Claude (haiku) in Claude Code, which tells it a launch \"started server-side task <cowork's task id>\" and \"was moved to the background as task <its own nine-character id>\". Models were seen passing the second to cowork. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line."
     value_tier: critical
-    intent: Let a model holding the wrong id recover on its very next call, from what the refusal says, without a listing or a guess.
+    intent: "Let a model holding the wrong id recover on its very next call by following what the refusal says, without a guess: the session listing the refusal points to, or a status call with the right id."
     scenarios:
       - id: recovers
         given:
