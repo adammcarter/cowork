@@ -1,0 +1,83 @@
+# Feature (old id tools.start): start
+# What a dispatch may be asked for, and what is refused before anything exists
+#
+# Feature (old id tools.start): start
+# Start validates legacy choices and correlates one launch
+prefix: tools.start
+use_cases:
+  - id: standing-prose-is-refused-empty-or-oversized
+    title: Prose that instructs nothing, or overruns the bound, is refused by name before a worker exists
+    description: "Actor: A caller who pasted the wrong thing."
+    value_tier: core
+    intent: Be told plainly, rather than have a worker run under half a rule.
+    scenarios:
+      - id: bad
+        given: [A session is serving dispatch_start.]
+        when:
+          - The caller dispatches with empty prose, with one byte over the ceiling, and with exactly the ceiling.
+          - Dispatch with an empty standing, with whitespace-only standing, and with 65537 UTF-8 bytes of it.
+        then:
+          - Empty prose is refused by the name `standing.empty`, so a caller can branch on it without reading English.
+          - Prose over 65536 UTF-8 bytes is refused by the name `standing.too-large`, and the refusal says what the ceiling is, so the caller knows what would fit.
+          - "No worker starts for either refusal: the daemon is asked for nothing at all, so the refusal precedes the spawn that would itself be the disclosure."
+      - id: golden
+        given: [A session is serving dispatch_start.]
+        when:
+          - The caller dispatches with empty prose, with one byte over the ceiling, and with exactly the ceiling.
+          - Dispatch with exactly 65536 UTF-8 bytes of standing and read the prose the daemon was handed.
+        then:
+          - Exactly 65536 bytes is DELIVERED, whole and byte for byte — a bound refuses what is over it and nothing else.
+      - id: edge
+        given: [A session is serving dispatch_start.]
+        when:
+          - The caller dispatches with empty prose, with one byte over the ceiling, and with exactly the ceiling.
+          - Dispatch with a multi-byte scalar straddling the ceiling, so the bound is counted in bytes and not in characters.
+        then:
+          - Prose over 65536 UTF-8 bytes is refused by the name `standing.too-large`, and the refusal says what the ceiling is, so the caller knows what would fit.
+          - "No worker starts for either refusal: the daemon is asked for nothing at all, so the refusal precedes the spawn that would itself be the disclosure."
+          - Exactly 65536 bytes is DELIVERED, whole and byte for byte — a bound refuses what is over it and nothing else.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [bad, golden, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "78b92b21218f4ecf189453fdd4e6ad24143004b564f8e6425f964c55ef26b1be"
+  - id: a-workspace-is-a-path-or-a-word
+    title: A workspace is an absolute path or one of two words, provisioned or none, so a model never has to spell a JSON null
+    description: "Actor: a model calling dispatch_start, dispatch_resume or dispatch_list, often with only the tool's description in front of it. Haiku twice sent workspace \"null\" as a string for a provider launch, because the description listed null beside the word provisioned."
+    value_tier: core
+    intent: Say where a worker runs, or that it runs nowhere, in words a model writes the same way every time, with nothing guessed and a relative path still refused.
+    scenarios:
+      - id: golden
+        given: ["A session serving dispatch_start, dispatch_resume and dispatch_list."]
+        when:
+          - The caller starts with workspace `none`, then `provisioned`, then an absolute path, and filters dispatch_list on `none`.
+        then:
+          - "`none` reaches the launch as no directory, exactly as a JSON null did, so an endpoint dispatch is admitted on it."
+          - "`provisioned` asks for a private directory and an absolute path is granted as given."
+          - The schema says workspace is a string and names the two words and the absolute path; it never offers null, and the description never says null.
+      - id: bad
+        given: [A session serving dispatch_start and dispatch_resume.]
+        when:
+          - The caller sends the string "null", a relative path, an empty string, or a number.
+        then:
+          - "Each is refused by the dotted word `workspace.unsupported`, and the refusal names the words a caller can send instead: an absolute path, provisioned or none."
+          - "The daemon is asked for nothing: no record, no identifier, no directory."
+      - id: edge
+        given: ["A session serving dispatch_start, dispatch_resume and dispatch_list."]
+        when:
+          - An older caller still sends the JSON literal null; a resume omits workspace or says none; a list filters on none.
+        then:
+          - A JSON null is still read as none, so no caller that already works stops working, though no schema advertises it.
+          - On resume an omitted workspace still inherits, and `none` says explicitly no directory.
+          - On dispatch_list `none` selects dispatches recorded with no workspace, as null does.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-19"
+      behaviour: d692c482bd174a7f56a577a679986f57f605d2daf1515ccd0080048b2bd476da

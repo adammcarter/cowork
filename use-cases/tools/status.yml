@@ -1,0 +1,87 @@
+# Feature (old id tools.status): status
+# What a reader is told about a dispatch, and what is left unsaid rather than invented
+#
+# Feature (old id tools.status): status
+# Each read surface says which answer it is serving, in one vocabulary
+#
+# Feature (old id tools.status): status
+# Status reads record and conversation view without marking messages shown
+prefix: tools.status
+use_cases:
+  - id: a-grant-says-what-it-bought
+    title: A workspace grant reports what it actually bought, and a dispatch holding no grant is given no word for one
+    description: "Actor: An orchestrating agent deciding what it is safe to hand a worker."
+    value_tier: core
+    intent: Learn whether the directory it granted is a boundary anything enforces, or only the place the worker began.
+    scenarios:
+      - id: golden
+        given: [A settled dispatch whose record carries its launch facts.]
+        when:
+          - The caller reads `status`.
+          - "A CLI dispatch holding an absolute workspace reports the path and `workspace-semantics: cwd_only`."
+        then:
+          - "`cwd_only` is what a CLI grant buys: the place the worker started, which is not a sandbox and does not stop a same-UID worker reading or writing elsewhere."
+      - id: bad
+        given: [A settled dispatch whose record carries its launch facts.]
+        when:
+          - The caller reads `status`.
+          - A dispatch that was granted no workspace reports the workspace as null and NO semantics line at all.
+        then:
+          - There is no `unconfined` word for a dispatch holding no grant. A path alone reads as containment, and a boundary word applied to no boundary reads as one too.
+          - A guessed boundary is worse than an absent one, so the line is omitted rather than filled in.
+      - id: edge
+        given: [A settled dispatch whose record carries its launch facts.]
+        when:
+          - The caller reads `status`.
+          - An endpoint dispatch — a record whose route names a provider — reports no semantics, because it holds no grant and there is no word describing one to report.
+          - "A CLI row that names a model is still a local worker: naming a model does not promote its grant to a confined one."
+          - A record written before routes were stored says nothing either; silence is the answer wherever a value would be invented rather than derived.
+        then:
+          - The semantics is read off the recorded ROUTE, never off the presence of a model or the shape of a backend name.
+          - A guessed boundary is worse than an absent one, so the line is omitted rather than filled in.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "75774e9407b9746eba2e0cbb466ebea320e810f286117d52b4d0ffa4ce1b1bab"
+  - id: every-reply-names-who-is-waiting-on-the-caller
+    title: Every reply opens with the counts and ids of the workers waiting on the caller
+    description: "Actor: An agent that never started a monitor."
+    value_tier: critical
+    intent: Find out that a worker is blocked on it without having to think to ask.
+    scenarios:
+      - id: golden
+        given: ["A dispatch this session started has said something, or is stopped on a question."]
+        when:
+          - The caller calls any cowork tool at all, including one with nothing to do with dispatches.
+          - Park one worker on a question and leave another with unread words, then call a tool with nothing to do with dispatches and read the first line of the reply and its structured content.
+        then:
+          - The reply's FIRST line names the counts and the dispatch identifiers, because a model reads the top of a tool result and skims the rest.
+          - A question and unread words are two clauses and never one count — a question stops a worker dead and an unread message does not.
+          - The structured content carries the same counts and the same ids, so a client never has to parse prose to branch on it.
+          - "A caller's own reply is never displaced: everything the tool answered is still there, under the line."
+      - id: edge
+        given: ["A dispatch this session started has said something, or is stopped on a question."]
+        when:
+          - The caller calls any cowork tool at all, including one with nothing to do with dispatches.
+          - Call the same tool with nothing outstanding, and again with a dispatch that has already ended.
+        then:
+          - It is silent when there is nothing outstanding, so the line an agent sees is always one worth reading; an ended dispatch is nothing outstanding.
+      - id: bad
+        given: ["A dispatch this session started has said something, or is stopped on a question."]
+        when:
+          - The caller calls any cowork tool at all, including one with nothing to do with dispatches.
+          - Answer the daemon's session listing with a fault, and call the tool again.
+        then:
+          - A session listing that faults costs the line and nothing else — the tool's own answer is returned unchanged rather than turned into a failure.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge, bad]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: cc5e9ead7a44aa5f74285962c7eba17f58d3ed433c4203c0452f893542a54b2e

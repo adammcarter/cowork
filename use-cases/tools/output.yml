@@ -1,0 +1,50 @@
+# Feature (old id tools.output): output
+# Output pages sealed and live daemon-owned streams
+#
+# Feature (old id tools.output): output
+# The final accounting keeps its facts apart
+prefix: tools.output
+use_cases:
+  - id: output-attestations
+    title: dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence.
+    description: |-
+      OutputAttestationsTests. dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence.
+
+      Actor: A caller.
+    value_tier: critical
+    intent: dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence.
+    scenarios:
+      - id: golden
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Render per-stream counts and durable seal identity with the ending cause.
+        then:
+          - dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence.
+      - id: bad
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Do not invent a flush or generation for historical output.
+        then:
+          - dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence.
+      - id: edge
+        given: [An isolated native records root.]
+        when:
+          - Read the public capability.
+          - Live and empty pages retain explicit attestation states.
+        then:
+          - dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence.
+      - id: stress
+        given: [An isolated native records root.]
+        when: [Read the public capability., Repeated pages retain one generation.]
+        then:
+          - dispatch_output exposes generation, flushed, redactions and end-cause from persisted evidence.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge, stress]
+    approved:
+      by: the maintainer
+      "on": "2026-12-18"
+      behaviour: "87719097c133762526ac52126169d51c4df5f9fc52095fd06cec01d4d001fc72"
