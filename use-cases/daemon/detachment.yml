@@ -221,3 +221,7 @@ use_cases:
             path: Package.resolved
           - kind: file
             path: scripts/tests/daemon-journey.py
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: a1be17f093e9717f880657d6a3765b35cf60327fcbfccd505d83e96e6da1d531

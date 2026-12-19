@@ -60,8 +60,8 @@ use_cases:
         covers: [golden, edge]
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "175beb87afda882fad62f921142a5e9558d7b16ad4d95e6d06947aa04875f057"
+      "on": "2026-12-19"
+      behaviour: "9267f40dd863d04114ffd56924c7f5c70e417ddad884e54997f3480e9a401b27"
   - id: a-servers-file-is-written-before-launch-and-gone-at-settlement
     title: A file row's servers file is written owner-only into the provisioned workspace before spawn and removed once the dispatch settles
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -290,8 +290,8 @@ use_cases:
             path: Package.resolved
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: c051f52e75ad2d26ddcffaed497ffd58e663420432afae65fca6ec1d78aa5545
+      "on": "2026-12-19"
+      behaviour: "40362ffed1739e633c37e9cb94fbcf8e9de3bfcd367eaa791c534f0304577746"
   - id: many-launches-at-once-keep-their-records-apart
     title: Twenty launches at once each keep their own record, output and ending
     description: "Actor: Cowork, starting a worker for a dispatch."
@@ -935,5 +935,5 @@ use_cases:
             path: scripts/tests/drivers-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: "7ddf2e119228305c9fef5cff266a66d0023102656b232fd0b3084d0930eaf7f5"
+      "on": "2026-12-19"
+      behaviour: "17dc3ec997ef0fcdb837d6e4657d9c5915f476372e6db1faf2c6480188171df5"

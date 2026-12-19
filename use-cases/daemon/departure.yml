@@ -577,6 +577,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "6930713ced4f5c9933e297bd0a7d8d02a2dc65b665358ef3bfa41ca81eccd9e2"
   - id: a-daemon-asked-to-retire-retires-only-when-alone
     title: A daemon asked to retire if alone retires only when no other session is attached
     description: "Actor: The cowork daemon, asked over its socket by a session that started it and closed before using it."
@@ -601,3 +605,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "6566eca29f9dd440ed7c7b99fa1570ed55c34fb47537e09c7623d362e87df7e8"

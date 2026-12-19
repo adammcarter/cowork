@@ -154,6 +154,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: f00e7c3507713785ae3d4568be0d20ad96316a6cd7696e2c0f76493bb9e79196
   - id: every-reply-through-the-sdk-names-who-is-waiting
     title: Every reply through the official SDK names the workers waiting on the caller
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, whose session has workers running."
@@ -222,6 +226,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, task-answer]
+    approved:
+      by: Adam Carter
+      "on": "2026-12-19"
+      behaviour: "6b717e6e539e79b23ed9d85688b972712711e8c100d8f93cc3fadb55314e6cad"
   - id: a-launch-runs-as-a-task
     title: A launch through the official SDK, by dispatch_start or a role tool, runs as a task that watches the dispatch
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."

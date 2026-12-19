@@ -173,8 +173,8 @@ use_cases:
             path: scripts/tests/daemon-journey.py
     approved:
       by: Adam Carter
-      "on": "2026-12-18"
-      behaviour: f3e3492f35f8a2294f829832801ec476a57415d09526b139acb5df0f0af4096e
+      "on": "2026-12-19"
+      behaviour: ad5402dc4d287d13f1d00c8a5ce97d5f66a35bf827782aa51e1f6ac67256db0f
   - id: unreadable-records-do-not-hide-survivors
     title: Unreadable records are reported without hiding readable survivors
     description: "Actor: The cowork daemon."
