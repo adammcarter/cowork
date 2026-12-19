@@ -52,6 +52,16 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    /// Proves a word cannot be built from input, that nothing able to hold text
+    /// crosses with one, and that a detail is written escaped on one line.
+    .testTarget(
+      name: "CoworkFailuresTests",
+      dependencies: [
+        "CoworkFailures",
+      ],
+      swiftSettings: strict,
+    ),
+
     // MARK: - Platform
 
     /// Shared file operations: atomic writes, permissions, locks, directory
@@ -263,6 +273,20 @@ let package = Package(
         "CoworkCLI",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ],
+      swiftSettings: strict,
+    ),
+
+    // MARK: - Test fixtures
+
+    /// Shared across every suite: the fakes that stand in for each protocol
+    /// seam and the fixtures that build a subject. It gains a dependency when
+    /// the first fake that needs one lands.
+    .target(
+      name: "TestSupport",
+      dependencies: [
+        "CoworkFailures",
+      ],
+      path: "Tests/TestSupport",
       swiftSettings: strict,
     ),
   ],

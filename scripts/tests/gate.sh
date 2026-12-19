@@ -5,6 +5,8 @@
 # picture rather than the first thing wrong. The exit status is non-zero if any
 # check failed. Output is one line per check, then a summary.
 #
+#   COWORK_STRESS=1 scripts/gate.sh     include the stress suite (slow, opt-in)
+#
 # The gate grows with the tree: a check joins when what it reads exists.
 set -uo pipefail
 
@@ -45,10 +47,35 @@ check "shape" scripts/tests/one-type-per-file.sh
 check "neutral" scripts/tests/nothing-personal.sh
 check "boundaries" scripts/tests/boundaries.sh
 check "contract" scripts/tests/contract-imports.sh
+check "words" scripts/tests/failure-words.sh
 
+# The suites, run once. Soak cases carry the `.soak` trait and run only under
+# COWORK_STRESS=1, so every landing stays fast and the soak still exists.
+tests="tests"
+[[ "${COWORK_STRESS:-0}" == "1" ]] && tests="tests (with soak)"
+
+# With Use Cases installed, that one run is also its test step: `verify
+# --start` names where the event stream goes, `swift test` writes it there,
+# and `verify --finish` turns it into a verdict per use case. The tests check
+# keeps the plain pass or fail, which also covers tests that prove no use case;
+# `status --gate` then says whether any use case blocks. Without the tool the
+# suites still run and the use-case checks say they were skipped.
 if command -v use-cases >/dev/null 2>&1; then
+  started="$(use-cases verify --start --json 2>&1)"
+  run_id="$(sed -n 's/.*"run_id" *: *"\([^"]*\)".*/\1/p' <<<"$started")"
+  report="$(sed -n 's/.*"swift-tests" *: *"\([^"]*\)".*/\1/p' <<<"$started")"
+  if [[ -n "$run_id" && -n "$report" ]]; then
+    check "$tests" swift test \
+      --experimental-event-stream-output "$report" \
+      --experimental-event-stream-version 0
+    check "use-cases verify" use-cases verify --finish --run-id "$run_id"
+  else
+    check "$tests" swift test
+    check "use-cases verify" sh -c 'printf "%s\n" "$1"; exit 1' _ "$started"
+  fi
   check "use-cases gate" use-cases status --gate
 else
+  check "$tests" swift test
   skip "use-cases" "use-cases is not installed"
 fi
 
