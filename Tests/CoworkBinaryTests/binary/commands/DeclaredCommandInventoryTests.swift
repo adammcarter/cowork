@@ -1,5 +1,7 @@
 import ArgumentParser
+import CoworkContract
 import CoworkDaemon
+import CoworkFailures
 import CoworkTools
 import CoworkTransport
 import Foundation
@@ -11,7 +13,7 @@ import TestSupport
 struct DeclaredCommandInventoryTests {
   // @use-case:binary.commands.declared-command-inventory#unit-tests.declared
   @Test func declared() throws {
-    #expect(BinaryCommand.configuration.subcommands.count == 7)
+    #expect(BinaryCommand.configuration.subcommands.count == 6)
     #expect(BinaryCommand.configuration.defaultSubcommand == nil)
     #expect(try BinaryCommand.parseAsRoot(["stdio"]) is StdioCommand)
     #expect(try BinaryCommand.parseAsRoot(["worker"]) is WorkerCommand)
@@ -61,7 +63,7 @@ struct DeclaredCommandInventoryTests {
     let message = BinaryCommand.message(for: refusal)
     #expect(BinaryCommand.exitCode(for: refusal) == .validationFailure)
     #expect(message.contains("unknown command '\(arguments[0])'"), "\(message)")
-    #expect(message.contains("stdio, serve, worker, history, daemon, stop, status"), "\(message)")
+    #expect(message.contains("stdio, serve, worker, daemon, stop, status"), "\(message)")
   }
 
   // @use-case:end binary.commands.declared-command-inventory#unit-tests.an-unknown-verb-fails-with-64
@@ -88,7 +90,7 @@ struct DeclaredCommandInventoryTests {
   // @use-case:end binary.commands.declared-command-inventory#unit-tests.known-invocations-parse-as-before
 
   // @use-case:binary.commands.declared-command-inventory#unit-tests.a-verb-without-a-host-reaches-nothing
-  @Test(arguments: ["stdio", "worker", "serve", "daemon", "status", "stop", "history"])
+  @Test(arguments: ["stdio", "worker", "serve", "daemon", "status", "stop"])
   func `a verb run without a host asks for its help and reaches nothing`(
     verb: String,
   ) async throws {
@@ -118,25 +120,42 @@ struct DeclaredCommandInventoryTests {
     #expect(hello.configurationPath == host.home + "/.cowork/config.toml")
     #expect(hello.recordsPath == host.home + "/.cowork/records")
     #expect(hello.environment == ["COWORK_SESSION": "s_host"])
-    #expect(BinaryPaths.defaultRecords(on: host) == host.home + "/.cowork/records")
   }
 
   // @use-case:end binary.commands.declared-command-inventory#unit-tests.an-unnamed-path-resolves-in-the-hosts-home
 
-  // @use-case:binary.commands.declared-command-inventory#unit-tests.history-refuses-an-empty-default-root
-  @Test func `history refuses an empty records root its host names, with 64`() async throws {
-    let host = try MockBinaryHost(environment: ["COWORK_RECORDS": ""])
-    let history = try #require(BinaryCommand.parseAsRoot(["history"]) as? any HostedCommand)
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.a-failure-ends-a-command-in-one-line
+  @Test(arguments: [
+    (RecordStoreFailure.unreadable(nil, Self.hostileDetail), 74),
+    (SocketRefusal.pathTooLongForASocket(Self.hostileDetail, ceiling: 104), 74),
+    (ConfigurationFault(path: Self.hostileDetail, reason: "will not load"), 78),
+    (CocoaError(.fileReadCorruptFile), 70),
+  ] as [(any Error, Int32)])
+  func `a failure that ends a command is one escaped line with its word and kept status`(
+    _ error: any Error,
+    status: Int32,
+  ) {
+    let word = UnwordedFailure.naming(error).word.text
 
-    let error = await #expect(throws: (any Error).self) {
-      try await history.run(on: host)
-    }
+    let said = CommandLineFailure(error)
 
-    #expect(try BinaryCommand.exitCode(for: #require(error)) == .validationFailure)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: host.home).isEmpty)
+    #expect(said.line.hasPrefix("cowork: error \(word) detail="), "\(said.line)")
+    #expect(!Self.isRaw(said.line))
+    #expect(said.status == status)
   }
 
-  // @use-case:end binary.commands.declared-command-inventory#unit-tests.history-refuses-an-empty-default-root
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.a-failure-ends-a-command-in-one-line
+
+  // @use-case:binary.commands.declared-command-inventory#unit-tests.a-failure-keeps-its-own-status
+  @Test func `a failure that carries its own status keeps it, as no daemon available keeps 69`() {
+    let failure = BinaryFailure(DaemonStartFailure.unavailable, status: 69)
+
+    #expect(failure.status == 69)
+    #expect(failure.message.hasPrefix("cowork: error "), "\(failure.message)")
+    #expect(!Self.isRaw(failure.message))
+  }
+
+  // @use-case:end binary.commands.declared-command-inventory#unit-tests.a-failure-keeps-its-own-status
 
   // @use-case:binary.commands.declared-command-inventory#unit-tests.control-verbs-reach-only-the-hosts-daemon
   @Test func `status and stop reach only the daemon of the host they are handed`() async throws {
@@ -177,16 +196,20 @@ private extension DeclaredCommandInventoryTests {
   /// A verb with its config and records named inside `root`, so a verb that
   /// did reach for them would reach a temporary directory, never `~/.cowork`.
   static func isolated(_ verb: String, in root: TemporaryRoot) -> [String] {
-    let records = root.url.appending(path: "records").path
-    if verb == "history" {
-      return [verb, "--records", records]
-    }
-    return [
+    [
       verb,
       "--config",
       root.url.appending(path: "config.toml").path,
       "--records",
-      records,
+      root.url.appending(path: "records").path,
     ]
+  }
+
+  /// A path, an escape sequence, a bidi override and a line break.
+  static let hostileDetail = "/tmp/someone/records\u{1B}[31m\u{202E}\nend"
+
+  /// Whether `line` carries a raw escape, bidi override or line break.
+  static func isRaw(_ line: String) -> Bool {
+    line.unicodeScalars.contains { $0.value == 0x1B || $0.value == 0x202E || $0 == "\n" }
   }
 }

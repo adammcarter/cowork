@@ -1,6 +1,6 @@
 import CoworkFailures
 
-// @use-case:binary.surface2.legacy-history#command-line-refusal-word
+// @use-case:binary.commands.declared-command-inventory#command-line-refusal-word
 /// What a command refuses before it reaches the daemon.
 public enum CommandLineRefusal: Error, Equatable, FailureNaming {
   /// A path given was empty or held a NUL.
@@ -16,4 +16,4 @@ public enum CommandLineRefusal: Error, Equatable, FailureNaming {
   }
 }
 
-// @use-case:end binary.surface2.legacy-history#command-line-refusal-word
+// @use-case:end binary.commands.declared-command-inventory#command-line-refusal-word

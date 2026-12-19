@@ -1,5 +1,4 @@
 """Read-only legacy fixtures and public tools; never uses the developer's installation."""
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -185,29 +184,6 @@ driver = "{driver}"
             assert rows['unknown']['warnings']==[{'word':'interactive.unknown_driver','driver':'unknown-format'}],rows['unknown']
             assert 'interactive.unknown_driver: unknown-format' not in json.dumps(discovered),discovered
             assert rows['legacy-mcp']['warnings']==[{'word':'interactive.unknown_driver','driver':'mcp'}],rows['legacy-mcp']
-        elif mode=='history':
-            records.mkdir()
-            ident='d_12345678-1234-4321-ABCD-123456789ABC'
-            directory=records/ident; directory.mkdir(mode=0o700)
-            generation='test-generation'
-            payload=b'old stdout\x00\xffold stderr'
-            manifest=dict(version=3,dispatch=ident,generation=generation,
-                          stdout=dict(offset=0,length=12),stderr=dict(offset=12,length=10))
-            header=json.dumps(manifest).encode()
-            output=directory/'output';output.mkdir()
-            (output/generation).write_bytes(b'cowork-output-1\n'+str(len(header)).encode()+b'\n'+header+payload)
-            record=dict(version=10,id=ident,backend='legacy',state='succeeded',verdictState='succeeded',captureState='sealed',captureDetail=generation)
-            (directory/'record.json').write_text(json.dumps(record))
-            def snapshot():
-                return {str(p.relative_to(records)):hashlib.sha256(p.read_bytes()).hexdigest() for p in records.rglob('*') if p.is_file()}
-            before=snapshot()
-            for _ in range(2):
-                history=run(['history','--records',str(records)])
-                assert history.returncode==0,(history.returncode,history.stderr)
-                assert ident.encode() in history.stdout,history.stdout
-            assert snapshot()==before
-            gone=run(['monitor',ident,'--records',str(records),'--for','0s'])
-            assert gone.returncode==64,(gone.returncode,gone.stderr)
         print('binary-identity '+mode+': green')
     finally:
         for p,log in processes:

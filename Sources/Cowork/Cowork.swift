@@ -22,7 +22,7 @@ struct Cowork {
       FileHandle.standardError.write(Data((failure.message + "\n").utf8))
       exit(failure.status)
     } catch {
-      // @use-case:binary.surface2.legacy-history#command-line-exit
+      // @use-case:binary.commands.declared-command-inventory#command-line-exit
       let said = CommandLineFailure(error)
       if said.status == 70 {
         let code = BinaryCommand.exitCode(for: error)
@@ -32,7 +32,7 @@ struct Cowork {
       }
       FileHandle.standardError.write(Data((said.line + "\n").utf8))
       exit(said.status)
-      // @use-case:end binary.surface2.legacy-history#command-line-exit
+      // @use-case:end binary.commands.declared-command-inventory#command-line-exit
     }
   }
 }
