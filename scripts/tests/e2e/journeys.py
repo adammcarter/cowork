@@ -809,10 +809,12 @@ def leaving(session, installation, options):
 def talk_back(session, installation, options):
     """Row 5.h: a worker has only ask_parent, tell_parent and finish, and what it tells and finishes with reaches Claude."""
     # A harness that keeps MCP tools behind a search (opencode's code mode) shows them only when
-    # searched; searching for the parent tools' words too makes a parent tool, if offered, show.
+    # searched: the whole catalogue first, then the worker server's name and the parent tools' words,
+    # so any extra tool on cowork's server, a parent tool above all, would show.
     task = ('First list the full names of every MCP tool you have been given. If your MCP tools are reached '
-            'through a search tool, search it for "parent", "finish", "dispatch" and "backend" and list the full '
-            'path of every tool it finds. Then call tell_parent with the message '
+            'through a search tool, search it with an empty query, then for "worker", "parent", "finish", '
+            '"dispatch" and "backend", and list the full path of every tool any search finds. Then call '
+            'tell_parent with the message '
             f'"{NOTE}". Then call finish with the summary "tools: " followed by those tool names, comma separated. '
             'Then stop.')
     session.prompt(PREAMBLE + start_prompt(options, task, 'e2e talk-back', then='Then end your turn.')
