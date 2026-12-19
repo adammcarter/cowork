@@ -1,0 +1,33 @@
+prefix: e2e.backends
+use_cases:
+  - id: claude-can-see-and-check-the-backends
+    title: Claude can list the backends and list a backend's models
+    description: "Actor: Claude choosing where to send work. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Let Claude find out what it can use, the backends and their models, before it sends work.
+    scenarios:
+      - id: list
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+        when: [Claude calls backend_list.]
+        then: [Every configured provider and CLI row is listed, each with its approval posture.]
+      - id: models
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - The provider's server is up.
+        when:
+          - Claude calls backend_models for a provider backend and for a CLI backend that lists its models.
+        then: [Each lists the models its server or CLI reports, and only those.]
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [list, models]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py backends"
+            - Check each answer against the configuration and the servers.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

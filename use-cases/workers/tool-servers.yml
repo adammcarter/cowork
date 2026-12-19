@@ -24,9 +24,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: d309cb6b4a3252a170be7ed65326ce9a45671691fd91aa025374bfe353c802c9
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: bde625457ba6c6b7666aa338cd6cdb04a284bcb9fdf69622c52601442d600d06
   - id: an-undeclared-twice-named-or-unsupported-server-is-refused
     title: A server nobody declared, a server named twice, or any server on a row that takes none, is refused by name
     description: "Actor: A dispatch naming tool servers."
@@ -127,9 +127,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, required]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: e194e6e4594ffbbf047d8fe85a7316d126c37094643014c5e4f8bd6549bfc42a
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: c68afbfdad7600929c2dda70055d3a5b087fd257ae2ece6fb301d3eda363d7db
   - id: a-file-row-gets-a-file-in-its-provisioned-workspace
     title: A file row gets no arguments and a JSON or TOML file to write into its workspace, and is refused by name without a provisioned one
     description: "Actor: A dispatch naming tool servers."

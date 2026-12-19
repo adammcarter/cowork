@@ -1,0 +1,33 @@
+prefix: e2e.talk-back
+use_cases:
+  - id: a-worker-sees-only-ask-tell-and-finish
+    title: A worker is offered only ask_parent, tell_parent and finish, and what it tells or finishes with reaches Claude
+    description: "Actor: a worker started by Claude Code, talking back to it. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Give a worker a way to talk to its caller and nothing that could start or control other work.
+    scenarios:
+      - id: tools-offered
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+        when: [A worker lists the cowork tools it has been given.]
+        then: [It has exactly ask_parent, tell_parent and finish, and none of the parent tools.]
+      - id: tell-and-finish
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+        when: [The worker sends a message with tell_parent, then calls finish with a summary.]
+        then:
+          - The message can be read by Claude from the dispatch.
+          - Claude is woken with the finish summary as the result.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [tools-offered, tell-and-finish]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py talk-back"
+            - Check the tool list the worker was given, the message and the summary.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

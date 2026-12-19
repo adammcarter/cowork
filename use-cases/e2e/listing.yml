@@ -1,0 +1,80 @@
+prefix: e2e.listing
+use_cases:
+  - id: dispatch-list-pages-with-cursors
+    title: dispatch_list hands back every dispatch a page at a time, with a cursor to the next page
+    description: "Actor: Claude in a session that has started several dispatches. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Let Claude see all its work in pages small enough to read.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - More dispatches than one page holds.
+        when:
+          - Claude calls dispatch_list with a small limit
+          - then again with the cursor it was given until none is given.
+        then: [Every dispatch is listed once, none twice, and the last page gives no cursor.]
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py listing"
+            - Check the ids across the pages against the records.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: a-new-transcript-appears-as-a-resource
+    title: A new dispatch's transcript appears in Claude's resource list and can be read
+    description: "Actor: Claude reading a worker's transcript as an MCP resource. The list_changed line is the ideal and reads failed until new transcripts are listed. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: A transcript is there to read as soon as its dispatch exists, without reconnecting.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+        when: [Claude starts a dispatch, then lists and reads the MCP resources.]
+        then:
+          - Claude is told the resource list changed.
+          - The dispatch's transcript is listed and reads back what the worker wrote.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py resources"
+            - Check the wire log for notifications/resources/list_changed and the read.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: dispatch-output-reads-the-transcript
+    title: dispatch_output reads back what the worker wrote, a page at a time
+    description: "Actor: Claude reading a worker's output through the tool. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Let Claude read a worker's whole output, however long, through one tool.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A dispatch that ended with output longer than one page.
+        when: [Claude calls dispatch_output, then again with each cursor it is given.]
+        then: [Put together, the pages are the worker's output, in order, with nothing missing.]
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py output"
+            - Check the joined pages against the transcript on disk.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

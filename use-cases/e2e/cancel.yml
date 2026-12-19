@@ -1,0 +1,41 @@
+prefix: e2e.cancel
+use_cases:
+  - id: a-cancel-stops-the-worker
+    title: Pressing x, calling dispatch_cancel, or pressing x after an MCP reconnect stops the worker
+    description: "Actor: a person in Claude Code who no longer wants a running worker. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Every way a person has to stop a worker actually stops it, and the record says it was cancelled.
+    scenarios:
+      - id: by-x
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A long task running in the background.
+        when: [The person stops the background task in Claude Code.]
+        then: [The worker process is gone, and its record reads cancelled.]
+      - id: by-dispatch-cancel
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A long task running in the background.
+        when: [Claude calls dispatch_cancel on it.]
+        then:
+          - The worker process is gone, its record reads cancelled, and Claude is told so.
+          - Its task ends in status cancelled on the wire, and Claude is woken with the task cancelled, never failed.
+      - id: by-x-after-reconnect
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A long task running in the background.
+        when: [The person runs /mcp reconnect, then stops the background task.]
+        then: [The worker process is gone, and its record reads cancelled.]
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [by-x, by-dispatch-cancel, by-x-after-reconnect]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py cancel"
+            - Check the worker pid is gone and each record reads cancelled.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

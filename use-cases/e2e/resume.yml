@@ -1,0 +1,30 @@
+prefix: e2e.resume
+use_cases:
+  - id: a-finished-dispatch-resumes-with-its-conversation
+    title: A finished dispatch can be resumed and the worker still knows what it was told before
+    description: "Actor: a person in Claude Code following up on work that has already ended. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Continue a worker's conversation instead of starting again, on a backend that can resume.
+    scenarios:
+      - id: golden
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A dispatch on a resumable backend that ended after being told a word to remember.
+        when: [Claude calls dispatch_resume on it, asking for the word.]
+        then:
+          - A new dispatch starts as a background task and Claude is woken when it ends.
+          - Its answer holds the word from the first turn.
+          - The new dispatch names the one it continued.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py resume"
+            - Check the second answer and the new record.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved

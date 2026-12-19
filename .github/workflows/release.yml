@@ -1,0 +1,116 @@
+# Builds the artifact a user downloads, so nobody has to own a Swift toolchain
+# to run cowork. Triggered by a version tag, because `version-matches-tag.sh`
+# only has something to check on a tagged commit.
+#
+# The packaging is not duplicated here. `scripts/install.sh` already knows what
+# a working installation needs — the binary, the Swift runtime dylibs it links
+# against carried beside it, an ad-hoc signature, and a `--version` that
+# answers — so this stages an installation with COWORK_PREFIX and ships that.
+# A second implementation of those rules would drift from the one we test.
+
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Apple silicon. A universal binary would need a second slice and lipo;
+    # add that when somebody actually needs Intel.
+    runs-on: macos-26
+    # A hang costs the whole budget otherwise; the gate runs in about a minute.
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pinned tooling
+        # mise.toml pins swiftformat and swiftlint, and the gate runs both with
+        # --strict. An unpinned install disagrees about code nobody touched, so
+        # a runner without these versions is a red gate for no reason.
+        uses: jdx/mise-action@v2
+
+      - name: Toolchain
+        # The runner defaults to Xcode 16.4, which is Swift 6.1.2, and this
+        # package declares swift-tools-version 6.2 — so the default toolchain
+        # cannot read the manifest and the build fails before it starts. Xcode
+        # 26 is installed on the image, just not selected.
+        #
+        # Newest 26 present rather than a pinned version: the images add and
+        # drop point releases, and pinning one means a green pipeline breaks on
+        # somebody else's schedule.
+        run: |
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_2[6-9]*.app' | sort -V | tail -1)"
+          [ -n "$xcode" ] || { echo "no Xcode 26 or newer on this runner"; exit 1; }
+          sudo xcode-select -s "$xcode"
+          swift --version
+          xcodebuild -version
+
+      - name: Gate
+        # Nothing ships that would not have landed. This also runs
+        # version-matches-tag.sh, which is the whole reason the trigger is a
+        # tag: it refuses a tag whose version constant disagrees with it.
+        #
+        # The use-case checks skip here: they need the `use-cases` CLI, which
+        # this runner does not install, and the gate steps over them when it is
+        # absent. They are covered by the gate run before tagging.
+        run: ./scripts/tests/gate.sh
+
+      - name: Gate logs
+        # The gate keeps each step's output in a temp directory and prints only
+        # the paths. On a laptop you open them; on a runner they vanish with the
+        # machine, so a red gate here said "build failed" and nothing else.
+        if: failure()
+        run: |
+          for log in "${TMPDIR:-/tmp}"/cowork-gate-*/*.log; do
+            echo "───────── $(basename "$log") ($(wc -l < "$log") lines)"
+            # What went wrong, then the tail for context. Never the whole file:
+            # a failing build's log is hundreds of megabytes of successful
+            # compile lines, and streaming it took longer than the build —
+            # two runs were killed at thirty minutes inside this step.
+            #
+            # Grepped rather than tailed, because a parallel build reports its
+            # error mid-stream and keeps compiling, so the end of the file is
+            # the least interesting part of it.
+            grep -E 'error:|recorded an issue|Expectation failed|Caught error|✘' "$log" \
+              | head -60 || true
+            echo "───────── last 20 lines"
+            tail -20 "$log"
+          done
+
+      - name: Stage the installation
+        # --source, because this job is BUILDING the release it would otherwise
+        # be downloading. Without it the installer goes looking for the latest
+        # published release, finds that the one being cut does not exist yet,
+        # and refuses — which is exactly how v0.4.0 failed the first time it
+        # was tagged. The installer's own usage says --source "is what CI
+        # stages to build"; the workflow just was not passing it.
+        run: |
+          COWORK_PREFIX="${RUNNER_TEMP}/stage" ./scripts/install.sh --source
+          "${RUNNER_TEMP}/stage/bin/cowork" --version
+
+      - name: Package
+        id: package
+        run: |
+          version="$("${RUNNER_TEMP}/stage/bin/cowork" --version)"
+          name="cowork-${version}-macos-arm64"
+          # bin/ and skills/ — the archive is a whole installation, so extracting
+          # it straight into a prefix is a valid install on its own.
+          tar -C "${RUNNER_TEMP}/stage" -czf "${name}.tar.gz" bin skills
+          shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.package.outputs.name }}.tar.gz
+            ${{ steps.package.outputs.name }}.tar.gz.sha256
+          fail_on_unmatched_files: true
+          generate_release_notes: true

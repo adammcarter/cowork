@@ -7,5 +7,5 @@
 /// and this constant disagree. Between releases the constant runs ahead of the
 /// newest tag: that is what preparing a release looks like.
 public enum CoworkVersion {
-  public static let current = "0.4.0"
+  public static let current = "1.0.0"
 }

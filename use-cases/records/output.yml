@@ -545,9 +545,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: d97800c583ee15ea420187a4454ec90ac8c5320bcee1f82380b51deaf790c0da
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: dee84d3d63c8c6d26823618a01f655202986188ea706c70b70593aa2274e4ee6
   - id: a-continuation-into-purged-bytes-ends-honestly
     title: A cursor resumed into a removed generation reports purged, carries no bytes and is not an ordinary end of traversal
     description: "Actor: An agent paging back through a long transcript."

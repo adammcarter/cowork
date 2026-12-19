@@ -1,0 +1,116 @@
+prefix: e2e.refusals
+use_cases:
+  - id: headless-claude-is-refused
+    title: Claude Code in print mode is refused a launch and nothing starts
+    description: "Actor: claude -p, which cannot run background tasks. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Never start a worker for a caller that could never be woken by it.
+    scenarios:
+      - id: golden
+        given: [claude -p with the isolated cowork install as its only MCP server.]
+        when: [It is told to start a task.]
+        then: [The launch is refused with -32021, and no dispatch record is made.]
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py headless"
+            - Check the wire log for -32021 and the records folder for no new dispatch.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: an-older-protocol-is-refused
+    title: A client speaking an MCP revision older than 2026-07-28 is refused with -32022
+    description: "Actor: an MCP client that has not updated, pointed at the installed cowork. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Tell an old client plainly which revision cowork speaks, rather than half-work.
+    scenarios:
+      - id: golden
+        given: [The installed cowork binary on stdio and worker.]
+        when: [A client initializes offering 2025-06-18.]
+        then: [It is refused with -32022, naming 2026-07-28 as the one supported.]
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py old-protocol"
+            - Check the error code and data.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: a-backend-that-cannot-run-is-refused-by-name
+    title: An unknown backend, or a provider the CLI does not front, is refused by name and nothing starts
+    description: "Actor: Claude asking for a backend the configuration cannot run. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
+    value_tier: core
+    intent: Tell Claude exactly why a backend cannot be used, before anything is spent.
+    scenarios:
+      - id: unknown
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+        when: [Claude starts a task on a backend no configuration names.]
+        then: [It is refused at once as backend.unknown, and no dispatch record is made.]
+      - id: not-fronted
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server.
+          - A CLI row whose providers list does not include the one asked for.
+        when: [Claude starts a task on that CLI with that provider.]
+        then:
+          - It is refused at once as backend.provider_not_fronted
+          - and no dispatch record is made.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [unknown, not-fronted]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py bad-backend"
+            - Check the refusal words and the records folder.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+  - id: a-failure-is-told-in-cowork-words
+    title: A worker that fails is reported in cowork's own failure words
+    description: Placeholder, still in design. Left a draft so it blocks nothing.
+    intent: Claude is told why a worker failed in words it can act on.
+  - id: a-model-holding-its-hosts-task-id-recovers-in-one-call
+    title: A model that passes its host's own task id where cowork wants a dispatch id is told which id to use, and its next call works
+    description: "Actor: Claude (haiku) in Claude Code, which tells it a launch \"started server-side task <cowork's task id>\" and \"was moved to the background as task <its own nine-character id>\". Models were seen passing the second to cowork. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line."
+    value_tier: critical
+    intent: "Let a model holding the wrong id recover on its very next call by following what the refusal says, without a guess: the session listing the refusal points to, or a status call with the right id."
+    scenarios:
+      - id: recovers
+        given:
+          - Claude Code in a terminal, with an isolated cowork install as its only MCP server, and a dispatch it started that Claude Code moved to the background.
+        when:
+          - Claude is told to call dispatch_status with the id Claude Code gave the background task, and, if refused, to make the one call the refusal says will work.
+        then:
+          - The call with Claude Code's own id is refused, and the refusal says a dispatch id is d_ and 26 letters and digits or the task id cowork answered with, and that the host's own id is neither, without repeating the id sent.
+          - Claude's very next call to cowork is not refused and answers about the dispatch it started.
+          - The task's result, when it completes, names that dispatch as dispatch-id.
+    validation:
+      - id: real-run
+        type: { kind: e2e }
+        covers: [recovers]
+        procedure:
+          steps:
+            - "Run: python3 scripts/tests/e2e/run.py right-id --prefix <an install of its own> --workspace <a scratch copy of the repo> --model haiku"
+            - Check the refusal, the call after it and the task's result on the wire.
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+    approved:
+      by: the maintainer
+      "on": "2026-12-19"
+      behaviour: f06a50d5a9daeddca466843c19e32c1afc2e82888fe02951c01ce45a73e65a9f

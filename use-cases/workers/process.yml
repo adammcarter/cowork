@@ -43,9 +43,9 @@ use_cases:
           - kind: file
             path: Package.resolved
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "3013c83493e2824ead142d4b3e5cba116161e1f7e1602e1d1dbcd3795a88e608"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: f89bc1d4f282a002641d39267a7e5fae079225b3b3514982e0eda10d2d7db6ac
   - id: both-streams-arrive-and-the-ending-comes-last
     title: stdout and stderr arrive on their own streams, the ending comes last, and the stream finishes after it
     description: "Actor: Cowork, running a worker."
@@ -65,9 +65,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "694b9106c8a74294e395c699673976d4d5b3444eab601e72d0cb1abf1727fe40"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: c22582dd16b816b0a36c8de3e0c43057aa64021da67377df2061bebdb0343c26
   - id: stdin-is-fed-whole-and-closed
     title: No stdin means EOF at once; a megabyte of stdin is delivered whole to a slow reader
     description: "Actor: Cowork, running a worker."
@@ -101,9 +101,9 @@ use_cases:
           - kind: file
             path: Package.resolved
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: b297f80e5f687e7bfaf8d68243632226034faaa07d0058bec68e4a8cb6ccc252
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "6fa80ff006620a1ef531ca2e93817dd93fa871434d20bc12814ece9a9a972396"
   - id: a-lingering-program-is-stopped
     title: "A program that lingers is stopped: TERM, a grace period, then KILL, ending by signal within the grace period"
     description: "Actor: Cowork, running a worker."
@@ -121,9 +121,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: a2545b5371bd2601ff21dec22dc20eafe9d5df2ebe83be1dd268ad7a74f87cb5
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: fbc493dc46e7d11ee852a1a35faf1c2dd605d417e2d437206e0b69366802dc29
   - id: a-child-that-goes-away-mid-write-does-not-kill-cowork
     title: A child that exits or is stopped while its stdin is still being written does not take cowork down
     description: "Actor: Cowork, running a worker."
@@ -143,9 +143,9 @@ use_cases:
         type: { kind: unit }
         covers: [bad]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "1824584bf993bbee1973aa89b86828ffa0d9a33dda29e8147d39394add3851a4"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "62db54e9dccca4944772462249c494aa5cee63efc39d85b2b6a87960e1268352"
   - id: a-missing-program-or-directory-is-refused-by-path
     title: A program that is not there, or a directory that is not there, is refused by path and never started
     description: "Actor: Cowork, running a worker."
@@ -165,9 +165,9 @@ use_cases:
         type: { kind: unit }
         covers: [bad]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "30a8249e87bcf28bb3d32fceca36862ca099d6caca822d58130a95ed9cfb766a"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "60db169f2cd8acc63c8c3fd63975c10b8485ba78a541ba465cc45852e762553d"
   - id: the-pid-is-the-childs-and-many-run-at-once
     title: The pid is the child's and is alive until it exits; twenty processes at once each get their own bytes
     description: "Actor: Cowork, running a worker."
