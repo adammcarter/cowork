@@ -524,16 +524,23 @@ verdict = "exit_code"
 
 def adopted_status(world):
     """A detached worker that exits 3 while a successor owns it: the status the
-    kernel hands the successor, not a reap of its own, reaches the ending."""
+    kernel hands the successor, not a reap of its own, reaches the ending.
+
+    The worker exits when told, not after a guessed interval: it must outlive
+    the first daemon and still be running when the successor adopts it, and a
+    loaded runner took longer than the second and a half it used to sleep, so
+    it was gone before anyone owned it and was rightly called lost. Bounded,
+    so a journey that dies first leaves nothing waiting for long."""
+    exit_now = world.temp / 'exit-now'
     world.write_config('''schema = 1
 [cli.three]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "/bin/sleep 1.5; exit 3"]
+args = ["-c", "i=0; while [ ! -e %s ] && [ $i -lt 1200 ]; do /bin/sleep 0.05; i=$((i+1)); done; exit 3"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
-''')
+''' % exit_now)
     first = world.serve()
     client = world.client()
     identifier = world.start(client, 'three', workers='detached')
@@ -541,7 +548,11 @@ verdict = "exit_code"
     world.crash(first, client)
     assert alive(pid), 'the detached worker died with its daemon'
     world.serve()
+    # A session attaches only after the successor has adopted what it found,
+    # so from here the worker is the successor's, and may end.
     successor = world.client()
+    assert alive(pid), 'the detached worker ended before the successor adopted it'
+    exit_now.touch()
     status = world.finished(successor, identifier)
     record = world.record(identifier)
     print('adopted worker ended', json.dumps(status)[:400], json.dumps(record.get('ending'))[:400], flush=True)
