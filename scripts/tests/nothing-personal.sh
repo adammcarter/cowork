@@ -58,6 +58,25 @@ identity=(
   'https?://[A-Za-z0-9-]+\.(local|lan|home|internal)\b'
 )
 
+# The person running this, read at run time and never written down. A list of
+# names no file may contain, kept in a file, is a file that names them, which
+# is the very thing this script exists to keep out. So it asks the machine
+# instead — the login, the commit
+# address, the machine's name and the real home path — and refuses any of them
+# in a tracked file. Each is matched as a fixed string, not a pattern: an
+# address has a + in it and a home path has slashes.
+#
+# On CI the login and the machine name are the runner's ("runner", a random
+# host), so they name an image rather than a person, and "runner" is an
+# ordinary English word the workflows use. They are left out there; the home
+# path and the commit address are still checked. An empty value — no address
+# configured, say — is skipped rather than matching everything.
+machine_names=()
+if [[ -z "${CI:-}" ]]; then
+  machine_names+=("$(id -un 2>/dev/null)" "$(hostname -s 2>/dev/null)")
+fi
+machine_paths=("$(git config user.email 2>/dev/null)" "$HOME")
+
 # Collected and deduplicated rather than printed as they are found: an address
 # in a file that also names its owner matches twice, and reporting one line
 # twice reads as two problems.
@@ -66,9 +85,22 @@ while IFS= read -r hit; do
   echo "personal: $hit"
   bad=1
 done < <(
-  for pattern in "${identity[@]}"; do
-    git ls-files -z | grep -zv "^$self\$" | xargs -0 rg -n --no-heading "$pattern" 2>/dev/null
-  done | sort -u
+  {
+    for pattern in "${identity[@]}"; do
+      git ls-files -z | grep -zv "^$self\$" | xargs -0 rg -n --no-heading "$pattern" 2>/dev/null
+    done
+    # A login is a word: "mark" must not fire inside "markdown". Case is ignored,
+    # because a name is still a name capitalised. Anything under four characters
+    # is skipped: a home of "/" would match every path in the tree.
+    for name in "${machine_names[@]}"; do
+      (( ${#name} < 4 )) && continue
+      git ls-files -z | grep -zv "^$self\$" | xargs -0 rg -n --no-heading -i -w -F -e "$name" 2>/dev/null
+    done
+    for value in "${machine_paths[@]}"; do
+      (( ${#value} < 4 )) && continue
+      git ls-files -z | grep -zv "^$self\$" | xargs -0 rg -n --no-heading -i -F -e "$value" 2>/dev/null
+    done
+  } | sort -u
 )
 
 # ── templates ─────────────────────────────────────────────────────────────
