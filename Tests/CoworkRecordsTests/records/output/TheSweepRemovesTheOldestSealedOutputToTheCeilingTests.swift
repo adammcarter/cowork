@@ -57,11 +57,10 @@ struct TheSweepRemovesTheOldestSealedOutputToTheCeilingTests {
       try await store.append(Data(repeating: 0, count: 1000), to: .stdout, of: id)
       try await store.seal(id)
     }
-    let started = Date()
-    let removed = try await store.sweepSealed()
+    let (removed, cost) = try await ThreadWork.cost { try await store.sweepSealed() }
     #expect(removed.count == 900)
     #expect(try await store.sealedBytes() == 100 * 1000)
-    #expect(Date().timeIntervalSince(started) < 10)
+    #expect(cost < .seconds(10), "swept in \(cost) of processor time")
   }
   // @use-case:end records.output.the-sweep-removes-the-oldest-sealed-output-to-the-ceiling#unit-tests.a-thousand-sealed-dispatches-sweep-to-the-ceiling-in-bounded-time
 }

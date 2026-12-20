@@ -8,7 +8,8 @@ import Synchronization
 /// thread instead of suspending never comes back, and holds the test's thread
 /// with it. That makes "it suspends" and "it blocks" two different, repeatable
 /// outcomes rather than a race across a pool as wide as the machine.
-/// Actor-isolated work still runs on the actor's own executor.
+/// A default actor's work runs here too, for a task that prefers this
+/// executor; an actor with an executor of its own runs there.
 public final class ManualTaskExecutor: TaskExecutor, Sendable {
   private let queued = Mutex<[UnownedJob]>([])
   private let arrivals = Tally()
@@ -27,6 +28,17 @@ public final class ManualTaskExecutor: TaskExecutor, Sendable {
     while let job = next() {
       job.runSynchronously(on: executor)
     }
+  }
+
+  /// How many jobs have been queued here so far.
+  public var queuedSoFar: Int {
+    arrivals.count("queued")
+  }
+
+  /// Returns once more than `count` jobs have been queued here, or once this
+  /// task is cancelled.
+  public func queued(beyond count: Int) async {
+    await arrivals.reach("queued", count + 1)
   }
 
   /// Runs jobs as they are queued, until this task is cancelled: for the part

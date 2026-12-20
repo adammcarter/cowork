@@ -58,15 +58,17 @@ struct APerSourceCeilingKeepsTheNewestBytesTests {
       id: id, backend: "b", intent: "Soak", origin: Origin(session: "s"), startedAt: Date(),
     ))
     let chunk = Data(repeating: UInt8(ascii: "x"), count: 64 << 10)
-    let started = Date()
-    for _ in 0 ..< 160 {
-      try await store.append(chunk, to: .stdout, of: id)
+    // Bounded is the work the appends do, counted on the one thread they all
+    // run on: on the wall it would include every test sharing the pool.
+    let (_, cost) = try await ThreadWork.cost {
+      for _ in 0 ..< 160 {
+        try await store.append(chunk, to: .stdout, of: id)
+      }
     }
-    let elapsed = Date().timeIntervalSince(started)
     let out = try await store.read(.stdout, of: id)
     #expect(out.bytes.count == 1 << 20)
     #expect(out.droppedBytes == 9 << 20)
-    #expect(elapsed < 10, "\(elapsed)s")
+    #expect(cost < .seconds(10), "appended in \(cost) of processor time")
   }
   // @use-case:end records.output.a-per-source-ceiling-keeps-the-newest-bytes#unit-tests.a-megabyte-ceiling-holds-under-ten-megabytes-of-writes-in-bounded-time
 }

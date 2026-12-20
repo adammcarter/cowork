@@ -73,9 +73,10 @@ struct TheFillingRulesHoldForRandomTemplatesTests {
   // @use-case:workers.tokens.the-filling-rules-hold-for-random-templates#unit-tests.a-megabyte-of-template-fills-in-bounded-time
   @Test func `a megabyte of template fills in bounded time`() {
     let text = String(repeating: "arg {model} --effort={effort} {unknown} plain ", count: 20000)
-    let started = ContinuousClock.now
-    let filled = filler.fill(text, with: TokenValues([.model: "opus", .effort: "high"]))
-    #expect(ContinuousClock.now - started < .seconds(2))
+    let (filled, cost) = ThreadWork.cost {
+      filler.fill(text, with: TokenValues([.model: "opus", .effort: "high"]))
+    }
+    #expect(cost < .seconds(2), "filled in \(cost) of processor time")
     #expect(!filled.contains("{model}"))
     #expect(filled.contains("{unknown}"))
   }

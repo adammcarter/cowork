@@ -86,13 +86,14 @@ struct TheFileHasASizeCeilingTests {
   @Test func `a megabyte of garbage is refused in bounded time without being parsed`() throws {
     let stage = try CredentialFileStage()
     let file = try stage.env(Data(repeating: 0xFF, count: 1 << 20))
-    let started = ContinuousClock.now
-    #expect(throws: CredentialSourceFault.self) { try file.load() }
+    let (_, cost) = ThreadWork.cost {
+      #expect(throws: CredentialSourceFault.self) { try file.load() }
+    }
     // The refusal above is the proof that the megabyte was never parsed; this
-    // only catches a change that starts reading it before deciding. A second
-    // was one machine's idea of "instant" — the bound wants to be obviously
-    // shorter than parsing a megabyte, not a benchmark.
-    #expect(ContinuousClock.now - started < .seconds(10))
+    // only catches a change that starts reading it before deciding. The bound
+    // wants to be obviously shorter than parsing a megabyte, not a benchmark,
+    // and is on the work done rather than on a wall other tests share.
+    #expect(cost < .seconds(10), "refused in \(cost) of processor time")
   }
   // @use-case:end config.credentials.the-file-has-a-size-ceiling#unit-tests.a-megabyte-of-garbage-is-refused-in-bounded-time-without-being-parsed
 }

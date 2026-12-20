@@ -127,12 +127,13 @@ struct EveryKeyLandsInItsValueTests {
       }
       text += "\n"
     }
-    let started = Date()
-    let document = try reader.read(text)
-    let refusals = KnownSchemas.shipped.refusals(in: document)
-    let elapsed = Date().timeIntervalSince(started)
+    // The bound is on the work, counted on the thread that does it: the wall
+    // also counts every other test sharing a three-core runner's pool.
+    let (refusals, cost) = try ThreadWork.cost {
+      try KnownSchemas.shipped.refusals(in: reader.read(text))
+    }
     #expect(refusals.isEmpty)
-    #expect(elapsed < 5, "read and validated in \(elapsed)s")
+    #expect(cost < .seconds(5), "read and validated in \(cost) of processor time")
   }
   // @use-case:end config.loading.every-key-lands-in-its-value#unit-tests.a-thousand-rows-with-thirty-keys-each-validate-in-bounded-time
 }
