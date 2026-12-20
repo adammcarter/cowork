@@ -227,7 +227,9 @@ class Session:
         self._keys('Enter')
         if not self.wait_for(lambda: len(self.wire.connections()) > before and self.wire.requests('tools/list'), 60, 1):
             raise HarnessError('no new connection after /mcp reconnect ' + SERVER_NAME + ':\n' + self.pane()[-3000:])
-        if f'Reconnected to {SERVER_NAME}' not in self.pane():
+        # The new connection lists its tools before Claude Code paints its
+        # message, so the pane is read until it says so, not at that instant.
+        if not self.wait_for(lambda: f'Reconnected to {SERVER_NAME}' in self.pane(), 30, 1):
             raise HarnessError('/mcp reconnect did not say it reconnected ' + SERVER_NAME + ':\n' + self.pane()[-3000:])
         time.sleep(2)
 
