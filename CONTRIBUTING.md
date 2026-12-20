@@ -50,17 +50,32 @@ earlier one fails, so a single run tells you everything that is wrong:
 | `version` | a tagged commit reports the version it was tagged as |
 | `tests` | `swift test`, writing the event stream Use Cases reads |
 | `use-cases verify` | turns that run into a verdict per use case |
-| `use-cases gate` | `use-cases status --gate`: does any use case block? |
 | `journeys` | the Python journeys against the real binary and real processes |
+| `use-cases gate` | `use-cases status --gate`: does any use case block? |
 
 `COWORK_STRESS=1 ./scripts/tests/gate.sh` adds the soak suites. They carry the `.soak`
-trait and are otherwise skipped, which is what keeps the normal gate at well
-under a minute.
+trait and are otherwise skipped, which keeps their cost out of the normal gate.
 
 Run the gate from the package root. Some suites spawn the real binary and the
-Python journey drivers in `scripts/`, and they find those through
+Python journey drivers in `scripts/tests/`, and they find those through
 `PackageRoot`, which locates `Package.swift` rather than trusting the working
 directory — so `swift test` from anywhere works, and so does an IDE runner.
+
+## Live runs
+
+A few suites dispatch real agent CLIs against this machine's own configuration
+and credentials, so they spend real tokens. They carry the `.live` trait and run
+only under `COWORK_LIVE=1`, on the one backend `COWORK_LIVE_BACKEND` names as
+`<row>/<model>`, at the effort `COWORK_LIVE_EFFORT` gives when the row takes one:
+
+```bash
+COWORK_LIVE=1 COWORK_LIVE_BACKEND=codex/<model> COWORK_LIVE_EFFORT=low \
+  swift test --filter Live
+```
+
+With `COWORK_LIVE_BACKEND` unset nothing is dispatched. The end-to-end journeys
+that drive a real Claude Code session against a real install are run by hand
+with `python3 scripts/tests/e2e/run.py`; its docstring lists the options.
 
 ## Tests
 
@@ -78,7 +93,7 @@ Conventions that matter when reading the suite:
 
 Some behaviours cannot be proven in-process — that a detached worker outlives
 the process that started it, or that the command string cowork hands a client
-points at the right binary. Those are driven by Python scripts in `scripts/`
+points at the right binary. Those are driven by Python scripts in `scripts/tests/`
 that launch the real binary in a throwaway directory. They are tests, not
 tooling.
 
