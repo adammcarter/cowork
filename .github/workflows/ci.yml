@@ -41,7 +41,38 @@ jobs:
           swift --version
           xcodebuild -version
 
+      - name: Use Cases
+        # Without it the gate runs the suites but skips "use-cases verify" and
+        # "use-cases gate", so no use case got a verdict and nothing checked
+        # whether one blocks. One version, written here and changed on purpose, never latest.
+        # The checksum must match or the job stops. The whole tarball unpacks
+        # outside the checkout, so format, lint and discovery never read it,
+        # and the program finds the bundles it ships with beside itself. It is
+        # run by its full path once so a broken install fails here, not as a
+        # quiet "skipped" in the gate.
+        env:
+          USE_CASES_VERSION: "0.1.1"
+        run: |
+          name="use-cases-${USE_CASES_VERSION}-macos-universal"
+          url="https://github.com/adammcarter/use-cases/releases/download/v${USE_CASES_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "${url}/${name}.tar.gz"
+          curl -fsSLO "${url}/${name}.tar.gz.sha256"
+          shasum -a 256 -c "${name}.tar.gz.sha256"
+          tar -xzf "${name}.tar.gz"
+          "$RUNNER_TEMP/${name}/use-cases" --version
+          echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
+
       - name: Gate
+        # With the soak suite: about eighty tests carry the soak trait and run
+        # only under COWORK_STRESS=1, so without it their use cases come out
+        # incomplete. A laptop's gate stays fast and leaves them opt-in; this
+        # pays the extra minute so every use case gets a real verdict.
+        #
+        # Not --strict: the hand-run end-to-end routes are never proven on a
+        # runner, so they stay unverified and only warn.
+        env:
+          COWORK_STRESS: "1"
         run: ./scripts/tests/gate.sh
 
       - name: Gate logs
@@ -65,3 +96,16 @@ jobs:
             echo "───────── last 20 lines"
             tail -20 "$log"
           done
+
+      - name: Use Cases runs
+        # The reports, console output and verdicts behind a red use-cases
+        # check. They vanish with the runner otherwise; no later run reads them.
+        # The folder is hidden, and upload-artifact skips hidden files unless
+        # told.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: use-cases-runs
+          path: .use-cases/runs/
+          include-hidden-files: true
+          if-no-files-found: ignore
