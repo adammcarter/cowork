@@ -245,30 +245,37 @@ class World:
 
 
 def stubborn(world):
-    """A worker that ignores TERM, and says so by touching a file once it does."""
+    """A worker that ignores TERM, and says so by touching a file once it does. The first
+    TERM that reaches it touches another, so the grace is timed from the TERM itself, not
+    from whatever the journey did before it (a successor starting up, say, which on a
+    slow machine takes seconds of its own)."""
     return '''schema = 1
 [cli.stubborn]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "trap '' TERM; touch %s/ignoring-$$; exec /bin/sleep 30"]
+args = ["-c", "trap '[ -e %s/termed-$$ ] || touch %s/termed-$$' TERM; touch %s/ignoring-$$; n=0; while [ $n -lt 2 ]; do /bin/sleep 15 & wait $!; n=$((n+1)); done"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
-''' % world.temp
+''' % (world.temp, world.temp, world.temp)
 
 
 def ignoring(world, pid):
     until(lambda: (world.temp / ('ignoring-%d' % pid)).exists(), 10, 'the worker to ignore TERM')
 
 
-def killed_after_grace(world, leader, began):
-    """The group outlives TERM for most of the grace, then is gone soon after it."""
-    while time.monotonic() < began + GRACE * .75 and group_alive(leader):
+def killed_after_grace(world, leader):
+    """The group outlives TERM for most of the grace, then is gone soon after it, both
+    counted from the moment TERM reached the worker (the file's time, the wall clock)."""
+    termed_file = world.temp / ('termed-%d' % leader)
+    until(termed_file.exists, 15, 'TERM to reach the worker')
+    termed = termed_file.stat().st_mtime
+    while time.time() < termed + GRACE * .75 and group_alive(leader):
         time.sleep(.02)
     assert group_alive(leader), 'the worker went %.2fs into the grace: TERM was not ignored' % (
-        time.monotonic() - began)
+        time.time() - termed)
     until(lambda: not group_alive(leader), GRACE + 3, 'KILL after the grace')
-    elapsed = time.monotonic() - began
+    elapsed = time.time() - termed
     assert GRACE * .75 <= elapsed <= GRACE + 3, elapsed
     return elapsed
 
@@ -281,9 +288,8 @@ def escalation(world):
     cancelled = world.start(client, 'stubborn')
     pid = world.worker(cancelled)
     ignoring(world, pid)
-    began = time.monotonic()
     answer = world.meanwhile(client, 'dispatch_cancel', dict(id=cancelled))
-    print('cancel killed the group after %.2fs' % killed_after_grace(world, pid, began), flush=True)
+    print('cancel killed the group %.2fs after TERM' % killed_after_grace(world, pid), flush=True)
     assert answer()['state'] == 'cancelled'
     status = world.finished(client, cancelled)
     assert status['state'] == 'cancelled', status
@@ -298,10 +304,9 @@ def stop(world):
     pid = world.worker(stopped)
     ignoring(world, pid)
     world.hang_up(client)
-    began = time.monotonic()
     stopper = subprocess.Popen([str(binary), 'stop'], env=world.env, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT)
-    print('stop killed the group after %.2fs' % killed_after_grace(world, pid, began), flush=True)
+    print('stop killed the group %.2fs after TERM' % killed_after_grace(world, pid), flush=True)
     assert stopper.wait(timeout=10) == 0, stopper.stdout.read()
     daemon.wait(timeout=10)
     record = world.record(stopped)
@@ -321,9 +326,8 @@ def escalation_adopted(world):
     assert alive(pid), 'the detached worker died with its daemon'
     world.serve()
     successor = world.client()
-    began = time.monotonic()
     answer = world.meanwhile(successor, 'dispatch_cancel', dict(id=identifier))
-    print('adopted cancel killed the group after %.2fs' % killed_after_grace(world, pid, began), flush=True)
+    print('adopted cancel killed the group %.2fs after TERM' % killed_after_grace(world, pid), flush=True)
     assert answer()['state'] == 'cancelled'
     status = world.finished(successor, identifier)
     assert status['state'] == 'cancelled', status
@@ -340,9 +344,8 @@ def orphaned(world):
     ignoring(world, pid)
     world.crash(first, client)
     assert alive(pid), 'the attached worker died with its daemon'
-    began = time.monotonic()
     world.serve()
-    print('the orphan was KILLed %.2fs after the successor started' % killed_after_grace(world, pid, began),
+    print('the orphan was KILLed %.2fs after the successor TERMed it' % killed_after_grace(world, pid),
           flush=True)
     status = world.finished(world.client(), identifier)
     record = world.record(identifier)
@@ -483,11 +486,11 @@ verdict = "exit_code"
 [cli.short]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "exec /bin/sleep 0.3"]
+args = ["-c", "i=0; while [ ! -e %s/short-go ] && [ $i -lt 1500 ]; do /bin/sleep 0.02; i=$((i+1)); done"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
-''')
+''' % world.temp)
     first = world.serve()
     client = world.client()
     long = world.start(client, 'long')
@@ -496,17 +499,23 @@ verdict = "exit_code"
     world.crash(first, client)
     for identifier in (long, short):
         assert not world.record(identifier).get('completion'), 'a dead daemon completed ' + identifier
+    # The short worker ends when told, now that nobody owns it: a fixed life of its own
+    # could run out before the crash on a slow machine, and its daemon would settle it.
+    assert alive(short_pid), 'the short worker ended before its daemon died'
+    (world.temp / 'short-go').touch()
     until(lambda: not alive(short_pid), 5, 'the short worker to end while nobody owns it')
     assert alive(long_pid), 'the long worker died with its daemon'
 
     # Two more take over and die too. The long worker is attached: its pipe went with
-    # the first daemon, so whichever takes it on first stops it at once.
+    # the first daemon, so whichever takes it on first stops it at once. One killed
+    # before its TERM went out leaves that to the next, so the check is made once a
+    # successor stays: by then one of them must have stopped it.
     for _ in range(2):
         world.crash(world.serve(), world.client())
-    until(lambda: not group_alive(long_pid), GRACE + 3, 'a successor to stop the orphaned long worker')
 
     world.serve()
     successor = world.client()
+    until(lambda: not group_alive(long_pid), GRACE + 3, 'a successor to stop the orphaned long worker')
     status = world.finished(successor, short)
     print('the short worker, ended while nobody owned it, reads', status['state'], flush=True)
     assert status['state'] in ('succeeded', 'lost'), status

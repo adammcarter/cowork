@@ -207,6 +207,9 @@ turn_seconds = 10
 '''),
 }
 
+# Every row's turn_seconds: the deadline a reply settled by anything else beats.
+TURN_SECONDS = 10
+
 meta = {'io.modelcontextprotocol/protocolVersion': '2026-07-28',
         'io.modelcontextprotocol/clientInfo': dict(name='drivers-journey', version='1'),
         'io.modelcontextprotocol/clientCapabilities': {'extensions': {'io.modelcontextprotocol/tasks': {}}}}
@@ -362,8 +365,10 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
 
     def closed_reply(identifier):
         # The worker read its task, answered, and closed its stdin: the reply
-        # finds no reader and the dispatch ends at once on the failed input,
-        # well inside the turn's ten seconds.
+        # finds no reader and the dispatch ends on the failed input, not at the
+        # turn's deadline. A reply the deadline settles takes the turn's ten
+        # seconds at least, so anything sooner was the failed input, however
+        # slow the machine.
         status_until(identifier, lambda status: any(entry.get('closed') for entry in worker_log()),
                      'the worker closed its stdin')
         step('worker closed its stdin')
@@ -375,12 +380,12 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
             read = request('tasks/get', dict(taskId=answer['taskId']))
             if read['status'] != 'working':
                 break
-            assert time.monotonic() - sent < 8, 'the reply waited: ' + json.dumps(read)
+            assert time.monotonic() - sent < TURN_SECONDS, 'the reply waited: ' + json.dumps(read)
             time.sleep(.02)
         took = time.monotonic() - sent
         step('reply settled in %.2fs' % took)
         final = status_until(identifier, lambda status: status['completed'], 'completed', ending=True)
-        assert took < 5, took
+        assert took < TURN_SECONDS, took
         assert final['state'] == 'cancelled' and final.get('reason') == 'session.input_failed', final
         assert final['conversation']['transfer-failed'], final
 

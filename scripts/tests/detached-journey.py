@@ -22,11 +22,11 @@ with tempfile.TemporaryDirectory(prefix='cd-', dir='/tmp') as temporary:
 [cli.echo]
 approval = "auto"
 executable = "/bin/sh"
-args = ["-c", "/bin/sleep 3; printf survived; printf errors >&2"]
+args = ["-c", "i=0; while [ ! -e %s/release ] && [ $i -lt 1200 ]; do /bin/sleep 0.05; i=$((i+1)); done; printf survived; printf errors >&2"]
 task_delivery = "stdin_raw"
 output = "raw"
 verdict = "exit_code"
-''')
+''' % temp)
     config.chmod(0o600)
     records = temp / 'records'
     env = dict(os.environ, COWORK_CONFIG=str(config), COWORK_RECORDS=str(records), COWORK_SESSION='binary-journey')
@@ -102,6 +102,14 @@ verdict = "exit_code"
         os.kill(worker, 0)
         successor = launch(['serve'])
         next_client = launch(['stdio'])
+        # The worker finishes when told, not after a sleep of its own: it must outlive
+        # its daemon and still be running when the successor adopts it, which a slow
+        # machine can take longer than any fixed sleep allows. A session is served only
+        # once the successor has adopted what it found, so from its first answer on the
+        # worker is the successor's, and may finish.
+        request(next_client, 'tools/list', {}, 99)
+        os.kill(worker, 0)
+        (temp / 'release').touch()
         # No wait tool: read the status until the successor reports the ending.
         deadline, index = time.monotonic() + 15, 100
         while True:
