@@ -24,7 +24,7 @@ use_cases:
         covers: [tools-offered, tell-and-finish]
         procedure:
           steps:
-            - "Run: python3 scripts/tests/e2e/run.py talk-back"
+            - "Run: python3 scripts/tests/e2e/run.py talk-back --backend claude/claude-haiku-5-5"
             - Check the tool list the worker was given, the message and the summary.
         resources:
           - kind: glob
