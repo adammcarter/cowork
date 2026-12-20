@@ -1,5 +1,6 @@
 import CoworkContract
 import CoworkRecords
+import CoworkTransport
 import Darwin
 import Foundation
 import TestSupport
@@ -106,8 +107,16 @@ struct PipedRun {
   /// much would, and returns them; fewer only if stdin ends first.
   /// One read call at a time and never more than is still wanted, so nothing
   /// past `count` leaves the pipe.
+  ///
+  /// Nonblocking, suspending on readiness between reads: the bytes come from
+  /// the run's own delivery task, so a read that blocked its thread could hold
+  /// the last free thread of the cooperative pool that task needs. On a
+  /// three-core runner, three of these at once stopped every test there was.
   func readStdin(count: Int) async throws -> Data {
     let descriptor = stdin.fileHandleForReading.fileDescriptor
+    _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
+    let waiter = Waiter()
+    defer { Task { await Readiness.shared.release(waiter) } }
     var bytes = Data()
     var buffer = [UInt8](repeating: 0, count: max(count, 1))
     while bytes.count < count {
@@ -115,6 +124,10 @@ struct PipedRun {
       if got > 0 {
         bytes.append(contentsOf: buffer[0 ..< got])
       } else if got < 0, errno == EINTR {
+        continue
+      } else if got < 0, errno == EAGAIN,
+                await Readiness.shared.readable(descriptor, as: waiter) == .ready
+      {
         continue
       } else {
         break
