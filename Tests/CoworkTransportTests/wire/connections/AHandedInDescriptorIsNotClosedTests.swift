@@ -1,3 +1,4 @@
+import Darwin
 import Testing
 import TestSupport
 @testable import CoworkTransport
@@ -68,5 +69,23 @@ struct AHandedInDescriptorIsNotClosedTests {
     #expect(await owned.sawTheirEnd(gone: owned.theirs))
     #expect(borrowed.theirEndIsStillOpen(borrowed.theirs))
   }
+
   // @use-case:end wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.ownership-is-stated-when-the-wire-is-made-not-guessed-from-use
+
+  // @use-case:wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.a-write-never-lands-in-the-numbers-next-owner
+  @Test func `a write never lands in the number's next owner`() async {
+    let pair = SocketPair()
+    let next = SocketPair()
+    let channel = DescriptorChannel(descriptor: pair.mine)
+
+    // The caller closes its descriptor and the kernel hands the number to
+    // another connection, in one step.
+    dup2(next.mine, pair.mine)
+
+    await #expect(throws: WireFault.theFarEndHasGone) {
+      try await channel.push(Array("meant for the old connection".utf8)[...])
+    }
+    #expect(next.everythingWaiting(on: next.theirs).isEmpty, "the new owner hears nothing")
+  }
+  // @use-case:end wire.connections.a-handed-in-descriptor-is-not-closed#unit-tests.a-write-never-lands-in-the-numbers-next-owner
 }

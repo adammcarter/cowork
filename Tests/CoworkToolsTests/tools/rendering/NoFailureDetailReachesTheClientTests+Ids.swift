@@ -94,7 +94,7 @@ private extension NoFailureDetailReachesTheClientTests {
     let pair = SocketPair()
     let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
     await rig.rig.acceptor.hand(SocketSession(
-      over: DescriptorChannel(descriptor: pair.mine),
+      over: pair.daemonsEnd(),
       clock: ManualClock(),
     ))
     _ = try await client.attach(rig.stage.hello(session: "s_two", pid: 901))

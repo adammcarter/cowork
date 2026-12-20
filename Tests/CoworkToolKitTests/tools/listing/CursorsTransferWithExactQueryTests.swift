@@ -22,7 +22,7 @@ struct CursorsTransferWithExactQueryTests {
     let pair = SocketPair()
     let successor = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
     await rig.rig.acceptor.hand(SocketSession(
-      over: DescriptorChannel(descriptor: pair.mine),
+      over: pair.daemonsEnd(),
       clock: ManualClock(),
     ))
     _ = try await successor.attach(rig.stage.hello())

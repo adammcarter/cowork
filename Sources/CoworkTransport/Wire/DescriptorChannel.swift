@@ -171,6 +171,11 @@ public actor DescriptorChannel: ByteChannel {
 
   public func push(_ bytes: ArraySlice<UInt8>) throws(WireFault) -> Int {
     guard !letGone else { throw .theWireHasBeenLetGo }
+    /// Checked before every write as before every read. A handed-in descriptor
+    /// its caller has closed is a number the kernel hands out again, and a
+    /// write by number lands in whatever connection now holds it — measured
+    /// 2026-12-20 as a daemon's `leaving` greeting read by an HTTP client.
+    guard identity.still(describes: descriptor) else { throw .theFarEndHasGone }
     let writing = descriptor
     let written = bytes.withUnsafeBytes { Darwin.write(writing, $0.baseAddress, $0.count) }
     guard written < 0 else { return written }
@@ -187,7 +192,7 @@ public actor DescriptorChannel: ByteChannel {
   }
 
   public func waitForRoom() async {
-    guard !letGone else { return }
+    guard !letGone, identity.still(describes: descriptor) else { return }
     _ = await readiness.writable(descriptor, as: waiter)
   }
 

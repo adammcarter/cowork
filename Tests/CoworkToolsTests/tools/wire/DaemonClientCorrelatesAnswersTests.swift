@@ -64,7 +64,7 @@ struct DaemonClientCorrelatesAnswersTests {
     let rig = DaemonRig(stage: stage)
     let (task, _) = rig.start()
     let pair = SocketPair()
-    let serverChannel = DescriptorChannel(descriptor: pair.mine)
+    let serverChannel = pair.daemonsEnd()
     let client = daemonClient(over: DescriptorChannel(descriptor: pair.theirs))
     await rig.acceptor.hand(SocketSession(over: serverChannel, clock: ManualClock()))
     _ = try await client.attach(stage.hello())
