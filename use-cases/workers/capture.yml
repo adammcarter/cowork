@@ -111,7 +111,7 @@ use_cases:
       - id: golden
         given:
           - The machine has the backend installed, authenticated, and declared in the configuration.
-          - COWORK_LIVE=1, because this dispatch spends real tokens.
+          - COWORK_LIVE=1 and COWORK_LIVE_BACKEND naming one row and its model (with COWORK_LIVE_EFFORT where the row takes one), because this dispatch spends real tokens.
         when:
           - Dispatch a short task to a configured backend and read the store while it runs.
           - Bytes are readable from the store at least once while the dispatch is still running, and the count grows before it ends.
@@ -122,7 +122,7 @@ use_cases:
       - id: bad
         given:
           - The machine has the backend installed, authenticated, and declared in the configuration.
-          - COWORK_LIVE=1, because this dispatch spends real tokens.
+          - COWORK_LIVE=1 and COWORK_LIVE_BACKEND naming one row and its model (with COWORK_LIVE_EFFORT where the row takes one), because this dispatch spends real tokens.
         when:
           - Dispatch a short task to a configured backend and read the store while it runs.
           - A backend that is not configured, not installed or not authenticated is named as such and the dispatch ends; it does not hang waiting for output that will never come.
@@ -130,10 +130,10 @@ use_cases:
       - id: edge
         given:
           - The machine has the backend installed, authenticated, and declared in the configuration.
-          - COWORK_LIVE=1, because this dispatch spends real tokens.
+          - COWORK_LIVE=1 and COWORK_LIVE_BACKEND naming one row and its model (with COWORK_LIVE_EFFORT where the row takes one), because this dispatch spends real tokens.
         when:
           - Dispatch a short task to a configured backend and read the store while it runs.
-          - Every backend the configuration declares is covered, because each speaks its own wire format and buffers on its own terms.
+          - Only the backend COWORK_LIVE_BACKEND names is dispatched, at that model; with none named the run is refused with what to set, never widened to every installed row at its default model. Each backend speaks its own wire format and buffers on its own terms, so each is proven by a run that names it.
         then:
           - A real backend's bytes reach the store before its dispatch ends.
           - Nothing about this depends on how the worker was attached.

@@ -15,32 +15,35 @@ import TestSupport
 /// nothing in it had ever watched a real one.
 ///
 /// Off by default: these spend real tokens against the machine's own
-/// credentials. `COWORK_LIVE=1 swift test --filter ARealBackend`.
+/// credentials, on the one backend the run names.
+/// `COWORK_LIVE=1 COWORK_LIVE_BACKEND=codex/gpt-5.6-luna COWORK_LIVE_EFFORT=low swift test --filter ARealBackend`.
 @Suite("workers.capture.a-real-backend-streams-its-transcript-live")
 struct ARealBackendStreamsItsTranscriptLiveTests {
-  static let backends = ["claude", "codex", "cursor", "grok", "opencode"]
-
   // @use-case:workers.capture.a-real-backend-streams-its-transcript-live#unit-tests.this-machine-can-dispatch-at-least-one-real-backend
-  /// A machine that can dispatch none of them would pass every case below
+  /// A named backend this machine cannot dispatch would pass every case below
   /// without proving anything, so that is itself a failure: this suite is only
-  /// worth having where it can actually reach a backend.
+  /// worth having where it can actually reach the backend it was given. Naming
+  /// none is refused with what to set.
   @Test(.live) func `this machine can dispatch at least one real backend`() throws {
-    let reachable = try Self.backends.filter { try LiveBackendStage(backend: $0) != nil }
-    #expect(!reachable.isEmpty, "none of \(Self.backends) is usable here")
+    let stage = try LiveBackendStage.named()
+    #expect(
+      stage != nil,
+      "\(LiveBackendStage.backendVariable) names a backend this machine cannot dispatch",
+    )
   }
 
   // @use-case:end workers.capture.a-real-backend-streams-its-transcript-live#unit-tests.this-machine-can-dispatch-at-least-one-real-backend
 
   // @use-case:workers.capture.a-real-backend-streams-its-transcript-live#unit-tests.a-real-backend-streams-while-it-works-and-leaves-its-answer-behind
-  /// One dispatch per backend, both facts read from it: these cost money, so
-  /// asking the same question twice would double the bill for no more proof.
-  @Test(.live, arguments: backends)
-  func `a real backend streams while it works and leaves its answer behind`(
-    backend: String,
-  ) async throws {
+  /// One dispatch, on the named backend, both facts read from it: these cost
+  /// money, so asking the same question twice would double the bill for no
+  /// more proof.
+  @Test(.live)
+  func `a real backend streams while it works and leaves its answer behind`() async throws {
     // A backend this machine has not installed or not authenticated cannot be
-    // dispatched at all; the case above is what stops that hiding the lot.
-    guard let stage = try LiveBackendStage(backend: backend) else { return }
+    // dispatched at all; the case above is what stops that hiding it.
+    guard let stage = try LiveBackendStage.named() else { return }
+    let backend = stage.backend
 
     let run = try await stage.dispatch(
       task: "Reply with the single word READY and stop. Do not use any tools.",

@@ -37,7 +37,17 @@ public struct LiveBackendStage: Sendable {
 
   public static let configurationPath = "~/.cowork/config.toml"
 
+  /// The one backend a live run may dispatch, as `<row>/<model>`, e.g.
+  /// `codex/gpt-5.6-luna`. Every installed row at its own default model would
+  /// spend on backends nobody chose, so a live run names exactly one.
+  public static let backendVariable = "COWORK_LIVE_BACKEND"
+  /// The effort that backend runs at, when its row takes one.
+  public static let effortVariable = "COWORK_LIVE_EFFORT"
+
   public let backend: String
+  /// The model the named backend runs, passed to its row as the caller would.
+  public let model: String?
+  public let effort: String?
   /// Whether this row names an extractor, and so should leave an answer behind.
   public let extracts: Bool
 
@@ -53,7 +63,30 @@ public struct LiveBackendStage: Sendable {
   /// program is not installed, or the credential it names is not here. None of
   /// those is a failure — a launch refused before a process exists proves
   /// nothing about whether a running worker's bytes reach disk.
-  public init?(backend: String, executable: String? = nil) throws {
+  /// The stage for the backend COWORK_LIVE_BACKEND names, read from the same
+  /// configuration as ever. Unset or empty, nothing is dispatched: the run is
+  /// refused with what to set, never widened to every installed row.
+  public static func named(
+    in environment: [String: String] = ProcessInfo.processInfo.environment,
+  ) throws -> LiveBackendStage? {
+    guard let named = environment[backendVariable], !named.isEmpty else {
+      throw LiveBackendUnnamed()
+    }
+    let parts = named.split(separator: "/", maxSplits: 1).map(String.init)
+    let effort = environment[effortVariable].flatMap { $0.isEmpty ? nil : $0 }
+    return try LiveBackendStage(
+      backend: parts[0],
+      model: parts.count > 1 ? parts[1] : nil,
+      effort: effort,
+    )
+  }
+
+  public init?(
+    backend: String,
+    model: String? = nil,
+    effort: String? = nil,
+    executable: String? = nil,
+  ) throws {
     let path = (Self.configurationPath as NSString).expandingTildeInPath
     guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
     let document = try TOMLDocumentReader().read(text)
@@ -81,6 +114,8 @@ public struct LiveBackendStage: Sendable {
       configuration = MockScriptedConfiguration.oneRow(declared, named: backend)
     }
     self.backend = backend
+    self.model = model
+    self.effort = effort
     extracts = row.output != .raw
     credentials = ResolvedCredentials(
       file: CredentialFile(besides: path),
@@ -121,6 +156,8 @@ public struct LiveBackendStage: Sendable {
         origin: Origin(session: "s_live"),
         invocation: InvocationRequest(
           task: task,
+          model: model,
+          effort: effort,
           workspace: workspace.path(percentEncoded: false),
         ),
       ),
