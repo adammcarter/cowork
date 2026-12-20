@@ -143,5 +143,5 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: the maintainer
-      "on": "2026-12-18"
-      behaviour: e73e6a66ab14fec272aa9036782a77d79cb1ab20543ccf06b2c3020b034bc355
+      "on": "2026-12-20"
+      behaviour: "8ab584c1872d597d95290a1e5157976565d7ca170e7fd8e67c3cd7de19babca8"
