@@ -232,7 +232,7 @@ use_cases:
           - The caller cancels, and the provider's answer lands afterwards.
           - "A valid `finish_reason: stop` completion landing after the cancellation cannot promote itself over the ending already claimed."
         then:
-          - Claiming the ending and closing the evidence path are TWO things. The ending is durable first; the receive is left to reach its own end, and what it produces is written beneath the ending rather than over it.
+          - Claiming the ending and closing the evidence path are TWO things. The ending is durable first; the receive is then given a bounded grace to reach its own end, and what it produces within that grace is written beneath the ending rather than over it.
           - The dispatch ends `cancelled` and stays cancelled. A completion arriving afterwards is evidence, never a verdict.
       - id: edge
         given:
@@ -243,7 +243,7 @@ use_cases:
           - The late response's bytes are in the transcript, so the generation sealed only once the receive had settled.
           - The record says cowork stopped waiting and that the provider's outcome is unknown; it never implies the generation was stopped, billed or logged differently.
         then:
-          - Claiming the ending and closing the evidence path are TWO things. The ending is durable first; the receive is left to reach its own end, and what it produces is written beneath the ending rather than over it.
+          - Claiming the ending and closing the evidence path are TWO things. The ending is durable first; the receive is then given a bounded grace to reach its own end, and what it produces within that grace is written beneath the ending rather than over it.
           - "The ending carries `endpoint.remote_outcome=unknown`, because that is the whole of what a local cancellation establishes: an HTTP request that may already have left the machine cannot be retracted by cancelling its client-side handle."
           - A late response that was retained says so in the record, so a reader can tell a transcript that arrived after the ending from one that arrived before it.
     validation:
@@ -251,9 +251,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: ffd8f0dadda59019e785638a3da55468f4e92604a7d95e8c018476bfb97be959
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "27178204180db13db6a178e9b81595a08cd2c176017d56e1e6cce55f9c281d06"
   - id: provider-dispatch
     title: Provider tasks outlive observation bounds and settle with shared launch evidence
     description: "Actor: A session caller."
@@ -373,3 +373,40 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
       behaviour: "22b58413bbe3754bcb30c68a95f20ac0eb021f249678660b6ac7acaefd8d3324"
+  - id: a-cancel-never-waits-on-a-stalled-backend
+    title: "A cancel or a stop never waits on a backend that has gone quiet: a late answer is kept only within a bounded grace"
+    description: "Actor: An orchestrating agent cancelling endpoint work, or the operator stopping the daemon."
+    value_tier: critical
+    intent: Cancelling and stopping always return, however a backend behaves, without losing an answer that was already arriving.
+    scenarios:
+      - id: golden
+        given:
+          - An endpoint dispatch has been admitted and its request has been sent.
+          - The backend sent its status line and has said nothing since.
+        when: [The caller cancels the dispatch with the cancel tool.]
+        then:
+          - The ending is durable as `cancelled` at once.
+          - Once the late-answer grace has run out the receive is torn down, the dispatch settles beneath the cancellation with `endpoint.remote_outcome=unknown`, and the cancel tool answers with the record.
+      - id: bad
+        given:
+          - An endpoint dispatch has been admitted and its request has been sent.
+          - The backend sent its status line and has said nothing since.
+        when: [The daemon is stopped while the dispatch is held.]
+        then:
+          - The drain cancels the dispatch, waits no longer than the grace, and the daemon departs stopped with the dispatch settled rather than orphaned.
+      - id: edge
+        given:
+          - An endpoint dispatch has been admitted and its request has been sent.
+          - The provider is still generating.
+        when: ["The caller cancels, and the answer lands before the grace runs out."]
+        then:
+          - The dispatch stays `cancelled`; the answer is retained beneath it and the record says `endpoint.late_response_retained`.
+          - "The grace is a fixed cowork bound of five seconds, not a request timeout: a dispatch nobody cancels still has no ceiling on how long it may run."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: a164c744040e31a6fb6895a6eab7f614a0e2f6716a82e3427b4ed9209d215da3

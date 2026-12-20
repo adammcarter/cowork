@@ -9,8 +9,15 @@ public func providerLauncher(
   relay: any ProviderRelaying,
   records: any RecordStoring,
   output: any OutputStoring,
+  clock: any Clock<Duration> = ContinuousClock(),
 ) -> any Launching {
-  ProviderLauncher(configuration: configuration, relay: relay, records: records, output: output)
+  ProviderLauncher(
+    configuration: configuration,
+    relay: relay,
+    records: records,
+    output: output,
+    clock: clock,
+  )
 }
 
 struct ProviderLauncher: Launching {
@@ -18,6 +25,8 @@ struct ProviderLauncher: Launching {
   let relay: any ProviderRelaying
   let records: any RecordStoring
   let output: any OutputStoring
+  /// What a cancellation's grace for a late answer runs on.
+  let clock: any Clock<Duration>
 
   func launch(
     _ request: LaunchRequest,
@@ -63,6 +72,7 @@ struct ProviderLauncher: Launching {
       work: work,
       settlement: settlement,
       attachment: request.attachment(in: configuration, cli: nil),
+      clock: clock,
     )
   }
 

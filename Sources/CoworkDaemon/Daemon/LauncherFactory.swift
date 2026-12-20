@@ -78,6 +78,7 @@ public struct LauncherFactory: LauncherMaking {
         relay: providerRelay(credentials: credentials),
         records: records,
         output: output,
+        clock: clock,
       ),
     )
   }

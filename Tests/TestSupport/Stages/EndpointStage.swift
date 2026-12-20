@@ -26,6 +26,9 @@ public actor EndpointStage {
   public let http: MockCatalogueHTTP
   /// Held closed by a suite that wants the answer kept back until it says so.
   public let holding: Suspension
+  /// What a cancellation's grace runs on. No suite here turns it, so a held
+  /// answer is always let through within the grace, however slow the machine.
+  public let clock = ManualClock()
   private let kind: ProviderKind
   private let configuration: Configuration
   private let credentials: EnvironmentCredentials
@@ -147,6 +150,7 @@ public actor EndpointStage {
       relay: relay(),
       records: records,
       output: output,
+      clock: clock,
     )
   }
 }
