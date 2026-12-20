@@ -26,6 +26,15 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
+# Every check below searches with rg and reads its silence as "nothing found",
+# so without rg each one passes having read nothing: on the runner it logged
+# "rg: command not found" hundreds of times and the gate said ok. A check that
+# cannot look has not looked.
+if ! command -v rg >/dev/null 2>&1; then
+  echo "nothing-personal: rg (ripgrep) is not installed, so nothing was checked"
+  exit 1
+fi
+
 bad=0
 self="scripts/tests/nothing-personal.sh"
 

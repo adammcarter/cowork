@@ -38,6 +38,23 @@ jobs:
         # a runner without these versions is a red gate for no reason.
         uses: jdx/mise-action@v2
 
+      - name: ripgrep
+        # The neutral check searches with rg and the runner image does not carry
+        # it: without this step that check logged "rg: command not found"
+        # hundreds of times and still said ok. One version, checksummed here
+        # like the Use Cases step, unpacked outside the checkout.
+        env:
+          RIPGREP_VERSION: "15.2.0"
+          RIPGREP_SHA256: "3750b2e93f37e0c692657da574d7019a101c0084da05a790c83fd335bad973e4"
+        run: |
+          name="ripgrep-${RIPGREP_VERSION}-aarch64-apple-darwin"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/BurntSushi/ripgrep/releases/download/${RIPGREP_VERSION}/${name}.tar.gz"
+          echo "${RIPGREP_SHA256}  ${name}.tar.gz" | shasum -a 256 -c
+          tar -xzf "${name}.tar.gz"
+          "$RUNNER_TEMP/${name}/rg" --version
+          echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
+
       - name: Toolchain
         # The runner defaults to Xcode 16.4, which is Swift 6.1.2, and this
         # package declares swift-tools-version 6.2 — so the default toolchain
