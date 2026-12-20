@@ -54,6 +54,10 @@ struct ExecutionIsBoundedTests {
       within: .milliseconds(30),
       bytes: 1024,
     )
+    // The deadline parks as the run begins, before the process is spawned:
+    // a bound falling due then ends a run that never started a process, and
+    // this test is about stopping the one that did.
+    try #require(await spawner.until { $0.handles.count == 1 })
     await clock.advance(by: .milliseconds(30), onceParked: 1)
     do {
       _ = try await running
