@@ -13,6 +13,8 @@ struct ALateResponseIsRetainedBeneathItsCancellationTests {
     let handle = try await stage.launch()
     let cancelling = Task { await handle.cancel() }
     await Self.stationReached(stage)
+    // The cancellation stands before the answer lands, so the answer is late.
+    await stage.ended()
     await stage.letAnswerThrough()
     await cancelling.value
     let settled = await stage.read()
@@ -30,6 +32,8 @@ struct ALateResponseIsRetainedBeneathItsCancellationTests {
     let handle = try await stage.launch()
     let cancelling = Task { await handle.cancel() }
     await Self.stationReached(stage)
+    // The cancellation stands before the answer lands, so the answer is late.
+    await stage.ended()
     await stage.letAnswerThrough()
     await cancelling.value
     let settled = await stage.read()
@@ -47,6 +51,8 @@ struct ALateResponseIsRetainedBeneathItsCancellationTests {
     let handle = try await stage.launch()
     let cancelling = Task { await handle.cancel() }
     await Self.stationReached(stage)
+    // The cancellation stands before the answer lands, so the answer is late.
+    await stage.ended()
     await stage.letAnswerThrough()
     await cancelling.value
     let record = try #require(await stage.read().record)
@@ -72,7 +78,7 @@ struct ALateResponseIsRetainedBeneathItsCancellationTests {
     let stage = EndpointStage(body: Self.completion, held: true)
     let handle = try await stage.launch()
     let cancelling = Task { await handle.cancel() }
-    await Self.ended(stage)
+    await stage.ended()
     // The ending stands while the receive is still running: two things, in order.
     let midway = try #require(await stage.read().record)
     #expect(midway.ending?.state == .cancelled)
@@ -92,13 +98,6 @@ private extension ALateResponseIsRetainedBeneathItsCancellationTests {
   /// The receive has reached the station and is waiting there.
   static func stationReached(_ stage: EndpointStage) async {
     while await !stage.stationEntered() {
-      await Task.yield()
-    }
-  }
-
-  /// An ending has been claimed and written.
-  static func ended(_ stage: EndpointStage) async {
-    while await stage.read().record?.ending == nil {
       await Task.yield()
     }
   }
