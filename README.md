@@ -63,6 +63,26 @@ A worker is not alone. It has three tools that talk back to whoever started it:
 When a worker asks, the caller's task completes, so the caller is woken and can
 reply with `dispatch_reply`; the answer goes to the waiting worker.
 
+## Features
+
+- **Any CLI or model endpoint as a backend**, picked per dispatch as `name` or
+  `name/model`; `backend_list` and `backend_models` say what is configured.
+- **Tags to group work.** Label a dispatch with `tags` on `dispatch_start` or
+  `dispatch_resume`, then filter `dispatch_list` by `tag`.
+- **Resume with the conversation.** `dispatch_resume` starts a successor that
+  remembers what the last worker was told; choices you leave out are inherited.
+- **A worker asks its parent.** `ask_parent` wakes the caller's task, and
+  `dispatch_reply` sends the answer back to the waiting worker.
+- **Cancel shows as cancelled.** `dispatch_cancel` stops the worker, and its
+  status reads `cancelled`.
+- **Detached workers keep going** when the session that started them closes, and
+  a restarted daemon takes back the work it inherits.
+- **`allowed_models`** limits which models a CLI may be dispatched with, in every
+  project.
+- **Transcripts as MCP resources**, at `cowork://dispatch/{id}/{channel}`.
+- **Bounded output paging.** `dispatch_output` and `dispatch_list` read a page at
+  a time, with a cursor to the next.
+
 ---
 
 # Recipes
@@ -126,18 +146,51 @@ rather than polling. A host without tasks is refused on those three.
 Everything running as your user is trusted. A process with your uid can read
 any other of your processes' environment, connect to the socket and edit the
 record files you own. No user-land daemon can isolate that, and cowork does not
-claim to.
+claim to. Real confinement of a worker is a feature, not a claim this version
+makes. See [AGENTS.md](AGENTS.md).
 
 What cowork does defend:
 
-- **Other users** on the machine cannot reach the socket or the records.
-- **What a worker is handed.** Its environment is built from nothing, it gets
-  one credential by reference, and it sees only the tool servers declared for it.
-- **What reaches a log or a refusal.** Secrets are kept out of both.
-- **Its own lifecycle** under crash, load and time.
+**Other users on the machine**
 
-Real confinement of a worker is a feature, not a claim this version makes. See
-[AGENTS.md](AGENTS.md).
+- The socket is owner-only, inside an owner-only directory beside the
+  configuration, and the daemon's files drop any inherited ACL.
+- `cowork stop` signals only the process actually serving the configured
+  socket.
+
+**What a worker is handed**
+
+- A worker gets exactly the arguments, environment, stdin and directory its row
+  specifies, and nothing inherited beyond that.
+- Protected variables cannot reach a worker through a row's `env`, a credential
+  or a provider.
+- A credential is a reference. A literal secret in the configuration is refused,
+  and a missing one is refused by its variable's name, never its value.
+- `~/.cowork/.env` is read only when it is yours, a regular file, not a
+  symlink, and mode 0600 or 0400. Only the referenced value reaches the worker.
+- An executable replaced after the configuration was admitted is refused rather
+  than launched.
+- A standing file never replaces a file of yours that already exists.
+- A tool-server file is written owner-only and removed when the dispatch
+  settles.
+- An isolated row runs in a fresh private home that is removed afterwards, and a
+  model listing runs in the row's own homes, never yours.
+
+**What reaches a log or a refusal**
+
+- Credentials are redacted from kept output before it is stored, and never
+  appear in a tool result or a diagnostic.
+- A failure reaches a client as a fixed word and an id; its detail goes only to
+  the daemon's own log.
+- Client-supplied strings in a refusal are bounded, and hostile bytes never
+  escape into a record or a log line.
+- Caller text shown in a row is framed in its own bidi isolate, so it cannot
+  reorder the row around it.
+
+**Its own lifecycle under load**
+
+- Payloads, counters and buffered bytes are bounded, so a stalled or hostile
+  peer cannot make the daemon hold unbounded data.
 
 ---
 ---
