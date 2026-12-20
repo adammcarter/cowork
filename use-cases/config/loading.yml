@@ -179,9 +179,9 @@ use_cases:
         type: { kind: unit }
         covers: [bad, credentials]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "98cbed7ecf8f14c6d1b93d4ecea3d6f5f49411f2bafd39aaf22c91b3695d120c"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: cf3bdc9b4a802fa5149d3f0512d4033d99b79cbec0f14ac5585ca203bd5be3a8
   - id: every-loader-fault-is-reported-together
     title: A row with several loader faults reports them all in one list
     description: "Actor: Cowork, at start-up."
