@@ -21,8 +21,9 @@ history starts here.
   `tell_parent` and `finish`.
 - **The task carries the wait.** A launch, a reply and a resume answer with a
   task that completes when the worker asks its caller something, waits for a
-  reply, or ends. A client that does not run tasks reads `dispatch_status`,
-  whose `next` names that call while the dispatch runs.
+  reply, or ends. A host without the tasks extension is refused on
+  `dispatch_start`, `dispatch_resume` and `dispatch_reply`; there is no polling
+  fallback.
 - **A dispatch's answer is `answer`, first in its report**, with its own
   32 KiB budget; a cut answer names the `dispatch_output` call that reads the
   rest.

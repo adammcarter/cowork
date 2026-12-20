@@ -55,9 +55,15 @@ With Cowork you can easily pass tasks to these local models and save your fronti
 
 ## Talk down, talk up
 
-<TODO>
+A worker is not alone. It has three tools that talk back to whoever started it:
 
-Agents can ask their parents for more information without stopping with their own set of tools...
+- `tell_parent` sends a note up at info, warn or error. It does not wait.
+- `ask_parent` asks a question and waits for the answer. The parent model
+  answers, and may ask the person if it has to.
+- `finish` declares the outcome, a summary and any deliverables.
+
+When a worker asks, the caller's task completes, so the caller is woken and can
+reply with `dispatch_reply`; the answer goes to the waiting worker.
 
 ---
 
@@ -77,7 +83,10 @@ And because many companies offer free limited tiers, you can pick and choose bet
 
 # MCP tools
 
-<!--TODO: Generate this section dynamically from the actual tools/list-->
+The three tools that launch work, `dispatch_start`, `dispatch_resume` and
+`dispatch_reply`, answer with an MCP task. The task completes when the worker
+asks its caller something, waits for a reply, or ends, so the host is woken
+rather than polling. A host without tasks is refused on those three.
 
 **Starting and steering**
 
@@ -116,7 +125,21 @@ And because many companies offer free limited tiers, you can pick and choose bet
 
 # Security
 
-<TODO>
+Everything running as your user is trusted. A process with your uid can read
+any other of your processes' environment, connect to the socket and edit the
+record files you own. No user-land daemon can isolate that, and cowork does not
+claim to.
+
+What cowork does defend:
+
+- **Other users** on the machine cannot reach the socket or the records.
+- **What a worker is handed.** Its environment is built from nothing, it gets
+  one credential by reference, and it sees only the tool servers declared for it.
+- **What reaches a log or a refusal.** Secrets are kept out of both.
+- **Its own lifecycle** under crash, load and time.
+
+Real confinement of a worker is a feature, not a claim this version makes. See
+[AGENTS.md](AGENTS.md).
 
 ---
 ---
