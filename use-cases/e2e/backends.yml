@@ -24,7 +24,7 @@ use_cases:
         covers: [list, models]
         procedure:
           steps:
-            - "Run: python3 scripts/tests/e2e/run.py backends"
+            - "Run: python3 scripts/tests/e2e/run.py backends --provider local/model-a"
             - Check each answer against the configuration and the servers.
         resources:
           - kind: glob

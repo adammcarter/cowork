@@ -30,7 +30,7 @@ use_cases:
         covers: [provider-backend]
         procedure:
           steps:
-            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-provider --backend local/model-b --effort '' --grant none --prefix <an install of its own>"
+            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-provider --backend local/model-a --effort '' --grant none --prefix <an install of its own>"
             - "Check the wire log: dispatch_start answered with a task; after the one prompt, the server sent the task result with the answer, and no more keys were sent."
             - Check the dispatch record reads succeeded.
         resources:
@@ -72,14 +72,10 @@ use_cases:
         covers: [cli-backend-json-stream]
         procedure:
           steps:
-            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-cli-json-stream --backend claude --grant provisioned --prefix <an install of its own>"
+            - "Run: python3 scripts/tests/e2e/run.py launch --route real-run-cli-json-stream --backend claude/claude-haiku-5-5 --grant provisioned --prefix <an install of its own>"
             - Check the wire log and the dispatch record as for the other kinds of backend.
         resources:
           - kind: glob
             pattern: Sources/**/*.swift
           - kind: file
             path: Package.resolved
-  - id: a-task-through-a-fronting-cli-wakes-the-session-with-its-answer
-    title: A task on a CLI that fronts a provider wakes Claude when it ends, with the worker's answer in the result
-    description: Placeholder until a CLI row fronting a provider is configured in the installation under test. Left a draft so it blocks nothing.
-    intent: Hand work to a CLI that fronts a provider and be woken with its answer, as on any other backend.
