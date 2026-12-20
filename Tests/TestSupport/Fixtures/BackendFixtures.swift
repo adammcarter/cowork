@@ -51,6 +51,11 @@ public enum BackendFixtures {
       http: http,
       probes: probes,
       credentials: credentials,
+      // The service's deadlines on a dial nobody turns. On the wall clock a
+      // bound falls due whenever the machine is slow enough, and a suite about
+      // anything else fails as a timeout; a suite about a bound builds the
+      // service with a clock it turns.
+      clock: ManualClock(),
       bounds: bounds,
     )
   }
