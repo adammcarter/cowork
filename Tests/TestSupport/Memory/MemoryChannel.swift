@@ -44,6 +44,14 @@ public final class MemoryChannel: ByteChannel, Sendable {
       if case .none = room {
         return false
       }
+      // A far end that takes at most nothing has no room either. Calling it
+      // room let a write that was waiting for room return at once and push
+      // again, round and round on one thread without suspending, until the
+      // test got a thread to make room — on a three-thread pool, one of three
+      // gone for as long as the test took to be scheduled.
+      if case let .atMost(most) = room, most <= 0 {
+        return false
+      }
       return true
     }
   }
