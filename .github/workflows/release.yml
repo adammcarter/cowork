@@ -24,8 +24,10 @@ jobs:
     # Apple silicon. A universal binary would need a second slice and lipo;
     # add that when somebody actually needs Intel.
     runs-on: macos-26
-    # A hang costs the whole budget otherwise; the gate runs in about a minute.
-    timeout-minutes: 20
+    # The Gate step's own limit, plus the steps around it: about twenty
+    # seconds before it, and the log and artifact steps after it, which only
+    # run if the job is still alive when the gate is stopped.
+    timeout-minutes: 40
 
     steps:
       - uses: actions/checkout@v4
@@ -89,13 +91,24 @@ jobs:
         # incomplete. It costs about a minute.
         env:
           COWORK_STRESS: "1"
+        # Its own limit, under the job's, so a gate that runs too long is a
+        # failed step and the log steps below still run; a job-level timeout
+        # cancels the job, skips them, and leaves nothing to read.
+        #
+        # Thirty minutes, about twice the expected run: the build took 233s on
+        # the runner and the checks after it under a minute; the suites with
+        # soak use 133 CPU-seconds on a laptop, a few minutes on three
+        # slower cores; the journeys take one to two minutes on the laptop.
+        # Past that a test is stuck, not slow, and the logs below name it.
+        timeout-minutes: 30
         run: ./scripts/tests/gate.sh
 
       - name: Gate logs
         # The gate keeps each step's output in a temp directory and prints only
         # the paths. On a laptop you open them; on a runner they vanish with the
         # machine, so a red gate here said "build failed" and nothing else.
-        if: failure()
+        # Cancelled too: a run stopped from outside still has logs worth reading.
+        if: failure() || cancelled()
         run: |
           for log in "${TMPDIR:-/tmp}"/cowork-gate-*/*.log; do
             echo "───────── $(basename "$log") ($(wc -l < "$log") lines)"
@@ -120,13 +133,21 @@ jobs:
             echo "───────── last 20 lines"
             tail -20 "$log"
           done
+          # The tests that started and never ended, and the slowest that did,
+          # from swift test's own event stream. A run cut short leaves only
+          # the per-product streams in TMPDIR, so they are copied into
+          # .use-cases/runs/ for the artifact below.
+          echo "───────── unfinished tests"
+          ./scripts/tests/unfinished-tests.sh || true
+          mkdir -p .use-cases/runs/swiftpm-test-output
+          cp "${TMPDIR:-/tmp}"/swiftpm-test-output-*/*.jsonl .use-cases/runs/swiftpm-test-output/ 2>/dev/null || true
 
       - name: Use Cases runs
         # The reports, console output and verdicts behind a red use-cases
         # check. They vanish with the runner otherwise; no later run reads them.
         # The folder is hidden, and upload-artifact skips hidden files unless
         # told.
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: use-cases-runs
