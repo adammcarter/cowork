@@ -93,6 +93,14 @@ jobs:
             # the least interesting part of it.
             grep -E 'error:|recorded an issue|Expectation failed|Caught error|✘' "$log" \
               | head -60 || true
+            # A compiler crash names no file on an "error:" line; its stack dump
+            # does, as the -primary-file it was compiling and "(at file:line)".
+            if grep -q 'Stack dump:' "$log"; then
+              echo "───────── compiler crash"
+              grep -E 'Begin Error in Function|Found .*\?!|^[0-9]+\.[[:space:]]+While |\(at /[^)]*\.swift:[0-9]+:[0-9]+\)' "$log" \
+                | head -20 || true
+              grep -oE -- '-primary-file [^ ]+' "$log" | sort -u | head -10 || true
+            fi
             echo "───────── last 20 lines"
             tail -20 "$log"
           done

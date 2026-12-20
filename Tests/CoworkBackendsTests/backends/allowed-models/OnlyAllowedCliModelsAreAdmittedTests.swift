@@ -70,7 +70,10 @@ struct OnlyAllowedCliModelsAreAdmittedTests {
       let handle = try await launcher.launch(Self.request(model: model), as: "claude")
       await handle.cancel()
       Issue.record("A model outside the list was launched")
-    } catch let LaunchRefusal.choice(.route(failure)) {
+    } catch {
+      // Matched in two steps: Swift 6.3's compiler crashes on the one-pattern
+      // catch of this refusal. Any other refusal is thrown on, as before.
+      guard case let .choice(.route(failure)) = error else { throw error }
       let reason = failure.message
       #expect(reason.contains("claude"))
       #expect(reason.contains(model ?? "required"))
@@ -113,7 +116,10 @@ struct OnlyAllowedCliModelsAreAdmittedTests {
       let handle = try await launcher.launch(followUp.request, as: followUp.row)
       await handle.cancel()
       #expect(model == AllowedModelsFixture.sonnet)
-    } catch let LaunchRefusal.choice(.route(failure)) {
+    } catch {
+      // Matched in two steps: Swift 6.3's compiler crashes on the one-pattern
+      // catch of this refusal. Any other refusal is thrown on, as before.
+      guard case let .choice(.route(failure)) = error else { throw error }
       let reason = failure.message
       #expect(model != AllowedModelsFixture.sonnet)
       #expect(reason.contains(model ?? "required"))

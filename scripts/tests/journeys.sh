@@ -81,33 +81,38 @@ for entry in "${journeys[@]}"; do
   pids+=("$!")
 done
 
+# Plain arrays and newline lists only: a runner's /usr/bin/env bash is macOS's
+# bash 3.2, which has no associative arrays and calls an empty array unbound
+# under set -u. Each route is written once per journey that proves it, with
+# that journey's result; a route fails when any of its lines does.
 failed=()
-declare -A route_failed=()
-declare -A routes=()
+proven=""
 for index in "${!journeys[@]}"; do
   IFS='|' read -r name _ proves <<<"${journeys[$index]}"
+  result=pass
   if wait "${pids[$index]}"; then
     printf '  ok    %s\n' "$name"
   else
     printf '  FAIL  %s   %s\n' "$name" "$logs/$name.log"
     failed+=("$name")
+    result=fail
   fi
   IFS=',' read -ra pairs <<<"$proves"
-  for pair in "${pairs[@]}"; do
+  for pair in ${pairs[@]+"${pairs[@]}"}; do
     [[ -z "$pair" ]] && continue
-    routes["$pair"]=1
-    [[ " ${failed[*]} " == *" $name "* ]] && route_failed["$pair"]=1
+    proven+="$pair|$result"$'\n'
   done
 done
 
 if command -v use-cases >/dev/null 2>&1; then
-  for pair in "${!routes[@]}"; do
+  while IFS= read -r pair; do
+    [[ -z "$pair" ]] && continue
     read -r case route <<<"$pair"
     status=pass
-    [[ -n "${route_failed[$pair]:-}" ]] && status=fail
+    grep -qxF "$pair|fail" <<<"$proven" && status=fail
     use-cases record --quiet "$case" "$route" "$status" "scripts/tests/journeys.sh" >/dev/null 2>&1 \
       || { echo "journeys: could not record $case $route" >&2; failed+=("record $case"); }
-  done
+  done < <(printf '%s' "$proven" | cut -d'|' -f1 | sort -u)
 fi
 
 if [[ ${#failed[@]} -eq 0 ]]; then
