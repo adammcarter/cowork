@@ -118,8 +118,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-19"
-      behaviour: d692c482bd174a7f56a577a679986f57f605d2daf1515ccd0080048b2bd476da
+      "on": "2026-12-20"
+      behaviour: "852d5f6568963576b7d3f1c8e36f35d659fc0d9213fd70a4708bf580136a19c2"
   - id: start-preserves-launch-choices
     title: Start validates launch choices and correlates one launch
     description: "Actor: An attached MCP client."

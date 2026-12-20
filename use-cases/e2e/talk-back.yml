@@ -34,4 +34,4 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
-      behaviour: a945ce8b9af16e35ef8ff2824d14fa6be75d23669127bba13c5de82073172df3
+      behaviour: "4fbd350107b0a17c4bc8bc0f945618e18887823df69f8954e1d3e824c4ae192f"

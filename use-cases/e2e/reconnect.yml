@@ -31,7 +31,7 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
-      behaviour: ec2ab266cf4f9f3eaba301abf723c1672266ba74377943fb77f5b64ac17940dd
+      behaviour: "0c973950c4654b32f5dcd992e8f588f261e8c5dba67198802e084059518bab52"
   - id: a-daemon-restart-mid-task-loses-no-work
     title: If the daemon is lost mid-task, the worker keeps running and its answer can still be read
     description: "Actor: a person in Claude Code whose cowork daemon dies or is restarted while a detached worker runs. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
@@ -69,7 +69,7 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
-      behaviour: c1cfee5ba726cfd31ba429b92fe36b698bb9bab8e9fa6f2bf776c4ddf14c9ae9
+      behaviour: "784e7e58a47a95a61e1225774b3791c082a58b5c7420174b5baad2d170531501"
   - id: leaving-claude-code-stops-attached-workers-only
     title: Leaving Claude Code stops its attached workers and leaves detached ones running
     description: "Actor: a person who quits Claude Code with workers still running. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."
@@ -100,4 +100,4 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
-      behaviour: "5c34413016500e1e5be0584455d4206155b9265fbab5d863890265f31fc7533c"
+      behaviour: c97fb935f201c9b5f143fb47a8f1865336c7604228dae7e9f5f9800de9e55571

@@ -125,9 +125,9 @@ use_cases:
         type: { kind: unit }
         covers: [bad]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "05eb2da91e8278cf995d3668e386ea9599a03b3faee35d45d121dc17890f0119"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "7e8466f4f4633a1ba493c17e6ab5342f6195bc2f088a67e79e6f2a6640d6c77b"
   - id: protected-variables-are-refused-from-every-source
     title: Protected variables cannot enter a worker through row env, row credentials or fronted-provider credentials
     description: "Actor: Cowork."

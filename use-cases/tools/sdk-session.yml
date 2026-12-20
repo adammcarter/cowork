@@ -607,8 +607,8 @@ use_cases:
             pattern: Sources/**/*.swift
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-19"
-      behaviour: "1f53710bc5b187f3b31fd83ef1edb31c77a732678ca4dc4f60ecd71284b07de4"
+      "on": "2026-12-20"
+      behaviour: "44f892d87a908632f47f0ea8c9ebe5651a107526dedb5ece1463d893f187dc88"
   - id: the-official-sdk-serves-every-tool-answer-and-refusal
     title: "cowork answers MCP 2026-07-28 through the official SDK: closed tools, structured answers, progress on request, and a named refusal for every call it will not take"
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
