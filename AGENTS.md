@@ -64,7 +64,7 @@ with its tests under Tests. Arrows point down only:
 | Box | Targets | Its one job | May import |
 |---|---|---|---|
 | Entry | Cowork, CoworkCLI | Turn a command line into one wired process | every box |
-| Front door | CoworkMCP, CoworkToolKit, CoworkTools | Show cowork as MCP tools, tasks and resources | Contract, Platform; swift-sdk in CoworkMCP only |
+| Front door | CoworkMCP, CoworkToolKit, CoworkTools | Show cowork as MCP tools, tasks and resources | Contract, Platform; swift-sdk and swift-log in CoworkMCP only |
 | Contract | CoworkContract | The one vocabulary: ids, request, record, ask, answer | failure words |
 | Daemon | CoworkDaemon | The one resident: lifecycle, admission, reload, both socket ends | Engine, Records, Config, Contract, Platform |
 | Engine | CoworkWorkers, CoworkRegistry, CoworkBackends | Run one dispatch, hold many, probe backends | Records, Config, Contract, Platform |
@@ -85,8 +85,8 @@ target that names concrete types from more than one box, and it hands the
 front door the daemon's client.
 
 **Front door.** CoworkMCP owns cowork's MCP session on the official Swift SDK
-(module `MCP`), protocol 2026-07-28 only, and is the only target that imports
-the SDK. Small protocols supply its host capabilities. CoworkToolKit owns
+(module `MCP`), protocol 2026-07-28 only, and is the only production target
+that imports the SDK (CoworkMCPTests also imports it to drive the session). Small protocols supply its host capabilities. CoworkToolKit owns
 JSON, ToolHandling, ToolResult and ToolFailure, schemas, argument validation,
 excerpts and cursors. CoworkTools holds cowork's own tools: ParentTools act on
 a worker the caller started, ChildTools act for the worker, UtilityTools
@@ -124,7 +124,7 @@ CoworkFiles.
 and it depends on nothing. A failure there says a fixed word and the id it is
 about; its detail goes to stderr or the daemon log, never to a client.
 
-**A test folder mirrors the use case's file.** A use case in `use-cases/<group>/<feature>.yml` is proven by `Tests/<Target>/<group>/<feature>/<Slug>Tests.swift`, in lowercase folders, with the type and `@Suite("<full id>")` derived from the id. The `CoworkRegistryWireTests` target's root is `Tests/CoworkDaemonTests/Registry`, so its use cases sit under `Registry/<group>/<feature>/`. Tests that prove no use case keep their own folders.
+**A test folder mirrors the use case's file.** A use case in `use-cases/<group>/<feature>.yml` is proven by `Tests/<Target>/<group>/<feature>/<Slug>Tests.swift`, in lowercase folders, with the type and `@Suite("<full id>")` derived from the id. The heavy registry acceptance suites live in CoworkDaemonTests under `Tests/CoworkDaemonTests/Registry`, so their use cases sit under `Registry/<group>/<feature>/`. Tests that prove no use case keep their own folders.
 
 **A test double is `Mock<Something>`; a real thing used in a test keeps its own
 name.** `MockSpawner` starts no process and `MockOrderedStorage` records the
@@ -135,8 +135,7 @@ one is using the real object, which is the first choice rather than a
 concession. Naming them `Mock` would hide that.
 
 Test targets follow module ownership and appear with their first test.
-CoworkRegistryWireTests keeps the heavy registry acceptance suites in a
-separate process. TestSupport supplies shared fakes and fixtures, with
+CoworkBinaryTests drives the built binary end to end. TestSupport supplies shared fakes and fixtures, with
 MCPProbe as an executable fixture; it gains a dependency when the first fake
 that needs it lands.
 The `use-cases/` tree is the behavioural specification. Each test is tied to its use case by a `// @use-case:<id>#unit-tests.<name>` marker pair around it, and `use-cases-bridge.yml` turns `swift test` results into verdicts.
