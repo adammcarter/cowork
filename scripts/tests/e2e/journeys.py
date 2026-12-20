@@ -1160,7 +1160,7 @@ def backends(session, installation, options):
     rows = re.findall(r'^\[(provider|cli)\.([A-Za-z0-9_-]+)\]', config, re.M)
     listed = text(result((nth_call(session, 'backend_list') or (None, None))[1]))
     models = {arguments(c).get('backend'): c[1] for c in calls(session, 'backend_models')}
-    served = served_models(config, provider_row)
+    served = served_models(config, provider_row, installation.config.with_name('.env'))
     provider_models = text(result(models.get(provider_row))) + json.dumps(inner(result(models.get(provider_row))).get('structuredContent') or {})
     named = set(re.findall(r'"(?:id|model|name)":\s*"([^"]+)"', json.dumps(inner(result(models.get(provider_row))).get('structuredContent') or {})))
     checks = []
@@ -1182,8 +1182,8 @@ def backends(session, installation, options):
     return checks
 
 
-def served_models(config, row):
-    """What a provider's own server says it serves, read from its models endpoint."""
+def served_models(config, row, credentials=None):
+    """What a provider's own server says it serves, read from its models endpoint, with its credential."""
     section = re.search(r'^\[provider\.' + re.escape(row) + r'\](.*?)(?=^\[)', config + '\n[', re.M | re.S)
     if not section:
         return None
@@ -1191,11 +1191,29 @@ def served_models(config, row):
     path = re.search(r'models_path\s*=\s*"([^"]+)"', section.group(1))
     if not base:
         return None
+    request = urllib.request.Request(base.group(1) + (path.group(1) if path else '/v1/models'))
+    key = provider_key(section.group(1), credentials)
+    if key:
+        request.add_header('Authorization', f'Bearer {key}')
     try:
-        with urllib.request.urlopen(base.group(1) + (path.group(1) if path else '/v1/models'), timeout=10) as answer:
+        with urllib.request.urlopen(request, timeout=10) as answer:
             return sorted(m['id'] for m in json.load(answer).get('data', []))
     except (OSError, ValueError):
         return None
+
+
+def provider_key(section, credentials=None):
+    """The key an env: credential names, read as cowork reads it: the file beside the configuration, then the shell."""
+    named = re.search(r'credential\s*=\s*"env:([A-Za-z0-9_]+)"', section)
+    if not named:
+        return None
+    name = named.group(1)
+    if credentials and Path(credentials).exists():
+        for line in Path(credentials).read_text().splitlines():
+            key, _, value = line.partition('=')
+            if key.strip() == name and value.strip():
+                return value.strip().strip('"').strip("'")
+    return os.environ.get(name) or None
 
 
 def right_id(session, installation, options):
