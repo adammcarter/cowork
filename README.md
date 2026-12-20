@@ -43,13 +43,11 @@ Nothing marks its own homework.
 
 ## State of the art, meet local models.
 
-Local models have become incredibly powerful and can run on many prosumer machines including laptops, with models like Qwen having comparable ability to frontier models from only six months ago, like GPT 5 (<<confirm this>>).
+Local models have become incredibly powerful, and models like Qwen can run on many prosumer machines including laptops.
 
 Local models are not only free to run, they are private. And small local models can be incredibly fast.
 
-The majority of tokens are spent exploring codebases and generating simple tokens in code like scaffolding and tests, or running CLI commands like git.
-
-<<stats to backup the above>>
+Much of an agent's work is exploring codebases, generating simple code like scaffolding and tests, or running CLI commands like git.
 
 With Cowork you can easily pass tasks to these local models and save your frontier tokens for frontier tasks, whether those local models are small models running on your MacBook or larger models running on a dedicated server over your local network.
 
@@ -151,8 +149,8 @@ guess.
 
 ## Requirements
 
-- macOS 15+
-- Swift 6.2 (`swift --version`)
+- macOS 15+ on Apple silicon (the release is built for arm64)
+- Swift 6.2 or newer (`swift --version`), only to build from source
 - One installed and authenticated agent CLI. cowork drives it; it does not ship
   one.
 
@@ -164,8 +162,11 @@ cd cowork
 ./scripts/install.sh
 ```
 
-This installs `~/.cowork/bin/cowork` and its required Swift runtime libraries.
-Run it by path; adding it to `PATH` is optional.
+This downloads the latest published release and installs `~/.cowork/bin/cowork`,
+any Swift runtime libraries it needs, and the skills under `~/.cowork/skills`.
+It needs no Swift toolchain. `./scripts/install.sh 1.0.0` installs that
+version, and `./scripts/install.sh --source` builds this checkout instead.
+Run cowork by path; adding it to `PATH` is optional.
 
 ```bash
 ~/.cowork/bin/cowork --version
@@ -243,14 +244,15 @@ Registration does not add tools to the session already running.
 ## 4. Confirm with one dispatch
 
 Call `backend_list`. The chosen backend must appear with
-`available: true` and `executable_found`; otherwise fix `executable`. If the
+`configuration: "admitted"` and `launch-preflight-reason: "executable_found"`;
+`executable_missing` means fix `executable`. If the
 tool is absent, reconnect the MCP server before changing the configuration.
 
 Then call `dispatch_start`:
 
 ```
 dispatch_start  task: "print the current directory and stop"
-                backend: "claude"
+                backend: "codex"
                 workspace: "none"
                 intent: "smoke test"
 ```
@@ -282,13 +284,17 @@ All take `--config` and `--records`, overriding `COWORK_CONFIG` and
   ~/.cowork/
     config.toml              what you declare. 0600, owned by you
     bin/cowork               the installed binary
-    records/                 one directory per dispatch, durable
+    .env                     credential values, 0600 or 0400
+    skills/                  the agent skills, from the installer
+    records/dispatches/<id>/ one directory per dispatch, durable
     run/<config>.sock        the daemon's socket, owner-only
     run/<config>.lock        held while serving
     run/<config>.pid         the serving process
+    run/cowork.log           the daemon's own log of each fault's detail
 ```
 
-Runtime files are named after the config file, so two configs get two
+`<config>` is the config file's name, so the socket is `run/config.toml.sock`.
+`run/` sits beside whichever config file is in use. Runtime files are named after the config file, so two configs get two
 independent daemons rather than fighting over one socket.
 
 ## Design notes
