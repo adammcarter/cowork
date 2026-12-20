@@ -50,6 +50,10 @@ use_cases:
             pattern: Sources/**/*.swift
           - kind: file
             path: Package.resolved
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: dcbd3a72266e4b5703493be260ffbea95cee6fa3de0d2a14605355e0794204bc
   - id: a-task-on-a-json-stream-cli-wakes-the-session-with-its-answer
     title: A task on a CLI backend that takes a JSON stream wakes Claude when it ends, with the worker's answer in the result
     description: "Actor: a person in Claude Code who hands a small task to a worker and gets on with something else. Split from the other kinds so each reads verified on its own. The procedure names the backend. It never blocks a working checkout: the runner records a verdict only into a workspace named on its command line, so in a checkout where no real run was recorded the pre-push gate shows it unverified, a warning; real runs are recorded by the release sweep."

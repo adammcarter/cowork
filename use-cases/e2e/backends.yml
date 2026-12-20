@@ -31,3 +31,7 @@ use_cases:
             pattern: Sources/**/*.swift
           - kind: file
             path: Package.resolved
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "2592ee68c5afc5db2faacd359f06a1451e5cb24c3a9a6ea8da51ae872788fe17"
