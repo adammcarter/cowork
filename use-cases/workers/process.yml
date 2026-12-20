@@ -190,8 +190,9 @@ use_cases:
         covers: [golden]
         procedure:
           steps:
-            - "Run: python3 scripts/tests/detached-journey.py"
-            - Check the worker's pid leads its own session and is alive until the worker ends.
+            - "Build: swift build --product cowork"
+            - "Run: python3 scripts/tests/detached-journey.py stop, then python3 scripts/tests/detached-journey.py crash"
+            - "Check each exits 0 and prints 'detached: green': the worker's pid leads its own session and is alive until the worker ends, whether its daemon is stopped or killed."
         resources:
           - kind: glob
             pattern: Sources/**/*.swift
