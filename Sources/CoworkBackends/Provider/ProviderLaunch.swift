@@ -54,6 +54,11 @@ struct ProviderLaunch: LaunchHandle {
 
   /// Waits for the receive for at most the grace, then cancels it and waits
   /// for it to unwind, which a cancelled receive does at once.
+  ///
+  /// A caller cancelled during the grace cuts it short the same way: the
+  /// grace is for an answer someone is still waiting to keep, and a caller
+  /// that has gone is not. Counting its cancellation as the answer landing
+  /// would leave this waiting on a receive nothing will ever cancel.
   private func letTheAnswerLandOrTearDown() async {
     let work = work
     let clock = clock
@@ -63,7 +68,7 @@ struct ProviderLaunch: LaunchHandle {
         return true
       }
       group.addTask {
-        do { try await clock.sleep(for: Self.lateAnswerGrace) } catch { return true }
+        try? await clock.sleep(for: Self.lateAnswerGrace)
         return false
       }
       let landed = await group.next() ?? true

@@ -391,17 +391,20 @@ use_cases:
         given:
           - An endpoint dispatch has been admitted and its request has been sent.
           - The backend sent its status line and has said nothing since.
-        when: [The daemon is stopped while the dispatch is held.]
+        when:
+          - The daemon is stopped, or the task running it is cancelled, while the dispatch is held.
         then:
           - The drain cancels the dispatch, waits no longer than the grace, and the daemon departs stopped with the dispatch settled rather than orphaned.
       - id: edge
         given:
           - An endpoint dispatch has been admitted and its request has been sent.
           - The provider is still generating.
-        when: ["The caller cancels, and the answer lands before the grace runs out."]
+        when:
+          - The caller cancels, and the answer lands before the grace runs out; or the caller itself is cancelled during the grace.
         then:
           - The dispatch stays `cancelled`; the answer is retained beneath it and the record says `endpoint.late_response_retained`.
           - "The grace is a fixed cowork bound of five seconds, not a request timeout: a dispatch nobody cancels still has no ceiling on how long it may run."
+          - "A caller that goes away during the grace ends it at once: the receive is torn down then rather than waited on, since nobody is left to keep the answer for."
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -409,4 +412,4 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
-      behaviour: a164c744040e31a6fb6895a6eab7f614a0e2f6716a82e3427b4ed9209d215da3
+      behaviour: f36cdb65ce63c792d523b0ca9bdc40aa819053e587f7eb3bc89c379241c37398
