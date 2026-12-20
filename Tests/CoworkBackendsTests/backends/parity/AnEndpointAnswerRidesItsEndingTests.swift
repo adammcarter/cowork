@@ -67,6 +67,8 @@ struct AnEndpointAnswerRidesItsEndingTests {
     while await !stage.stationEntered() {
       await Task.yield()
     }
+    // The cancellation stands before the answer lands, so the answer is late.
+    await stage.ended()
     await stage.letAnswerThrough()
     await cancelling.value
 

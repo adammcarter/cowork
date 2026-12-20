@@ -113,6 +113,17 @@ public actor EndpointStage {
     await holding.release()
   }
 
+  /// Returns once an ending has been claimed and written for the dispatch.
+  ///
+  /// A suite that cancels and then lets a held answer through waits here in
+  /// between: a cancel asked for is not yet a cancel that stands, and an
+  /// answer let through before it stands is an answer on time, which wins.
+  public func ended() async {
+    while await records.read(id)?.ending == nil {
+      await Task.yield()
+    }
+  }
+
   /// Whether the station has been reached at all yet.
   public func stationEntered() async -> Bool {
     await holding.entered
