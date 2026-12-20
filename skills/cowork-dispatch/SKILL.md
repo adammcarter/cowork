@@ -46,7 +46,7 @@ Add these only when you need them. The defaults are right for most work.
 | `effort` | how hard the model thinks. Not every backend supports it |
 | `tags` | labels to find this dispatch by later |
 | `workers` | `"detached"` (default) survives your session; `"attached"` dies with it |
-| `interactive` | `true` keeps the worker in a conversation: after each turn it waits for `dispatch_reply`, and `dispatch_finish` ends it |
+| `interactive` | `true` keeps the worker in a conversation: after each turn it waits for `dispatch_reply`, and `dispatch_finish` ends it. Only on a row with an interactive driver; `backend_list` shows `interactive` per row |
 | `standing` | text applied to this worker on top of the task, where the row supports it |
 | `tool_servers` | narrow which MCP servers the worker gets; omit for the backend's own set |
 | `teardown` | a command to run when it ends: `{"command": [...], "on": [...]}` |

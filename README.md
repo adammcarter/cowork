@@ -182,8 +182,8 @@ What cowork does defend:
   appear in a tool result or a diagnostic.
 - A failure reaches a client as a fixed word and an id; its detail goes only to
   the daemon's own log.
-- Client-supplied strings in a refusal are bounded, and hostile bytes never
-  escape into a record or a log line.
+- Client-supplied strings in a refusal are bounded, and hostile bytes in a
+  session's opening hello never escape into a record or a log line.
 - Caller text shown in a row is framed in its own bidi isolate, so it cannot
   reorder the row around it.
 
