@@ -128,6 +128,19 @@ jobs:
             echo "───────── last 20 lines"
             tail -20 "$log"
           done
+          # A failed journey's own log: journeys.log above names only its path,
+          # and the folder goes with the runner. The last 60 lines of each one
+          # that failed, and every journey log copied for the artifact below.
+          for gate_log in "${TMPDIR:-/tmp}"/cowork-gate-*/journeys.log; do
+            [ -f "$gate_log" ] || continue
+            sed -n 's/^  FAIL  [^ ]*  *\(\/.*\.log\)$/\1/p' "$gate_log" | while read -r failed; do
+              [ -f "$failed" ] || continue
+              echo "───────── journey $(basename "$failed" .log), last 60 lines"
+              tail -60 "$failed"
+            done
+          done
+          mkdir -p .use-cases/runs/journeys
+          cp "${TMPDIR:-/tmp}"/cowork-journeys-*/*.log .use-cases/runs/journeys/ 2>/dev/null || true
           # The tests that started and never ended, and the slowest that did,
           # from swift test's own event stream. A run cut short leaves only
           # the per-product streams in TMPDIR, so they are copied into
