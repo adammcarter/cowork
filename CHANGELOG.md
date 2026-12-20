@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0
+## 1.0.0 — 2026-12-20
 
 The first release of cowork as it is now: one resident daemon per user, an MCP
 front door on the official Swift SDK, and a contract module that holds the

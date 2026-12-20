@@ -2,7 +2,7 @@
 # Install cowork.
 #
 #   install.sh                 download the latest release and install it
-#   install.sh <version>       download that release, e.g. 0.3.0 or v0.3.0
+#   install.sh <version>       download that release, e.g. 1.0.0 or v1.0.0
 #   install.sh --from <file>   install a .tar.gz already downloaded
 #   install.sh --source        build this checkout and install that
 #

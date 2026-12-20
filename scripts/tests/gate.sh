@@ -5,7 +5,7 @@
 # picture rather than the first thing wrong. The exit status is non-zero if any
 # check failed. Output is one line per check, then a summary.
 #
-#   COWORK_STRESS=1 scripts/gate.sh     include the stress suite (slow, opt-in)
+#   COWORK_STRESS=1 scripts/tests/gate.sh     include the stress suite (slow, opt-in)
 #
 # The gate grows with the tree: a check joins when what it reads exists.
 set -uo pipefail
