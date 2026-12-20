@@ -2,7 +2,7 @@ import CoworkToolKit
 import Foundation
 internal import MCP
 
-// @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#catalogue
+// @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#catalogue
 extension Tool {
   /// The tool a handler declares, read from the schema it already publishes,
   /// so `tools/list` shows exactly what the handler declares.
@@ -24,4 +24,4 @@ extension Tool {
   }
 }
 
-// @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#catalogue
+// @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#catalogue

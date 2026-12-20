@@ -14,3 +14,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [unknown-name]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: be5d06c49de8b5f2c519a4fa2fefdf994a15c162d038862a020ecd9b21fafecd

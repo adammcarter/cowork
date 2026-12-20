@@ -67,15 +67,15 @@ use_cases:
         then:
           - Hanging up with nothing running, or twice, changes nothing.
           - Only detached work held starts no grace.
-          - A session not filed under a configured label stops its attached workers at once, exactly as before.
+          - A session not filed under a configured label stops its attached workers at once, with no grace.
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [bad, golden, expiry, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-19"
-      behaviour: f4abf85879a7c0c4ddd8679ef6b217285d9c248a64592cf832b6d92549c6d7ca
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "52c14cac85d262e4185b5d574558bfa8330c1284f3ecd724448f87c55b27d8a5"
   - id: a-reconnecting-session-finds-its-own-work
     title: A session that reconnects is told the work of its own that is still running
     description: "Actor: A Claude session reconnecting after a hang-up."

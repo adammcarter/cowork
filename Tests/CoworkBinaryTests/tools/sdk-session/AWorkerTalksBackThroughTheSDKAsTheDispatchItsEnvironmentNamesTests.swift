@@ -7,10 +7,10 @@ import TestSupport
 @testable import CoworkCLI
 
 @Suite(
-  "tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does",
+  "tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names",
 )
-struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.identity-from-the-environment
+struct AWorkerTalksBackThroughTheSDKAsTheDispatchItsEnvironmentNamesTests {
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.identity-from-the-environment
   @Test(arguments: [nil, "", "not-a-dispatch"])
   func `a worker without a dispatch in its environment exits 78`(identity: String?) throws {
     let hello = Self.hello(environment: identity.map { ["COWORK_DISPATCH_ID": $0] } ?? [:])
@@ -23,9 +23,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     }
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.identity-from-the-environment
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.identity-from-the-environment
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.identity-is-the-environment-s
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.identity-is-the-environment-s
   @Test
   func `a worker is the dispatch its environment names`() throws {
     let hello = Self.hello(environment: ["COWORK_DISPATCH_ID": ToolsRig.id])
@@ -34,9 +34,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(try BinaryRuntime.workerIdentity(of: hello, worker: false) == nil)
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.identity-is-the-environment-s
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.identity-is-the-environment-s
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.no-flag-selects-a-server
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.no-flag-selects-a-server
   @Test(arguments: [["stdio", "--sdk"], ["worker", "--sdk"]])
   func `no verb takes a flag that chooses which server answers`(arguments: [String]) {
     #expect(throws: (any Error).self) {
@@ -44,9 +44,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     }
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.no-flag-selects-a-server
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.no-flag-selects-a-server
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.every-worker-is-started-as-worker
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.every-worker-is-started-as-worker
   @Test
   func `every worker's built-in server is started as plain worker`() throws {
     let handover = try Self.handover()
@@ -55,10 +55,10 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(handover.servers.first?.command == "/bin/cowork-test")
     #expect(handover.servers.first?.args == ["worker"])
   }
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.every-worker-is-started-as-worker
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.every-worker-is-started-as-worker
 }
 
-private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
+private extension AWorkerTalksBackThroughTheSDKAsTheDispatchItsEnvironmentNamesTests {
   static func hello(environment: [String: String]) -> SessionHello {
     SessionHello(
       processID: 1,

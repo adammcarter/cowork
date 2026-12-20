@@ -68,7 +68,7 @@ use_cases:
         given: [A loaded configuration and protocol-backed launch services.]
         when:
           - Start or follow up a dispatch.
-          - Whole-element workspace substitution; terminal vocabulary matches legacy, including blocked and needs_input.
+          - Whole-element workspace substitution; the terminal vocabulary includes blocked and needs_input.
         then: [A provisioned workspace accepts absolute cleanup argv and defaults to succeeded.]
       - id: stress
         given: [A loaded configuration and protocol-backed launch services.]
@@ -82,9 +82,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "84080451610ae098b764960a3de2c34e86464af504c9f2a12deee93b54a5d3da"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "2eb013ef0a648b313a041d6a947cd256592da35a92ac6a624e5f868e0092996d"
   - id: completion-obeys-teardown-policy
     title: Completion obeys teardown policy
     description: "Actor: A dispatch caller."

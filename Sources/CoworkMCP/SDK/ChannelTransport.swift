@@ -4,7 +4,7 @@ import Foundation
 internal import Logging
 internal import MCP
 
-// @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#framing
+// @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#framing
 /// The SDK's `Transport` over cowork's own byte channels.
 ///
 /// Framing stays cowork's: a line longer than `LineFrames.ceiling` or nested
@@ -127,16 +127,16 @@ actor ChannelTransport: Transport {
         await accept(frame)
       }
     }
-    // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#answers-first-leaves-second
+    // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#answers-first-leaves-second
     if let hangUp, !isClosed {
       await hangUp.hangUp()
       await drain()
     }
-    // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#answers-first-leaves-second
+    // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#answers-first-leaves-second
     delivery.finish()
   }
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#drain-is-bounded
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#drain-is-bounded
   /// Waits for every admitted request to be answered, or for `drainBound`.
   private func drain() async {
     guard !isDrained else { return }
@@ -181,7 +181,7 @@ actor ChannelTransport: Transport {
     drained = nil
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#drain-is-bounded
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#drain-is-bounded
 
   private func accept(_ frame: Framed) async {
     guard case let .message(line) = frame, let message = FrameJSON.read(line) else {
@@ -214,4 +214,4 @@ actor ChannelTransport: Transport {
   }
 }
 
-// @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#framing
+// @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#framing

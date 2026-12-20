@@ -19,7 +19,7 @@ use_cases:
         given: [One stdio pair and one daemon connection.]
         when:
           - The client sends a framed JSON-RPC message.
-          - List status and list with read-only annotations; dispatch_wait is no longer registered and is refused as an unknown tool
+          - List status and list with read-only annotations; dispatch_wait is not registered and is refused as an unknown tool
         then: [Discovery exposes four closed read vocabularies]
       - id: bad
         given: [One stdio pair and one daemon connection.]
@@ -43,8 +43,8 @@ use_cases:
         covers: [golden, bad, edge, stress]
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-19"
-      behaviour: d80b8151c2bc448c6c94c7c0ecc75c59795aa653cdf329fb65e96e42c591ada0
+      "on": "2026-12-20"
+      behaviour: "7357b5f0d79bbcacf7a8ce431ff0f4786112ee8eb50a6e98bfe782b2bfda5306"
   - id: every-tool-carries-an-icon-or-none-does
     title: Every tool in tools/list carries an icon, and the icon says which family the tool belongs to
     description: "Actor: A person scanning a client's tool list."

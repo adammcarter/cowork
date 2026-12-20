@@ -143,8 +143,9 @@ Negative and limitations:
 
 Follow-up:
 
-- Delete the hand-rolled server, which is still in the tree and unused, and
-  drop CoworkMCP's dependency on CoworkTransport once nothing in it needs it.
+- Done for 1.0.0: the hand-rolled server is deleted, and 1.0.0 serves MCP
+  through the SDK alone. CoworkMCP keeps its dependency on CoworkTransport,
+  whose byte channels and line framing the SDK's channel transport reads through.
 - Measure the host's size cap on a task answer, and task wake under the host's
   code mode, before relying on either.
 

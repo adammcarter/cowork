@@ -483,3 +483,7 @@ use_cases:
             path: Package.resolved
           - kind: file
             path: scripts/tests/drivers-journey.py
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "9016d5765a7b9eec2b788abfdf301b966ac7dce889eaa43efd181722a7790070"

@@ -21,7 +21,7 @@ journeys=(
   "versions-worker|surface-versions-journey.py worker|binary.journey.older-protocols-are-refused-on-every-surface real-binary"
   "identity-warnings|binary-identity-journey.py warnings|backends.surface2.capability-warnings real-binary"
   "identity-attachment|binary-identity-journey.py attachment|tools.surface2.attachment-provenance real-binary"
-  "probe-hangup|stdio-probe-journey.py hangup|tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does real-process,conversations.stdin.a-report-survives-the-harness-hanging-up real-process"
+  "probe-hangup|stdio-probe-journey.py hangup|tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names real-process,conversations.stdin.a-report-survives-the-harness-hanging-up real-process"
   "probe-pair|stdio-probe-journey.py pair|tools.session.disconnect-closes-one-session real-process"
   "probe-diagnostics|stdio-probe-journey.py diagnostics|tools.sdk-session.diagnostics-reach-stderr-and-the-task-status-line real-process"
   "install-rename|install-rename-journey.py|binary.install.installs-separate-binary real-installer"

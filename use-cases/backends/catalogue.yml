@@ -208,3 +208,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "61927a9bb868a9967ee81276cfefe25a74a91fb1c1a81b437fe322d1305c2d80"

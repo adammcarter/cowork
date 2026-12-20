@@ -294,12 +294,12 @@ use_cases:
       behaviour: "29397936662f5bd78d0437e4d608e7b0db464a8fbd594cc085a036a6b6fc4696"
   - id: a-tool-refusal-says-a-typed-word
     title: A tool's own refusal says a word the compiler knows, so no surface carries a word typed as text
-    description: "Actor: an agent calling cowork's tools over MCP, branching on the word a refusal opens with. workspace.unsupported was once written unsupportedWorkspace inside free text, and the words check only caught it by a text pattern."
+    description: "Actor: an agent calling cowork's tools over MCP, branching on the word a refusal opens with."
     value_tier: core
     intent: Make every refusal a tool says open with a word the compiler knows, owned by exactly one failure type and listed with every other word, so a wrong, camelCase or missing word cannot be written at a call site.
     out_of_scope:
       - Failures that cross from the daemon or the engine, which already say a FailureNaming word.
-      - "What the sentence after the word says: it is the sentence each refusal said before, unchanged."
+      - "What the sentence after the word says: this promise is about the word."
     scenarios:
       - id: golden
         given:
@@ -307,27 +307,27 @@ use_cases:
         when:
           - The caller sends a workspace that is neither a path nor a word, standing prose that is empty or over the ceiling, an id that is not a dispatch id, a cursor nobody issued or one for another query; a resume meets a changed backend; an answer outgrows its ceiling; a task is cancelled.
         then:
-          - "Each answer is exactly what it was before: whose it is, the word, then the sentence or lines that say what to send instead."
+          - Each answer says whose it is, the word, then the sentence or lines that say what to send instead.
           - workspace.unsupported, standing.empty and standing.too-large are cases of the tools' refusal type; dispatch.invalid_id is the ledger's own word and cursor.invalid the cursor refusal's, said through those types; conversation.backend_changed, task.cancelled and answer.too_large come from their owning types, never from text.
       - id: wordless
         given:
           - "The same session, and calls whose arguments are wrong in themselves: a missing or undeclared argument, a page limit below one, an unknown state, a provisioned workspace filter, a non-boolean interactive, a zero byte limit, a read from the end that carries a cursor."
         when: [Each call is made.]
         then:
-          - "Each refusal opens with a dotted word, such as argument.missing, argument.undeclared, list.invalid_limit or filter.state_unknown, then the sentence it said before, unchanged: the wire text differs only by the word."
-          - "No refusal can be built without a word: the sentence-only constructors are gone."
+          - Each refusal opens with a dotted word, such as argument.missing, argument.undeclared, list.invalid_limit or filter.state_unknown, then the sentence that says what was wrong.
+          - "No refusal can be built without a word: every constructor takes one."
       - id: catalogue
         given: [The failure catalogue and the list of expected words.]
         when: [The walk asks every case of every failure type for its word.]
         then:
           - The tools' refusal type and the cursor refusal type are in the catalogue, and each case says the word listed for it, as a refusal.
           - "No word the tools' refusal type says is said by any other failure type: one owner per word."
-          - choice.unsupported is no longer said anywhere.
+          - No failure type says choice.unsupported.
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, wordless, catalogue]
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-19"
-      behaviour: c9112b550c6386f8ee487a653bcc68c36b19d71e402d1fb2c2266e2839ffd988
+      "on": "2026-12-20"
+      behaviour: d10808d4a4902b38c89025e606708ae56d1cc58005b4351eee5b377323c334b7

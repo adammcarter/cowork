@@ -17,7 +17,7 @@ use_cases:
           - Invoke the command or its protocol boundary.
           - A 2026-07-28 client that runs tasks lists the tools, starts echo, polls the task it gets back to completion, then waits, reads output and status, all through the real binary and its automatically started daemon, with no initialize.
         then:
-          - The real stdio caller decodes byte output from legacy content and rejects a duplicate bytes alias.
+          - The real stdio caller decodes byte output from the content payload and rejects a duplicate bytes alias.
           - Real executable starts a detached temporary daemon; list, start echo as a task, wait, output and status cross real stdio at MCP 2026-07-28; child surface and clean stop are exercised.
       - id: bad
         given: ["An isolated config and records root, or protocol fakes."]
@@ -50,9 +50,9 @@ use_cases:
           - kind: file
             path: scripts/tests/real-stdio-journey.py
     approved:
-      by: the maintainer
-      "on": "2026-12-19"
-      behaviour: "8446b6dc0f638f2d42e78d426d6eb8637be6db6171018681c8643fc360c3935f"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "38d0bcd999bdf6ecbefd1330d14be4452de84ebf3e7d7fca38b2d450be9caf5b"
   - id: older-protocols-are-refused-on-every-surface
     title: Every MCP surface of the real executable refuses a protocol revision older than 2026-07-28
     description: |-
@@ -96,3 +96,7 @@ use_cases:
             path: Package.resolved
           - kind: file
             path: scripts/tests/surface-versions-journey.py
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "359b6a6310fd702980d5de87b000544ca28b054c65b90cf9628183f4b6acd798"

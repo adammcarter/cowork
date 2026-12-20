@@ -78,7 +78,7 @@ use_cases:
         when:
           - The client invokes the tool.
           - Publish deliverables as at most 32 closed objects requiring name and detail strings; schema-conforming empty, Unicode and 32-entry reports are accepted
-          - Refuse the legacy string array with an error naming the expected object shape; malformed objects and 33 entries never mutate
+          - Refuse a plain string array with an error naming the expected object shape; malformed objects and 33 entries never mutate
         then: [Child finish declares outcome and deliverables without inventing process completion]
       - id: stress
         given: [One tool registry and daemon connection.]
@@ -91,9 +91,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: cacee86c7c050c969cb599be6d395b07f7cce749156c04ccae54297afc605020
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "426f9e7c55f98bbc1091424d1614fc7a63d84a1a1ef4d68d6ef6a06f998f6d5e"
   - id: declaration-is-durable
     title: Declare one validated outcome durably; exact retries rejoin and conflicting or late declarations refuse
     description: "Actor: A dispatch participant."

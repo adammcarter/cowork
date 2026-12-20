@@ -66,3 +66,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: adb919ba8b4b577a07083396acb8c357b5390c48b758557fe0e1154b31cac38e

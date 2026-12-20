@@ -306,15 +306,15 @@ use_cases:
           - The configuration is refused at general.sessions.label_from.
       - id: edge
         given: ["No label variable is configured, none is stated, or COWORK_SESSION is stated."]
-        when: [The session attaches; or a hello written before the label existed is read.]
+        when: [The session attaches; or a hello that carries no label is read.]
         then:
-          - "The session is filed exactly as before: COWORK_SESSION first, else its own process."
+          - The session is filed under COWORK_SESSION when it is stated, else under its own process.
           - Product names stay out of the source; they appear only in configuration, docs and tests.
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-19"
-      behaviour: "4240cb661764bc8694247d0f0167a67fe08ab928079427348a5cba77fd50379f"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "3a69ce95e2cd924793501c0ef30e931f7d301efcc59e05d7557dee3c52592ec0"

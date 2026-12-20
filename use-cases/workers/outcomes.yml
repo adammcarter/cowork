@@ -47,7 +47,7 @@ use_cases:
       behaviour: "6d53a261a5e8e3c7800ec4550815947cfa677b92528cd6087c9fce3cff16d4e0"
   - id: a-worker-that-called-finish-answers-with-its-summary
     title: A worker that called finish answers with its declared summary; its closing prose is the answer only when it did not
-    description: "Actor: A dispatch on any backend and any output rule. A worker that calls finish declares a summary; whatever it writes after that is narration. The dispatch's answer, as status and a woken task show it, is the declared summary whenever finish was called, and what the output rule extracted from the transcript only when it was not. The state is still judged by the row's verdict rule, as before."
+    description: "Actor: A dispatch on any backend and any output rule. A worker that calls finish declares a summary; whatever it writes after that is narration. The dispatch's answer, as status and a woken task show it, is the declared summary whenever finish was called, and what the output rule extracted from the transcript only when it was not. The state is judged by the row's verdict rule either way."
     value_tier: core
     intent: The caller reads what the worker said it did, not the prose it wrote around it.
     scenarios:
@@ -63,7 +63,8 @@ use_cases:
       - id: declared-result
         given: [A declared_result row whose worker called finish.]
         when: [The dispatch ends.]
-        then: ["The state is weighed as before, and the answer is the declared summary."]
+        then:
+          - The state is weighed by the row's declared_result rule, and the answer is the declared summary.
       - id: raw
         given:
           - A raw row, whose transcript is its answer and which records none, whose worker called finish.
@@ -78,6 +79,6 @@ use_cases:
         type: { kind: unit }
         covers: [golden, no-finish, declared-result, raw, exact]
     approved:
-      by: the maintainer
-      "on": "2026-12-19"
-      behaviour: "82fe585b2fe7216c92229104e0260e7c9dc77a57e0de2f2aede64696699c125f"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: f0625bfd1d3a385c46afb93ca02073b31621f09d4514f9e136a7551aa23c4efe

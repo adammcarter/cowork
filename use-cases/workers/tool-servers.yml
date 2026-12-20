@@ -185,7 +185,7 @@ use_cases:
         given: ["An ACP row, and a dispatch naming a declared server."]
         when: [The session is asked for.]
         then:
-          - "It is refused by name before anything starts, as before: an ACP session carries the built-in server only."
+          - "It is refused by name before anything starts: an ACP session carries the built-in server only."
       - id: older
         given: ["An ACP row declaring an older mcp_protocol, or none."]
         when: [The session starts.]
@@ -208,6 +208,10 @@ use_cases:
             pattern: Sources/**/*.swift
           - kind: file
             path: scripts/tests/drivers-journey.py
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: cf02d606ee307163b9cb89cd3aa6ef34b88a37194686c1af741dcf44d6fb50cc
   - id: the-talk-back-server-goes-to-every-harness-that-speaks-coworks-revision
     title: A worker whose harness speaks MCP 2026-07-28 gets the built-in worker server, named or not, on every row that can carry one; any other harness gets none
     description: "Actor: A dispatch, naming tool servers or not. The built-in server is this cowork in worker mode: it serves only ask_parent, tell_parent and finish, for the one dispatch its environment names, and speaks MCP 2026-07-28 alone. A row declares the revision its program's MCP client opens with in mcp_protocol, as measured; cowork hands the built-in server only to a row declaring 2026-07-28, never to a row declaring another revision or none, so it never hands, let alone requires, a server the harness cannot speak to. A row with no carrier (no mcp_args, mcp_server_args, mcp_file or mcp_variable) gets nothing; a file row whose workspace is the caller's own gets nothing rather than a file written into the caller's tree."
@@ -254,6 +258,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, file, older, edge, routes, templates]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: a83c1a34eee949567a6d734a8331657b60b38f9fbcdc9476a0b6341ec6b6900b
   - id: a-variable-row-gets-its-servers-in-one-environment-variable
     title: A variable row gets its servers, beside the row's own base document, as one JSON document in one environment variable, in any workspace
     description: "Actor: A dispatch on a row whose program reads its servers from configuration content in an environment variable (mcp_variable, mcp_variable_format, mcp_variable_base). Cowork renders the document in the row's format: the row's base object, plus the servers under the format's own key; nothing is written to disk and nothing is added to argv, so the workspace may be the caller's own. The worker's environment is still built from nothing: this one variable is added last, so neither the row's env nor anything else replaces it."
@@ -299,6 +307,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, base-only, hostile, launch, refused, template]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "24a86cb2c1af9f091195a07665d5e4d61072daace183bc371385e3f3b7112805"
   - id: an-opencode-worker-reads-only-the-configuration-cowork-hands-it
     title: An opencode worker reads only the configuration and stored keys cowork hands it, never the person's own
     description: "Actor: A dispatch on the shipped opencode row. OpenCode merges its configuration content with the person's global configuration (XDG_CONFIG_HOME/opencode), whose servers, plugins and permissions would reach the worker beside cowork's, and it loads every provider key the person has stored (XDG_DATA_HOME/opencode: auth.json and the database it is imported into). The row names XDG_CONFIG_HOME as its isolated home and XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME as further isolated variables, so each dispatch gets fresh, empty configuration, data, cache and state homes built from nothing, and nothing of the person's opencode homes reaches it, as the environment is. A provider the row needs is set up in the row's own mcp_variable_base, and its key arrives the usual way, as the one credential of the provider the dispatch fronts. Measured on OpenCode 2.5.1: an enabled server planted in a stand-in global configuration reaches the model without the isolated configuration home and not with it; a key planted in a stand-in auth.json is sent to the provider without the isolated data home and not with it. The data home is also where OpenCode keeps the model catalogue it fetched, so a fresh one starts from the catalogue built into OpenCode, which can lack a model the provider serves: OpenCode then refuses that model as unavailable unless the row's mcp_variable_base names it under its provider's models (measured: nvidia/qwen/qwen4-35b-a3b refused in a fresh data home, run once declared). opencode_worktree_remove cannot be denied through configuration (neither its own name, worktree_remove, a pattern nor the legacy tools table removes it); it removes a worktree and cannot start a session."
@@ -331,3 +343,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [template, stored-keys, fresh-each-dispatch, same-home-every-turn]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "7eadb958968b278196bd6b65cd3e77f642403666d3b50d023ee3ad64a1fb2e40"

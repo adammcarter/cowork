@@ -108,3 +108,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, inherited, refused]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "8e36089268552f98375a705770b6015f4ee18f2ac59d31cb678ad6478a83c974"

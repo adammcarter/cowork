@@ -1,42 +1,10 @@
 prefix: tools.sdk-session
 use_cases:
-  - id: the-official-sdk-answers-as-the-hand-rolled-server-does
-    title: cowork answers MCP 2026-07-28 through the official SDK with the tools, answers and refusals it always gave
-    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
-    value_tier: core
-    intent: Serve cowork's tools through the official MCP SDK without the caller seeing any difference in tools, answers or refusals.
-    scenarios:
-      - id: golden
-        given: ["A session served through the SDK, over a daemon."]
-        when:
-          - The client lists the tools and calls each read-only tool, with and without a progress token.
-        then:
-          - The tool list holds the read tools with their names, closed schemas, annotations, icons and titles, and each id argument's description says a task id is accepted (tools.sdk-session.every-parent-tool-accepts-a-task-id).
-          - Each answer carries its text content and structured content; a successful answer carries no error flag.
-          - A progress token gets two progress notifications on that token, 0 of 1 and then 1 of 1.
-      - id: bad
-        given: ["A session served through the SDK, over a daemon."]
-        when:
-          - "The client sends what cowork refuses: an unknown tool, arguments that are not an object, an undeclared or missing argument, an id longer than 256 bytes or not a string or integer, a second request under a pending id, a 1025th pending request, a frame over 4 MiB or nested deeper than 64."
-        then:
-          - Each is refused with the JSON-RPC code or the tool error that names it (-32602 for an unknown tool or arguments that are not an object; a tool error naming an undeclared or missing argument), and nothing reaches the daemon, except that an id spelled as a task id is read through that task's note (tools.sdk-session.every-parent-tool-accepts-a-task-id), and an id that is neither a dispatch id nor a task id is refused with which id cowork wants (tools.sdk-session.every-answer-names-the-id-cowork-wants).
-          - After a refused frame the session keeps answering.
-          - A cancelled request frees its id, and ending the session closes its one daemon client.
-      - id: edge
-        given: [A session served through the SDK.]
-        when:
-          - A client offers only a handshake revision such as 2025-06-18 or 2025-11-25 through initialize.
-        then:
-          - "It is refused, and the daemon is asked for nothing: this session speaks 2026-07-28 only."
-    validation:
-      - id: unit-tests
-        type: { kind: unit }
-        covers: [golden, bad, edge]
   - id: transcripts-read-the-same-through-the-sdk
-    title: A dispatch's transcript reads through the official SDK with the addresses, scope, cap and refusals it always had
+    title: A dispatch's transcript reads through the official SDK at one address per stream, scoped to the session, capped, with an honest header and named refusals
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
     value_tier: critical
-    intent: Serve transcript resources through the official MCP SDK with the addresses, session scope, size cap, header, payload and refusals cowork has always given.
+    intent: Serve transcript resources through the official MCP SDK at one cowork://dispatch address per stream, listing only this session's dispatches, reading at most 64 KiB, with a header that says how whole the transcript is, a text or base64 payload, and a refusal that names what was wrong.
     scenarios:
       - id: golden
         given: ["A session served through the SDK, over a daemon."]
@@ -66,65 +34,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-19"
-      behaviour: "41ddf49b4c697a3f46fabbefd925c890a90a769c111c8a07230c164f707f1763"
-  - id: the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does
-    title: A worker's tool server answers through the official SDK with every answer it always wrote
-    description: |-
-      Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker`, the built-in tool server every cowork session hands its workers.
-
-      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
-    value_tier: critical
-    intent: Move a worker's tell_parent, ask_parent and finish onto the official MCP SDK without losing an answer the worker server always wrote, and without a worker being anyone but the dispatch its environment names.
-    scenarios:
-      - id: golden
-        given: ["A worker served through the SDK, over a daemon."]
-        when:
-          - The worker lists its tools, tells its parent something, and calls finish; then its harness closes stdin straight after the last request.
-        then:
-          - It lists three tools, tell_parent, ask_parent and finish, and tell_parent answers with what it sent and the bound.
-          - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
-          - Every session launches its workers' built-in tool server as plain `cowork worker`, which answers through the SDK; no flag, and nothing a session states, chooses another server, and `stdio --sdk` and `worker --sdk` are refused as unknown options.
-      - id: bad
-        given: [A worker served through the SDK.]
-        when:
-          - Its process has no COWORK_DISPATCH_ID, or a call it made never answers before stdin closes.
-        then:
-          - With no dispatch in its environment it exits 78 naming worker.identity_missing, and no argument can name one instead.
-          - A call that never answers holds the end of the session for at most 30 seconds, then the session ends without it.
-      - id: edge
-        given: [A worker served through the SDK with ask_parent waiting on a person.]
-        when:
-          - Its caller hangs up; or a parent session served through the SDK reaches end of input with a call in flight.
-        then:
-          - The waiting ask_parent gives up, answers that the question is still outstanding, and that answer is written before the session ends.
-          - "A parent session is not a worker: its calls are still cancelled at end of input and its daemon client is closed once."
-    validation:
-      - id: unit-tests
-        type: { kind: unit }
-        covers: [golden, bad, edge]
-      - id: real-process
-        type: { kind: e2e }
-        covers: [golden]
-        procedure:
-          steps:
-            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
-            - "Run: python3 scripts/tests/stdio-probe-journey.py hangup"
-            - "Check it exits 0 and prints 'stdio-probe hangup: green'."
-        resources:
-          - kind: glob
-            pattern: Sources/**/*.swift
-          - kind: file
-            path: Package.resolved
-          - kind: file
-            path: scripts/tests/stdio-probe-journey.py
-          - kind: glob
-            pattern: Tests/TestSupport/MCPProbe/*.swift
-    approved:
-      by: the maintainer
-      "on": "2026-12-19"
-      behaviour: "0f2af64e86bc4d52c3db6add2270af22d1a27df1ac782738c0ee3035cbc4c660"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "65df1d6340f6c31944ef802bb94bf86cdaef4367d1df9954503ea2ccb1dfd72c"
   - id: every-reply-through-the-sdk-names-who-is-waiting
     title: Every reply through the official SDK names the workers waiting on the caller
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, whose session has workers running."
@@ -238,6 +150,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, watch-lap]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "79c66f3ddb7770638d1cb6a5cb56bb70394a99e861e9156068a16cd89b90a8a0"
   - id: a-launch-task-survives-a-restart
     title: A launch's task can be read from a new session and outlives a lost daemon without stopping anything
     description: "Actor: A 2026-07-28 MCP client that runs tasks, such as Claude Code, attached to `cowork stdio`."
@@ -416,6 +332,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, failed, cancelled, reads, not-ended, hostile, long-answer]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: d225d9a512aad225beb5273a6dc9e1784da09210bb6c18b629c17c11e7b28986
   - id: a-new-transcript-is-announced
     title: A dispatch the session starts is announced as a change to its resource list
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, holding a subscriptions/listen stream open on `cowork stdio`. A transcript is listed from the moment its dispatch exists; without the notice the client answers from the list it fetched when it connected, until it reconnects."
@@ -463,24 +383,22 @@ use_cases:
         when:
           - The client calls a tool that takes an id with one that is neither a dispatch id nor a task id, such as the nine-character id a host gives its own background task.
         then:
-          - "It is refused with the same word as before for an id that is not a dispatch id, and the refusal then says which id cowork wants: a dispatch id, d_ and 26 letters and digits, as in the dispatch-id field of a cowork answer, or the task id cowork answered a launch with."
+          - "It is refused with dispatch.invalid_id, the word for an id that is not a dispatch id, and the refusal then says which id cowork wants: a dispatch id, d_ and 26 letters and digits, as in the dispatch-id field of a cowork answer, or the task id cowork answered a launch with."
           - The refusal says a host's own id for its background task is neither, and that dispatch_list with scope session lists this session's dispatch ids.
           - It does not repeat what the caller sent, and the daemon is asked nothing.
       - id: edge
         given: ["A session served through the SDK, with a client that runs tasks."]
         when:
           - A task ends as a refusal, with no dispatch to name, or a tool answers about many dispatches, as dispatch_list does.
-        then:
-          - The refusal is answered exactly as before, with no dispatch-id field.
-          - dispatch_list's rows are unchanged.
+        then: [The refusal carries no dispatch-id field., dispatch_list's rows are unchanged.]
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, host-handle, edge]
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-19"
-      behaviour: "0168363c0f01e8243460570b045dd97f3c93557803e38d40757263b3da02802f"
+      "on": "2026-12-20"
+      behaviour: "74083305dd6ae3546de4348a7820a15fcd98dd6fa36534cd3a35848b7b6f3008"
   - id: a-waiting-question-reports-progress-only-while-it-is-open
     title: A waiting ask_parent tells its caller it is alive only while the daemon shows the question open
     description: "Actor: A worker's MCP client, such as Claude Code, that sent ask_parent with a progress token to `cowork worker` and resets its idle limit on each progress notification for that call."
@@ -560,6 +478,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge, race]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "01b4714dc104f2589a449a229a5c46745ace8ed7b6e2fd86900016b967d8c023"
   - id: diagnostics-reach-stderr-and-the-task-status-line
     title: Through the SDK, what the session notices is written to stderr, one line per event, and onto the status line of the task watching that dispatch
     description: |-
@@ -687,3 +609,95 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: "1f53710bc5b187f3b31fd83ef1edb31c77a732678ca4dc4f60ecd71284b07de4"
+  - id: the-official-sdk-serves-every-tool-answer-and-refusal
+    title: "cowork answers MCP 2026-07-28 through the official SDK: closed tools, structured answers, progress on request, and a named refusal for every call it will not take"
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`."
+    value_tier: core
+    intent: Serve cowork's tools through the official MCP SDK so a caller sees each tool's closed schema, gets every answer in text and structure with progress when it asks, and has every call cowork will not take refused by a code or word that names why.
+    scenarios:
+      - id: golden
+        given: ["A session served through the SDK, over a daemon."]
+        when:
+          - The client lists the tools and calls each read-only tool, with and without a progress token.
+        then:
+          - The tool list holds the read tools with their names, closed schemas, annotations, icons and titles, and each id argument's description says a task id is accepted (tools.sdk-session.every-parent-tool-accepts-a-task-id).
+          - Each answer carries its text content and structured content; a successful answer carries no error flag.
+          - A progress token gets two progress notifications on that token, 0 of 1 and then 1 of 1.
+      - id: bad
+        given: ["A session served through the SDK, over a daemon."]
+        when:
+          - "The client sends what cowork refuses: an unknown tool, arguments that are not an object, an undeclared or missing argument, an id longer than 256 bytes or not a string or integer, a second request under a pending id, a 1025th pending request, a frame over 4 MiB or nested deeper than 64."
+        then:
+          - Each is refused with the JSON-RPC code or the tool error that names it (-32602 for an unknown tool or arguments that are not an object; a tool error naming an undeclared or missing argument), and nothing reaches the daemon, except that an id spelled as a task id is read through that task's note (tools.sdk-session.every-parent-tool-accepts-a-task-id), and an id that is neither a dispatch id nor a task id is refused with which id cowork wants (tools.sdk-session.every-answer-names-the-id-cowork-wants).
+          - After a refused frame the session keeps answering.
+          - A cancelled request frees its id, and ending the session closes its one daemon client.
+      - id: edge
+        given: [A session served through the SDK.]
+        when:
+          - A client offers only a handshake revision such as 2025-06-18 or 2025-11-25 through initialize.
+        then:
+          - "It is refused, and the daemon is asked for nothing: this session speaks 2026-07-28 only."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "565671494af2026620cc040e548a8ea3749dbda0e11312520dda1c90f59cf99f"
+  - id: a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names
+    title: A worker's tool server answers through the official SDK with tell_parent, ask_parent and finish, as the dispatch its environment names, and writes every answer it owes even after a hang-up
+    description: |-
+      Actor: A coding agent, such as opencode, running as a cowork worker and speaking MCP 2026-07-28 to `cowork worker`, the built-in tool server every cowork session hands its workers.
+
+      The process on real stdio is proven by a Python journey under scripts/tests, run outside swift test; the suites prove the rest in process with fakes.
+    value_tier: critical
+    intent: Give a worker tell_parent, ask_parent and finish through the official MCP SDK, write every answer the worker is owed even when its harness closes stdin straight after the last request, and never let a worker be anyone but the dispatch its environment names.
+    scenarios:
+      - id: golden
+        given: ["A worker served through the SDK, over a daemon."]
+        when:
+          - The worker lists its tools, tells its parent something, and calls finish; then its harness closes stdin straight after the last request.
+        then:
+          - It lists three tools, tell_parent, ask_parent and finish, and tell_parent answers with what it sent and the bound.
+          - finish's answer is still written after stdin closed, the report lands in the journal, and the process exits 0.
+          - Every session launches its workers' built-in tool server as plain `cowork worker`, which answers through the SDK; no flag, and nothing a session states, chooses another server, and `stdio --sdk` and `worker --sdk` are refused as unknown options.
+      - id: bad
+        given: [A worker served through the SDK.]
+        when:
+          - Its process has no COWORK_DISPATCH_ID, or a call it made never answers before stdin closes.
+        then:
+          - With no dispatch in its environment it exits 78 naming worker.identity_missing, and no argument can name one instead.
+          - A call that never answers holds the end of the session for at most 30 seconds, then the session ends without it.
+      - id: edge
+        given: [A worker served through the SDK with ask_parent waiting on a person.]
+        when:
+          - Its caller hangs up; or a parent session served through the SDK reaches end of input with a call in flight.
+        then:
+          - The waiting ask_parent gives up, answers that the question is still outstanding, and that answer is written before the session ends.
+          - "A parent session is not a worker: its calls are still cancelled at end of input and its daemon client is closed once."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, bad, edge]
+      - id: real-process
+        type: { kind: e2e }
+        covers: [golden]
+        procedure:
+          steps:
+            - Build the tests, which builds the MCPProbe executable (swift build --build-tests).
+            - "Run: python3 scripts/tests/stdio-probe-journey.py hangup"
+            - "Check it exits 0 and prints 'stdio-probe hangup: green'."
+        resources:
+          - kind: glob
+            pattern: Sources/**/*.swift
+          - kind: file
+            path: Package.resolved
+          - kind: file
+            path: scripts/tests/stdio-probe-journey.py
+          - kind: glob
+            pattern: Tests/TestSupport/MCPProbe/*.swift
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: bcf499ed94d1031acd36a4f6236963d5a0ffc146f24826fd24faf71e20a7d134

@@ -99,7 +99,7 @@ use_cases:
         then:
           - Both surfaces state which answer they are serving, in the same key and the same vocabulary.
           - "Both describe themselves as the transcript, because the transcript is what is kept on every path: an extractor decides what the answer IS, and never replaces the bytes it was read from."
-          - The two words are always equal, because the two surfaces always serve the same bytes. They used to differ by how a worker happened to be attached, which made the same row describe itself two ways.
+          - The two words are always equal, because the two surfaces always serve the same bytes.
           - The word is recorded at admission, so a configuration changed afterwards never redescribes a past dispatch.
       - id: bad
         given: ["One row declaring an extractor, and one declaring none."]
@@ -117,7 +117,7 @@ use_cases:
         then:
           - Both surfaces state which answer they are serving, in the same key and the same vocabulary.
           - "Both describe themselves as the transcript, because the transcript is what is kept on every path: an extractor decides what the answer IS, and never replaces the bytes it was read from."
-          - The two words are always equal, because the two surfaces always serve the same bytes. They used to differ by how a worker happened to be attached, which made the same row describe itself two ways.
+          - The two words are always equal, because the two surfaces always serve the same bytes.
           - status names the extractor whenever the row declared one, so a caller can tell how the answer was chosen without being told the bytes were replaced.
           - The word is recorded at admission, so a configuration changed afterwards never redescribes a past dispatch.
     validation:
@@ -125,9 +125,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: d763778978269731790ac512cd0fa03ee6b784c3fd69652419bf007c97b66b98
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "083485d4dde1355c5282615a52b0de95b23fb66efae1d70c16fbd94b6580eabc"
   - id: projects-retained-launch-evidence
     title: Status returns bounded task display and counts, exact task only on request, launch choices and continuation presence; mint answers include an exact next directive, a dispatch_status call, and no shell command.
     description: |-

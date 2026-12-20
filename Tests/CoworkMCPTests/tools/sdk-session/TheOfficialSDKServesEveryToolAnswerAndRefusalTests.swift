@@ -5,11 +5,11 @@ import Testing
 import TestSupport
 
 @Suite(
-  "tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does",
+  "tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal",
   .timeLimit(.minutes(1)),
 )
-struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-catalogue
+struct TheOfficialSDKServesEveryToolAnswerAndRefusalTests {
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.catalogue
   @Test
   func `tools list shows the read tools, closed, annotated and taking a task id`() async throws {
     let rig = ToolsRig()
@@ -28,9 +28,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-catalogue
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.catalogue
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-answers
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.answers
   @Test(arguments: Self.readOnlyCalls)
   func `a read-only tool answers with the same facts in text and structure`(
     tool: String,
@@ -54,9 +54,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-answers
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.answers
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-progress
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.progress
   @Test
   func `a call with a progress token reports its start and its end`() async {
     let rig = ToolsRig()
@@ -74,11 +74,11 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-progress
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.progress
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-refusals
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.refusals
   @Test(arguments: Self.refusedCalls)
-  func `a malformed call is refused as it always was`(
+  func `a malformed call is refused by the code or tool error that names it`(
     call: JSON,
     refusal: JSON,
   ) async {
@@ -90,9 +90,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.same-refusals
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.refusals
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.unnameable-id
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.unnameable-id
   @Test(arguments: Self.unnameableIDs)
   func `an id the session cannot name is refused and nothing runs`(id: JSON) async {
     let rig = ToolsRig()
@@ -104,9 +104,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.unnameable-id
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.unnameable-id
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.duplicate-pending-id
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.duplicate-pending-id
   @Test
   func `a second request under a pending id is refused and the first keeps running`() async {
     let rig = ToolsRig()
@@ -122,9 +122,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     #expect(await rig.daemon.closes == 1)
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.duplicate-pending-id
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.duplicate-pending-id
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.cancelled-id-reusable
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.cancelled-id-reusable
   @Test
   func `a cancelled request frees its id for the next request`() async {
     let rig = ToolsRig()
@@ -145,8 +145,8 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.cancelled-id-reusable
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.pending-ceiling
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.cancelled-id-reusable
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.pending-ceiling
   @Test
   func `no more than 1024 requests are held open at once`() async {
     let rig = ToolsRig()
@@ -163,9 +163,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.pending-ceiling
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.pending-ceiling
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.refused-frames
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.refused-frames
   @Test(arguments: ["too long", "too deep"])
   func `a frame too long or too deep is answered and the session goes on`(frame: String) async {
     let rig = ToolsRig()
@@ -177,9 +177,9 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     await rig.close()
   }
 
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.refused-frames
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.refused-frames
 
-  // @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.handshake-refused
+  // @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.handshake-refused
   @Test(arguments: ["2025-06-18", "2025-11-25"])
   func `a client that offers only a handshake revision is refused`(version: String) async {
     let rig = ToolsRig()
@@ -195,10 +195,10 @@ struct TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     #expect(await rig.daemon.askNames.isEmpty)
     await rig.close()
   }
-  // @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#unit-tests.handshake-refused
+  // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#unit-tests.handshake-refused
 }
 
-private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
+private extension TheOfficialSDKServesEveryToolAnswerAndRefusalTests {
   /// The sentence the SDK session adds to each `id` argument, and nothing
   /// else it changes in a tool list (every-parent-tool-accepts-a-task-id).
   static let taskIDNote = "That is d_ and 26 letters and digits, the dispatch-id of a cowork "
@@ -218,8 +218,7 @@ private extension TheOfficialSDKAnswersAsTheHandRolledServerDoesTests {
     ("dispatch_status", ["id": .string(ToolsRig.id), "detail": "with_full_task"]),
   ]
 
-  /// Each malformed call and its refusal, pinned as the SDK session gave it
-  /// while the hand-rolled server still ran beside it and answered the same.
+  /// Each malformed call and the refusal the SDK session answers it with.
   static let refusedCalls: [(call: JSON, refusal: JSON)] = [
     (["name": "no_such_tool", "arguments": [:]], [
       "code": -32602,

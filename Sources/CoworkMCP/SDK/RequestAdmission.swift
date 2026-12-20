@@ -1,6 +1,6 @@
 import CoworkToolKit
 
-// @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#admission
+// @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#admission
 /// The requests a session holds open, and cowork's limits on them: an id the
 /// session can name, no id twice while it is pending, at most `ceiling`
 /// pending at once, and a batch of a bounded size.
@@ -75,4 +75,4 @@ struct RequestAdmission {
   }
 }
 
-// @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#admission
+// @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#admission

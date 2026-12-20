@@ -58,7 +58,7 @@ use_cases:
         given: [One tool registry and daemon connection.]
         when:
           - The client invokes the tool.
-          - stdout and stderr pages carry exact bytes in the single legacy content payload (no bytes alias), offsets and retention facts; text view uses text
+          - stdout and stderr pages carry exact bytes in the single content payload (no bytes alias), offsets and retention facts; text view uses text
         then:
           - |-
             An extracted READY
@@ -96,9 +96,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden, bad, edge, stress]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "2d7e1a9e12ea6bc1aa34dc287ceca851bcc445d35ef68ff4ad85f2ddcdea629e"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: b98a93bab9fec46021b59e64c541bc5d1ffaa19009d42278f0a609ae6c12388d
   - id: the-final-accounting-keeps-its-facts-apart
     title: Truncated, purged, never captured, lost to a crash and genuinely empty are five different answers
     description: "Actor: An agent deciding whether it has the whole answer."
@@ -173,8 +173,12 @@ use_cases:
           - A short stream answers all of it from its first kept byte; an empty one answers no bytes.
           - A trimmed stream's end never reaches before its first kept byte.
           - A purged stream answers purged, as a forward read does.
-          - An ask written before reading from the end existed still decodes and reads from the start.
+          - An ask that names no place to read from reads from the start.
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, live, bad, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: d4991a8897859162a0d5375a5f1f548731f7368f00d3c5fec55e51ccf36384b2

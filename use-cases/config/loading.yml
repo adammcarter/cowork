@@ -507,3 +507,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, companions, names, documents]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "0f7bf4e4dc8d2c372dbe9db72a72dbd1d17d05543bf2efc2542f12d5c5420bd6"

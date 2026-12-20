@@ -21,7 +21,7 @@ use_cases:
         given: ["An isolated config and records root, or protocol fakes."]
         when:
           - Invoke the command or its protocol boundary.
-          - "Pass an unknown first word: `connect` (alone or with the `--config`/`--records` a stale host registration carries), `nonsense`, the typo `stdioo`, or the retired `monitor d_1`."
+          - "Pass an unknown first word: `connect` (alone or with the `--config`/`--records` a stale host registration carries), `nonsense`, the typo `stdioo`, or `monitor d_1`."
         then:
           - Each fails with exit 64 and `unknown command '<word>'` followed by the verbs there are, in the real journey too; nothing falls through to a session, and a stale `connect --config …` is never told that `--config` is the problem.
       - id: edge
@@ -53,5 +53,5 @@ use_cases:
         covers: [golden, bad, edge, handed-a-host, a-failure-is-said-by-its-word]
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-19"
-      behaviour: "069742519c0693d69edf88accc3abcdd378f9c42c4df9940fc9edc8a40aad613"
+      "on": "2026-12-20"
+      behaviour: "9083fa5be1219aae86fcf8df62e77921b6695c5781bfde562323b6443f94ea03"

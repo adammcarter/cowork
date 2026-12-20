@@ -1,7 +1,7 @@
 import CoworkToolKit
 internal import MCP
 
-// @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#answers
+// @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#answers
 extension CallTool.Result {
   /// A rendered answer, `{content, structuredContent, isError}`, as the SDK
   /// result that carries it. Every string was already escaped and bounded by
@@ -34,4 +34,4 @@ extension CallTool.Result {
   }
 }
 
-// @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#answers
+// @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#answers

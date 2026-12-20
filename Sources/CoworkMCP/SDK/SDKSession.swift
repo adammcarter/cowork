@@ -1,7 +1,7 @@
 import CoworkToolKit
 internal import MCP
 
-// @use-case:tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#session
+// @use-case:tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#session
 /// One session answered by the SDK's `Server`, serving cowork's own handlers.
 actor SDKSession: ToolServing {
   private let transport: ChannelTransport
@@ -139,4 +139,4 @@ actor SDKSession: ToolServing {
   }
 }
 
-// @use-case:end tools.sdk-session.the-official-sdk-answers-as-the-hand-rolled-server-does#session
+// @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#session

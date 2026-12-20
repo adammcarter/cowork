@@ -184,9 +184,9 @@ struct TheEndOfAnOutputReadsInOneCallTests {
 
   // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.short-empty-trimmed-and-purged-ends
 
-  // @use-case:tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.an-ask-without-from-still-decodes
-  @Test func `an ask written without from still decodes and reads from the start`() throws {
-    let legacy = SessionAsk.output(
+  // @use-case:tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.an-ask-without-from-reads-from-the-start
+  @Test func `an ask that names no place to read from reads from the start`() throws {
+    let unplaced = SessionAsk.output(
       request: "r",
       id: ToolsRig.record.id,
       stream: .stdout,
@@ -194,18 +194,18 @@ struct TheEndOfAnOutputReadsInOneCallTests {
       limit: 8,
     )
 
-    let line = try String(decoding: WireCoder().encode(legacy), as: UTF8.self)
+    let line = try String(decoding: WireCoder().encode(unplaced), as: UTF8.self)
     let decoded = try WireCoder().decode(SessionAsk.self, from: line)
 
     #expect(!line.contains("from"))
     guard case let .output(_, _, _, _, limit, from) = decoded else {
-      Issue.record("legacy output ask did not decode")
+      Issue.record("an output ask naming no place did not decode")
       return
     }
     #expect(limit == 8)
     #expect(from == nil)
   }
-  // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.an-ask-without-from-still-decodes
+  // @use-case:end tools.output.the-end-of-an-output-reads-in-one-call#unit-tests.an-ask-without-from-reads-from-the-start
 }
 
 private extension TheEndOfAnOutputReadsInOneCallTests {

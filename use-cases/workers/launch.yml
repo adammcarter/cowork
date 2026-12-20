@@ -716,7 +716,7 @@ use_cases:
           - Delete the admitted file outright, and launch a row whose path held nothing when the snapshot looked.
         then:
           - The dispatch ends failed with the reason executable_replaced, its word alone, and the path it names is kept beside it in the record's detail; it is cowork's own refusal rather than a kernel error from a spawn that was allowed to proceed.
-          - A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer, exactly as before.
+          - A row whose path held nothing at load has no baseline to keep, so what happens to it is the spawner's own answer.
     validation:
       - id: unit-tests
         type: { kind: unit }
@@ -735,9 +735,9 @@ use_cases:
           - kind: file
             path: Package.resolved
     approved:
-      by: the maintainer
-      "on": "2026-12-19"
-      behaviour: "211a145c270c928cb84eaf904ee3426fdcafac21fe13b042f641b1a38396591c"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: c8fe32df6febfdc906c05ae3822ad867ca2654d6f98f4cc473781b33d5fe9150
   - id: a-workspace-cannot-choose-which-program-runs
     title: A repository carrying a file named after an agent never becomes the worker
     description: "Actor: Anyone dispatching work into a repository they did not write."

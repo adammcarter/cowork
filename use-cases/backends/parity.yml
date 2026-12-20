@@ -355,7 +355,7 @@ use_cases:
         when:
           - The response is refused (a status other than 200, a tool request, a cut transfer), or the caller cancelled before it landed.
         then:
-          - A refused or cut response puts no answer on the ending; `answer` is null and `answer-bound-by` is `unavailable`, exactly as today.
+          - A refused or cut response puts no answer on the ending; `answer` is null and `answer-bound-by` is `unavailable`.
           - A response landing after a cancellation is retained in the transcript beneath the cancelled ending and never becomes that ending's answer.
       - id: edge
         given: [An endpoint dispatch has been admitted and answered with HTTP 200.]
@@ -369,3 +369,7 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "22b58413bbe3754bcb30c68a95f20ac0eb021f249678660b6ac7acaefd8d3324"

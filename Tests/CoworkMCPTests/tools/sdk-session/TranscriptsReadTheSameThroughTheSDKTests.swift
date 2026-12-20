@@ -202,8 +202,7 @@ private extension TranscriptsReadTheSameThroughTheSDKTests {
   static let next = "\nnext: {\"arguments\":{\"id\":\"d_00000000000000000000000001\","
     + "\"max_bytes\":65536,\"source\":\"stdout\",\"view\":\"bytes\"},"
     + "\"tool\":\"dispatch_output\"}"
-  // The answers below are pinned as the SDK session gave them while the
-  // hand-rolled server still ran beside it and answered the same.
+  // The answers below are pinned as the SDK session gives them.
 
   static let templates: JSON = [
     [

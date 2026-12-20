@@ -611,6 +611,10 @@ use_cases:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "3ccad0a1cdd1302c981d12269fd2af33723dbfdd828324f3959b3270d91efbbe"
   - id: an-orphaned-attached-worker-is-stopped-at-once
     title: An attached worker whose daemon died is stopped at once by the next
     description: "Actor: Cowork, starting where a previous cowork died with attached workers running."

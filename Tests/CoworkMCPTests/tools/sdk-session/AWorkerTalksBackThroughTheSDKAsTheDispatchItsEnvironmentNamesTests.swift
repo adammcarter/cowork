@@ -10,11 +10,11 @@ import Testing
 import TestSupport
 
 @Suite(
-  "tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does",
+  "tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names",
   .timeLimit(.minutes(1)),
 )
-struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-catalogue
+struct AWorkerTalksBackThroughTheSDKAsTheDispatchItsEnvironmentNamesTests {
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.catalogue
   @Test
   func `the worker lists its three tools and nothing else`() async throws {
     let rig = WorkerRig()
@@ -32,9 +32,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     await rig.ended()
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-catalogue
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.catalogue
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-answers
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.answers
   @Test
   func `tell_parent answers with what it recorded`() async {
     let rig = WorkerRig()
@@ -50,9 +50,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(answer["content"].array?.count == 1)
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.same-answers
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.answers
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.report-survives-the-hang-up
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.report-survives-the-hang-up
   @Test
   func `a report posted before the hang up still lands`() async throws {
     let rig = WorkerRig()
@@ -77,9 +77,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(reply["result"]["structuredContent"]["declared"] == true)
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.report-survives-the-hang-up
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.report-survives-the-hang-up
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.waiting-call-gives-up-on-the-hang-up
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.waiting-call-gives-up-on-the-hang-up
   @Test
   func `a call waiting on a person gives up on the hang up and is still answered`() async {
     let clock = ManualClock()
@@ -103,9 +103,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(await rig.hangUp.readerHasGone)
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.waiting-call-gives-up-on-the-hang-up
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.waiting-call-gives-up-on-the-hang-up
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.drain-is-bounded
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.drain-is-bounded
   @Test
   func `a call that never answers holds the hang up for thirty seconds and no longer`() async {
     let clock = ManualClock()
@@ -125,9 +125,9 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(!rig.messages.contains { $0["id"] == 1 && $0["result"] != .null })
   }
 
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.drain-is-bounded
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.drain-is-bounded
 
-  // @use-case:tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-ordinary-session-still-cancels
+  // @use-case:tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.an-ordinary-session-still-cancels
   @Test
   func `a parent session through the SDK still cancels its calls on end of input`() async {
     let rig = ToolsRig()
@@ -148,10 +148,10 @@ struct TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
     #expect(await rig.daemon.closes == 1)
     #expect(rig.messages.isEmpty)
   }
-  // @use-case:end tools.sdk-session.the-worker-surface-answers-through-the-sdk-as-the-hand-rolled-server-does#unit-tests.an-ordinary-session-still-cancels
+  // @use-case:end tools.sdk-session.a-worker-talks-back-through-the-sdk-as-the-dispatch-its-environment-names#unit-tests.an-ordinary-session-still-cancels
 }
 
-private extension TheWorkerSurfaceAnswersThroughTheSDKAsTheHandRolledServerDoesTests {
+private extension AWorkerTalksBackThroughTheSDKAsTheDispatchItsEnvironmentNamesTests {
   /// What tell_parent's answer carries in its structured content.
   static let toldParent: JSON = [
     "maximum": 4096,

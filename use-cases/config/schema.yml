@@ -81,7 +81,7 @@ use_cases:
         then:
           - Every enumerated value is lower snake case and there are at least two.
           - A default is only on an optional key and is one of its own values.
-          - "The closed sets are the ones the old tree shipped: task_delivery, output, verdict, mcp_file_format, provider kind; output also has stream_json_steps, added for JSON-lines step streams that write no closing result frame."
+          - The closed sets are task_delivery, output, verdict, mcp_file_format and provider kind; output includes stream_json_steps, for JSON-lines step streams that write no closing result frame.
       - id: bad
         given: [The version one declaration is loaded.]
         when:
@@ -98,8 +98,8 @@ use_cases:
         covers: [golden, bad, edge]
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-19"
-      behaviour: f8f672e13f5f884ae739a74e4a98a9df80278e3e1303c43c217db74cc79968b5
+      "on": "2026-12-20"
+      behaviour: c99d481c1a9a51b3f9cf5677fd7a57e3d527eec41fcb0761da791c089c72c374
   - id: a-reference-names-a-keyed-table-that-exists
     title: A key that names ids in another table names a keyed table that exists
     description: "Actor: A person or agent writing a config file."
@@ -125,7 +125,7 @@ use_cases:
       "on": "2026-12-18"
       behaviour: c5fd03fb7d23ef245b1eae1ab8aff42ed012532c89b2bbc018dc5f20fd651bbc
   - id: the-never-built-keys-are-absent
-    title: Keys the old tree accepted but never built are not in version one
+    title: Keys that would do nothing are not in version one
     description: "Actor: A person or agent writing a config file."
     value_tier: core
     intent: Never be offered a key that does nothing.
@@ -141,9 +141,9 @@ use_cases:
         type: { kind: unit }
         covers: [golden]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: b338fe4d92858d2368339745f4e97cd36da6f28d0f693d41b422f5ddc6ca242a
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-20"
+      behaviour: "128817add26e894f41ad7e403981386d92ddcb6a6ab937554278dd1bbcd54a71"
   - id: a-key-is-found-by-its-dotted-path-on-any-schema
     title: Any schema answers a key by dotted path, through subtables, dotted names included
     description: "Actor: Cowork, at start-up."
