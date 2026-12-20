@@ -95,8 +95,8 @@ carries a `waiting-on-you` line while any question is open.
 Pass it so your answer lands on the question you meant, not whichever one is
 outstanding when the message arrives.
 
-`dispatch_finish` ends the conversation without answering, when a worker is
-waiting on something you have decided not to give it.
+`dispatch_finish` ends an interactive dispatch at the turn you name in
+`expected_turn_id`, when you have nothing more to send it.
 
 ## Stop work
 
@@ -115,7 +115,7 @@ finish: a wrong answer arriving later costs more than the tokens you save.
 {
   "tool": "dispatch_resume",
   "arguments": {
-    "predecessor": "d_...",
+    "id": "d_...",
     "task": "<what to do next>",
     "intent": "Address the review comments"
   }

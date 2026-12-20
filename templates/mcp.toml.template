@@ -39,6 +39,6 @@ args = ["--stdio"]
 # mcp_file = ".grok/config.toml"
 # mcp_file_format = "mcp_servers_toml"
 #
-# OpenCode is different: this Cowork adapter does not inject [mcp.*] into its
-# CLI launch. Configure OpenCode's own MCP configuration instead, for example:
-# opencode mcp add example -- /path/to/your-mcp-server --stdio
+# OpenCode receives its servers as configuration content in one environment
+# variable; the whole handoff (mcp_variable, mcp_variable_format and
+# mcp_variable_base) is already in opencode.toml.template.

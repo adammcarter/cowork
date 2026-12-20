@@ -46,7 +46,7 @@ Add these only when you need them. The defaults are right for most work.
 | `effort` | how hard the model thinks. Not every backend supports it |
 | `tags` | labels to find this dispatch by later |
 | `workers` | `"detached"` (default) survives your session; `"attached"` dies with it |
-| `interactive` | `true` lets the worker ask you questions mid-run |
+| `interactive` | `true` keeps the worker in a conversation: after each turn it waits for `dispatch_reply`, and `dispatch_finish` ends it |
 | `standing` | text applied to this worker on top of the task, where the row supports it |
 | `tool_servers` | narrow which MCP servers the worker gets; omit for the backend's own set |
 | `teardown` | a command to run when it ends: `{"command": [...], "on": [...]}` |
@@ -144,6 +144,7 @@ down and read the records by hand.
 | `timed_out` | it ran out of time | the task was too big, or it stalled; split it |
 | `cancelled` | somebody stopped it | keep anything useful it produced |
 | `blocked` / `needs_input` | it needs something you did not give it | supply the missing thing, send a new dispatch |
+| `orphaned` / `lost` | cowork lost hold of the worker's process | read its output, then send a new dispatch |
 
 ## Check the work — this is the important part
 

@@ -40,8 +40,10 @@ Only when working ON cowork, or on a platform with no published build:
 
 ```bash
 git clone https://github.com/adammcarter/cowork.git && cd cowork
-./scripts/install.sh
+./scripts/install.sh --source
 ```
+
+Without `--source` the same script downloads the latest release instead.
 
 That script does what the release archive does — carries the runtime
 libraries, signs the copy, verifies the version, and keeps any previous binary
@@ -50,8 +52,9 @@ of `.build`; it will not find its libraries.
 
 **If the build fails** inside a sandboxed agent with `sandbox-exec:
 sandbox_apply: Operation not permitted`, that is SwiftPM nesting its own
-sandbox inside yours; add `--disable-sandbox`. It is not a permission you
-lack, it is a flag you need.
+sandbox inside yours. It is not a permission you lack: run
+`./scripts/install.sh --source` outside the agent's sandbox, since the script
+takes no flag for it.
 
 ## 2. Write the configuration
 
@@ -63,8 +66,9 @@ You need ONE backend to start. Pick a CLI the user already has installed, and
 find its real path with `command -v <name>`. For a second backend later, the
 per-tool fragments are `templates/<name>.toml.template`.
 
-**Check:** `~/.cowork/bin/cowork --version` still works, and nothing complains
-about the configuration.
+**Check:** in step 5, `backend_list` shows your backend with
+`configuration: "admitted"`. `cowork --version` and `cowork status` do not read
+the configuration, so they cannot vouch for it.
 
 **If a backend is refused**, read the refusal rather than guessing: it names
 the field it objected to. The usual cause is `executable` pointing at a path
@@ -143,9 +147,9 @@ it is picked up when the session next starts.
 
 Then ask cowork what it can see:
 
-- `backend_list` — the backends your configuration declares, and whether each
-  one is available. A backend listed but unavailable is usually a bad
-  `executable` path.
+- `backend_list` — the backends your configuration declares and what was
+  observed of each. `launch-preflight-reason: "executable_missing"` means the
+  `executable` path is wrong.
 - `backend_models` — the models a backend offers.
 
 Then send one small real dispatch. Something with an obvious right answer, so
@@ -167,12 +171,12 @@ That is setup finished. From here, use the **cowork-dispatch** skill.
 | symptom | cause to check first |
 |---|---|
 | tools missing after a restart | registered but never connected — reconnect |
-| backend listed but unavailable | `executable` path wrong; `command -v <tool>` |
+| backend shows `executable_missing` | `executable` path wrong; `command -v <tool>` |
 | credential "not found" | `.env` mode is not 0600; then a malformed line |
 | dispatch refused immediately | read the refusal text; it names the field |
 | macOS refuses to run the binary | quarantine — `xattr -dr com.apple.quarantine ~/.cowork/bin` |
 | binary cannot find its libraries | it was copied out of `.build` alone; use the archive or `install.sh` |
-| build fails under an agent | add `--disable-sandbox` |
+| build fails under an agent | run `install.sh --source` outside the agent's sandbox |
 
 Report what failed and what you read. Do not widen permissions or edit the
 machine's configuration to get past a refusal.
