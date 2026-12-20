@@ -20,6 +20,10 @@ public struct LineFrames: Sendable {
   }
 
   private var pending: [UInt8] = []
+  /// How much of `pending` is already known to hold no newline. An arrival is
+  /// searched from here, so a long message costs one look at each byte rather
+  /// than a look at everything held so far on every read.
+  private var searched = 0
   /// A refusal consumes a whole line, even when its newline arrives later.
   private var discarding = false
   private let ceiling: Int
@@ -40,24 +44,29 @@ public struct LineFrames: Sendable {
       }
       guard !discarding else { return [] }
     }
-    while let byte = incoming.next() {
-      pending.append(byte)
-    }
+    pending.append(contentsOf: IteratorSequence(incoming))
     var framed: [Framed] = []
-    while let newline = pending.firstIndex(of: UInt8(ascii: "\n")) {
-      let line = Array(pending[..<newline])
-      pending.removeSubrange(...newline)
+    var start = pending.startIndex
+    while let newline = pending[searched...].firstIndex(of: UInt8(ascii: "\n")) {
+      let line = Array(pending[start ..< newline])
+      start = newline + 1
+      searched = start
       /// An empty line is not a message. Both ends write one message per line
       /// and neither writes a blank one, so a blank is padding and reaches
       /// nobody rather than becoming an ask nobody made.
       guard !line.isEmpty else { continue }
       framed.append(message(of: line))
     }
+    /// The messages taken leave together, so many in one arrival move what
+    /// follows them once, not once each.
+    pending.removeSubrange(..<start)
+    searched = pending.count
     /// A line with no end to it yet. Past the ceiling it is refused and DROPPED
     /// — holding it would be exactly the thing the ceiling exists to stop.
     if pending.count > ceiling {
       framed.append(.refused(.aLineTooLongToBeAMessage(bytes: pending.count)))
       pending = []
+      searched = 0
       discarding = true
     }
     return framed
