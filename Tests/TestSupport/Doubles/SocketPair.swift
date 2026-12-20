@@ -35,6 +35,20 @@ public final class SocketPair: Sendable {
     }
   }
 
+  /// `mine`, held the way a daemon holds a connection it accepted: the
+  /// channel owns it and closes it once let go, and this pair never does.
+  ///
+  /// A session outlives the pair that made it — it is still being served
+  /// when a test's pair goes out of scope — and a pair that closed its end
+  /// then freed a number the session still wrote to. Its `leaving` greeting
+  /// at a stop landed in whatever the kernel handed that number to next:
+  /// measured 2026-12-20 as an HTTP reply in another suite read as
+  /// `{"leaving":…}`, and as a client that never saw its status line.
+  public func daemonsEnd() -> DescriptorChannel {
+    disown(mine)
+    return DescriptorChannel(descriptor: mine, owning: true)
+  }
+
   /// The session goes away.
   public func theyHangUp() {
     close(theirs)
