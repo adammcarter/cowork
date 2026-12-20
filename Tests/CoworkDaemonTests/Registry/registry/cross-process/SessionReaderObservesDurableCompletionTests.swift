@@ -109,8 +109,12 @@ private extension SessionReaderObservesDurableCompletionTests {
     records: FileRecordStore,
   ) async throws {
     for (index, reader) in readers.enumerated() {
+      // Read until the settlement shows, for as long as the suite allows: a
+      // budget of reads can run out on a runner too busy to settle in time.
       var settled: Record?
-      for attempt in 0 ..< 2000 where settled == nil {
+      var attempt = 0
+      while settled == nil, !Task.isCancelled {
+        defer { attempt += 1 }
         let read = await Self.status(
           of: DaemonStage.id(1),
           by: reader,

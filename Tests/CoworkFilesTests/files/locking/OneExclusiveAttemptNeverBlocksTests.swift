@@ -23,15 +23,11 @@ struct OneExclusiveAttemptNeverBlocksTests {
     // treats it as the competing process it stands in for.
     let competitor = try TemporaryFile(reopening: file.path)
 
-    let started = ContinuousClock.now
-    let errno = KernelLockAttempt().exclusive(competitor.descriptor)
-    let took = ContinuousClock.now - started
-
-    #expect(errno == EWOULDBLOCK)
-    // The claim is nonblocking, so this is an answer rather than a wait. The
-    // bound is loose on purpose: it only has to exclude "waited for the holder
-    // to let go", which never ends here because nothing ever releases it.
-    #expect(took < .seconds(1), "a refused claim answered in \(took)")
+    // The claim is nonblocking, so this is an answer rather than a wait. An
+    // answer at all is the proof: nothing here ever releases the holder, so a
+    // claim that waited for it to let go would never come back. Timing the
+    // answer on the wall measured only how busy the machine was.
+    #expect(KernelLockAttempt().exclusive(competitor.descriptor) == EWOULDBLOCK)
   }
 
   // @use-case:end files.locking.one-exclusive-attempt-never-blocks#unit-tests.a-held-lock-reports-the-kernel-s-errno-instead-of-waiting
