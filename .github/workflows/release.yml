@@ -101,7 +101,18 @@ jobs:
         # slower cores; the journeys take one to two minutes on the laptop.
         # Past that a test is stuck, not slow, and the logs below name it.
         timeout-minutes: 30
-        run: ./scripts/tests/gate.sh
+        # The watchdog samples a test process that has written no test event
+        # for two minutes, prints where each thread is blocked, and stops it,
+        # so a stuck run fails in minutes and says why rather than reaching
+        # the limit above with nothing to read. It watches only what this
+        # step starts and ends with it.
+        run: |
+          ./scripts/tests/stall-watchdog.sh "$$" &
+          watchdog=$!
+          status=0
+          ./scripts/tests/gate.sh || status=$?
+          kill "$watchdog" 2>/dev/null || true
+          exit "$status"
 
       - name: Gate logs
         # The gate keeps each step's output in a temp directory and prints only
