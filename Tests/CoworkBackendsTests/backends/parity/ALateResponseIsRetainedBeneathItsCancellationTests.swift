@@ -87,7 +87,30 @@ struct ALateResponseIsRetainedBeneathItsCancellationTests {
     await cancelling.value
     #expect(await stage.read().record?.completion != nil)
   }
+
   // @use-case:end backends.parity.a-late-response-is-retained-beneath-its-cancellation#unit-tests.the-ending-is-durable-before-the-evidence-path-is-closed
+
+  // @use-case:backends.parity.a-late-response-is-retained-beneath-its-cancellation#unit-tests.a-cancellation-that-stands-carries-its-claim-whichever-lands-first
+  @Test(.soak) func `a cancellation that stands carries its claim, whichever lands first`(
+  ) async throws {
+    // A cancel and an answer released together race. Either may win, but a
+    // cancelled ending is never left without what a cancellation claims.
+    for _ in 0 ..< 5000 {
+      let stage = EndpointStage(body: Self.completion, held: true)
+      let handle = try await stage.launch()
+      let cancelling = Task { await handle.cancel() }
+      await Self.stationReached(stage)
+      await stage.letAnswerThrough()
+      await cancelling.value
+      let record = try #require(await stage.read().record)
+      let notes = record.completion?.notes ?? []
+      let claimed = notes.contains("endpoint.remote_outcome=unknown") &&
+        notes.contains("endpoint.late_response_retained")
+      #expect(record.ending?.state == .cancelled ? claimed : !claimed)
+    }
+  }
+
+  // @use-case:end backends.parity.a-late-response-is-retained-beneath-its-cancellation#unit-tests.a-cancellation-that-stands-carries-its-claim-whichever-lands-first
 }
 
 private extension ALateResponseIsRetainedBeneathItsCancellationTests {

@@ -89,10 +89,10 @@ struct ProviderLauncher: Launching {
         let failure = error as? BackendFailure ?? (Task.isCancelled ? .cancelled : .noAnswer)
         let state: DispatchState = failure == .cancelled ? .cancelled :
           (failure == .timeout ? .timedOut : .failed)
+        await settlement.whenBeneathAStop(Self.stopClaims(retained: false))
         await settlement.settle(
           Ending(state: state, at: Date(), reason: failure.rawValue),
           processObserved: false,
-          notes: claims(under: settlement, retained: false),
         )
       }
     }
@@ -134,14 +134,12 @@ struct ProviderLauncher: Launching {
       ? Ending(state: .succeeded, at: Date(), answer: outcome.message)
       : Ending(state: .failed, at: Date(), reason: outcome.reason, answer: outcome.message)
     // @use-case:end backends.parity.an-endpoint-answer-rides-its-ending#answer
-    await settlement.settle(
-      ending,
-      processObserved: false,
-      notes: outcome.notes + claims(under: settlement, retained: retained),
-    )
+    await settlement.whenBeneathAStop(Self.stopClaims(retained: retained))
+    await settlement.settle(ending, processObserved: false, notes: outcome.notes)
   }
 
-  /// What an ending cowork already claimed adds to the record.
+  /// What a response adds to the record when it lands beneath an ending
+  /// cowork already claimed.
   ///
   /// A cancellation or a deadline says cowork stopped waiting and NOTHING
   /// about the provider: an HTTP request that may already have left the
@@ -149,10 +147,12 @@ struct ProviderLauncher: Launching {
   /// response landed anyway it is retained beneath that ending, and says so,
   /// so a reader can tell a transcript that arrived after the ending from one
   /// that arrived before it.
-  private func claims(under settlement: any Settling, retained: Bool) async -> [String] {
-    guard let stood = await settlement.claimed(),
-          stood.state == .cancelled || stood.state == .timedOut else { return [] }
-    return ["endpoint.remote_outcome=unknown"] +
+  ///
+  /// The settlement judges whether a stop stood, in the same step as it
+  /// writes the ending: asked separately first, a cancel claimed between the
+  /// asking and the writing left a cancelled ending without its claim.
+  private static func stopClaims(retained: Bool) -> [String] {
+    ["endpoint.remote_outcome=unknown"] +
       (retained ? ["endpoint.late_response_retained"] : [])
   }
 }

@@ -28,6 +28,8 @@ actor Settler: Settling {
   /// only walk of the file: settlement reuses it rather than reading again.
   private var keptJudgement: KeptJudgement?
   private var reserved: Ending?
+  /// Added to the completion only when settlement lands beneath a stop.
+  private var beneathAStop: [String] = []
   private var durable: Ending?
   private var persisting = false
   private var result: Result<Ending, SettlementFault>?
@@ -118,7 +120,11 @@ actor Settler: Settling {
     await watching?.settling(id)
     let finished: Result<Ending, SettlementFault>
     do throws(SettlementFault) {
-      let ending = try await judgedFromKeptStream(reserved ?? proposed)
+      // Read once: the ending written and the claims beside it are judged
+      // against the same standing stop, never against two readings of it.
+      let standing = reserved
+      let stopStood = standing.map { [.cancelled, .timedOut].contains($0.state) } ?? false
+      let ending = try await judgedFromKeptStream(standing ?? proposed)
       reserved = ending
       let recorded = try await record(ending)
       if let outputFault {
@@ -135,7 +141,7 @@ actor Settler: Settling {
             at: Date(),
             processObserved: processObserved,
             containment: containment,
-            notes: notes + launchCleanup.notes,
+            notes: notes + (stopStood ? beneathAStop : []) + launchCleanup.notes,
             standingCleanup: launchCleanup.standing,
           ),
         )
@@ -235,8 +241,8 @@ actor Settler: Settling {
     }
   }
 
-  func claimed() -> Ending? {
-    durable ?? reserved
+  func whenBeneathAStop(_ notes: [String]) {
+    beneathAStop = notes
   }
 
   func settled() async throws(SettlementFault) -> Ending {

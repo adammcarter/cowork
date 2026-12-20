@@ -17,10 +17,12 @@ package protocol Settling: Sendable {
     notes: [String],
   ) async
   func settled() async throws(SettlementFault) -> Ending
-  /// The ending that already STANDS for this dispatch, if one has been
-  /// claimed. Whoever is still producing evidence reads it to write beneath
-  /// that ending rather than over it.
-  func claimed() async -> Ending?
+  /// What evidence still arriving says if it lands beneath a cancellation or
+  /// a deadline that already stands. Said before settling; the settlement
+  /// judges it against the same ending it writes, in the same step, so a stop
+  /// claimed while the evidence was on its way never stands without it, and
+  /// an ending that won on its own never carries it.
+  func whenBeneathAStop(_ notes: [String]) async
 }
 
 package extension Settling {
