@@ -3,12 +3,17 @@
 #
 # These carry the proofs swift test no longer does: the real cowork and its
 # daemon over real stdio, real child processes, the installer's rename. Each
-# runs in parallel with HOME pointed at a temporary folder of its own (the
-# scripts keep configuration, records and daemon state under /tmp too), so
-# nothing here can read or write ~/.cowork. Each use-case route a journey
-# proves gets a verdict recorded: pass when every run of it passed.
+# runs with HOME pointed at a temporary folder of its own (the scripts keep
+# configuration, records and daemon state under /tmp too), so nothing here can
+# read or write ~/.cowork. Each use-case route a journey proves gets a verdict
+# recorded: pass when every run of it passed.
 #
-#   scripts/tests/journeys.sh     exit 0 only if every journey is green
+# They run side by side, but no more at once than the machine has cores: all
+# thirty-odd together on a three-core runner left each one's daemon too little
+# time to answer inside the journey's own deadlines.
+#
+#   scripts/tests/journeys.sh                         exit 0 only if every journey is green
+#   COWORK_JOURNEYS_AT_ONCE=4 scripts/tests/journeys.sh   at most four at a time
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -69,11 +74,23 @@ swift build --product cowork >/dev/null && swift build --product MCPProbe >/dev/
   exit 1
 }
 
+cores="$(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+at_once="${COWORK_JOURNEYS_AT_ONCE:-$cores}"
+if ! [[ "$at_once" =~ ^[1-9][0-9]*$ ]]; then
+  echo "journeys: COWORK_JOURNEYS_AT_ONCE must be a whole number above zero, not '$at_once'" >&2
+  exit 1
+fi
+
 logs="${TMPDIR:-/tmp}/cowork-journeys-$$"
 mkdir -p "$logs"
 pids=()
 for entry in "${journeys[@]}"; do
   IFS='|' read -r name command _ <<<"$entry"
+  # Bash 3.2 has no `wait -n`: poll the running jobs until a slot is free.
+  # A journey that has ended keeps its status until the wait below reads it.
+  while (( $(jobs -rp | wc -l) >= at_once )); do
+    sleep 0.2
+  done
   home="$(mktemp -d /tmp/cjhome-XXXXXX)"
   # shellcheck disable=SC2086
   ( HOME="$home" python3 -I scripts/tests/$command >"$logs/$name.log" 2>&1

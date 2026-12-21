@@ -87,7 +87,9 @@ jobs:
         # With the soak suite: about eighty tests carry the soak trait and run
         # only under COWORK_STRESS=1, so without it their use cases come out
         # incomplete. A laptop's gate stays fast and leaves them opt-in; this
-        # pays the extra minute so every use case gets a real verdict.
+        # pays the extra minute so every use case gets a real verdict. The
+        # gate runs them as a "soak" step of their own after the ordinary
+        # suites, so their load never starves a time-limited test.
         #
         # Not --strict: the hand-run end-to-end routes are never proven on a
         # runner, so they stay unverified and only warn.
@@ -100,7 +102,8 @@ jobs:
         # Thirty minutes, about twice the expected run: the build took 233s on
         # the runner and the checks after it under a minute; the suites with
         # soak use 133 CPU-seconds on a laptop, a few minutes on three
-        # slower cores; the journeys take one to two minutes on the laptop.
+        # slower cores; the journeys run as many at once as there are cores,
+        # and take about two minutes on a laptop held to three at a time.
         # Past that a test is stuck, not slow, and the logs below name it.
         timeout-minutes: 30
         # The watchdog samples a test process that has written no test event

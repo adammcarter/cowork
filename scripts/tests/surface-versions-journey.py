@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -93,4 +94,19 @@ with tempfile.TemporaryDirectory(prefix='cv-', dir='/tmp') as temporary:
             print('stderr:', said, flush=True)
         stderr.close()
         if (temp / 'run/config.toml.sock').exists():
-            subprocess.run([str(binary), 'stop'], env=env, capture_output=True, timeout=35)
+            try:
+                daemon = int((temp / 'run/config.toml.pid').read_text())
+            except (OSError, ValueError):
+                daemon = None
+            try:
+                answered = subprocess.run([str(binary), 'stop'], env=env, capture_output=True,
+                                          timeout=35).returncode == 0
+            except subprocess.TimeoutExpired:
+                answered = False
+            # A daemon that would not stop is ended by pid, so a red run
+            # leaves nothing behind it.
+            if not answered and daemon:
+                try:
+                    os.kill(daemon, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass

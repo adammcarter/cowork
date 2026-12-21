@@ -92,7 +92,9 @@ done < <(
     # A login is a word: "mark" must not fire inside "markdown". Case is ignored,
     # because a name is still a name capitalised. Anything under four characters
     # is skipped: a home of "/" would match every path in the tree.
-    for name in "${machine_names[@]}"; do
+    # On CI the list is empty, and bash 3.2 calls an empty array unbound under
+    # set -u: that ended this block here and skipped the paths below.
+    for name in ${machine_names[@]+"${machine_names[@]}"}; do
       (( ${#name} < 4 )) && continue
       git ls-files -z | grep -zv "^$self\$" | xargs -0 rg -n --no-heading -i -w -F -e "$name" 2>/dev/null
     done

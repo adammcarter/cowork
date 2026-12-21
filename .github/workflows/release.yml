@@ -105,7 +105,8 @@ jobs:
         #
         # With the soak suite, as in ci.yml: its tests run only under
         # COWORK_STRESS=1, and without them their use cases come out
-        # incomplete. It costs about a minute.
+        # incomplete. It costs about a minute, as its own step after the
+        # ordinary suites.
         env:
           COWORK_STRESS: "1"
         # Its own limit, under the job's, so a gate that runs too long is a
@@ -115,7 +116,8 @@ jobs:
         # Thirty minutes, about twice the expected run: the build took 233s on
         # the runner and the checks after it under a minute; the suites with
         # soak use 133 CPU-seconds on a laptop, a few minutes on three
-        # slower cores; the journeys take one to two minutes on the laptop.
+        # slower cores; the journeys run as many at once as there are cores,
+        # and take about two minutes on a laptop held to three at a time.
         # Past that a test is stuck, not slow, and the logs below name it.
         timeout-minutes: 30
         # The watchdog samples a test process that has written no test event

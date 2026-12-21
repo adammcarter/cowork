@@ -48,13 +48,16 @@ earlier one fails, so a single run tells you everything that is wrong:
 | `contract` | CoworkContract imports only Foundation and CoworkFailures, and holds no actor or class |
 | `words` | a failure reaches a client only as a lowercase failure word, never as an error turned into text |
 | `version` | a tagged commit reports the version it was tagged as |
-| `tests` | `swift test`, writing the event stream Use Cases reads |
+| `tests` | `swift test` with the soak off, writing the event stream Use Cases reads |
+| `soak` | only under `COWORK_STRESS=1`: the soak tests on their own, folded into the same stream |
 | `use-cases verify` | turns that run into a verdict per use case |
 | `journeys` | the Python journeys against the real binary and real processes |
 | `use-cases gate` | `use-cases status --gate`: does any use case block? |
 
 `COWORK_STRESS=1 ./scripts/tests/gate.sh` adds the soak suites. They carry the `.soak`
-trait and are otherwise skipped, which keeps their cost out of the normal gate.
+trait and are otherwise skipped, which keeps their cost out of the normal gate. When
+asked for, they run as a step of their own after the ordinary suites, never beside them:
+their load starved time-limited tests on a three-core runner.
 
 Run the gate from the package root. Some suites spawn the real binary and the
 Python journey drivers in `scripts/tests/`, and they find those through

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -193,5 +194,14 @@ driver = "{driver}"
                 except subprocess.TimeoutExpired: p.terminate();p.wait(timeout=3)
             log.close()
         if (temp/'run/config.toml.sock').exists():
-            stopped=run(['stop'])
-            assert stopped.returncode==0,stopped.stderr
+            try: daemon=int((temp/'run/config.toml.pid').read_text())
+            except (OSError,ValueError): daemon=None
+            try: stopped=run(['stop'])
+            except subprocess.TimeoutExpired as timeout: stopped=timeout
+            answered=isinstance(stopped,subprocess.CompletedProcess) and stopped.returncode==0
+            # A daemon that would not stop is ended by pid before the red is
+            # reported, so it does not outlive the run.
+            if not answered and daemon:
+                try: os.kill(daemon,signal.SIGKILL)
+                except ProcessLookupError: pass
+            assert answered,stopped
