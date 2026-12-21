@@ -17,7 +17,7 @@ use_cases:
       - id: bad
         given: ["A session served through the SDK, over a daemon."]
         when:
-          - The client sends a forged cursor, a cursor whose next page does not advance, a listing the daemon cannot answer, an address that is not a transcript (another scheme, a malformed id, an unknown stream, an extra segment, a percent-encoded slash, a dot segment), a missing or non-string uri or cursor, a transcript the daemon does not have, or a read the daemon cannot answer.
+          - The client sends a forged cursor, a cursor whose next page does not advance, a listing the daemon cannot answer, an address that is not a transcript (another scheme, a malformed id, an unknown stream, an extra segment, a percent-encoded slash, a dot segment; another scheme includes any skill:// address on a worker's session or naming no served file, and excepts only the SKILL.md addresses a caller's session serves, tools.sdk-session.a-callers-session-serves-coworks-skills), a missing or non-string uri or cursor, a transcript the daemon does not have, or a read the daemon cannot answer.
         then:
           - "Each is refused with a JSON-RPC code and, where cowork reads the request, cowork's own words: -32602 for a bad cursor or address, -32002 for a missing transcript, -32603 when the daemon cannot answer or the listing does not advance."
           - A member of the wrong shape is refused -32602 in the SDK's own words, because the SDK reads it before cowork does.
@@ -36,7 +36,7 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
-      behaviour: b6b171b4e81ed68ee5174209351b91729080b857d5faf4e039c30841f3ee9400
+      behaviour: e5792eb4a9eb1b6980653fbaf1c248c0c43e0a38e54eb6aeffaeb2111197e9cf
   - id: every-reply-through-the-sdk-names-who-is-waiting
     title: Every reply through the official SDK names the workers waiting on the caller
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, whose session has workers running."
@@ -1012,3 +1012,72 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: "66d740206f960abe0ed0c3aaa8e54d50f339e98ea8abe9744854cd06209dfb0c"
+  - id: a-callers-session-serves-coworks-skills
+    title: A caller's session serves cowork's own skills from the binary, and a worker's serves none
+    description: "Actor: a 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio` or to a worker's `cowork worker`. cowork's three skills (cowork-dispatch, cowork-setup, cowork-workers) are the skills/<name>/SKILL.md files of this repository, built into the binary, so a host can list and read them with no skill folder installed. They are served through the SDK's skills extension, not listed among the transcripts and not named in the session's notes."
+    value_tier: core
+    intent: A host that attaches cowork can find and read how to use it from cowork itself, the same text the repository ships, while a worker, which only reports to its parent, is offered nothing to read.
+    out_of_scope: [Whether any host lists or loads the served skills.]
+    scenarios:
+      - id: golden
+        given: [A caller's session served through the SDK.]
+        when:
+          - The client discovers the server
+          - lists skills
+          - and reads each skill's SKILL.md by its skill:// address.
+        then:
+          - Discovery declares the io.modelcontextprotocol/skills extension.
+          - skills/list names cowork-dispatch, cowork-setup and cowork-workers, each with its name, description, digest and size.
+          - Each SKILL.md reads by its skill:// address, and its bytes equal skills/<name>/SKILL.md in the checkout.
+      - id: worker
+        given: [A worker's session served through the SDK.]
+        when: [The client discovers the server and asks for skills/list.]
+        then:
+          - Discovery declares no skills extension.
+          - skills/list is refused as method not found, -32601.
+      - id: no-daemon
+        given: [A caller's session whose daemon refuses it, is going away, or fails every ask.]
+        when: [The client lists skills and reads a skill.]
+        then: [Both answer as on the golden path; serving a skill needs nothing from the daemon.]
+      - id: unchanged
+        given: [A caller's session served through the SDK, with skills served.]
+        when: [The client lists resources and reads a transcript.]
+        then:
+          - resources/list names only this session's transcripts, under cowork's own cursor, and no skill.
+          - A cowork:// transcript reads exactly as it did before skills were served.
+      - id: bad
+        given: [A caller's session served through the SDK.]
+        when:
+          - The client asks skills/get for an address that is no skill
+          - or reads a skill:// file that does not exist.
+        then:
+          - skills/get is refused by the SDK as invalid params, -32602, saying Not a skill.
+          - The read falls through to cowork's transcript reader and is refused as invalid params, -32602, saying Invalid transcript URI or resource cursor.
+          - Neither is answered with content, and neither asks the daemon anything.
+      - id: fixed
+        given:
+          - Two caller's sessions
+          - and cowork's whole registry of tools
+          - a caller's and a worker's.
+        when: [Each session lists skills, and every tool name a served skill mentions is looked up.]
+        then:
+          - The two listings are identical.
+          - Every tool name a served skill mentions is a tool in cowork's registry.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, worker, no-daemon, unchanged, bad, fixed]
+      - id: real-binary
+        type: { kind: acceptance }
+        covers: [golden, worker]
+        procedure:
+          steps:
+            - Build the cowork binary from this checkout.
+            - Run it as `cowork stdio` and send one server/discover and one skills/list request at 2026-07-28 on stdin.
+            - Check discovery declares io.modelcontextprotocol/skills and skills/list names cowork-dispatch, cowork-setup and cowork-workers.
+            - Run it as `cowork worker` with COWORK_DISPATCH_ID set and send the same two requests.
+            - Check discovery declares no skills extension and skills/list is refused with -32601.
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: c7d7d696074a0afec21cd1382a453df8fc80e47803dfdf96c467cfe24c9a1282

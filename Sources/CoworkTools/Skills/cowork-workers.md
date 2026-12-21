@@ -1,0 +1,1 @@
+../../../skills/cowork-workers/SKILL.md

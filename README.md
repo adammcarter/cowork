@@ -221,6 +221,9 @@ It needs no Swift toolchain. `./scripts/install.sh 1.0.0` installs that
 version, and `./scripts/install.sh --source` builds this checkout instead.
 Run cowork by path; adding it to `PATH` is optional.
 
+The binary also carries the three skills itself: a host attached to
+`cowork stdio` can list and read them over MCP with no skill folder installed.
+
 ```bash
 ~/.cowork/bin/cowork --version
 ```
