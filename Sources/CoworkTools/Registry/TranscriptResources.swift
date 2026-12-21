@@ -64,11 +64,7 @@ actor TranscriptResources: ResourceServing, FailureRefusing {
     else { throw Self.inventoryUnavailable }
     var fields: [String: JSON] = ["resources": .array(records.flatMap { record in
       [WorkerStream.stdout, .stderr].map { stream in
-        [
-          "uri": .string(Self.uri(record.id, stream)),
-          "name": .string(record.id.value + "/" + stream.rawValue),
-          "mimeType": "text/plain; charset=utf-8",
-        ]
+        Self.entry(record, stream)
       }
     })]
     if let offset {
@@ -171,6 +167,32 @@ actor TranscriptResources: ResourceServing, FailureRefusing {
     code: -32603,
     message: "Transcript unavailable",
   )
+
+  // @use-case:tools.sdk-session.every-listed-transcript-says-what-it-is#entry-details
+  /// One stream's entry in a listing: its address, a title a person can read
+  /// and a one-line description, and, once settlement has sealed the output,
+  /// when it last changed. Only what the record holds: it has no byte count,
+  /// so no size is given.
+  private static func entry(_ record: Record, _ stream: WorkerStream) -> JSON {
+    let intent = RenderedField(record.intent, within: StatusAnswer.shortFieldBytes).display
+    let named = stream == .stdout ? "Standard output" : "Standard error"
+    var fields: [String: JSON] = [
+      "uri": .string(uri(record.id, stream)),
+      "name": .string(record.id.value + "/" + stream.rawValue),
+      "title": .string((intent.string ?? "") + " · " + stream.rawValue),
+      "description": .string(
+        named + " of dispatch " + record.id.value + ", as cowork keeps it; "
+          + "read the header before the payload.",
+      ),
+      "mimeType": "text/plain; charset=utf-8",
+    ]
+    if let completion = record.completion {
+      fields["annotations"] = ["lastModified": .string(completion.at.ISO8601Format())]
+    }
+    return .object(fields)
+  }
+
+  // @use-case:end tools.sdk-session.every-listed-transcript-says-what-it-is#entry-details
 
   /// The address of one dispatch's retained stream.
   static func uri(_ id: DispatchID, _ stream: WorkerStream) -> String {
