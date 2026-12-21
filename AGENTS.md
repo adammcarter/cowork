@@ -91,7 +91,9 @@ JSON, ToolHandling, ToolResult and ToolFailure, schemas, argument validation,
 excerpts and cursors. CoworkTools holds cowork's own tools: ParentTools act on
 a worker the caller started, ChildTools act for the worker, UtilityTools
 describe the installation, and Registry composes them and supplies MCP's
-transcript resources, diagnostics and result rendering. Each tool keeps its
+transcript resources, diagnostics and result rendering. Skills holds the
+catalogue of cowork's own skills, built into the binary through links to
+`skills/`, which a caller's session serves and a worker's does not. Each tool keeps its
 schema, handler and answer together; there is no Shared folder. The front door
 never imports the daemon: it is handed a `DaemonCalling` from the Contract.
 

@@ -430,6 +430,13 @@ let package = Package(
         "CoworkToolKit",
         "CoworkMCP",
       ],
+      // cowork's own skills, built into the binary: each name is a link to
+      // the one copy under skills/, which stays the source of truth.
+      resources: [
+        .embedInCode("Skills/cowork-dispatch.md"),
+        .embedInCode("Skills/cowork-setup.md"),
+        .embedInCode("Skills/cowork-workers.md"),
+      ],
       swiftSettings: strict,
     ),
 

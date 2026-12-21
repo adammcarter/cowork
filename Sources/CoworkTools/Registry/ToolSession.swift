@@ -18,6 +18,9 @@ struct ToolSession: SessionHosting, FailureRefusing {
   // @use-case:tools.sdk-session.a-discovered-server-says-how-to-use-it#answered
   let instructions: String
   // @use-case:end tools.sdk-session.a-discovered-server-says-how-to-use-it#answered
+  // @use-case:tools.sdk-session.a-callers-session-serves-coworks-skills#forwarded
+  let skills: [ServedSkill]
+  // @use-case:end tools.sdk-session.a-callers-session-serves-coworks-skills#forwarded
 
   init(
     daemon: any DaemonCalling,
@@ -27,9 +30,11 @@ struct ToolSession: SessionHosting, FailureRefusing {
     resolvingTasks tasks: (any TaskResolving)? = nil,
     failures: any FailureReporting = SessionFailureLines(),
     instructions: String = SessionInstructions.caller,
+    skills: [ServedSkill] = EmbeddedSkills.all,
   ) {
     self.failures = failures
     self.instructions = instructions
+    self.skills = skills
     self.daemon = daemon
     self.hello = hello
     self.acknowledgingRenderedMessages = acknowledgingRenderedMessages

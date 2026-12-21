@@ -40,6 +40,9 @@ public func sdkToolServer(
       // @use-case:tools.sdk-session.a-discovered-server-says-how-to-use-it#chosen
       instructions: hangUp == nil ? SessionInstructions.caller : SessionInstructions.worker,
       // @use-case:end tools.sdk-session.a-discovered-server-says-how-to-use-it#chosen
+      // @use-case:tools.sdk-session.a-callers-session-serves-coworks-skills#chosen
+      skills: hangUp == nil ? EmbeddedSkills.all : [],
+      // @use-case:end tools.sdk-session.a-callers-session-serves-coworks-skills#chosen
     ),
     handlers: TaskAddressing.accepting(
       handlers ?? readTools(

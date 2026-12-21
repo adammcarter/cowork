@@ -90,6 +90,9 @@ actor SDKSession: ToolServing {
     // @use-case:tools.sdk-session.a-transcript-address-offers-completions#served
     await serveCompletions(on: server)
     // @use-case:end tools.sdk-session.a-transcript-address-offers-completions#served
+    // @use-case:tools.sdk-session.a-callers-session-serves-coworks-skills#after-resources
+    await serveSkills(on: server)
+    // @use-case:end tools.sdk-session.a-callers-session-serves-coworks-skills#after-resources
 
     _ = introduce()
     do {
