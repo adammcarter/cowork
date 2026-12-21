@@ -1,3 +1,4 @@
+import CoworkTransport
 import Foundation
 
 /// Baseline ACP v1. Only a response to the outstanding prompt declares a completed turn.
@@ -66,7 +67,8 @@ actor ACPSessionDriver: SessionDriving, SessionResultReading {
     _ line: Data,
     current: any ProcessHandle,
   ) async throws -> SessionTurnResult? {
-    guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+    guard JSONNesting.isWithinBound(line),
+          let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
           object["jsonrpc"] as? String == "2.0" else { throw SessionDriverFailure.invalidFrame }
     if let method = object["method"] as? String {
       try await notification(object, method: method, current: current)
@@ -120,6 +122,7 @@ actor ACPSessionDriver: SessionDriving, SessionResultReading {
     async throws
   {
     if let id = object["id"] {
+      guard SessionWire.isIdentity(id) else { throw SessionDriverFailure.invalidFrame }
       let response: [String: Any] = method == "session/request_permission"
         ? ["result": ["outcome": ["outcome": "cancelled"]]]
         : ["error": [

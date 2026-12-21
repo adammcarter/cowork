@@ -264,3 +264,28 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: "1d88bc7e9e1db0d6a569eaa5e94a55a96b24cafbe1cdd373af3c1fe1b28f4f12"
+  - id: an-acp-request-needs-a-usable-id
+    title: An ACP request is answered only under an id that is a string, an integer or null
+    description: "Actor: Cowork, speaking ACP with a worker."
+    value_tier: critical
+    intent: A worker's request is echoed back under its own id, so an id JSON cannot carry back ends that session and nothing else.
+    scenarios:
+      - id: usable
+        given: [An ACP session.]
+        when: ["The worker sends a request whose id is a string, an integer or null."]
+        then: [It is answered under exactly that id.]
+      - id: unusable
+        given: [An ACP session.]
+        when:
+          - The worker sends a request whose id is a fraction, a boolean, an object, an array or a number past what an integer holds.
+        then:
+          - The session fails as session.invalid_frame and nothing is written back.
+          - A message JSON cannot express is refused the same way before it is written.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [usable, unusable]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "51c3a45828c587cd6de8ef1778379839cf63380c4f3ca3585fcde38d8fa04a0b"

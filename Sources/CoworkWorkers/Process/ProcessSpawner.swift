@@ -39,6 +39,7 @@ public struct ProcessSpawner: ProcessSpawning {
     // image resolves against a directory the caller supplied, and a repository
     // carrying a file named after the configured agent would become the worker.
     guard spec.executable.hasPrefix("/") else { throw .imageNotAbsolute(spec.executable) }
+    guard !holdsNUL(spec) else { throw .nulByte }
     guard FileManager.default.isExecutableFile(atPath: spec.executable) else {
       throw .noSuchExecutable(spec.executable)
     }
@@ -49,5 +50,11 @@ public struct ProcessSpawner: ProcessSpawning {
       else { throw .noSuchDirectory(directory) }
     }
     return try await starting.spawn(spec)
+  }
+
+  private func holdsNUL(_ spec: ProcessSpec) -> Bool {
+    let parts = [spec.executable, spec.workingDirectory ?? ""] + spec.arguments
+      + spec.environment.flatMap { [$0.key, $0.value] }
+    return parts.contains { $0.utf8.contains(0) }
   }
 }

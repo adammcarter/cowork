@@ -1,3 +1,4 @@
+import CoworkTransport
 import Darwin
 import Foundation
 
@@ -53,7 +54,8 @@ actor FileTurnJournal: TurnJournalReading {
   }
 
   private func entry(_ bytes: Data, turn: Int) -> SessionTurnResult? {
-    guard let object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+    guard JSONNesting.isWithinBound(bytes),
+          let object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
           object["token"] as? String == token,
           SessionWire.integer(object["turn"]) == turn,
           let outcome = object["outcome"] as? String,

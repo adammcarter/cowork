@@ -58,8 +58,17 @@ struct WorkerCapture: Sendable {
   /// What the stream has said it was refused since the last ask. Empty for a
   /// row cowork was never told to parse: an unparsed stream is not evidence of
   /// no denial, and cowork does not invent one from the exit status.
+  ///
+  /// Redacted here because a JSON escape can hide a credential from the
+  /// transcript's redactor, and a denial becomes a message in the record.
   mutating func takeDenials() -> [StreamDenial] {
-    parser?.takeDenials() ?? []
+    (parser?.takeDenials() ?? []).map { denial in
+      StreamDenial(
+        tool: redacted(denial.tool),
+        reason: redacted(denial.reason),
+        key: denial.key,
+      )
+    }
   }
 
   var continuation: String? {
@@ -170,8 +179,12 @@ struct WorkerCapture: Sendable {
     guard let answer = requiresDeclaration ? declaration?.answer : parser?.answer else {
       return nil
     }
+    return redacted(answer)
+  }
+
+  private func redacted(_ text: String) -> String {
     var redactor = credentialRedactor(secrets: secrets)
-    var bytes = redactor.consume(Data(answer.utf8))
+    var bytes = redactor.consume(Data(text.utf8))
     bytes.append(redactor.finish())
     return String(decoding: bytes, as: UTF8.self)
   }

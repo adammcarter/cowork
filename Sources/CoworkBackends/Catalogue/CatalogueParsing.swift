@@ -1,5 +1,6 @@
 import CoreFoundation
 import CoworkContract
+import CoworkTransport
 import Foundation
 
 enum CatalogueParsing {
@@ -9,7 +10,7 @@ enum CatalogueParsing {
     rpc: Bool,
     redaction: BackendRedaction,
   ) throws -> BackendCatalogue {
-    guard !CatalogueKeys.repeated(data),
+    guard JSONNesting.isWithinBound(data), !CatalogueKeys.repeated(data),
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     else { throw BackendFailure.malformedBody }
     if rpc, object["error"] != nil {

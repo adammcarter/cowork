@@ -42,7 +42,7 @@ public extension RecordStoring {
       ))
     }
     guard record.ending != nil else { throw .predecessorRunning }
-    guard let handle = record.continuation, !handle.isEmpty,
+    guard let handle = record.continuation, ResumeHandle.isUsable(handle),
           !handle.contains("\u{0}") else { throw .noContinuation }
     try await checkIsolatedHome(record, for: request.id)
     let acknowledged = try record.checkInheritance(

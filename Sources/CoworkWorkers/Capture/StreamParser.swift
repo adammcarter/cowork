@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkTransport
 import Foundation
 
 /// One bounded frame at a time; oversize drops the entire frame, including its later tail.
@@ -102,7 +103,14 @@ struct StreamParser: StreamParsing {
   }
 
   private mutating func judge(_ bytes: Data) {
-    guard let object = object(bytes) else { return }
+    guard let object = object(bytes) else {
+      // A deep frame may have held answer text, as an oversized one may. A line
+      // with a NUL byte is not text at all, so it is passed over like any other.
+      if !bytes.contains(0), !JSONNesting.isWithinBound(bytes) {
+        stepTurn.skip()
+      }
+      return
+    }
     // A new turn invalidates prior result evidence, even if the process exits mid-turn.
     if object["type"] as? String == "turn.started"
       || (object["type"] as? String == "system" && object["subtype"] as? String == "init")
@@ -125,13 +133,14 @@ struct StreamParser: StreamParsing {
 
   private mutating func rememberContinuation(_ object: [String: Any]) {
     guard let field, !field.isEmpty,
-          let value = object[field] as? String, !value.isEmpty,
+          let value = object[field] as? String, ResumeHandle.isUsable(value),
           value.utf8.count <= Self.continuationBound else { return }
     continuation = value
   }
 
   private func object(_ bytes: Data) -> [String: Any]? {
-    (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
+    guard JSONNesting.isWithinBound(bytes) else { return nil }
+    return (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
   }
 
   private mutating func note(_ value: String) {

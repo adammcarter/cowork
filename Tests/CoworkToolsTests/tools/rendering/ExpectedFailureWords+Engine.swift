@@ -4,6 +4,7 @@ extension ExpectedFailureWords {
       "noSuchExecutable": fault("spawn.no_such_executable", text: true),
       "imageNotAbsolute": fault("spawn.image_not_absolute", text: true),
       "noSuchDirectory": fault("spawn.no_such_directory", text: true),
+      "nulByte": fault("spawn.nul_byte"),
       "failed": fault("spawn.failed", text: true),
     ],
     "ToolServerRefusal": [

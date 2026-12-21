@@ -12,7 +12,16 @@ enum SessionWire {
     return integer
   }
 
+  /// A request id cowork can echo: a string, an integer or null.
+  static func isIdentity(_ value: Any) -> Bool {
+    value is String || value is NSNull || integer(value) != nil
+  }
+
+  /// Refuses what JSON cannot express, which the serializer raises on rather than throws.
   static func bytes(_ object: [String: Any]) throws -> Data {
+    guard JSONSerialization.isValidJSONObject(object) else {
+      throw SessionDriverFailure.invalidFrame
+    }
     var bytes = try JSONSerialization.data(
       withJSONObject: object,
       options: [
