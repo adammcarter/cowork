@@ -39,8 +39,19 @@ public enum ToolRefusal: Error, Equatable, Sendable {
   case filterWorkspaceNotStored
   /// A state filter that names no dispatch state.
   case filterStateUnknown
-  /// A status detail that is not status_only, with_full_task or with_full_question.
+  /// A status detail that is not status_only, with_full_task, with_full_question
+  /// or with_full_message.
   case detailUnknown
+  // @use-case:tools.child.a-parent-reads-anything-its-worker-said-whole#refusal-words
+  /// A message or question number given without the detail that reads it.
+  case detailNumberStray
+  /// A with_full_message read that names no message.
+  case detailNumberMissing
+  /// A message number that names no message the worker sent.
+  case messageUnknown
+  /// A question number that names no question the worker asked.
+  case questionUnknown
+  // @use-case:end tools.child.a-parent-reads-anything-its-worker-said-whole#refusal-words
   /// A tool this set does not serve.
   case toolUnknown
   /// A backend model given as empty text.

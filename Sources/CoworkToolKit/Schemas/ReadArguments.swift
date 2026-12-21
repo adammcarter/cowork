@@ -97,12 +97,40 @@ package struct ReadArguments {
   }
 
   package func statusDetail() throws {
-    guard let detail = try string("detail") else { return }
-    // @use-case:tools.child.a-parent-reads-a-long-question-whole#detail-word
-    guard ["status_only", "with_full_task", "with_full_question"].contains(detail)
-    // @use-case:end tools.child.a-parent-reads-a-long-question-whole#detail-word
-    else { throw ToolFailure(.detailUnknown, "Unknown detail: " + Excerpt.of(detail)) }
+    let detail = try string("detail")
+    if let detail {
+      // @use-case:tools.child.a-parent-reads-a-long-question-whole#detail-word
+      guard ["status_only", "with_full_task", "with_full_question", "with_full_message"]
+        .contains(detail)
+      // @use-case:end tools.child.a-parent-reads-a-long-question-whole#detail-word
+      else { throw ToolFailure(.detailUnknown, "Unknown detail: " + Excerpt.of(detail)) }
+    }
+    // @use-case:tools.child.a-parent-reads-anything-its-worker-said-whole#numbers-pair-with-their-detail
+    let message = try counter("message")
+    let question = try counter("question")
+    if message != nil, detail != "with_full_message" {
+      throw ToolFailure(.detailNumberStray, "message is read with detail with_full_message")
+    }
+    if question != nil, detail != "with_full_question" {
+      throw ToolFailure(.detailNumberStray, "question is read with detail with_full_question")
+    }
+    if detail == "with_full_message", message == nil {
+      throw ToolFailure(.detailNumberMissing, "with_full_message needs message, a message number")
+    }
+    // @use-case:end tools.child.a-parent-reads-anything-its-worker-said-whole#numbers-pair-with-their-detail
   }
+
+  // @use-case:tools.child.a-parent-reads-anything-its-worker-said-whole#counter
+  /// A positive exact integer, or nil when the argument is absent.
+  package func counter(_ key: String) throws -> Int? {
+    guard let value = values[key] else { return nil }
+    guard let count = value.integer, count > 0, let number = Int(exactly: count) else {
+      throw ToolFailure(.argumentNotCounter, key + " must be a positive exact counter")
+    }
+    return number
+  }
+
+  // @use-case:end tools.child.a-parent-reads-anything-its-worker-said-whole#counter
 
   package var fingerprint: JSON {
     .object(values.filter { $0.key != "cursor" && $0.key != "max_rows" })

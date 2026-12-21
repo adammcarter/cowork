@@ -12,7 +12,8 @@ public enum ToolRefusalSamples: FailureSampling {
          argumentUndeclared, argumentMissing, argumentNotString, argumentNotBoundedText,
          argumentNotCounter, argumentNotChoice, argumentNotArray, argumentNotStrings,
          scopeRequired, filterTaskSize, filterWorkspaceTooLong, filterWorkspaceNotStored,
-         filterStateUnknown, detailUnknown, toolUnknown, backendModelEmpty, backendRowEmpty,
+         filterStateUnknown, detailUnknown, detailNumberStray, detailNumberMissing,
+         messageUnknown, questionUnknown, toolUnknown, backendModelEmpty, backendRowEmpty,
          workspaceRequired, interactiveNotBoolean, workersUnknown, teardownInvalid,
          acknowledgementIncomplete, toolServersNotArray, toolServerNameEmpty,
          toolServerCommandRefused, toolServerEnvNotObject, toolServerEnvNotStrings,
@@ -45,6 +46,10 @@ public enum ToolRefusalSamples: FailureSampling {
       case .filterWorkspaceNotStored: .filterWorkspaceNotStored
       case .filterStateUnknown: .filterStateUnknown
       case .detailUnknown: .detailUnknown
+      case .detailNumberStray: .detailNumberStray
+      case .detailNumberMissing: .detailNumberMissing
+      case .messageUnknown: .messageUnknown
+      case .questionUnknown: .questionUnknown
       case .toolUnknown: .toolUnknown
       case .backendModelEmpty: .backendModelEmpty
       case .backendRowEmpty: .backendRowEmpty
@@ -106,6 +111,10 @@ private extension ToolRefusal {
     case .filterWorkspaceNotStored: .filterWorkspaceNotStored
     case .filterStateUnknown: .filterStateUnknown
     case .detailUnknown: .detailUnknown
+    case .detailNumberStray: .detailNumberStray
+    case .detailNumberMissing: .detailNumberMissing
+    case .messageUnknown: .messageUnknown
+    case .questionUnknown: .questionUnknown
     case .toolUnknown: .toolUnknown
     case .backendModelEmpty: .backendModelEmpty
     case .backendRowEmpty: .backendRowEmpty
