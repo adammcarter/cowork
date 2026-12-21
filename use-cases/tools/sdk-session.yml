@@ -900,3 +900,42 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: b54d4ef33a974f960804d9cd558a8dd6a2a79a5b3861c0139ae64cdd5f108fd0
+  - id: the-session-names-its-client-once
+    title: The session names its client once, on stderr
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, on `cowork stdio`. Every request of that revision carries the client's name and version and its capabilities in `_meta`; the session's stderr is where the person reading the log learns which client a session served."
+    value_tier: core
+    intent: Whoever reads a session's stderr can tell which client it served, and whether that client runs tasks, without the client's own text being able to break or flood the line.
+    out_of_scope:
+      - Putting the client on the daemon, the dispatch record or any tool answer; that needs a wire field.
+      - Refusing a client by its name or capabilities.
+    scenarios:
+      - id: golden
+        given: [A session served through the SDK.]
+        when: ["Its first request, a discovery or a tool call, names the client and its version."]
+        then:
+          - One client.identified line is said on stderr, giving whether the client declared the tasks extension as yes or no, then its name and its version.
+          - The request is answered as it would be without the line.
+      - id: once
+        given: [A session that has already named its client.]
+        when: ["Later requests name the same client, or a different one."]
+        then: [No further client.identified line is said.]
+      - id: unnamed
+        given: [A session served through the SDK.]
+        when: [Its requests carry no client name.]
+        then:
+          - No client.identified line is said for them.
+          - The first later request that does name the client is the one said.
+      - id: hostile
+        given: [A session served through the SDK.]
+        when:
+          - The client's name carries control characters, a line break, a bidi override and runs past the echo bound.
+        then:
+          - "The line stays one line: each of those is escaped and the name is cut to the bound every diagnostic field keeps."
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, once, unnamed, hostile]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: b46cf847dcba7e2df889ddfaed321a26b8a628defbbf5b250d3dc2401e57ae2a

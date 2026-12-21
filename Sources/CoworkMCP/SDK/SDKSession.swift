@@ -13,6 +13,9 @@ actor SDKSession: ToolServing {
   private let opening: [any DiagnosticReporting]
   private var introduction: Task<Void, any Error>?
   private var ran = false
+  // @use-case:tools.sdk-session.the-session-names-its-client-once#latch
+  private var isClientIdentified = false
+  // @use-case:end tools.sdk-session.the-session-names-its-client-once#latch
 
   init(
     transport: ChannelTransport,
@@ -54,6 +57,13 @@ actor SDKSession: ToolServing {
         cacheHints: Self.cacheHints,
       ),
       // @use-case:end tools.sdk-session.results-say-how-long-they-may-be-reused#constant-for-the-session
+      // @use-case:tools.sdk-session.the-session-names-its-client-once#hook
+      // Every request the SDK dispatches passes here, its own discovery as
+      // much as a tool call; it only listens, and never refuses.
+      admissionCheck: { [self] context in
+        await identify(context)
+      },
+      // @use-case:end tools.sdk-session.the-session-names-its-client-once#hook
     )
     await serveTasks(on: server)
     for handler in handlers {
@@ -130,6 +140,24 @@ actor SDKSession: ToolServing {
     await reporter.announce(host.noticed())
     return CallTool.Result(rendered: rendered)
   }
+
+  // @use-case:tools.sdk-session.the-session-names-its-client-once#identify
+  /// Says the client once, from the first request that names it. The flag is
+  /// set before the line is said, so two first requests cannot both say it.
+  private func identify(_ context: Server.HandlerContext) async {
+    guard !isClientIdentified, let client = context.clientInfo else { return }
+    isClientIdentified = true
+    let extensions = context.clientCapabilities?.extensions ?? [:]
+    await reporter.announce([
+      ClientIdentified(
+        name: client.name,
+        version: client.version,
+        isDeclaringTasks: extensions[ExtensionID.tasks] != nil,
+      ),
+    ])
+  }
+
+  // @use-case:end tools.sdk-session.the-session-names-its-client-once#identify
 
   /// The daemon is attached once, when the session starts, and every call
   /// waits on that one attachment.
