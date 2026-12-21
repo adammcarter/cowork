@@ -15,6 +15,9 @@ struct ToolSession: SessionHosting, FailureRefusing {
   let diagnostics: SessionDiagnostics
   let configuration: ConfigurationNotice
   let failures: any FailureReporting
+  // @use-case:tools.sdk-session.a-discovered-server-says-how-to-use-it#answered
+  let instructions: String
+  // @use-case:end tools.sdk-session.a-discovered-server-says-how-to-use-it#answered
 
   init(
     daemon: any DaemonCalling,
@@ -23,8 +26,10 @@ struct ToolSession: SessionHosting, FailureRefusing {
     namingWaitingWorkers: Bool = false,
     resolvingTasks tasks: (any TaskResolving)? = nil,
     failures: any FailureReporting = SessionFailureLines(),
+    instructions: String = SessionInstructions.caller,
   ) {
     self.failures = failures
+    self.instructions = instructions
     self.daemon = daemon
     self.hello = hello
     self.acknowledgingRenderedMessages = acknowledgingRenderedMessages
