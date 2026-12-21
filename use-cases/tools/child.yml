@@ -222,6 +222,9 @@ use_cases:
     description: "Actor: A parent session whose worker asked through ask_parent. The inline question stays a 256-byte excerpt; the whole text is one dispatch_status call away."
     value_tier: core
     intent: A parent never answers half a question, because every place it reads one says how long it was, whether it was cut, and the call that returns the rest.
+    out_of_scope:
+      - "A message a worker sent with tell_parent: each conversation.messages text is still a 256-byte excerpt, with no length beside it and no call that returns it whole."
+      - "A question already answered: it says its length and whether it was cut, but with_full_question returns only the open question."
     scenarios:
       - id: facts
         given:
@@ -249,4 +252,4 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
-      behaviour: e16fbfec34ba6c28cbf54bad17e8361cb107b1a76d6ba80ba53503f7d7179b3b
+      behaviour: e2b781b311d01ced9fe285607c0b8bcf8b813dc5f5204e1ca3d4b9a70db24ea7
