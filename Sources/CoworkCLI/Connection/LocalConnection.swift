@@ -3,14 +3,21 @@ import CoworkDaemon
 import CoworkFiles
 import CoworkTools
 import CoworkTransport
+import CoworkWorkers
 import Darwin
 import Foundation
 
 actor LocalConnection: BinaryConnecting {
   private var starting: Int32?
   private var status: Int32?
+  private let connecting: UnixConnecting
+
+  init(connecting: UnixConnecting = UnixConnecting()) {
+    self.connecting = connecting
+  }
+
   func open(_ hello: SessionHello) throws -> (any DaemonLink)? {
-    guard let descriptor = try UnixConnecting().open(configuration: hello.configurationPath)
+    guard let descriptor = try connecting.open(configuration: hello.configurationPath)
     else { return nil }
     return daemonClient(
       over: DescriptorChannel(descriptor: descriptor, owning: true),
@@ -45,7 +52,9 @@ actor LocalConnection: BinaryConnecting {
           "--records",
           hello.recordsPath,
         ],
-        environment: hello.environment,
+        // This daemon serves every session, so it must not pass for a process
+        // of the worker whose session happened to start it.
+        environment: DispatchVariables.removed(from: hello.environment),
         log: path.path,
       )
       status = nil

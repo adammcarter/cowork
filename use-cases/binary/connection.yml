@@ -111,3 +111,55 @@ use_cases:
       by: the maintainer
       "on": "2026-12-19"
       behaviour: "6ba49d48d6458cf1f89e6981f61dfef545f54358aef986c7dfaa5bd8b599becf"
+  - id: a-session-introduces-itself-only-to-its-own-users-daemon
+    title: A session says nothing on the daemon's socket until the process answering it is proven to be this user's
+    description: "Actor: A session about to hand its hello, which carries its whole environment, to the daemon it connected to."
+    value_tier: critical
+    intent: Hand my environment and my work to my own daemon and to nobody else's process.
+    scenarios:
+      - id: ours
+        given: [A process of this user's listening on the configured socket.]
+        when: [The session connects and asks the kernel which account is listening.]
+        then: ["The connection opens, and the session introduces itself on it as before."]
+      - id: another-accounts
+        given: [A process of another account's listening on the configured socket.]
+        when: [The session connects.]
+        then:
+          - Not one byte is sent, and the connection is closed.
+          - The session ends with one failure line, daemon.peer_not_ours, and exits 74; the detail names the account found and the account expected.
+          - No daemon is started and the connect is not tried again.
+      - id: unreadable
+        given: [A listening process whose account the kernel will not name.]
+        when: [The session connects.]
+        then:
+          - Not one byte is sent, and the session ends with daemon.peer_unidentified and exit 74.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [ours, another-accounts, unreadable]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "764b244842f0f19fcf6f828ffa89a46d79a9502f38dcda2acc03426dac450e26"
+  - id: a-started-daemon-carries-no-workers-own-variables
+    title: A daemon started from a worker's environment carries none of the variables that name that worker
+    description: "Actor: A worker's own cowork session, whose daemon was lost and which starts the next one."
+    value_tier: critical
+    intent: Have the next daemon serve every session, never pass for a process of the worker whose session happened to start it.
+    scenarios:
+      - id: started-by-a-worker
+        given:
+          - A session whose environment names the dispatch it works for, its turn file and its turn token.
+        when: [It finds no daemon and starts one.]
+        then:
+          - The daemon's environment has none of COWORK_DISPATCH_ID, COWORK_TURN_PATH and COWORK_DECLARE_TOKEN.
+          - Every other variable reaches the daemon unchanged.
+          - The hello the session introduces itself with is unchanged.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [started-by-a-worker]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: ae7069e8becb8b56a96ff3c33a2ce99d914109059460c7e05e5a5758911e913f

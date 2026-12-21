@@ -1,7 +1,8 @@
 import CoworkFailures
+import Darwin
 
 // @use-case:binary.daemon.safe-status-and-stop#control-failure-word
-/// Why status or stop could not reach, prove or signal the daemon.
+/// Why the daemon could not be reached, proven this user's, or signalled.
 public enum DaemonControlFailure: Error, Equatable, FailureNaming {
   /// The daemon was signalled and was still there when the wait ran out.
   case stopTimedOut
@@ -13,6 +14,8 @@ public enum DaemonControlFailure: Error, Equatable, FailureNaming {
   case peerUnidentified
   /// The socket's peer is not this user's process, or could not be read.
   case identityUnverified
+  /// Another account's process answers the daemon's socket; its uid.
+  case peerNotOurs(uid_t)
   /// The daemon could not be signalled; the errno.
   case signalFailed(Int32)
 
@@ -23,6 +26,7 @@ public enum DaemonControlFailure: Error, Equatable, FailureNaming {
     case .connectFailed: .fault("socket.connect_failed")
     case .peerUnidentified: .fault("daemon.peer_unidentified")
     case .identityUnverified: .fault("daemon.identity_unverified")
+    case .peerNotOurs: .fault("daemon.peer_not_ours")
     case .signalFailed: .fault("daemon.signal_failed")
     }
   }
@@ -31,6 +35,7 @@ public enum DaemonControlFailure: Error, Equatable, FailureNaming {
     switch self {
     case let .socketUnavailable(code), let .signalFailed(code): "errno \(code)"
     case let .connectFailed(path, code): "\(path): errno \(code)"
+    case let .peerNotOurs(uid): "peer uid \(uid) is not this user's uid \(geteuid())"
     case .stopTimedOut, .peerUnidentified, .identityUnverified: nil
     }
   }

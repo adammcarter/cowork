@@ -71,9 +71,15 @@ public struct ContainmentSurvey: ContainmentSurveying {
   /// this dispatch's. Identity is read first per pid, so no number is ever
   /// signalled ahead of its identity check — and a pid with no identity is
   /// gone, zombies included, whatever list it still appears on.
+  ///
+  /// The process running the survey is never one of them, whatever mark or
+  /// group it was started with: it is the daemon every other dispatch relies on.
   private func verified(_ id: DispatchID, group: Int32?) async throws -> [Int32] {
     var survivors: [Int32] = []
-    for pid in try await discovery.livePIDs() {
+    // @use-case:workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned#never-itself
+    let own = getpid()
+    for pid in try await discovery.livePIDs() where pid != own {
+      // @use-case:end workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned#never-itself
       guard let identity = discovery.identity(of: pid) else { continue }
       guard isThisDispatchs(pid, identity, id: id, group: group) else { continue }
       survivors.append(pid)
