@@ -22,12 +22,14 @@ jobs:
     timeout-minutes: 40
 
     steps:
-      - uses: actions/checkout@v4
+      # Every action is pinned to a commit: a tag can be moved to other code after
+      # it was reviewed.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Pinned tooling
         # mise.toml pins swiftformat and swiftlint, and the gate runs both with
         # --strict. An unpinned install disagrees about code nobody touched.
-        uses: jdx/mise-action@v2
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
 
       - name: ripgrep
         # The neutral check searches with rg and the runner image does not carry
@@ -177,7 +179,7 @@ jobs:
         # The folder is hidden, and upload-artifact skips hidden files unless
         # told.
         if: failure() || cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: use-cases-runs
           path: .use-cases/runs/
