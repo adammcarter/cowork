@@ -36,10 +36,9 @@ actor SDKSession: ToolServing {
     await reporter.announce(opening)
 
     let server = Server(
-      info: Implementation(
-        name: host.serverInfo["name"].string ?? "cowork",
-        version: host.serverInfo["version"].string ?? "",
-      ),
+      // @use-case:tools.sdk-session.discovery-describes-cowork-beyond-its-name-and-version#info
+      info: Implementation(describing: host.serverInfo),
+      // @use-case:end tools.sdk-session.discovery-describes-cowork-beyond-its-name-and-version#info
       // @use-case:tools.sdk-session.a-discovered-server-says-how-to-use-it#discovered
       instructions: host.instructions,
       // @use-case:end tools.sdk-session.a-discovered-server-says-how-to-use-it#discovered
