@@ -49,6 +49,19 @@ extension ToolSession {
 
   // @use-case:end tools.sdk-session.an-ended-dispatch-answers-in-mcp-shape#task-ending
 
+  // @use-case:tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#ended
+  /// The transcripts of the dispatch a watch's answer reports, when its wait
+  /// came back because the dispatch ended.
+  func endedTranscripts(_ result: ToolResult) -> EndedTranscripts? {
+    guard result.fields["wait"]["reason"] == "ended",
+          let spelling = result.fields["id"].string,
+          let id = DispatchID(spelling) else { return nil }
+    return EndedTranscripts(addresses: WorkerStream.allCases
+      .map { TranscriptResources.uri(id, $0) })
+  }
+
+  // @use-case:end tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#ended
+
   /// A watch's answer as the task carries it, flagged as an error when its
   /// worker did not succeed.
   private func rendered(_ result: ToolResult) async -> JSON {

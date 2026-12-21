@@ -16,4 +16,8 @@ package protocol TaskWatching: Sendable {
   /// the follow-up directives a plain answer carries, since the task is the
   /// follow-up; and how the task ends with it, cancelled when the worker was.
   func watched(_ result: ToolResult) async -> TaskEnding
+  /// The transcripts a watch's answer reports ended, when the watch ended
+  /// because its dispatch did; nil when it ended for a question, a finished
+  /// turn or a refusal, since no transcript is then done.
+  func endedTranscripts(_ result: ToolResult) -> EndedTranscripts?
 }
