@@ -433,11 +433,25 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
                 client.kill()
                 client.wait(timeout=5)
         daemon_pid = temp / 'run/config.toml.pid'
-        daemon = int(daemon_pid.read_text()) if daemon_pid.exists() else None
-        stopped = subprocess.run([str(binary), 'stop'], env=env, capture_output=True, timeout=30)
+
+        def serving():
+            try:
+                return int(daemon_pid.read_text())
+            except (OSError, ValueError):
+                return None
+        daemon = serving()
+        try:
+            stopped = subprocess.run([str(binary), 'stop'], env=env, capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired as timeout:
+            # A stop that never answers is a red too, and must not skip the
+            # kills below: that left a loaded runner's daemon running.
+            stopped = timeout
+        answered = isinstance(stopped, subprocess.CompletedProcess) and stopped.returncode == 0
         # A red leaves what it started behind: end the daemon and any worker
-        # this journey saw, by pid, before the temporary folder goes.
-        for pid in ([daemon] if stopped.returncode and daemon else []) + sorted(workers):
+        # this journey saw, by pid, before the temporary folder goes. The pid
+        # is read again in case the daemon wrote it after the first look.
+        daemon = daemon or serving()
+        for pid in ([daemon] if not answered and daemon else []) + sorted(workers):
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -448,4 +462,4 @@ with tempfile.TemporaryDirectory(prefix='cdr-', dir='/tmp') as temporary:
         daemon_log = temp / 'run/cowork.log'
         if daemon_log.exists() and daemon_log.stat().st_size:
             print('daemon:', daemon_log.read_text()[-4000:], flush=True)
-        assert stopped.returncode == 0, stopped
+        assert answered, stopped

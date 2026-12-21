@@ -33,6 +33,7 @@ verdict = "exit_code"
     args = [str(binary)]
     processes = []
     pid = None
+    stopped_cleanly = False
 
     def launch(extra=(), overrides=None):
         stderr = (temp / ('stderr-' + str(len(processes)))).open('w+')
@@ -124,6 +125,7 @@ verdict = "exit_code"
         assert not (temp / 'run/config.toml.sock').exists()
         print('detached pid', pid, 'survived parent EOF and stopped cleanly', flush=True)
         pid = None
+        stopped_cleanly = True
         bad = subprocess.run(args + ['worker'], env=env, capture_output=True, timeout=5)
         assert bad.returncode == 78 and b'COWORK_DISPATCH_ID' in bad.stderr, bad
         typo = subprocess.run(args + ['stdioo'], env=env, capture_output=True, timeout=5)
@@ -163,9 +165,16 @@ verdict = "exit_code"
             if diagnostic:
                 print('stderr:', diagnostic, flush=True)
             stderr.close()
+        # A red before the stop answered leaves the detached daemon running,
+        # even one whose pid this journey never got to read: end it by pid.
+        if pid is None and not stopped_cleanly:
+            try:
+                pid = int((temp / 'run/config.toml.pid').read_text())
+            except (OSError, ValueError):
+                pid = None
         if pid:
             try:
-                os.kill(pid, signal.SIGTERM)
+                os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
         log = temp / 'run/cowork-test.log'
