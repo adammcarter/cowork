@@ -46,6 +46,9 @@ actor SDKSession: ToolServing {
       instructions: host.instructions,
       // @use-case:end tools.sdk-session.a-discovered-server-says-how-to-use-it#discovered
       capabilities: Server.Capabilities(
+        // @use-case:tools.sdk-session.a-transcript-address-offers-completions#advertised
+        completions: Server.Capabilities.Completions(),
+        // @use-case:end tools.sdk-session.a-transcript-address-offers-completions#advertised
         // @use-case:tools.sdk-session.a-new-transcript-is-announced#advertised
         resources: Server.Capabilities.Resources(listChanged: true),
         // @use-case:end tools.sdk-session.a-new-transcript-is-announced#advertised
@@ -82,6 +85,9 @@ actor SDKSession: ToolServing {
     }
 
     await serveResources(on: server)
+    // @use-case:tools.sdk-session.a-transcript-address-offers-completions#served
+    await serveCompletions(on: server)
+    // @use-case:end tools.sdk-session.a-transcript-address-offers-completions#served
 
     _ = introduce()
     do {

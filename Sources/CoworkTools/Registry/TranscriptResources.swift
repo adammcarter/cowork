@@ -9,12 +9,15 @@ actor TranscriptResources: ResourceServing, FailureRefusing {
   nonisolated var templates: JSON {
     let described = "Retained stdout or stderr; read the header before the payload."
     return ["resourceTemplates": [[
-      "uriTemplate": "cowork://dispatch/{id}/{channel}",
+      "uriTemplate": .string(Self.uriTemplate),
       "name": "dispatch-transcript",
       "description": .string(tasks == nil ? described : described + " " + Self.acceptingTasks),
       "mimeType": "text/plain; charset=utf-8",
     ]]]
   }
+
+  /// The one template a transcript address is written to.
+  static let uriTemplate = "cowork://dispatch/{id}/{channel}"
 
   let daemon: any DaemonCalling
   let session: String
