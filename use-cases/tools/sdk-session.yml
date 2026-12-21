@@ -759,3 +759,40 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: f3824bab23354fd796eafff78ea67c06bdc0ba5ffd016202c1a36c58f9f4a3b1
+  - id: every-listed-transcript-says-what-it-is
+    title: Every transcript a listing names carries a readable title and a one-line description, and the time it last changed once it can change no more
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, showing a person the session's transcripts. Extends tools.sdk-session.transcripts-read-the-same-through-the-sdk: the uri, name and mimeType of each entry are unchanged."
+    value_tier: core
+    intent: A person browsing the session's transcripts can tell which dispatch and which stream each one is without reading it, and a finished one says when it last changed, using only what the listing's record already holds.
+    out_of_scope:
+      - A size for each transcript, because the record the listing reads holds no byte count.
+      - An audience or priority annotation.
+    scenarios:
+      - id: golden
+        given:
+          - A session served through the SDK, over a daemon whose listing holds one running dispatch.
+        when: [The client lists the resources.]
+        then:
+          - Each of the dispatch's two entries has a title made of the dispatch's intent and its stream, and a one-line description naming the stream and the dispatch id and saying to read the header before the payload.
+          - Neither entry has a size or annotations, because a running dispatch's transcript can still grow and the record holds no byte count.
+      - id: finished
+        given:
+          - A session served through the SDK, over a daemon whose listing holds one dispatch whose settlement has completed.
+        when: [The client lists the resources.]
+        then:
+          - Each entry's annotations carry lastModified, the time settlement completed after sealing the output, as an ISO 8601 UTC timestamp to the second, and nothing else.
+      - id: hostile-intent
+        given:
+          - A session served through the SDK, over a daemon whose listing holds a dispatch whose intent holds a terminal escape, a right-to-left override, a line feed and more text than a title holds.
+        when: [The client lists the resources.]
+        then:
+          - The title shows the intent escaped into visible tokens, cut to cowork's short-field budget and framed in cowork's own isolates, so no control character of the caller's reaches the client.
+          - The description stays one line, because it is built from the dispatch id and the stream alone.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, finished, hostile-intent]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "02fe66381c672d21e83acd6391e78efb1e42638dcce0757fbaa5ac5de1b88853"

@@ -217,13 +217,19 @@ private extension TranscriptsReadTheSameThroughTheSDKTests {
   ]
   static let resources: JSON = [
     [
+      "description": .string("Standard output of dispatch d_00000000000000000000000001, "
+        + "as cowork keeps it; read the header before the payload."),
       "mimeType": "text/plain; charset=utf-8",
       "name": "d_00000000000000000000000001/stdout",
+      "title": "\u{2068}Read testing\u{2069} · stdout",
       "uri": "cowork://dispatch/d_00000000000000000000000001/stdout",
     ],
     [
+      "description": .string("Standard error of dispatch d_00000000000000000000000001, "
+        + "as cowork keeps it; read the header before the payload."),
       "mimeType": "text/plain; charset=utf-8",
       "name": "d_00000000000000000000000001/stderr",
+      "title": "\u{2068}Read testing\u{2069} · stderr",
       "uri": "cowork://dispatch/d_00000000000000000000000001/stderr",
     ],
   ]
