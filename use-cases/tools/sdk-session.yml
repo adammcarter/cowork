@@ -28,15 +28,15 @@ use_cases:
           - The transcript is empty, cut short, unsealed, not UTF-8, or holds escape codes, NUL, a line separator or a right-to-left override; or the client asks to subscribe.
         then:
           - The bytes arrive unchanged, the header says the transcript is not whole when it is cut or unsealed and names the dispatch_output call that reads on.
-          - Resources are advertised with list-change notices and without subscriptions; resources/subscribe is refused, and a 2026-07-28 subscriptions/listen naming a transcript and the resource list is acknowledged honouring the list changes only, and asks the daemon nothing (tools.sdk-session.a-new-transcript-is-announced).
+          - Resources are advertised with list-change notices and with subscriptions; resources/subscribe is refused, and a 2026-07-28 subscriptions/listen naming a transcript and the resource list is acknowledged honouring both the transcript and the list changes, and asks the daemon nothing (tools.sdk-session.a-new-transcript-is-announced, tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends).
     validation:
       - id: unit-tests
         type: { kind: unit }
         covers: [golden, bad, edge]
     approved:
       by: Claude (delegated by the maintainer)
-      "on": "2026-12-20"
-      behaviour: "65df1d6340f6c31944ef802bb94bf86cdaef4367d1df9954503ea2ccb1dfd72c"
+      "on": "2026-12-21"
+      behaviour: b6b171b4e81ed68ee5174209351b91729080b857d5faf4e039c30841f3ee9400
   - id: every-reply-through-the-sdk-names-who-is-waiting
     title: Every reply through the official SDK names the workers waiting on the caller
     description: "Actor: A 2026-07-28 MCP client, such as Claude Code, attached to `cowork stdio`, whose session has workers running."
@@ -983,3 +983,32 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: "570a7d1dacf81a75c12a197779cd2d0e6ed177e99c05525648884cee5d51e252"
+  - id: a-transcript-is-announced-when-its-dispatch-ends
+    title: A transcript the session watched is announced as changed when its dispatch ends
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, holding a subscriptions/listen stream open on `cowork stdio` that names a dispatch's transcript addresses. Without the notice the client reads the transcript again only when it thinks to, and may answer from a copy taken while the worker still ran."
+    value_tier: core
+    intent: A client listening for one transcript is told, once, when the dispatch behind it has ended, so it reads the finished transcript instead of a stale one.
+    scenarios:
+      - id: golden
+        given:
+          - A session served through the SDK, whose client has started a dispatch as a task and has a subscriptions/listen stream open naming that dispatch's stdout and stderr transcript addresses and resource list changes.
+        when:
+          - "The dispatch ends while the task watches it: it succeeds, fails, is cancelled, or ends needing input."
+        then:
+          - The server advertises resources with subscriptions, and the listen stream is acknowledged honouring both transcript addresses.
+          - One notifications/resources/updated is written on that stream for each of the two addresses, carrying its subscription id, and one resource list change, all before the task is seen to end.
+      - id: edge
+        given:
+          - A session served through the SDK, whose client has started a dispatch as a task and has a subscriptions/listen stream open naming transcript addresses.
+        when:
+          - The dispatch is still running, its worker asks its caller a question, or it ends a turn and waits for a reply; or the dispatch ends and the stream names only a transcript of a dispatch this session did not watch.
+        then:
+          - No notifications/resources/updated is written on that stream, because no transcript it names has ended.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "66d740206f960abe0ed0c3aaa8e54d50f339e98ea8abe9744854cd06209dfb0c"

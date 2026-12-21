@@ -50,7 +50,9 @@ actor SDKSession: ToolServing {
         completions: Server.Capabilities.Completions(),
         // @use-case:end tools.sdk-session.a-transcript-address-offers-completions#advertised
         // @use-case:tools.sdk-session.a-new-transcript-is-announced#advertised
-        resources: Server.Capabilities.Resources(listChanged: true),
+        // @use-case:tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#subscribe
+        resources: Server.Capabilities.Resources(subscribe: true, listChanged: true),
+        // @use-case:end tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#subscribe
         // @use-case:end tools.sdk-session.a-new-transcript-is-announced#advertised
         tools: Server.Capabilities.Tools(),
       ),

@@ -78,7 +78,7 @@ extension SDKSession {
             }
           }
           // @use-case:tools.sdk-session.an-ended-dispatch-answers-in-mcp-shape#cancelled-task
-          switch await self.ending(answer) {
+          switch await self.ending(answer, on: server) {
           case let .completed(rendered):
             return CallTool.Result(rendered: rendered)
           case let .cancelled(rendered):
@@ -103,8 +103,14 @@ extension SDKSession {
   }
 
   /// How a watched task ends, once whatever the session noticed while
-  /// composing its answer is said.
-  private func ending(_ answer: ToolResult) async -> TaskEnding {
+  /// composing its answer is said, and once a dispatch that ended has had
+  /// its transcripts announced as changed.
+  private func ending(_ answer: ToolResult, on server: Server) async -> TaskEnding {
+    // @use-case:tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#announce
+    if let ended = host.endedTranscripts(answer) {
+      await announceTranscriptsEnded(ended, on: server)
+    }
+    // @use-case:end tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#announce
     let ending = await host.watched(answer)
     await reporter.announce(host.noticed())
     return ending

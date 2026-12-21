@@ -36,6 +36,20 @@ extension SDKSession {
 
   // @use-case:end tools.sdk-session.a-new-transcript-is-announced#announce-on-listen-streams
 
+  // @use-case:tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#announce-ended
+  /// Tells every listen stream that names one of `ended`'s transcripts that
+  /// it changed, and every stream that asked for list changes that the
+  /// listing did, since the dispatch's entry there changed with it. The SDK
+  /// writes an update only on the streams whose filter names its address.
+  func announceTranscriptsEnded(_ ended: EndedTranscripts, on server: Server) async {
+    for address in ended.addresses {
+      try? await server.notify(ResourceUpdatedNotification.message(uri: address))
+    }
+    await announceTranscriptsChanged(on: server)
+  }
+
+  // @use-case:end tools.sdk-session.a-transcript-is-announced-when-its-dispatch-ends#announce-ended
+
   private func listResources(cursor: JSON?) async throws -> ListResources.Result {
     try await attachForResources()
     do {
