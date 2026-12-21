@@ -48,7 +48,12 @@ actor SDKSession: ToolServing {
         // @use-case:end tools.sdk-session.a-new-transcript-is-announced#advertised
         tools: Server.Capabilities.Tools(),
       ),
-      configuration: Server.Configuration(protocolVersions: Version.stateless),
+      // @use-case:tools.sdk-session.results-say-how-long-they-may-be-reused#constant-for-the-session
+      configuration: Server.Configuration(
+        protocolVersions: Version.stateless,
+        cacheHints: Self.cacheHints,
+      ),
+      // @use-case:end tools.sdk-session.results-say-how-long-they-may-be-reused#constant-for-the-session
     )
     await serveTasks(on: server)
     for handler in handlers {
@@ -142,3 +147,23 @@ actor SDKSession: ToolServing {
 }
 
 // @use-case:end tools.sdk-session.the-official-sdk-serves-every-tool-answer-and-refusal#session
+
+// @use-case:tools.sdk-session.results-say-how-long-they-may-be-reused#constant-for-the-session
+extension SDKSession {
+  /// How long a client may reuse what cannot change while a session lasts.
+  static let unchangingResultLifetime: Duration = .seconds(3600)
+
+  /// The tool list, the template list and discovery are fixed for a session's
+  /// life, so this client may reuse them. Anything not named here, the
+  /// transcript listing above all, keeps the SDK's default: stale at once.
+  static let cacheHints: [String: CacheHint] = {
+    let unchanging = CacheHint(timeToLive: unchangingResultLifetime, scope: .private)
+    return [
+      ListTools.name: unchanging,
+      ListResourceTemplates.name: unchanging,
+      DiscoverServer.name: unchanging,
+    ]
+  }()
+}
+
+// @use-case:end tools.sdk-session.results-say-how-long-they-may-be-reused#constant-for-the-session
