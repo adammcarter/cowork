@@ -138,13 +138,13 @@ enum StatusAnswer {
         }
         return .object(fields)
       }),
+      // @use-case:tools.child.a-parent-reads-a-long-question-whole#conversation-questions
       "questions": .array(journal.questions.map {
-        [
-          "number": .integer(Int64($0.number)),
-          "text": .string($0.text),
-          "answer": $0.answer.map(JSON.string) ?? .null,
-        ]
+        var fields = QuestionAnswer.fields(number: $0.number, text: $0.text)
+        fields["answer"] = $0.answer.map(JSON.string) ?? .null
+        return .object(fields)
       }),
+      // @use-case:end tools.child.a-parent-reads-a-long-question-whole#conversation-questions
       "driver-available": .bool(active && view.driverAvailable),
       "transfer-failed": .bool(view.transferFailed),
     ]
@@ -152,10 +152,12 @@ enum StatusAnswer {
       fields["expected_turn_id"] = .integer(Int64(journal.turn))
     }
     if active, let question = journal.pending {
-      fields["question"] = [
-        "number": .integer(Int64(question.number)),
-        "text": .string(question.text),
-      ]
+      // @use-case:tools.child.a-parent-reads-a-long-question-whole#conversation-question
+      fields["question"] = .object(QuestionAnswer.fields(
+        number: question.number,
+        text: question.text,
+      ))
+      // @use-case:end tools.child.a-parent-reads-a-long-question-whole#conversation-question
     }
     return .object(fields)
   }

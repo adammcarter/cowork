@@ -98,7 +98,9 @@ package struct ReadArguments {
 
   package func statusDetail() throws {
     guard let detail = try string("detail") else { return }
-    guard detail == "status_only" || detail == "with_full_task"
+    // @use-case:tools.child.a-parent-reads-a-long-question-whole#detail-word
+    guard ["status_only", "with_full_task", "with_full_question"].contains(detail)
+    // @use-case:end tools.child.a-parent-reads-a-long-question-whole#detail-word
     else { throw ToolFailure(.detailUnknown, "Unknown detail: " + Excerpt.of(detail)) }
   }
 

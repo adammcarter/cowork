@@ -39,7 +39,7 @@ public enum ToolRefusal: Error, Equatable, Sendable {
   case filterWorkspaceNotStored
   /// A state filter that names no dispatch state.
   case filterStateUnknown
-  /// A status detail that is neither status_only nor with_full_task.
+  /// A status detail that is not status_only, with_full_task or with_full_question.
   case detailUnknown
   /// A tool this set does not serve.
   case toolUnknown

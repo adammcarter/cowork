@@ -113,12 +113,14 @@ extension ToolSession {
     // Render both views ONCE, preserving the exact payload a caller asked for —
     // it never lived in the fields, so a composer that only read them would drop
     // the one value the caller was promised whole.
-    let task = fields.removeValue(forKey: "task")?.string ?? result.payload
+    // @use-case:tools.child.a-parent-reads-a-long-question-whole#payload-keeps-its-key
+    let task = fields.removeValue(forKey: "task")?.string
     let answer = ToolResult(
       fields: .object(fields),
       payloadKey: task == nil ? result.payloadKey : "task",
-      payload: task,
+      payload: task ?? result.payload,
     )
+    // @use-case:end tools.child.a-parent-reads-a-long-question-whole#payload-keeps-its-key
     return Self.reportsOneDispatch(tool)
       ? Self.report(answer, flaggingFailure: !Self.readsOneDispatch(tool)) : answer.value
   }
