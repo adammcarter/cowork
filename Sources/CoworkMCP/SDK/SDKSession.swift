@@ -40,6 +40,9 @@ actor SDKSession: ToolServing {
         name: host.serverInfo["name"].string ?? "cowork",
         version: host.serverInfo["version"].string ?? "",
       ),
+      // @use-case:tools.sdk-session.a-discovered-server-says-how-to-use-it#discovered
+      instructions: host.instructions,
+      // @use-case:end tools.sdk-session.a-discovered-server-says-how-to-use-it#discovered
       capabilities: Server.Capabilities(
         // @use-case:tools.sdk-session.a-new-transcript-is-announced#advertised
         resources: Server.Capabilities.Resources(listChanged: true),

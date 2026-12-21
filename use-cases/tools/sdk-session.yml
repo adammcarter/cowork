@@ -701,3 +701,61 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
       behaviour: bcf499ed94d1031acd36a4f6236963d5a0ffc146f24826fd24faf71e20a7d134
+  - id: a-discovered-server-says-how-to-use-it
+    title: "A discovered server tells the client's model how to use it: a caller how launches, ids, questions and transcripts work, a worker what its three tools are for"
+    description: "Actor: The model behind a 2026-07-28 MCP client, attached to `cowork stdio` as a caller or to `cowork worker` as a worker, that has seen nothing of cowork but its tool list. The usage notes are the MCP `instructions` string of the server/discover result: the one place to say what no single tool's description covers."
+    value_tier: core
+    intent: "Let a model that has never seen cowork use it correctly from the server alone, with no skill installed: keep the task a launch answers with, pass cowork's id and not the host's, answer a worker's question, and find its output; and let a worker know how to tell, ask and finish."
+    out_of_scope:
+      - "Whether a host shows the notes to its model: that is the host's, and is measured, not promised."
+      - "The exact sentences: this promise is about what the notes say and name, not their wording."
+      - Notes that change with configuration, the session or the environment.
+    scenarios:
+      - id: caller
+        given: [A caller's session served through the SDK.]
+        when: [The client sends server/discover.]
+        then:
+          - The result carries instructions.
+          - They say dispatch_start, dispatch_reply and dispatch_resume answer with a task while the worker runs on, and not to call dispatch_status in a loop while a task is working.
+          - They say an id is the dispatch id of a cowork answer or the task id cowork answered a launch with, that a host's own id for its background task is neither, and that dispatch_list lists this session's dispatch ids.
+          - They say a worker that asked a question waits and is answered with dispatch_reply.
+          - They say dispatch_output reads a worker's output and name the cowork://dispatch/{id}/{channel} transcript address.
+          - They say backend_list and backend_models describe what work can be sent to.
+      - id: worker
+        given: [A worker's session served through the SDK.]
+        when: [The worker's client sends server/discover.]
+        then:
+          - The result carries instructions that say the reader is a worker whose parent gave it the task.
+          - They say what tell_parent, ask_parent and finish are each for, and that ask_parent waits for the answer.
+          - They name no caller tool, and the caller's notes name no worker tool.
+      - id: fixed
+        given: ["Either session, with the whole tool registry of its surface."]
+        when: ["server/discover is sent twice, and the notes are read."]
+        then:
+          - "Both answers carry the same notes: a constant, with nothing from configuration, the session or the environment in it."
+          - Every tool the notes name is a tool that surface lists.
+          - The notes are at most 2048 bytes, one short screen a host is unlikely to cut.
+          - They name no host product.
+      - id: real-binary
+        given:
+          - The built binary, run as `cowork stdio` and as `cowork worker` with a dispatch in its environment.
+        when: [Each is sent server/discover at 2026-07-28 over stdio.]
+        then:
+          - The caller's process answers with the caller's notes and the worker's process with the worker's.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [caller, worker, fixed]
+      - id: real-binary
+        type: { kind: acceptance }
+        covers: [real-binary]
+        procedure:
+          steps:
+            - Build the cowork binary from this checkout.
+            - Run it as `cowork stdio` and send one server/discover request at 2026-07-28 on stdin; read result.instructions.
+            - Run it as `cowork worker` with COWORK_DISPATCH_ID set and do the same.
+            - Check the first names dispatch_start and the second names ask_parent, and neither names the other's tools.
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: f3824bab23354fd796eafff78ea67c06bdc0ba5ffd016202c1a36c58f9f4a3b1

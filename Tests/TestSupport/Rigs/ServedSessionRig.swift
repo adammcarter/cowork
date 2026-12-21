@@ -28,6 +28,7 @@ public struct ServedSessionRig: Sendable {
     declaringTasks: Bool = false,
     clock: any Clock<Duration> = ManualClock(),
     diagnostics: MemoryDiagnosticLines = MemoryDiagnosticLines(),
+    hello: SessionHello = ToolsRig.hello,
   ) {
     self.diagnostics = diagnostics
     isDeclaringTasks = declaringTasks
@@ -36,7 +37,7 @@ public struct ServedSessionRig: Sendable {
       input: input,
       output: output,
       daemon: daemon,
-      hello: ToolsRig.hello,
+      hello: hello,
       handlers: handlers,
       acknowledgingRenderedMessages: acknowledgingRenderedMessages,
       namingWaitingWorkers: namingWaitingWorkers,

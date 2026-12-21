@@ -1,3 +1,4 @@
+import CoworkContract
 import CoworkToolKit
 import CoworkTools
 import CoworkTransport
@@ -16,6 +17,7 @@ public struct WorkerRig: Sendable {
   public init(
     clock: any Clock<Duration> = ManualClock(),
     custom: [any ToolHandling]? = nil,
+    hello: SessionHello = ToolsRig.hello,
   ) {
     let handlers = custom ?? childTools(
       daemon: daemon,
@@ -27,7 +29,7 @@ public struct WorkerRig: Sendable {
       input: channel,
       output: channel,
       daemon: daemon,
-      hello: ToolsRig.hello,
+      hello: hello,
       handlers: handlers,
       acknowledgingRenderedMessages: true,
       hangUp: hangUp,

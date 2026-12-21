@@ -10,6 +10,9 @@ import CoworkTransport
 /// before it leaves; `clock` bounds that wait. Diagnostics are written to `diagnostics`, stderr unless
 /// a test keeps them.
 ///
+/// A worker's session, the one given a `hangUp`, tells the client's model how
+/// to tell, ask and finish; a caller's how to launch, address and read.
+///
 /// Every tool and the transcript template that take a dispatch id take a task
 /// id too, read through the task's note.
 public func sdkToolServer(
@@ -34,6 +37,9 @@ public func sdkToolServer(
       namingWaitingWorkers: namingWaitingWorkers,
       resolvingTasks: TaskNoteResolver(daemon: daemon),
       failures: SessionFailureLines(lines: diagnostics),
+      // @use-case:tools.sdk-session.a-discovered-server-says-how-to-use-it#chosen
+      instructions: hangUp == nil ? SessionInstructions.caller : SessionInstructions.worker,
+      // @use-case:end tools.sdk-session.a-discovered-server-says-how-to-use-it#chosen
     ),
     handlers: TaskAddressing.accepting(
       handlers ?? readTools(
