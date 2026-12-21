@@ -18,8 +18,10 @@ extension Daemon {
       clock: clock,
       watchingEvery: watchingEvery,
       drain: { await drain(because: $0) },
-      tick: { try await retryInheritance()
+      tick: {
+        // First, so an inheritance that fails never holds up letting go.
         await reapCompleted()
+        try await retryInheritance()
       },
       attend: { await serve($0) },
       log: log,

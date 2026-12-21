@@ -676,3 +676,58 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-19"
       behaviour: d7cf552d25ff58e7fac6eb648a8f7ae62968de1ebdffc700746f1dc1e8a38e3f
+  - id: a-failed-look-at-the-records-is-tried-again
+    title: A serving daemon that cannot read its records tries again instead of leaving
+    description: "Actor: The cowork daemon, already serving, on one of its regular looks at the records folder."
+    value_tier: critical
+    intent: A brief failure to read the records folder costs no session its daemon and no running worker its life.
+    out_of_scope:
+      - "Starting over a records folder that cannot be read: that is still refused (daemon.inheritance.unreadable-records-do-not-hide-survivors)."
+    scenarios:
+      - id: golden
+        given:
+          - A serving daemon holding a running worker, and a record whose predecessor has just let go of it.
+        when: ["The records folder cannot be listed for a while, and then it can."]
+        then:
+          - The daemon goes on serving, and the worker it holds is neither signalled nor given an ending.
+          - Once the folder can be read again, a later look takes on the record that was waiting.
+      - id: said-once
+        given: [A serving daemon whose looks at the records folder keep failing.]
+        when: ["Several looks fail in a row, one succeeds, and then another fails."]
+        then:
+          - "The daemon's own log has one line for each run of failures, never one for each look: cowork, error, the word daemon.inherit_retrying and the bounded, escaped detail."
+      - id: slower-while-failing
+        given: [A serving daemon whose last look at the records folder failed.]
+        when: [The usual time between two looks passes.]
+        then:
+          - The next look waits four times as long as usual, and the usual pace returns once a look succeeds.
+      - id: one-bad-record
+        given:
+          - Two unfinished records whose predecessors have gone, the claim of the first impossible to open, and a held dispatch whose completion is already on disk.
+        when: [The daemon looks at the records.]
+        then:
+          - The second record is taken on, and the completed dispatch is let go of, in spite of the first.
+          - The failure is written to the log and the first record stays a candidate for later looks.
+      - id: unread-after-its-claim
+        given: [An unfinished record whose predecessor has gone.]
+        when: [The daemon claims it, cannot read it, and can read it again by a later look.]
+        then:
+          - The claim is let go of with the failed read, so the later look takes the record on.
+      - id: retired
+        given: [A retired daemon that holds nothing.]
+        when: [Its look at the records folder fails.]
+        then: ["It still leaves, as retired and not as refused."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers:
+          - golden
+          - said-once
+          - slower-while-failing
+          - one-bad-record
+          - unread-after-its-claim
+          - retired
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "57fdeaf34f2f5ed871ec07f9f69df619eca56edc7d4f11226c60dda817fa6aef"

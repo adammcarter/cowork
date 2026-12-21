@@ -72,6 +72,7 @@ public struct DaemonRig: Sendable {
       wall: stage.clock,
       watchingEvery: .seconds(1),
       failures: stage.failures,
+      log: stage.log,
       observingHeld: held,
     )
   }

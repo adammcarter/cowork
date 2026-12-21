@@ -14,5 +14,16 @@ extension DaemonLogWriting {
   func noteLeaving(because reason: String) async {
     await write(line: "cowork: notice daemon.leaving detail=" + FailureLine.bounded(reason))
   }
+
   // @use-case:end daemon.departure.a-stop-is-written-in-the-daemons-own-log#line
+
+  // @use-case:daemon.inheritance.a-failed-look-at-the-records-is-tried-again#line
+  /// The one line a run of failed looks at the records leaves. Its word is not
+  /// `daemon.inherit_failed`, which is a daemon that would not serve.
+  func noteRetrying(after error: any Error) async {
+    await write(
+      line: "cowork: error daemon.inherit_retrying detail=" + FailureLine.bounded("\(error)"),
+    )
+  }
+  // @use-case:end daemon.inheritance.a-failed-look-at-the-records-is-tried-again#line
 }

@@ -94,17 +94,27 @@ struct DaemonService: Sendable {
   private func watchRetirement(
     _ stopping: Task<Void, Never>, saying: AsyncStream<Departure>.Continuation,
   ) async {
+    var failing = false
     while !Task.isCancelled {
-      try? await clock.sleep(for: watchingEvery)
+      try? await clock.sleep(for: failing ? watchingEvery * 4 : watchingEvery)
       guard !Task.isCancelled else { break }
       if await attachments.stopping {
         await stopping.value
         break
       }
-      do { try await tick() } catch {
-        saying.yield(.refused(InheritanceFault(error), status: 74))
-        break
+      // @use-case:daemon.inheritance.a-failed-look-at-the-records-is-tried-again#logged-once-and-retried
+      // No error here is the loss of the lease: a tick only reads records and
+      // claims single dispatches. Leaving over one would end every worker held.
+      do {
+        try await tick()
+        failing = false
+      } catch {
+        if !failing {
+          await log.noteRetrying(after: error)
+        }
+        failing = true
       }
+      // @use-case:end daemon.inheritance.a-failed-look-at-the-records-is-tried-again#logged-once-and-retried
       guard await attachments.mayLeave else { continue }
       await saying.yield(.retired(attachments.retiring ?? "asked to"))
       break
