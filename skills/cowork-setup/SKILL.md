@@ -17,14 +17,23 @@ Download the release for your machine. You do not need a Swift toolchain, and
 you should not build from source to use cowork.
 
 ```bash
-mkdir -p ~/.cowork
-curl -fsSL -o /tmp/cowork.tar.gz \
-  https://github.com/adammcarter/cowork/releases/latest/download/cowork-<version>-macos-arm64.tar.gz
-tar -xzf /tmp/cowork.tar.gz -C ~/.cowork
-xattr -dr com.apple.quarantine ~/.cowork/bin
+name=cowork-<version>-macos-arm64.tar.gz
+from=https://github.com/adammcarter/cowork/releases/latest/download
+work="$(mktemp -d)" &&
+  curl -fsSL -o "$work/$name" "$from/$name" &&
+  curl -fsSL -o "$work/$name.sha256" "$from/$name.sha256" &&
+  (cd "$work" && shasum -a 256 -c "$name.sha256") &&
+  mkdir -p ~/.cowork &&
+  tar -xzf "$work/$name" -C ~/.cowork &&
+  xattr -dr com.apple.quarantine ~/.cowork/bin
 ```
 
-The release page lists the exact filename and a `.sha256` beside it. The
+Run it as one block. Each step runs only when the one before it worked, so
+nothing is unpacked unless the checksum printed `OK`. If it stops, fix that step
+rather than carrying on from the next one, and never unpack an archive from a
+shared folder such as `/tmp`.
+
+The release page lists the exact filename and its `.sha256`. The
 archive contains `bin/cowork` and the Swift runtime libraries it needs, which
 must stay in the same directory as the binary.
 
