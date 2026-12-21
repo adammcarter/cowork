@@ -11,18 +11,12 @@ import CoworkToolKit
 /// whole of a cut question is one call away, named in `question-rest`.
 enum QuestionAnswer {
   static func fields(number: Int, text: String) -> [String: JSON] {
-    let measured = RenderedField(text, within: Excerpt.ceiling)
-    return [
-      "number": .integer(Int64(number)),
-      "text": .string(text),
-      "text-bytes": .integer(Int64(measured.rawBytes)),
-      "text-truncated": .bool(measured.truncated),
-    ]
+    WorkerText.fields(number: number, text: text)
   }
 
   /// Whether the echo leaves part of `text` out.
   static func isCut(_ text: String) -> Bool {
-    RenderedField(text, within: Excerpt.ceiling).truncated
+    WorkerText.isCut(text)
   }
 
   /// The call that answers with the dispatch's open question whole, as the

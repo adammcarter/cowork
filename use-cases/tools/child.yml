@@ -222,9 +222,6 @@ use_cases:
     description: "Actor: A parent session whose worker asked through ask_parent. The inline question stays a 256-byte excerpt; the whole text is one dispatch_status call away."
     value_tier: core
     intent: A parent never answers half a question, because every place it reads one says how long it was, whether it was cut, and the call that returns the rest.
-    out_of_scope:
-      - "A message a worker sent with tell_parent: each conversation.messages text is still a 256-byte excerpt, with no length beside it and no call that returns it whole."
-      - "A question already answered: it says its length and whether it was cut, but with_full_question returns only the open question."
     scenarios:
       - id: facts
         given:
@@ -252,4 +249,96 @@ use_cases:
     approved:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
-      behaviour: e2b781b311d01ced9fe285607c0b8bcf8b813dc5f5204e1ca3d4b9a70db24ea7
+      behaviour: e16fbfec34ba6c28cbf54bad17e8361cb107b1a76d6ba80ba53503f7d7179b3b
+  - id: a-long-conversation-still-answers
+    title: A long conversation still answers in one bounded status
+    description: "Actor: A parent session reading dispatch_status, or a launch task's result, for a worker that sent many messages or asked many questions. Each list holds the newest items whose rendered JSON fits a fixed 32 KiB; every item stays readable whole by its number."
+    value_tier: core
+    intent: A parent can always read a dispatch's status, however much its worker said, because the conversation lists only its newest messages and questions within a fixed byte budget and says where each list starts.
+    out_of_scope:
+      - "Unread messages older than the listed window are counted, not listed: unread-messages counts every unread message, the read mark still advances to observed-messages, and the parent reads the older ones whole by number."
+      - "No paging argument: an item outside the window is read whole one at a time by its number."
+    scenarios:
+      - id: fits
+        given: [A conversation whose messages and questions fit the budget.]
+        when: [The parent reads dispatch_status.]
+        then:
+          - Every message and every question is listed, oldest first, as before.
+          - The conversation has no first-listed-message, first-listed-question or observed-questions field.
+      - id: cut
+        given:
+          - "A worker sent 4,096 messages and asked 4,096 questions of the worst text for the listing: quotes and backslashes, with long answers."
+        when:
+          - The parent reads dispatch_status, also with a 65,536-byte brief or open question returned whole beside it.
+        then:
+          - The status answers normally, never answer.too_large, and stays under 1 MiB.
+          - Each list holds the newest items whose rendered JSON fits 32 KiB, the oldest of them first, measured in bytes and never by item count.
+          - first-listed-message says the number of the first message listed; observed-questions and first-listed-question say how many questions there are and the first one listed.
+          - The open question is still shown in conversation.question.
+      - id: unread
+        given: [The caller has not read messages older than the listed window.]
+        when: [The parent reads dispatch_status.]
+        then:
+          - unread-messages still counts every unread message, and first-listed-message says where the listing starts.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [fits, cut, unread]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: b3594094efddd8f020a763e003ddcb02abc4237829ab71d25a5a5cd40b914b22
+  - id: a-parent-reads-anything-its-worker-said-whole
+    title: A parent reads whole anything its worker said, by its number
+    description: "Actor: A parent session whose worker sent notes through tell_parent, had a tool refused, or asked questions. The inline texts stay 256-byte excerpts; any one of them whole is one dispatch_status call away."
+    value_tier: core
+    intent: A parent never acts on half a message or half an old question, because every listed message and question says its number, its length and whether it was cut, and one call returns any of them whole by that number.
+    scenarios:
+      - id: facts
+        given:
+          - A worker sent notes of 255, 256, 257 and 65,529 bytes after its level, a long Unicode note with control characters and literal escapes, and had a tool refused.
+        when: [The parent reads dispatch_status.]
+        then:
+          - Every listed message keeps the same bounded excerpt and says its number, its 1-based position among the worker's messages, with text-bytes and text-truncated measured exactly as a question's are.
+      - id: message-whole
+        given: [A worker's message, cut or not, including one older than the listed window.]
+        when:
+          - The parent calls dispatch_status with detail with_full_message and message set to its number.
+        then:
+          - The answer's message field holds that message's text byte for byte, as a payload never rendered as an instruction.
+          - A refusal note comes back as its whole text, which holds the tool and the reason.
+      - id: question-whole
+        given: [A worker asked a long question that was answered, then asked another that is open.]
+        when:
+          - The parent calls dispatch_status with detail with_full_question and question set to the answered question's number.
+        then:
+          - The answer's question field holds the answered question byte for byte.
+          - "With no question number, with_full_question still returns the open question, and that answer names no question-rest: it would point at the call just made."
+      - id: stable
+        given: [A parent read a message's number.]
+        when: [The worker sends more messages.]
+        then: [The same number still returns the same message whole.]
+      - id: ended
+        given: [The dispatch has ended.]
+        when:
+          - The parent reads a message or question by its number
+          - or calls with_full_question with no number.
+        then:
+          - A numbered message or question still comes back whole.
+          - "No question is open once a dispatch has ended: with no number the answer's question is null, as with_full_task's task is absent when there is no brief, and there is no question-rest. question-rest is offered exactly when a running dispatch's open question, or the question a task's wait ended on, was cut."
+      - id: refusals
+        given: [A parent asks for something by number wrongly.]
+        when: [It calls dispatch_status.]
+        then:
+          - A number that names no message says message.unknown; one that names no question says question.unknown.
+          - message without with_full_message, or question without with_full_question, says detail.stray_number.
+          - with_full_message without message says detail.number_missing.
+          - A number that is not a positive integer says argument.not_a_counter.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [facts, message-whole, question-whole, stable, ended, refusals]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "97477fd2d79345f2741bfff985cb9034e3e3063ff604e370d8574987c2aa3bdd"

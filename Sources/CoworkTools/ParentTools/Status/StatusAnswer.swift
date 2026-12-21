@@ -122,32 +122,34 @@ enum StatusAnswer {
 
   static func conversation(_ view: ConversationView, active: Bool) -> JSON {
     let journal = view.journal
+    // @use-case:tools.child.a-long-conversation-still-answers#listing
+    let messages = ConversationWindow.newest(journal.messages.count) {
+      message($0, journal.messages[$0 - 1])
+    }
+    let questions = ConversationWindow.newest(journal.questions.count) {
+      question(journal.questions[$0 - 1])
+    }
+    // @use-case:end tools.child.a-long-conversation-still-answers#listing
     var fields: [String: JSON] = [
       "turn": .integer(Int64(journal.turn)), "phase": .string(journal.phase.rawValue),
       "unread-messages": .integer(Int64(view.unreadMessages)),
       "observed-messages": .integer(Int64(journal.messages.count)),
-      "messages": .array(journal.messages.map { message in
-        var fields: [String: JSON] = [
-          "kind": .string(message.kind.rawValue), "text": .string(message.text),
-        ]
-        if let tool = message.tool {
-          fields["tool"] = .string(tool)
-        }
-        if let reason = message.reason {
-          fields["reason"] = .string(reason)
-        }
-        return .object(fields)
-      }),
-      // @use-case:tools.child.a-parent-reads-a-long-question-whole#conversation-questions
-      "questions": .array(journal.questions.map {
-        var fields = QuestionAnswer.fields(number: $0.number, text: $0.text)
-        fields["answer"] = $0.answer.map(JSON.string) ?? .null
-        return .object(fields)
-      }),
-      // @use-case:end tools.child.a-parent-reads-a-long-question-whole#conversation-questions
+      "messages": .array(messages.items),
+      "questions": .array(questions.items),
       "driver-available": .bool(active && view.driverAvailable),
       "transfer-failed": .bool(view.transferFailed),
     ]
+    // @use-case:tools.child.a-long-conversation-still-answers#where-each-list-starts
+    // Said only when a list was cut, so a conversation that fits reads
+    // exactly as it always did.
+    if messages.first > 1 {
+      fields["first-listed-message"] = .integer(Int64(messages.first))
+    }
+    if questions.first > 1 {
+      fields["observed-questions"] = .integer(Int64(journal.questions.count))
+      fields["first-listed-question"] = .integer(Int64(questions.first))
+    }
+    // @use-case:end tools.child.a-long-conversation-still-answers#where-each-list-starts
     if active, journal.phase == .awaiting {
       fields["expected_turn_id"] = .integer(Int64(journal.turn))
     }
@@ -161,4 +163,29 @@ enum StatusAnswer {
     }
     return .object(fields)
   }
+
+  // @use-case:tools.child.a-parent-reads-anything-its-worker-said-whole#message-facts
+  /// One message as the parent reads it in a list: its number, its echo and
+  /// the facts about its raw length, exactly as a question says them.
+  private static func message(_ number: Int, _ message: ConversationMessage) -> JSON {
+    var fields = WorkerText.fields(number: number, text: message.text)
+    fields["kind"] = .string(message.kind.rawValue)
+    if let tool = message.tool {
+      fields["tool"] = .string(tool)
+    }
+    if let reason = message.reason {
+      fields["reason"] = .string(reason)
+    }
+    return .object(fields)
+  }
+
+  // @use-case:end tools.child.a-parent-reads-anything-its-worker-said-whole#message-facts
+
+  // @use-case:tools.child.a-parent-reads-a-long-question-whole#conversation-questions
+  private static func question(_ question: QuestionExchange) -> JSON {
+    var fields = QuestionAnswer.fields(number: question.number, text: question.text)
+    fields["answer"] = question.answer.map(JSON.string) ?? .null
+    return .object(fields)
+  }
+  // @use-case:end tools.child.a-parent-reads-a-long-question-whole#conversation-questions
 }

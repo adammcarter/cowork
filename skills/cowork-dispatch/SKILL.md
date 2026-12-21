@@ -173,11 +173,16 @@ A worker has three tools of its own: `ask_parent`, `tell_parent` and `finish`.
 If it calls `ask_parent`, the worker STOPS. Its state stays `running`: it is
 not failed and not finished. The task completes with `wait.reason`
 `asked_its_caller` and the question's number and text, and every cowork answer
-carries a `waiting-on-you` line until you reply. A question over 256 bytes is
-cut there; its answer's `question-rest` names the call that reads it whole. It
-is waiting on you, and it will wait indefinitely. A worker left unanswered is a run you have paid for and
-abandoned. Answering it, stopping it, and continuing from it are the
+carries a `waiting-on-you` line until you reply. The worker is waiting on you,
+and it will wait indefinitely. A worker left unanswered is a run you have paid
+for and abandoned. Answering it, stopping it, and continuing from it are the
 **cowork-workers** skill.
+
+A question or a `tell_parent` message over 256 bytes is cut where you read it.
+A cut open question's answer names, in `question-rest`, the call that reads it
+whole, and `dispatch_status` reads any message or question whole by its number
+(`detail: "with_full_message"` with `message`, or `detail:
+"with_full_question"` with `question`).
 
 ## Permissions
 

@@ -53,6 +53,10 @@ actor ReadContext: FailureRefusing {
       // @use-case:tools.child.a-parent-reads-a-long-question-whole#detail
       fullQuestion: arguments.string("detail") == "with_full_question",
       // @use-case:end tools.child.a-parent-reads-a-long-question-whole#detail
+      // @use-case:tools.child.a-parent-reads-anything-its-worker-said-whole#numbers
+      question: arguments.counter("question"),
+      message: arguments.counter("message"),
+      // @use-case:end tools.child.a-parent-reads-anything-its-worker-said-whole#numbers
     )
   }
 }

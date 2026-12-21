@@ -82,6 +82,10 @@ carries a `waiting-on-you` line while any question is open.
 A question over 256 bytes is cut there and says `text-truncated: true`; make
 the call its answer names in `question-rest` (`dispatch_status` with `detail:
 "with_full_question"`) to read it whole.
+Every listed message and question says its `number` and `text-truncated`, and a
+long conversation lists only its newest; read any one whole with `detail:
+"with_full_message"` and `message: <number>`, or `detail: "with_full_question"`
+and `question: <number>`.
 
 ```json
 {
