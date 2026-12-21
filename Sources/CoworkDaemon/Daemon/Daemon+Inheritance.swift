@@ -36,19 +36,28 @@ extension Daemon {
   }
 
   func retryInheritance() async throws {
+    var firstFailure: (any Error)?
     // A record skipped while its predecessor held custody remains unfinished
     // work on every tick, including when that predecessor had chosen an ending.
     for record in try await records.uncompleted() {
       guard await !attachments.stopping else { return }
       guard await attachments.holding(record.id) == nil else { continue }
-      do { try await ownership.claim(record.id) } catch {
-        if case .alreadyServed = error {
-          await ownership.postpone(record.id)
-          continue
-        }
-        throw error
+      // @use-case:daemon.inheritance.a-failed-look-at-the-records-is-tried-again#one-bad-record
+      do {
+        try await ownership.claim(record.id)
+        try await adoptClaimed(record.id)
+      } catch LockRefusal.alreadyServed {
+        await ownership.postpone(record.id)
+      } catch {
+        // A claim kept over a record that could not be read would look like
+        // another daemon's from then on. The records after it are still tried.
+        await ownership.release(record.id)
+        firstFailure = firstFailure ?? error
       }
-      try await adoptClaimed(record.id)
+      // @use-case:end daemon.inheritance.a-failed-look-at-the-records-is-tried-again#one-bad-record
+    }
+    if let firstFailure {
+      throw firstFailure
     }
   }
 
