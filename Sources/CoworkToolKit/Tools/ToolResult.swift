@@ -2,7 +2,16 @@ import CoworkFailures
 
 /// Text and structured content are views of one bounded answer.
 public struct ToolResult: Sendable {
-  private static let exactFields = ["task-display", "task-info", "next", "next-for", "answer-rest"]
+  private static let exactFields = [
+    "task-display",
+    "task-info",
+    "next",
+    "next-for",
+    "answer-rest",
+    // @use-case:tools.child.a-parent-reads-a-long-question-whole#rest-is-exact
+    "question-rest",
+    // @use-case:end tools.child.a-parent-reads-a-long-question-whole#rest-is-exact
+  ]
   public let value: JSON
   /// The answer BEFORE rendering, kept so a later composition step can add to it
   /// and render ONCE.

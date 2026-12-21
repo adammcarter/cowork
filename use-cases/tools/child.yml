@@ -217,3 +217,36 @@ use_cases:
       by: the maintainer
       "on": "2026-12-18"
       behaviour: "1da6da9377efeb37152ed3d65f909790a2ef9e37458e7c05934e73c5dc79d870"
+  - id: a-parent-reads-a-long-question-whole
+    title: A parent reads the whole of a long worker question
+    description: "Actor: A parent session whose worker asked through ask_parent. The inline question stays a 256-byte excerpt; the whole text is one dispatch_status call away."
+    value_tier: core
+    intent: A parent never answers half a question, because every place it reads one says how long it was, whether it was cut, and the call that returns the rest.
+    scenarios:
+      - id: facts
+        given:
+          - A worker asked a question of 255, 256, 257 or 65,536 bytes, or a long Unicode question with control characters and literal escapes.
+        when:
+          - The parent reads the question in a task's result, in dispatch_status's conversation.question, and in conversation.questions.
+        then:
+          - Each place keeps the same bounded excerpt as before and says the question's raw text-bytes and text-truncated.
+          - A question cut from its excerpt names, in the answer's exact question-rest field, the dispatch_status call that returns it whole.
+      - id: whole
+        given: [A worker's question was cut from its excerpt.]
+        when:
+          - "The parent makes the call question-rest names: dispatch_status with detail with_full_question."
+        then:
+          - The answer's question field holds the pending question byte for byte
+          - as a payload never rendered as an instruction.
+      - id: short
+        given: [A worker asked a question that fits its excerpt.]
+        when: [The parent reads it.]
+        then: ["The answer has no question-rest field, and text-truncated is false."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [facts, whole, short]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: e16fbfec34ba6c28cbf54bad17e8361cb107b1a76d6ba80ba53503f7d7179b3b

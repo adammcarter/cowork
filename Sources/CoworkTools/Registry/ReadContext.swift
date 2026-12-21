@@ -50,6 +50,9 @@ actor ReadContext: FailureRefusing {
       id: id,
       wait: nil,
       fullTask: arguments.string("detail") == "with_full_task",
+      // @use-case:tools.child.a-parent-reads-a-long-question-whole#detail
+      fullQuestion: arguments.string("detail") == "with_full_question",
+      // @use-case:end tools.child.a-parent-reads-a-long-question-whole#detail
     )
   }
 }

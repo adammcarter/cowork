@@ -13,7 +13,9 @@ enum WaitAnswer {
     case let .askedItsCaller(question):
       [
         "reason": "asked_its_caller",
-        "question": ["number": .integer(Int64(question.number)), "text": .string(question.text)],
+        // @use-case:tools.child.a-parent-reads-a-long-question-whole#wait-question
+        "question": .object(QuestionAnswer.fields(number: question.number, text: question.text)),
+        // @use-case:end tools.child.a-parent-reads-a-long-question-whole#wait-question
       ]
     case let .ended(ending): ["reason": "ended", "state": .string(ending.state.rawValue)]
     }

@@ -79,6 +79,9 @@ indefinitely. You see the question three ways: the task completes with
 `wait.reason` `asked_its_caller` and the question's number and text;
 `dispatch_status` shows it as `conversation.question`; and every cowork answer
 carries a `waiting-on-you` line while any question is open.
+A question over 256 bytes is cut there and says `text-truncated: true`; make
+the call its answer names in `question-rest` (`dispatch_status` with `detail:
+"with_full_question"`) to read it whole.
 
 ```json
 {
