@@ -58,13 +58,16 @@ takes no flag for it.
 
 ## 2. Write the configuration
 
-Copy `templates/config.toml.template` to `~/.cowork/config.toml` and fill in
-every `CHANGE ME` value. It works as it stands once they are filled — nothing
-in it needs uncommenting.
+The starter configuration is `templates/config.toml.template` in cowork's
+repository. An install made from a release has no copy of it, so take it from
+<https://github.com/adammcarter/cowork/tree/main/templates>, or from the
+`templates/` folder of a checkout. Copy it to `~/.cowork/config.toml` and fill
+in every `CHANGE ME` value. It works as it stands once they are filled —
+nothing in it needs uncommenting.
 
 You need ONE backend to start. Pick a CLI the user already has installed, and
 find its real path with `command -v <name>`. For a second backend later, the
-per-tool fragments are `templates/<name>.toml.template`.
+per-tool fragments are `<name>.toml.template` in the same folder.
 
 **Check:** in step 5, `backend_list` shows your backend with
 `configuration: "admitted"`. `cowork --version` and `cowork status` do not read
