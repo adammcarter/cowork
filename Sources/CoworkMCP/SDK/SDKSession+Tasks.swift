@@ -15,7 +15,11 @@ extension SDKSession {
         pollInterval: DispatchTaskStore.pollInterval,
       ),
     )
+    // @use-case:tools.sdk-session.a-task-change-is-pushed-to-its-listen-stream#pushed
+    // Serving tasks through the SDK's manager is what pushes each change of a
+    // task this process holds to the listen streams that name it.
     await server.serveTasks(with: manager)
+    // @use-case:end tools.sdk-session.a-task-change-is-pushed-to-its-listen-stream#pushed
     await server.setHandler(for: CancelTask.self) { [host, statusLines] parameters, _ in
       try await Self.cancel(
         parameters.taskID,

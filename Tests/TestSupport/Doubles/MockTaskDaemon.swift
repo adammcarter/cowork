@@ -139,6 +139,12 @@ public actor MockTaskDaemon: DaemonCalling, Changing {
     reckoning = .completed(result)
   }
 
+  /// The dispatch's settlement faults with `word`, as the next listing reads
+  /// it; its note still reads working.
+  public func faultSettlement(_ word: String) {
+    record.settlementFault = word
+  }
+
   /// What the dispatch's completion surveyed, read back on every status.
   public func complete(_ completion: Completion) {
     record.completion = completion
