@@ -1,2 +1,2 @@
-package protocol SessionHosting: SessionConnecting, ResourceServing, DiagnosticSampling,
-  ResultRendering, SessionDescribing, TaskWatching {}
+package protocol SessionHosting: SessionConnecting, ResourceServing, CompletionServing,
+  DiagnosticSampling, ResultRendering, SessionDescribing, TaskWatching {}

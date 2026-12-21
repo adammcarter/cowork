@@ -82,6 +82,13 @@ struct ToolSession: SessionHosting, FailureRefusing {
     try await resources.read(uri: uri)
   }
 
+  // @use-case:tools.sdk-session.a-transcript-address-offers-completions#forwarded
+  func complete(template: String, argument: String, typed: String) async -> JSON {
+    await resources.complete(template: template, argument: argument, typed: typed)
+  }
+
+  // @use-case:end tools.sdk-session.a-transcript-address-offers-completions#forwarded
+
   func sample() async -> [any DiagnosticReporting] {
     await diagnostics.sample()
   }

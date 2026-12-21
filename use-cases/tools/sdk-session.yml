@@ -939,3 +939,47 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: b46cf847dcba7e2df889ddfaed321a26b8a628defbbf5b250d3dc2401e57ae2a
+  - id: a-transcript-address-offers-completions
+    title: A transcript address offers completions for its channel and this session's dispatch ids
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, helping its user type a cowork://dispatch/{id}/{channel} address. Completions are a convenience: a daemon that cannot answer gives an empty list, never an error, and the text the client typed is only compared, never sent back."
+    value_tier: core
+    intent: A client can fill in a transcript address by picking from suggestions instead of copying a dispatch id by hand.
+    out_of_scope:
+      - Suggesting task ids, though the address also reads a task id in place of a dispatch id.
+      - Reading further pages of the listing to find more ids.
+      - "Suggesting the newest dispatches: ids come in the listing's own order, oldest first, so a session with more than 100 dispatches is offered its 100 oldest."
+      - "Keeping a resources/list paging in progress: a completion asked while the same client is paging replaces the daemon's listing snapshot, so that paging's next cursor is refused and the client lists again."
+    scenarios:
+      - id: channel
+        given: [A session served through the SDK.]
+        when:
+          - The client asks for completions of the channel argument of the transcript template, with some text already typed.
+        then:
+          - The server advertises completions.
+          - The answer is those of stdout and stderr that start with the typed text, matched case-sensitively, with the total given and no more to come.
+          - The daemon is not asked anything.
+      - id: dispatch-ids
+        given: [A session served through the SDK that has started dispatches.]
+        when:
+          - The client asks for completions of the id argument of the transcript template, with some text already typed.
+        then:
+          - The daemon is asked once for the first page, at most 100, of the same listing of this session's dispatches that the resource list reads.
+          - The answer is the ids on that page that start with the typed text, matched case-sensitively, in the order the daemon gave them.
+          - When the daemon says there are more dispatches past that page, or some it could not read, or the matches are more than 100, the answer carries at most 100, says more are available and gives no total; otherwise it gives the total.
+      - id: nothing-to-offer
+        given: [A session served through the SDK.]
+        when:
+          - The client asks for completions of another template, of a prompt, of a reference kind it does not know, or of an argument the transcript template does not have.
+        then: ["The answer is an empty list, not an error, and the daemon is not asked anything."]
+      - id: daemon-cannot-answer
+        given: [A session served through the SDK whose daemon refuses or cannot be reached.]
+        when: [The client asks for completions of the id argument of the transcript template.]
+        then: ["The answer is an empty list, not an error."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [channel, dispatch-ids, nothing-to-offer, daemon-cannot-answer]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "570a7d1dacf81a75c12a197779cd2d0e6ed177e99c05525648884cee5d51e252"
