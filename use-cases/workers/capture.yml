@@ -145,3 +145,91 @@ use_cases:
       by: the maintainer
       "on": "2026-12-20"
       behaviour: "8ab584c1872d597d95290a1e5157976565d7ca170e7fd8e67c3cd7de19babca8"
+  - id: a-line-that-nests-too-deeply-is-not-a-frame
+    title: A line that is not UTF-8 JSON within 64 levels of nesting is not a frame
+    description: "Actor: Cowork, reading what a worker or a backend wrote."
+    value_tier: critical
+    intent: Whatever a worker or a backend prints, reading it never costs the daemon more than that one line.
+    scenarios:
+      - id: stream
+        given: ["A row whose stream cowork parses, for its answer, its handle or its denials."]
+        when:
+          - The worker writes one line of JSON nested past 64 levels, then an ordinary line.
+          - The same line in an encoding other than UTF-8.
+        then:
+          - Nothing is read from the deep line, and the ordinary line after it still counts.
+          - A step stream whose final step held such a line leaves no answer, as with any frame that could not be read.
+          - A json_field document that nests past the bound has no result.
+      - id: boundary
+        when:
+          - A line nests exactly 64 levels, one more, or holds any number of brackets inside its strings.
+        then:
+          - Sixty-four levels are read and sixty-five are not; a bracket inside a string is text and counts for nothing.
+      - id: kept-stream
+        given:
+          - A detached worker's kept stream that holds such a line, and a daemon that adopted the worker.
+        when: [The worker ends and the successor reads the kept stream.]
+        then: [The dispatch settles with the answer and the handle its other lines gave.]
+      - id: session
+        given: ["An interactive worker that speaks ACP, or declares its turns in a journal."]
+        when: [It writes such a line.]
+        then: [The ACP session fails as session.invalid_frame., The journal line declares nothing.]
+      - id: backends
+        given: ["A model catalogue, a program answering model/list, and an endpoint's completion."]
+        when: [Any of them answers with JSON nested past the bound.]
+        then:
+          - The catalogue is refused as malformed, the program's line is passed over, and the completion is refused as not JSON.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [stream, boundary, kept-stream, session, backends]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "61573efbbfc1a1588a24ac37e444b66ebb685d74fadf17f8e34d6b3f07228d37"
+  - id: a-resume-handle-starts-with-a-letter-or-digit
+    title: A resume handle starts with a letter or a digit, or it is not a handle
+    description: "Actor: A caller resuming a worker's thread."
+    value_tier: critical
+    intent: A handle read from a stream is only ever a value to the program it is handed to, never one of its options.
+    scenarios:
+      - id: captured
+        given: [A row with a continuation field.]
+        when:
+          - The stream names a handle that starts with a dash or any other character than an ASCII letter or digit.
+          - The stream names one that starts with a letter or digit, whatever follows.
+        then:
+          - The first is not recorded, and one recorded before it stays.
+          - The second is recorded exactly as it was written.
+      - id: resumed
+        given: [A record that already holds a handle starting with a dash.]
+        when: [A follow-up asks to continue it.]
+        then: ["It is refused as having no continuation, and nothing starts."]
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [captured, resumed]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: c1233c463b95cd129dd37c9a135b570c05bab46bf06db9876cff5143a863ffff
+  - id: a-denial-never-carries-the-credential
+    title: A reported denial is redacted before anyone can read it
+    description: "Actor: An orchestrator reading a worker's messages."
+    value_tier: critical
+    intent: What a worker was refused is worth knowing; the credential it was handed is not part of it.
+    scenarios:
+      - id: redacted
+        given: [A row whose worker holds a credential.]
+        when:
+          - The stream reports a refused command or a refusal reason that contains the credential, written plainly or with JSON escapes.
+        then:
+          - The denial still says which tool and why, with the credential replaced as it is in the transcript.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [redacted]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "096b1cd0aaa6e16e7612eda41067ad70ab33b6ebd255b0292e67cdb86aefa3e2"

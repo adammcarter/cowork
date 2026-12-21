@@ -7,6 +7,7 @@ extension SpawnFailure: FailureNaming {
     case .noSuchExecutable: .fault("spawn.no_such_executable")
     case .imageNotAbsolute: .fault("spawn.image_not_absolute")
     case .noSuchDirectory: .fault("spawn.no_such_directory")
+    case .nulByte: .fault("spawn.nul_byte")
     case .failed: .fault("spawn.failed")
     }
   }
@@ -16,6 +17,7 @@ extension SpawnFailure: FailureNaming {
     case let .noSuchExecutable(text), let .imageNotAbsolute(text), let .noSuchDirectory(text),
          let .failed(text):
       text
+    case .nulByte: nil
     }
   }
 }

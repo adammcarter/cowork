@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkTransport
 import Foundation
 
 /// The one shape that may reach a verdict: one plain assistant text message,
@@ -34,7 +35,9 @@ struct EndpointCompletion {
   }
 
   static func validated(_ bytes: Data, kind: ProviderKind) -> Validation {
-    guard let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+    guard JSONNesting.isWithinBound(bytes),
+          let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+    else {
       return .violation("body_is_not_json")
     }
     guard !present(object["error"]) else { return .violation("provider_error_object") }

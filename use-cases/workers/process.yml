@@ -488,3 +488,23 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-20"
       behaviour: "9016d5765a7b9eec2b788abfdf301b966ac7dce889eaa43efd181722a7790070"
+  - id: a-nul-byte-is-refused-by-its-own-name
+    title: A NUL byte in any part of a spec is refused by its own name and never started
+    description: "Actor: Cowork, running a worker."
+    value_tier: critical
+    intent: A string the operating system cannot carry whole refuses that one start and touches nothing else.
+    scenarios:
+      - id: refused
+        given: [A spec with a program to run.]
+        when:
+          - The executable, an argument, an environment name, an environment value or the working directory holds a NUL byte.
+        then:
+          - The spawner refuses it as spawn.nul_byte, says nothing of the value, and hands nothing on to start.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [refused]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "7170fb4911ab0311755afbc19e112c0621ac77095e15ca04e3673422ce4c2454"

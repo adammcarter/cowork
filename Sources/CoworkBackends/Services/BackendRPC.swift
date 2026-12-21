@@ -1,5 +1,6 @@
 import CoreFoundation
 import CoworkContract
+import CoworkTransport
 import Foundation
 
 /// One acknowledged initialize before a model/list. No pagination is silently discarded.
@@ -18,7 +19,8 @@ struct BackendRPC {
     while let end = pending.firstIndex(of: 10) {
       let line = Data(pending[..<end])
       pending.removeSubrange(...end)
-      guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+      guard JSONNesting.isWithinBound(line),
+            let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
             let id = object["id"] as? NSNumber,
             CFGetTypeID(id) != CFBooleanGetTypeID(), id == NSNumber(value: initialized ? 1 : 0)
       else { continue }

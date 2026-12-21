@@ -280,6 +280,7 @@ let package = Package(
         "CoworkContract",
         "CoworkConfig",
         "CoworkRecords",
+        "CoworkTransport",
         "CoworkWorkers",
       ],
       swiftSettings: strict,
