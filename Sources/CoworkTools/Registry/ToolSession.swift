@@ -49,9 +49,22 @@ struct ToolSession: SessionHosting, FailureRefusing {
     )
   }
 
+  // @use-case:tools.sdk-session.discovery-describes-cowork-beyond-its-name-and-version#identity
+  /// Who this server is, the same on a caller's session and a worker's. The
+  /// SDK repeats it in the `_meta` of every result, so it is constants only
+  /// and its one icon is the small inline drawing the dispatch tools carry.
   var serverInfo: JSON {
-    ["name": "cowork", "version": .string(CoworkVersion.current)]
+    [
+      "name": "cowork",
+      "version": .string(CoworkVersion.current),
+      "title": "cowork",
+      "description": "Cowork dispatches work to other agents and watches it.",
+      "websiteUrl": "https://github.com/adammcarter/cowork",
+      "icons": [ToolFamily.parent.icon.entry],
+    ]
   }
+
+  // @use-case:end tools.sdk-session.discovery-describes-cowork-beyond-its-name-and-version#identity
 
   var introductionFailure: SaidFailure {
     SessionFailure.introductionFailed("").said

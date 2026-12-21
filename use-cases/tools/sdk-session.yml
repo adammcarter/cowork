@@ -796,3 +796,34 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: "02fe66381c672d21e83acd6391e78efb1e42638dcce0757fbaa5ac5de1b88853"
+  - id: discovery-describes-cowork-beyond-its-name-and-version
+    title: Discovery describes cowork with a title, a description, its website and an icon, not only a name and a version
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, that shows the servers it is connected to. The identity the SDK sends in server/discover is repeated in the _meta of every stateless result, so it is constants only and its icon stays small."
+    value_tier: core
+    intent: A client can show cowork by a readable title, say in one sentence what it does, link to its project page and draw its picture, on the caller's session and on a worker's alike.
+    out_of_scope:
+      - An icon per theme or a raster icon; the one grey SVG the tools already carry is reused.
+    scenarios:
+      - id: golden
+        given: [A caller's session served through the SDK.]
+        when: [The client asks server/discover.]
+        then:
+          - "The server's identity names cowork and its version, the title cowork, the description \"Cowork dispatches work to other agents and watches it.\", the project's website, and one icon: the picture cowork's dispatch tools carry."
+      - id: worker
+        given: [A worker's tool server served through the SDK.]
+        when: [The worker's harness asks server/discover.]
+        then: [It answers the very same identity as the caller's session.]
+      - id: small
+        given: [A caller's session served through the SDK.]
+        when: [The client lists the tools.]
+        then:
+          - The tools/list result carries the same identity in its _meta.
+          - The icon in it is an inline SVG of at most 2 KiB.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, worker, small]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "37da8f52efd74d81a8c6c18ada518458377b0bbc2fbf2376fbd10ad428679095"
