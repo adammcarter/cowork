@@ -859,3 +859,44 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: "9ca4b931ac144d4d2a691b0e98bf9d5e7b014d05c149af40b8f6ccd6a135d1de"
+  - id: a-task-change-is-pushed-to-its-listen-stream
+    title: A change to a task is pushed to a listen stream that names it, with no polling
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, holding a subscriptions/listen stream on `cowork stdio` that names a task by its id. The SDK writes each change of a task this process holds as notifications/tasks, shaped as tasks/get would answer it, so the client need not poll."
+    value_tier: core
+    intent: A client watching a launch learns of its new status line, its completion and its cancellation as they happen, without asking tasks/get.
+    out_of_scope:
+      - Pushing the ending of a task this process never created, such as one read from its note after a restart; the client keeps polling tasks/get for it.
+    scenarios:
+      - id: acknowledged
+        given: ["A session served through the SDK, whose client launched a dispatch as a task."]
+        when: [The client opens a subscriptions/listen stream naming that task's id.]
+        then: [The acknowledgement honours the task id.]
+      - id: status-message
+        given: [A client with a listen stream open on a working launch's task.]
+        when: [A new event about the dispatch changes the task's status message.]
+        then:
+          - A notifications/tasks is written on that stream, carrying its subscription id, the task still working and its new status message.
+      - id: completed
+        given: [A client with a listen stream open on a working launch's task.]
+        when: [The dispatch ends and the watch reads its note.]
+        then:
+          - A notifications/tasks is written on that stream with the task completed and its result.
+      - id: cancelled
+        given: [A client with a listen stream open on a working launch's task.]
+        when: [The client cancels the task through tasks/cancel.]
+        then:
+          - A notifications/tasks is written on that stream with the task cancelled and the SDK's cancellation message.
+      - id: never-created
+        given:
+          - A session that never created the task, holding only its durable note, as after a restart.
+        when: ["The client opens a listen stream naming the task, and the note then ends."]
+        then:
+          - The acknowledgement honours the task id, but no notifications/tasks is written; a tasks/get reads it completed.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [acknowledged, status-message, completed, cancelled, never-created]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: b54d4ef33a974f960804d9cd558a8dd6a2a79a5b3861c0139ae64cdd5f108fd0
