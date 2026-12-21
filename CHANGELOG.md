@@ -13,8 +13,8 @@ were in 1.0.0.
   work, and a worker's session how to tell, ask and finish.
 - **The binary serves cowork's skills.** A caller's session lists
   `cowork-dispatch`, `cowork-setup` and `cowork-workers` and serves each
-  `skill://<name>/SKILL.md` over MCP, so a host needs no skill folder
-  installed. A worker's session serves none.
+  `skill://<name>/SKILL.md` over MCP, so a host that reads skills over MCP
+  needs no skill folder installed. A worker's session serves none.
 - **Anything a worker said can be read whole.** Every question and message in
   `dispatch_status` and in a task's result says its `number`, its
   `text-bytes` and whether it is `text-truncated`. `dispatch_status` with
@@ -66,7 +66,9 @@ is already there, in which case the old binary is overwritten.
 
 If you copied or linked the skills into your host's own skill folder, an
 interactive host now lists each one twice: once from the folder and once
-under the server's name. Remove the folder copies to list them once.
+under the server's name. That is harmless. Keep the folder copies unless
+every host you use reads skills over MCP: a host run without a person at it
+may never ask the server for them.
 
 ## 1.0.0 — 2026-12-20
 
