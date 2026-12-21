@@ -827,3 +827,35 @@ use_cases:
       by: Claude (delegated by the maintainer)
       "on": "2026-12-21"
       behaviour: "37da8f52efd74d81a8c6c18ada518458377b0bbc2fbf2376fbd10ad428679095"
+  - id: results-say-how-long-they-may-be-reused
+    title: Results that do not change for a session say a client may reuse them for an hour
+    description: "Actor: A 2026-07-28 MCP client, such as Claude Code, talking to `cowork stdio`. The protocol lets a result say how long it may be reused (ttlMs) and by whom (cacheScope); a result that says nothing is stale at once, so the client asks again every time."
+    value_tier: core
+    intent: A client reuses what cannot change instead of asking again, and never reuses what can.
+    scenarios:
+      - id: golden
+        given: [A session served through the SDK.]
+        when:
+          - The client asks for the tool list, the transcript template list, or what the server is (server/discover).
+        then:
+          - Each answer says it may be reused for one hour (ttlMs 3600000), by this client only (cacheScope private).
+      - id: sealed-transcript
+        given:
+          - A session served through the SDK, and a dispatch whose transcript is sealed and read whole in one page.
+        when: [The client reads that transcript.]
+        then:
+          - The read says it may be reused for one hour, by this client only, because those bytes can no longer change.
+      - id: edge
+        given: [A session served through the SDK.]
+        when:
+          - The client lists transcripts, or reads a transcript that is still being written, or one cut short or read in part.
+        then:
+          - The answer says it is stale at once (ttlMs 0, cacheScope private), because the listing grows and those bytes are not the whole of the transcript.
+    validation:
+      - id: unit-tests
+        type: { kind: unit }
+        covers: [golden, sealed-transcript, edge]
+    approved:
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: "9ca4b931ac144d4d2a691b0e98bf9d5e7b014d05c149af40b8f6ccd6a135d1de"

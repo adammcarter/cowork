@@ -98,7 +98,15 @@ actor TranscriptResources: ResourceServing, FailureRefusing {
     }
     switch result {
     case let .output(page):
-      return ["contents": .array(Self.contents(page, uri: uri, address: address))]
+      // @use-case:tools.sdk-session.results-say-how-long-they-may-be-reused#sealed-transcript
+      let contents = Self.contents(page, uri: uri, address: address)
+      guard Self.isWhole(page) else { return ["contents": .array(contents)] }
+      return [
+        "contents": .array(contents),
+        "ttlMs": .integer(Self.wholeTranscriptLifetimeMilliseconds),
+        "cacheScope": "private",
+      ]
+    // @use-case:end tools.sdk-session.results-say-how-long-they-may-be-reused#sealed-transcript
     case let .failed(said) where said.word == LedgerFailure.notFound(address.id).word:
       throw ResourceRefusal(code: -32002, message: "No such transcript")
     case let .failed(said):
@@ -199,12 +207,24 @@ actor TranscriptResources: ResourceServing, FailureRefusing {
     "cowork://dispatch/" + id.value + "/" + stream.rawValue
   }
 
+  // @use-case:tools.sdk-session.results-say-how-long-they-may-be-reused#sealed-transcript
+  /// How long a client may reuse a transcript read whole once it is sealed:
+  /// those bytes can no longer change. Any other read is stale at once.
+  private static let wholeTranscriptLifetimeMilliseconds: Int64 = 3_600_000
+
+  /// A page holding every byte of a transcript that can no longer grow.
+  private static func isWhole(_ page: OutputPage) -> Bool {
+    page.droppedBytes == 0 && page.nextOffset == nil && page.sealed
+  }
+
+  // @use-case:end tools.sdk-session.results-say-how-long-they-may-be-reused#sealed-transcript
+
   private static func contents(
     _ page: OutputPage,
     uri: String,
     address: TranscriptAddress,
   ) -> [JSON] {
-    let whole = page.droppedBytes == 0 && page.nextOffset == nil && page.sealed
+    let whole = isWhole(page)
     var header = "state: available\nwhole: \(whole)\nsealed: \(page.sealed)\n"
       + "offset: \(page.offset)\ndropped-bytes: \(page.droppedBytes)\nbytes: \(page.bytes.count)"
     header += "\nserved-from: head"
