@@ -20,8 +20,8 @@ extension Launcher {
       return SessionJournalLaunch(
         reader: reader,
         environment: [
-          "COWORK_TURN_PATH": path,
-          "COWORK_DECLARE_TOKEN": token,
+          DispatchVariables.turnPath: path,
+          DispatchVariables.declareToken: token,
         ],
         secrets: [token],
       )

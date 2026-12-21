@@ -124,6 +124,24 @@ struct EveryCLIEndingIsSurveyedAndCleanIsEarnedTests {
 
   // @use-case:end workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned#unit-tests.an-un-reaped-corpse-is-not-a-survivor
 
+  // @use-case:workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned#unit-tests.the-surveying-process-is-never-signalled-or-counted
+  @Test(arguments: ["marked", "in the group"])
+  func `the surveying process is never signalled or counted, and the rest still is`(
+    standing: String,
+  ) async {
+    let own = getpid()
+    let world = MockStagedProcesses([
+      standing == "marked"
+        ? MockStagedProcesses.Staged(pid: own, group: own, mark: .marked(Self.id))
+        : MockStagedProcesses.Staged(pid: own, group: Self.leader),
+      MockStagedProcesses.Staged(pid: 51, group: Self.leader),
+    ])
+    #expect(await Self.survey(world) == .clean)
+    #expect(world.signalled == [51], "a survey must never end the process running it")
+  }
+
+  // @use-case:end workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned#unit-tests.the-surveying-process-is-never-signalled-or-counted
+
   // @use-case:workers.containment.every-cli-ending-is-surveyed-and-clean-is-earned#unit-tests.an-exit-reaches-the-survey-and-the-verdict-lands-on-the-record
   @Test(arguments: [
     Containment.clean,

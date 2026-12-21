@@ -46,15 +46,22 @@ use_cases:
           - Discovery is the union of the exec-time COWORK_DISPATCH_ID mark, matched on this dispatch's EXACT id, and membership of the worker's process group. Each finds processes the other misses.
           - A pid is signalled only after its kernel identity has been read, so a recycled number is never killed on the strength of the number alone.
           - clean means the declared mechanisms ran and found no verified survivor — nothing wider. A helper with an unreadable environment that left its group is a process the search may simply not see, and the record claims nothing about it.
-          - "Not covered, and stated rather than implied: a cowork killed with SIGKILL runs no survey at all, and an inherited worker adopted across a daemon restart is not surveyed. Both say unchecked."
+          - "Not covered, and stated rather than implied: a cowork killed with SIGKILL runs no survey at all, and a detached worker that exits under the daemon that launched it is not surveyed. Both say unchecked."
+      - id: the-surveying-daemon
+        given:
+          - The daemon running the survey itself carries this dispatch's mark, as one started from inside the worker does, or stands in its process group.
+        when: [The dispatch ends and the survey scans.]
+        then:
+          - The daemon's own process is never signalled and never counted as a survivor.
+          - Every other process of the dispatch is still found and ended, and clean is still earned from a fresh rescan.
     validation:
       - id: unit-tests
         type: { kind: unit }
-        covers: [golden, bad, edge]
+        covers: [golden, bad, edge, the-surveying-daemon]
     approved:
-      by: the maintainer
-      "on": "2026-12-18"
-      behaviour: "6d1427e50831efaf605ec5ed5a6b302b8e90aa90e334dc2d0848ad3458bceea6"
+      by: Claude (delegated by the maintainer)
+      "on": "2026-12-21"
+      behaviour: ec60a739a667e6cacaf7cb24a3e89fdf5ee27fd22f059e9a9470f8a177cd2c80
   - id: a-containment-verdict-never-rewrites-the-workers-outcome
     title: Containment is a settlement fact of its own — survivors hide nothing about the worker, and a path that ran no survey says unchecked
     description: "Actor: A caller deciding whether to trust a result, and separately whether to go hunting for a leak."

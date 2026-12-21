@@ -5,7 +5,7 @@ import CoworkFailures
 public enum DaemonControlFailureSamples: FailureSampling {
   public enum Kind: String, CaseIterable, Sendable {
     case stopTimedOut, socketUnavailable, connectFailed, peerUnidentified, identityUnverified,
-         signalFailed
+         peerNotOurs, signalFailed
   }
 
   public static func kind(of failure: DaemonControlFailure) -> Kind {
@@ -15,6 +15,7 @@ public enum DaemonControlFailureSamples: FailureSampling {
     case .connectFailed: .connectFailed
     case .peerUnidentified: .peerUnidentified
     case .identityUnverified: .identityUnverified
+    case .peerNotOurs: .peerNotOurs
     case .signalFailed: .signalFailed
     }
   }
@@ -29,6 +30,7 @@ public enum DaemonControlFailureSamples: FailureSampling {
     case .connectFailed: .connectFailed(path: detail, errno: 2)
     case .peerUnidentified: .peerUnidentified
     case .identityUnverified: .identityUnverified
+    case .peerNotOurs: .peerNotOurs(1)
     case .signalFailed: .signalFailed(1)
     }
   }

@@ -24,6 +24,7 @@ extension ExpectedFailureWords {
       "connectFailed": fault("socket.connect_failed", text: true),
       "peerUnidentified": fault("daemon.peer_unidentified"),
       "identityUnverified": fault("daemon.identity_unverified"),
+      "peerNotOurs": fault("daemon.peer_not_ours"),
       "signalFailed": fault("daemon.signal_failed"),
     ],
     "CommandLineRefusal": [
