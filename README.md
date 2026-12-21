@@ -217,7 +217,7 @@ cd cowork
 
 This downloads the latest published release and installs `~/.cowork/bin/cowork`,
 any Swift runtime libraries it needs, and the skills under `~/.cowork/skills`.
-It needs no Swift toolchain. `./scripts/install.sh 1.1.0` installs that
+It needs no Swift toolchain. `./scripts/install.sh 1.1.1` installs that
 version, and `./scripts/install.sh --source` builds this checkout instead.
 Run cowork by path; adding it to `PATH` is optional.
 

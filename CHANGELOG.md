@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.1.1 — 2026-12-21
+
+Security and reliability fixes from an audit of the whole of cowork. Upgrading
+is recommended for everyone. There is nothing to configure, and the socket and
+the record files are as they were in 1.1.0.
+
+### Security
+
+- **A worker's output can no longer stop the daemon.** One deeply nested line
+  of JSON, or an ACP request with an id JSON cannot carry back, ended the
+  daemon and every worker attached to it, and a detached worker's line did so
+  again at each restart. JSON nested past 64 levels, or not in UTF-8, is now
+  refused before it is parsed, and such a request ends only its own session.
+- **A resume handle is never read as an option.** A handle a worker reports
+  must start with a letter or a digit. Any other is not recorded, and one
+  already in a record is refused as having no continuation.
+- **A NUL byte in what a worker is started with is refused** as
+  `spawn.nul_byte` instead of stopping the daemon.
+- **A reported denial no longer carries the worker's credential.** The refused
+  command and the reason are redacted as the transcript is.
+- **A session speaks only to its own user's daemon.** The kernel is asked which
+  account answers the socket before anything is sent. Another account's process
+  is refused as `daemon.peer_not_ours`.
+- **The `cowork-setup` skill verifies the download** against its published
+  checksum before unpacking it.
+- **Release builds run pinned actions.** Every GitHub action the workflows use
+  is pinned to a commit.
+
+### Fixed
+
+- **A daemon started from inside a worker no longer ends itself** when that
+  worker finishes. It is started without the variables that name the worker,
+  and the check for leftover processes never counts the daemon.
+- **A brief failure to read the records folder no longer ends the daemon** and
+  the workers it holds. It is logged once as `daemon.inherit_retrying` and
+  tried again. Starting over a folder that cannot be read is still refused.
+
+### Changed
+
+- **A line of worker output nested past 64 levels is skipped without a note.**
+  If the answer was in that line, the dispatch ends without it.
+
+### Upgrading from 1.1.0
+
+Pull your clone and run `./scripts/install.sh`, then restart each MCP host
+session that runs cowork. As before, do not run `cowork stop`: it cancels any
+worker still attached to a session.
+
 ## 1.1.0 — 2026-12-21
 
 What the official Swift SDK made cheap to turn on, and two faults in how a
